@@ -31,7 +31,6 @@ from app.security import (
     create_access_token,
     get_current_user,
     hash_password,
-    record_login_failure,
     require_roles,
     verify_password,
 )
@@ -52,16 +51,9 @@ def on_startup():
     Base.metadata.create_all(bind=engine)
 
 
-# ---------- Auth ----------
-
 @app.post("/auth/register", response_model=UserOut, status_code=201)
 def register(data: UserCreate, db: Session = Depends(get_db)):
-    user = User(
-        phone=data.phone,
-        full_name=data.full_name,
-        hashed_password=hash_password(data.password),
-        role=data.role,
-    )
+    user = User(phone=data.phone, full_name=data.full_name, hashed_password=hash_password(data.password), role=data.role)
     db.add(user)
     try:
         db.commit()
@@ -73,18 +65,14 @@ def register(data: UserCreate, db: Session = Depends(get_db)):
 
 
 @app.post("/auth/login", response_model=Token)
-def login(
-    request: Request,
-    form: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db),
-):
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     phone_key = f"phone:{form.username.strip()}"
     client_ip = request.client.host if request.client else "unknown"
     ip_key = f"ip:{client_ip}"
+    # Atomic consume before password verification closes the parallel-request race.
     check_login_rate_limit([phone_key, ip_key])
     user = db.scalar(select(User).where(User.phone == form.username.strip()))
     if not user or not verify_password(form.password, user.hashed_password):
-        record_login_failure([phone_key, ip_key])
         raise HTTPException(status_code=401, detail="Incorrect phone or password", headers={"WWW-Authenticate": "Bearer"})
     clear_login_failures(phone_key)
     return Token(access_token=create_access_token(str(user.id)))
@@ -94,8 +82,6 @@ def login(
 def me(user: User = Depends(get_current_user)):
     return user
 
-
-# ---------- Stores ----------
 
 @app.post("/stores", response_model=StoreOut)
 def create_store(data: StoreCreate, user: User = Depends(require_roles("store_owner", "admin")), db: Session = Depends(get_db)):
@@ -108,10 +94,10 @@ def create_store(data: StoreCreate, user: User = Depends(require_roles("store_ow
 
 @app.get("/stores", response_model=list[StoreOut])
 def list_stores(city: str | None = None, db: Session = Depends(get_db)):
-    q = select(Store).where(Store.is_approved.is_(True))
+    query = select(Store).where(Store.is_approved.is_(True))
     if city:
-        q = q.where(Store.city == city)
-    return list(db.scalars(q))
+        query = query.where(Store.city == city)
+    return list(db.scalars(query))
 
 
 @app.get("/stores/{store_id}", response_model=StoreOut)
@@ -121,8 +107,6 @@ def get_store(store_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Store not found")
     return store
 
-
-# ---------- Products ----------
 
 @app.post("/stores/{store_id}/products", response_model=ProductOut)
 def create_product(store_id: int, data: ProductCreate, user: User = Depends(require_roles("store_owner", "admin")), db: Session = Depends(get_db)):
@@ -156,8 +140,6 @@ def search_products(q: str | None = None, category: str | None = None, db: Sessi
     return list(db.scalars(query))
 
 
-# ---------- Orders ----------
-
 @app.post("/orders", response_model=OrderOut, status_code=201)
 def create_order(data: OrderCreate, user: User = Depends(require_roles("client")), db: Session = Depends(get_db)):
     try:
@@ -169,11 +151,9 @@ def create_order(data: OrderCreate, user: User = Depends(require_roles("client")
 @app.get("/orders", response_model=list[OrderOut])
 def list_my_orders(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     query = select(Order)
-    if user.role == "admin":
-        pass
-    elif user.role == "store_owner":
+    if user.role == "store_owner":
         query = query.where(Order.store_id.in_(select(Store.id).where(Store.owner_id == user.id)))
-    else:
+    elif user.role != "admin":
         query = query.where(Order.client_id == user.id)
     return list(db.scalars(query.order_by(Order.created_at.desc(), Order.id.desc())))
 
@@ -185,8 +165,6 @@ def update_status(order_id: int, data: OrderStatusUpdate, user: User = Depends(g
     except OrderServiceError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
-
-# ---------- Admin ----------
 
 @app.get("/admin/stores", response_model=list[StoreOut])
 def admin_pending(user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):

@@ -6,13 +6,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+psycopg://nova:nova@localhost:5432/nova"
-    # Deliberately required: never silently sign production tokens with a public default.
     secret_key: str = Field(min_length=32)
     access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
-    # Comma-separated explicit origins; wildcard origins are not compatible with credentials.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     login_rate_limit_attempts: int = Field(default=5, ge=1, le=20)
     login_rate_limit_window_seconds: int = Field(default=900, ge=60, le=86400)
+    rate_limit_redis_url: str | None = None
 
     @field_validator("secret_key")
     @classmethod

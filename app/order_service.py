@@ -1,4 +1,6 @@
 from collections import defaultdict
+from contextlib import contextmanager
+from typing import Iterator
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -13,8 +15,6 @@ class OrderServiceError(Exception):
         super().__init__(detail)
 
 
-# Transitions are deliberately monotonic. Cancellation is only supported before
-# dispatch; once shipped, a return/refund workflow should be modeled separately.
 ALLOWED_TRANSITIONS = {
     "pending": {"confirmed", "cancelled"},
     "confirmed": {"shipped", "cancelled"},
@@ -24,8 +24,23 @@ ALLOWED_TRANSITIONS = {
 }
 
 
+@contextmanager
+def _atomic_transaction(db: Session) -> Iterator[None]:
+    """Use a savepoint when authentication already opened the request transaction.
+
+    This is essential in the API: get_current_user loads the user using this same
+    Session before the endpoint calls the order service. Commit the outer transaction
+    after the savepoint succeeds so inventory is durable before returning the response.
+    """
+    nested = db.in_transaction()
+    transaction = db.begin_nested() if nested else db.begin()
+    with transaction:
+        yield
+    db.commit()
+
+
 def create_order_transaction(db: Session, user: User, store_id: int, note: str | None, items) -> Order:
-    """Create an order and reserve stock atomically, using row locks and guarded updates."""
+    """Create an order and reserve stock atomically with row locks and guarded updates."""
     if not items:
         raise OrderServiceError(400, "Order must have items")
 
@@ -36,12 +51,11 @@ def create_order_transaction(db: Session, user: User, store_id: int, note: str |
         quantities[item.product_id] += item.qty
 
     try:
-        with db.begin():
+        with _atomic_transaction(db):
             store = db.scalar(select(Store).where(Store.id == store_id).with_for_update())
             if store is None or not store.is_approved:
                 raise OrderServiceError(404, "Approved store not found")
 
-            # Lock rows in a deterministic order to reduce deadlocks on multi-item carts.
             products = list(
                 db.scalars(
                     select(Product)
@@ -56,8 +70,6 @@ def create_order_transaction(db: Session, user: User, store_id: int, note: str |
 
             for product_id, qty in sorted(quantities.items()):
                 product = products_by_id[product_id]
-                # The conditional update is an additional atomic guard against stale stock
-                # observations, including under READ COMMITTED isolation.
                 result = db.execute(
                     update(Product)
                     .where(Product.id == product_id, Product.stock_qty >= qty)
@@ -66,6 +78,7 @@ def create_order_transaction(db: Session, user: User, store_id: int, note: str |
                 )
                 if result.rowcount != 1:
                     raise OrderServiceError(409, f"Insufficient stock for {product.name}")
+                # Keep the identity-map object synchronized with the SQL-level update.
                 product.stock_qty -= qty
 
             order = Order(client_id=user.id, store_id=store_id, note=note)
@@ -73,9 +86,7 @@ def create_order_transaction(db: Session, user: User, store_id: int, note: str |
             db.flush()
             for product_id, qty in sorted(quantities.items()):
                 product = products_by_id[product_id]
-                order.items.append(
-                    OrderItem(product_id=product_id, qty=qty, unit_price=product.price)
-                )
+                order.items.append(OrderItem(product_id=product_id, qty=qty, unit_price=product.price))
             db.flush()
         return order
     except OrderServiceError:
@@ -83,9 +94,9 @@ def create_order_transaction(db: Session, user: User, store_id: int, note: str |
 
 
 def update_order_status_transaction(db: Session, order_id: int, user: User, new_status: str) -> Order:
-    """Authorize and transition an order; a cancellation restores reserved stock once."""
+    """Authorize a transition and restore reserved inventory exactly once on cancel."""
     try:
-        with db.begin():
+        with _atomic_transaction(db):
             order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
             if order is None:
                 raise OrderServiceError(404, "Order not found")
@@ -108,12 +119,12 @@ def update_order_status_transaction(db: Session, order_id: int, user: User, new_
                 raise OrderServiceError(409, f"Invalid order transition: {order.status} to {new_status}")
 
             if new_status == "cancelled":
-                if order.status != "pending" and user.role == "client":
-                    raise OrderServiceError(409, "Only pending orders can be cancelled by the client")
                 items = list(db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)))
                 product_ids = sorted({item.product_id for item in items})
                 products = list(
-                    db.scalars(select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update())
+                    db.scalars(
+                        select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update()
+                    )
                 ) if product_ids else []
                 products_by_id = {product.id: product for product in products}
                 for item in items:
