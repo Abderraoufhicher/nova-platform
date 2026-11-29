@@ -214,4 +214,25 @@ def update_status(
 # ---------- Admin ----------
 
 @app.get("/admin/stores", response_model=list[StoreOut])
-def admin_pending
+def admin_pending 
+def admin_pending(
+    user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return list(db.scalars(select(Store).where(Store.is_approved.is_(False))))
+
+
+**@app**.patch("/admin/stores/{store_id}/approve", response_model=StoreOut)
+def admin_approve_store(
+    store_id: int,
+    user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    store = db.get(Store, store_id)
+    if not store:
+        raise HTTPException(404, "Store not found")
+    store.is_approved = True
+    db.commit()
+    db.refresh(store)
+    return store
+
