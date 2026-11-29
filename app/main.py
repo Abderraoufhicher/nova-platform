@@ -221,7 +221,7 @@ def admin_pending(
     return list(db.scalars(select(Store).where(Store.is_approved.is_(False))))
 
 
-**@app**.patch("/admin/stores/{store_id}/approve", response_model=StoreOut)
+@app.patch("/admin/stores/{store_id}/approve", response_model=StoreOut)
 def admin_approve_store(
     store_id: int,
     user: User = Depends(require_roles("admin")),
