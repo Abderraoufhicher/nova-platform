@@ -214,7 +214,6 @@ def update_status(
 # ---------- Admin ----------
 
 @app.get("/admin/stores", response_model=list[StoreOut])
-def admin_pending 
 def admin_pending(
     user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
