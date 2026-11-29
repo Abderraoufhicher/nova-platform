@@ -1,11 +1,13 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import Base, engine, get_db
-from app.models import Order, Product, Store, User
+from app.models import Order, OrderItem, Product, Store, User
 from app.schemas import (
     OrderCreate,
     OrderOut,
@@ -19,9 +21,12 @@ from app.schemas import (
     UserOut,
 )
 from app.security import (
+    check_login_rate_limit,
+    clear_login_failures,
     create_access_token,
     get_current_user,
     hash_password,
+    record_login_failure,
     require_roles,
     verify_password,
 )
@@ -30,10 +35,10 @@ app = FastAPI(title="Nova Platform API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 
@@ -44,13 +49,8 @@ def on_startup():
 
 # ---------- Auth ----------
 
-@app.post("/auth/register", response_model=UserOut)
+@app.post("/auth/register", response_model=UserOut, status_code=201)
 def register(data: UserCreate, db: Session = Depends(get_db)):
-    if data.role not in ("client", "store_owner"):
-        raise HTTPException(400, "Invalid role")
-    exists = db.scalar(select(User).where(User.phone == data.phone))
-    if exists:
-        raise HTTPException(400, "Phone already registered")
     user = User(
         phone=data.phone,
         full_name=data.full_name,
@@ -58,16 +58,35 @@ def register(data: UserCreate, db: Session = Depends(get_db)):
         role=data.role,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Phone already registered")
     db.refresh(user)
     return user
 
 
 @app.post("/auth/login", response_model=Token)
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.phone == form.username))
+def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    # Keep OAuth2's existing username field as the phone number for frontend compatibility.
+    phone_key = f"phone:{form.username.strip()}"
+    client_ip = request.client.host if request.client else "unknown"
+    ip_key = f"ip:{client_ip}"
+    check_login_rate_limit([phone_key, ip_key])
+    user = db.scalar(select(User).where(User.phone == form.username.strip()))
     if not user or not verify_password(form.password, user.hashed_password):
-        raise HTTPException(401, "Incorrect phone or password")
+        record_login_failure([phone_key, ip_key])
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect phone or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    clear_login_failures(phone_key)
     return Token(access_token=create_access_token(str(user.id)))
 
 
@@ -102,7 +121,7 @@ def list_stores(city: str | None = None, db: Session = Depends(get_db)):
 @app.get("/stores/{store_id}", response_model=StoreOut)
 def get_store(store_id: int, db: Session = Depends(get_db)):
     store = db.get(Store, store_id)
-    if not store:
+    if not store or not store.is_approved:
         raise HTTPException(404, "Store not found")
     return store
 
@@ -130,6 +149,9 @@ def create_product(
 
 @app.get("/stores/{store_id}/products", response_model=list[ProductOut])
 def list_products(store_id: int, db: Session = Depends(get_db)):
+    store = db.get(Store, store_id)
+    if not store or not store.is_approved:
+        raise HTTPException(404, "Store not found")
     return list(db.scalars(select(Product).where(Product.store_id == store_id)))
 
 
@@ -139,7 +161,7 @@ def search_products(
     category: str | None = None,
     db: Session = Depends(get_db),
 ):
-    query = select(Product)
+    query = select(Product).join(Store).where(Store.is_approved.is_(True))
     if q:
         query = query.where(Product.name.ilike(f"%{q}%"))
     if category:
@@ -169,11 +191,7 @@ def create_order(
     db.add(order)
     db.flush()
     for product, qty in total_items:
-        order.items.append(
-            __import__("app.models", fromlist=["OrderItem"]).OrderItem(
-                order_id=order.id, product_id=product.id, qty=qty, unit_price=product.price
-            )
-        )
+        order.items.append(OrderItem(order_id=order.id, product_id=product.id, qty=qty, unit_price=product.price))
         product.stock_qty -= qty
     db.commit()
     db.refresh(order)
@@ -234,4 +252,3 @@ def admin_approve_store(
     db.commit()
     db.refresh(store)
     return store
-

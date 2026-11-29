@@ -1,13 +1,28 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserCreate(BaseModel):
-    phone: str
-    full_name: str
-    password: str
-    role: str = "client"
+    phone: str = Field(min_length=3, max_length=20, pattern=r"^[+0-9][0-9 ()-]{2,19}$")
+    full_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8, max_length=72)
+    role: Literal["client", "store_owner"] = "client"
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_strength(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes")
+        if not any(char.islower() for char in value) or not any(char.isupper() for char in value) or not any(char.isdigit() for char in value):
+            raise ValueError("Password must contain uppercase, lowercase, and numeric characters")
+        return value
+
+    @field_validator("phone", "full_name")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        return value.strip()
 
 
 class UserOut(BaseModel):
@@ -25,10 +40,10 @@ class Token(BaseModel):
 
 
 class StoreCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=120)
     description: str | None = None
-    city: str
-    phone: str
+    city: str = Field(min_length=1, max_length=80)
+    phone: str = Field(min_length=3, max_length=20)
 
 
 class StoreOut(BaseModel):
@@ -44,12 +59,12 @@ class StoreOut(BaseModel):
 
 
 class ProductCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=150)
     description: str | None = None
-    category: str
-    unit: str
-    price: float
-    stock_qty: int = 0
+    category: str = Field(min_length=1, max_length=80)
+    unit: str = Field(min_length=1, max_length=20)
+    price: float = Field(ge=0, allow_inf_nan=False)
+    stock_qty: int = Field(default=0, ge=0)
 
 
 class ProductOut(BaseModel):
@@ -66,14 +81,14 @@ class ProductOut(BaseModel):
 
 
 class OrderItemIn(BaseModel):
-    product_id: int
-    qty: int
+    product_id: int = Field(gt=0)
+    qty: int = Field(gt=0)
 
 
 class OrderCreate(BaseModel):
-    store_id: int
+    store_id: int = Field(gt=0)
     note: str | None = None
-    items: list[OrderItemIn]
+    items: list[OrderItemIn] = Field(min_length=1, max_length=100)
 
 
 class OrderItemOut(BaseModel):
