@@ -113,4 +113,4 @@ class OrderOut(BaseModel):
 
 
 class OrderStatusUpdate(BaseModel):
-    status: str
+    status: Literal["confirmed", "shipped", "delivered", "cancelled"]
