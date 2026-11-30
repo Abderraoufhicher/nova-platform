@@ -30,6 +30,7 @@ from app.procurement.schemas import (
     SupplierContactUpdate,
     SupplierCreate,
     SupplierOut,
+    SupplierUpdate,
 )
 from app.security import get_current_user
 
@@ -265,6 +266,105 @@ def list_suppliers(
     return list(db.scalars(statement).all())
 
 
+@router.patch(
+    "/companies/{company_id}/suppliers/{supplier_id}",
+    response_model=SupplierOut,
+)
+def update_supplier(
+    company_id: str,
+    supplier_id: str,
+    payload: SupplierUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=SUPPLIER_WRITE_ROLES,
+    )
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+
+    changes = payload.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="At least one field must be provided",
+        )
+
+    if "name" in changes and changes["name"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Supplier name cannot be null",
+        )
+
+    for field, value in changes.items():
+        setattr(supplier, field, value)
+
+    try:
+        db.commit()
+        db.refresh(supplier)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Supplier code already exists for this company",
+        )
+
+    return supplier
+
+
+@router.patch(
+    "/companies/{company_id}/suppliers/{supplier_id}/deactivate",
+    response_model=SupplierOut,
+)
+def deactivate_supplier(
+    company_id: str,
+    supplier_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=SUPPLIER_WRITE_ROLES,
+    )
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+
+    supplier.is_active = False
+    db.commit()
+    db.refresh(supplier)
+
+    return supplier
+
+
+@router.patch(
+    "/companies/{company_id}/suppliers/{supplier_id}/reactivate",
+    response_model=SupplierOut,
+)
+def reactivate_supplier(
+    company_id: str,
+    supplier_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=SUPPLIER_WRITE_ROLES,
+    )
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+
+    supplier.is_active = True
+    db.commit()
+    db.refresh(supplier)
+
+    return supplier
+
+
 @router.get(
     "/companies/{company_id}/suppliers/{supplier_id}/contacts",
     response_model=list[SupplierContactOut],
@@ -307,7 +407,13 @@ def create_supplier_contact(
         user,
         allowed_roles=SUPPLIER_WRITE_ROLES,
     )
-    get_supplier_or_404(db, company_id, supplier_id)
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+
+    if not supplier.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot add contacts to an inactive supplier",
+        )
 
     if payload.is_primary:
         clear_primary_contact(db, supplier_id)
@@ -353,7 +459,14 @@ def update_supplier_contact(
         user,
         allowed_roles=SUPPLIER_WRITE_ROLES,
     )
-    get_supplier_or_404(db, company_id, supplier_id)
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+
+    if not supplier.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot update contacts of an inactive supplier",
+        )
+
     contact = get_supplier_contact_or_404(
         db,
         supplier_id,
