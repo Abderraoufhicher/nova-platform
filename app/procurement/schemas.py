@@ -381,3 +381,90 @@ class ProcurementRFQOut(BaseModel):
     updated_at: datetime
     items: list[ProcurementRFQItemOut] = []
     suppliers: list[ProcurementRFQSupplierOut] = []
+
+class ProcurementQuotationItemCreate(BaseModel):
+    rfq_item_id: str = Field(min_length=1, max_length=36)
+    quoted_description: str | None = None
+    quoted_specification: str | None = None
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    unit: str = Field(min_length=1, max_length=30)
+    unit_price: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+    lead_time_days: int | None = Field(default=None, ge=0, le=36500)
+    notes: str | None = None
+
+    @field_validator("rfq_item_id", "unit")
+    @classmethod
+    def clean_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be empty")
+        return value
+
+    @field_validator("quoted_description", "quoted_specification", "notes")
+    @classmethod
+    def clean_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+
+class ProcurementQuotationCreate(BaseModel):
+    quotation_number: str | None = Field(default=None, max_length=100)
+    currency: str = Field(min_length=3, max_length=3)
+    tax_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+    discount_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+    delivery_days: int | None = Field(default=None, ge=0, le=36500)
+    payment_terms: str | None = None
+    delivery_terms: str | None = None
+    validity_until: datetime | None = None
+    supplier_notes: str | None = None
+    items: list[ProcurementQuotationItemCreate] = Field(min_length=1, max_length=200)
+
+    @field_validator("quotation_number", "payment_terms", "delivery_terms", "supplier_notes")
+    @classmethod
+    def clean_quotation_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+    @field_validator("currency")
+    @classmethod
+    def uppercase_quotation_currency(cls, value: str) -> str:
+        return value.strip().upper()
+
+
+class ProcurementQuotationItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    quotation_id: str
+    rfq_item_id: str
+    quoted_description: str | None
+    quoted_specification: str | None
+    quantity: Decimal
+    unit: str
+    unit_price: Decimal
+    line_total: Decimal
+    currency: str
+    lead_time_days: int | None
+    notes: str | None
+
+
+class ProcurementQuotationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rfq_supplier_id: str
+    quotation_number: str | None
+    status: str
+    currency: str
+    subtotal: Decimal | None
+    tax_amount: Decimal | None
+    discount_amount: Decimal | None
+    total_amount: Decimal | None
+    delivery_days: int | None
+    payment_terms: str | None
+    delivery_terms: str | None
+    validity_until: datetime | None
+    supplier_notes: str | None
+    received_at: datetime
+    created_at: datetime
+    items: list[ProcurementQuotationItemOut] = Field(default_factory=list)
