@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.models import Order, Product, Store, User
+from app.procurement import models as procurement_models
 from app.order_service import (
     OrderServiceError,
     create_order_transaction,
