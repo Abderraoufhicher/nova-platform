@@ -1,5 +1,5 @@
 
-"""Core procurement database models for NOVA."""
+"""app/procurement/models.py."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
