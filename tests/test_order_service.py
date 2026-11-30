@@ -52,11 +52,20 @@ def test_order_reserves_inventory_and_snapshots_price(db):
     assert session.scalar(select(OrderItem).where(OrderItem.order_id == order.id)).unit_price == Decimal("4.50")
 
 
+
 def test_order_works_when_authentication_already_opened_transaction(db):
     session, client, _, _, _, store, product = db
-    session.get(User, client.id)  # Simulate get_current_user before the endpoint.
+
+    # Force a database query to simulate authentication.
+    session.expire(client)
+    session.get(User, client.id)
+
     assert session.in_transaction()
-    order = create_order_transaction(session, client, store.id, None, [_line(product.id, 1)])
+
+    order = create_order_transaction(
+        session, client, store.id, None, [_line(product.id, 1)]
+    )
+
     assert order.id is not None
     assert session.get(Product, product.id).stock_qty == 0
     assert not session.in_transaction()
