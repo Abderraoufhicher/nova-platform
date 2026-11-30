@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.procurement.router import router as procurement_router
+from app.procurement.members import router as members_router
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.models import Order, Product, Store, User
@@ -38,6 +39,7 @@ from app.security import (
 
 app = FastAPI(title="Nova Platform API")
 app.include_router(procurement_router)
+app.include_router(members_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
