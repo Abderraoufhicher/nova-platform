@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.main import app
 from app.models import User
-from app.procurement.models import CompanyMembership
+from app.procurement.models import CompanyMembership, SupplierContact
 from app.security import get_current_user
 
 
@@ -98,6 +98,35 @@ def create_supplier(client, company_id, code="SUP-001"):
             "email": "supplier@example.com",
             "phone": "+971500000003",
         },
+    )
+
+
+def create_contact(
+    client,
+    company_id,
+    supplier_id,
+    name="Supplier Contact",
+    is_primary=False,
+):
+    return client.post(
+        (
+            f"/procurement/companies/{company_id}"
+            f"/suppliers/{supplier_id}/contacts"
+        ),
+        json={
+            "name": name,
+            "job_title": "Sales Manager",
+            "email": "contact@example.com",
+            "phone": "+971500000004",
+            "is_primary": is_primary,
+        },
+    )
+
+
+def contacts_url(company_id, supplier_id):
+    return (
+        f"/procurement/companies/{company_id}"
+        f"/suppliers/{supplier_id}/contacts"
     )
 
 
@@ -415,3 +444,291 @@ def test_non_member_cannot_access_member_management(
         f"/procurement/companies/{company_id}/members"
     )
     assert response.status_code == 403
+
+
+def test_supplier_contacts_can_be_created_and_listed(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    supplier_id = supplier["id"]
+
+    created = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Ahmed Sales",
+        is_primary=True,
+    )
+    assert created.status_code == 201
+    assert created.json()["name"] == "Ahmed Sales"
+    assert created.json()["is_primary"] is True
+
+    listed = client.get(contacts_url(company_id, supplier_id))
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["id"] == created.json()["id"]
+
+
+def test_only_one_primary_contact_per_supplier(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    supplier_id = supplier["id"]
+
+    first = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="First Contact",
+        is_primary=True,
+    )
+    assert first.status_code == 201
+
+    second = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Second Contact",
+        is_primary=True,
+    )
+    assert second.status_code == 201
+
+    listed = client.get(contacts_url(company_id, supplier_id))
+    assert listed.status_code == 200
+
+    primary_contacts = [
+        item for item in listed.json() if item["is_primary"]
+    ]
+    assert len(primary_contacts) == 1
+    assert primary_contacts[0]["id"] == second.json()["id"]
+
+
+def test_supplier_contact_can_be_updated(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    supplier_id = supplier["id"]
+
+    contact = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Original Contact",
+    )
+    assert contact.status_code == 201
+
+    response = client.patch(
+        f"{contacts_url(company_id, supplier_id)}/{contact.json()['id']}",
+        json={
+            "name": "Updated Contact",
+            "phone": "+971500000099",
+            "is_primary": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Updated Contact"
+    assert response.json()["phone"] == "+971500000099"
+    assert response.json()["is_primary"] is True
+
+
+def test_viewer_can_read_contacts_but_cannot_create_or_update(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    supplier_id = supplier["id"]
+
+    contact = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Read Only Contact",
+    )
+    assert contact.status_code == 201
+
+    add_membership(
+        active_user,
+        company_id,
+        user_two.id,
+        "viewer",
+    )
+    active_user["user"] = user_two
+
+    listed = client.get(contacts_url(company_id, supplier_id))
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    denied_create = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Unauthorized Contact",
+    )
+    assert denied_create.status_code == 403
+
+    denied_update = client.patch(
+        f"{contacts_url(company_id, supplier_id)}/{contact.json()['id']}",
+        json={"name": "Unauthorized Update"},
+    )
+    assert denied_update.status_code == 403
+
+
+def test_non_member_cannot_read_supplier_contacts(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+
+    active_user["user"] = user_two
+
+    response = client.get(
+        contacts_url(company_id, supplier["id"])
+    )
+    assert response.status_code == 403
+
+
+def test_supplier_contacts_are_isolated_between_companies(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    first_company = create_company(client)
+    first_supplier = create_supplier(
+        client,
+        first_company["id"],
+        "SUP-FIRST",
+    ).json()
+
+    contact = create_contact(
+        client,
+        first_company["id"],
+        first_supplier["id"],
+        name="Private Supplier Contact",
+    )
+    assert contact.status_code == 201
+
+    second_company_response = client.post(
+        "/procurement/companies",
+        json={"name": "Second NOVA Company"},
+    )
+    assert second_company_response.status_code == 201
+    second_company = second_company_response.json()
+
+    response = client.get(
+        contacts_url(
+            second_company["id"],
+            first_supplier["id"],
+        )
+    )
+    assert response.status_code == 404
+
+
+def test_supplier_contact_cannot_be_accessed_through_another_supplier(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+
+    first_supplier = create_supplier(
+        client,
+        company_id,
+        "SUP-FIRST",
+    ).json()
+    second_supplier = create_supplier(
+        client,
+        company_id,
+        "SUP-SECOND",
+    ).json()
+
+    contact = create_contact(
+        client,
+        company_id,
+        first_supplier["id"],
+        name="First Supplier Contact",
+    )
+    assert contact.status_code == 201
+
+    response = client.patch(
+        (
+            f"{contacts_url(company_id, second_supplier['id'])}"
+            f"/{contact.json()['id']}"
+        ),
+        json={"name": "Unauthorized Cross Supplier Update"},
+    )
+    assert response.status_code == 404
+
+
+def test_supplier_contact_rejects_blank_name(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+
+    response = client.post(
+        contacts_url(company_id, supplier["id"]),
+        json={"name": "   "},
+    )
+    assert response.status_code == 422
+
+
+def test_requester_can_read_supplier_contacts_but_cannot_create(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    supplier_id = supplier["id"]
+
+    contact = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Requester Visible Contact",
+    )
+    assert contact.status_code == 201
+
+    add_membership(
+        active_user,
+        company_id,
+        user_two.id,
+        "requester",
+    )
+    active_user["user"] = user_two
+
+    listed = client.get(contacts_url(company_id, supplier_id))
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    denied = create_contact(
+        client,
+        company_id,
+        supplier_id,
+        name="Requester Unauthorized Contact",
+    )
+    assert denied.status_code == 403
