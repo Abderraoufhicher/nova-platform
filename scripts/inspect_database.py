@@ -4,22 +4,31 @@
 import os
 import sys
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 
 
 def main() -> None:
+    # Load environment variables from the project .env file.
+    load_dotenv()
+
     database_url = os.environ.get("DATABASE_URL")
 
     if not database_url:
         print("ERROR: DATABASE_URL is not configured.")
         sys.exit(1)
 
-    engine = create_engine(
-        database_url,
-        pool_pre_ping=True,
-        hide_parameters=True,
-    )
+    try:
+        engine = create_engine(
+            database_url,
+            pool_pre_ping=True,
+            hide_parameters=True,
+            echo=False,
+        )
+    except Exception:
+        print("ERROR: Could not create database engine. Check DATABASE_URL.")
+        sys.exit(1)
 
     try:
         with engine.connect() as connection:
@@ -47,17 +56,17 @@ def main() -> None:
                 for fk in inspector.get_foreign_keys(table_name):
                     print(
                         f"  FOREIGN KEY: {fk['constrained_columns']} "
-                        f"-> {fk['referred_table']}"
-                        f".{fk['referred_columns']}"
+                        f"-> {fk['referred_table']}."
+                        f"{fk['referred_columns']}"
                     )
 
             if "alembic_version" in tables:
-                version = connection.execute(
+                versions = connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).fetchall()
 
                 print("\nALEMBIC VERSION:")
-                for row in version:
+                for row in versions:
                     print(f"  {row[0]}")
             else:
                 print("\nALEMBIC VERSION: Not initialized")
@@ -67,7 +76,7 @@ def main() -> None:
     except SQLAlchemyError:
         print(
             "ERROR: Database inspection failed. "
-            "Check DATABASE_URL, database access, and driver configuration."
+            "Check DATABASE_URL, database availability, and permissions."
         )
         sys.exit(1)
 
