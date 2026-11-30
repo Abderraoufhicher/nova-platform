@@ -1,3 +1,4 @@
+
 """Controlled supplier award decisions and audit trail for NOVA."""
 
 from datetime import datetime, timezone
@@ -5,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -19,7 +20,6 @@ from app.procurement.award_models import (
 from app.procurement.models import (
     CompanyMembership,
     ProcurementQuotation,
-    ProcurementRFQ,
     ProcurementRFQSupplier,
     ProcurementSupplier,
 )
@@ -29,9 +29,9 @@ from app.procurement.quotations import (
 )
 from app.security import get_current_user
 
+
 router = APIRouter(
     tags=["Procurement Award Decisions"],
-)
 )
 
 DECISION_ROLES = ("company_admin", "procurement_manager")
@@ -59,28 +59,42 @@ class AwardDecisionCreate(BaseModel):
     selection_reason: str = Field(min_length=10, max_length=5000)
     decision_notes: str | None = Field(default=None, max_length=5000)
 
-    # Optional evidence from the comparison process. This is stored as
-    # evidence only; it is never executed or treated as instructions.
+    # Comparison data is stored as evidence only.
+    # It is never executed or treated as instructions.
     comparison_snapshot: dict | None = None
 
-    @staticmethod
-    def clean_text(value):
-        value = value.strip() if value else None
-        return value or None
-
+    @field_validator("selection_reason")
     @classmethod
-    def model_validate(cls, obj, **kwargs):
-        return super().model_validate(obj, **kwargs)
+    def validate_selection_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError(
+                "Selection reason must contain at least 10 characters"
+            )
+        return value
+
+    @field_validator("decision_notes", mode="before")
+    @classmethod
+    def normalize_decision_notes(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
 
 
 class AwardReviewRequest(BaseModel):
     comment: str = Field(min_length=3, max_length=5000)
 
+    @field_validator("comment")
     @classmethod
-    def clean_comment(cls, value: str) -> str:
+    def validate_comment(cls, value: str) -> str:
         value = value.strip()
         if len(value) < 3:
-            raise ValueError("Review comment must contain at least 3 characters")
+            raise ValueError(
+                "Review comment must contain at least 3 characters"
+            )
         return value
 
 
@@ -130,11 +144,13 @@ def require_award_writer(
         user,
         write=True,
     )
+
     if membership.role not in WRITE_ROLES:
         raise HTTPException(
             status_code=403,
             detail="You cannot create award decisions",
         )
+
     return membership
 
 
@@ -149,11 +165,16 @@ def require_award_approver(
         user,
         write=False,
     )
+
     if membership.role not in DECISION_ROLES:
         raise HTTPException(
             status_code=403,
-            detail="Only a company admin or procurement manager can review awards",
+            detail=(
+                "Only a company admin or procurement manager "
+                "can review awards"
+            ),
         )
+
     return membership
 
 
@@ -169,12 +190,18 @@ def get_decision_or_404(
         ProcurementAwardDecision.company_id == company_id,
         ProcurementAwardDecision.rfq_id == rfq_id,
     )
+
     if lock:
         statement = statement.with_for_update()
 
     decision = db.scalar(statement)
+
     if decision is None:
-        raise HTTPException(404, "Award decision not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Award decision not found",
+        )
+
     return decision
 
 
@@ -266,7 +293,7 @@ def create_award_decision(
 ):
     require_award_writer(db, company_id, user)
 
-    # Lock the RFQ first. This serializes decision creation and review.
+    # Lock the RFQ first to serialize decision creation and review.
     rfq = get_rfq_or_404(
         db,
         company_id,
@@ -277,7 +304,10 @@ def create_award_decision(
     if rfq.status != "closed":
         raise HTTPException(
             status_code=409,
-            detail="The RFQ must be closed before an award decision is created",
+            detail=(
+                "The RFQ must be closed before an award decision "
+                "is created"
+            ),
         )
 
     existing = db.scalar(
@@ -285,6 +315,7 @@ def create_award_decision(
             ProcurementAwardDecision.rfq_id == rfq_id
         )
     )
+
     if existing is not None:
         raise HTTPException(
             status_code=409,
@@ -323,20 +354,14 @@ def create_award_decision(
         )
 
     validity_until = normalize_datetime(quotation.validity_until)
+
     if validity_until is not None and validity_until < utc_now():
         raise HTTPException(
             status_code=409,
             detail="The selected quotation has expired",
         )
 
-    # The reason is mandatory for every decision. The service does not
-    # assume a weighted-comparison result unless a stored snapshot exists.
-    reason = payload.selection_reason.strip()
-    if len(reason) < 10:
-        raise HTTPException(
-            status_code=422,
-            detail="A meaningful selection reason is required",
-        )
+    reason = payload.selection_reason
 
     snapshot = {
         "quotation_id": quotation.id,
@@ -369,11 +394,7 @@ def create_award_decision(
         currency=quotation.currency,
         awarded_amount=quotation.total_amount,
         selection_reason=reason,
-        decision_notes=(
-            payload.decision_notes.strip()
-            if payload.decision_notes
-            else None
-        ),
+        decision_notes=payload.decision_notes,
         decision_snapshot=snapshot,
         created_by=user.id,
     )
@@ -399,7 +420,9 @@ def create_award_decision(
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="An award decision already exists or the data conflicts",
+            detail=(
+                "An award decision already exists or the data conflicts"
+            ),
         )
 
     return decision
@@ -425,7 +448,9 @@ def list_award_decisions(
                 ProcurementAwardDecision.company_id == company_id,
                 ProcurementAwardDecision.rfq_id == rfq_id,
             )
-            .order_by(ProcurementAwardDecision.created_at.desc())
+            .order_by(
+                ProcurementAwardDecision.created_at.desc()
+            )
         ).all()
     )
 
@@ -443,6 +468,7 @@ def get_award_decision(
 ):
     require_company_access(db, company_id, user)
     get_rfq_or_404(db, company_id, rfq_id)
+
     return get_decision_or_404(
         db,
         company_id,
@@ -462,13 +488,14 @@ def review_award_decision(
 ):
     require_award_approver(db, company_id, user)
 
-    # Lock parent RFQ before the decision to serialize all award reviews.
+    # Lock parent RFQ before the decision to serialize reviews.
     get_rfq_or_404(
         db,
         company_id,
         rfq_id,
         lock=True,
     )
+
     decision = get_decision_or_404(
         db,
         company_id,
@@ -486,27 +513,32 @@ def review_award_decision(
     if decision.created_by == user.id:
         raise HTTPException(
             status_code=409,
-            detail="The decision creator cannot approve or reject their own decision",
+            detail=(
+                "The decision creator cannot approve or reject "
+                "their own decision"
+            ),
         )
 
     before = decision_state(decision)
+
     decision.status = target_status
     decision.reviewed_by = user.id
     decision.reviewed_at = utc_now()
-    decision.review_comment = payload.comment.strip()
+    decision.review_comment = payload.comment
 
     audit_event(
         db=db,
         decision=decision,
         actor_id=user.id,
         action=f"decision_{target_status}",
-        reason=payload.comment.strip(),
+        reason=payload.comment,
         before_state=before,
         after_state=decision_state(decision),
     )
 
     db.commit()
     db.refresh(decision)
+
     return decision
 
 
@@ -569,6 +601,7 @@ def list_award_audit(
 ):
     require_company_access(db, company_id, user)
     get_rfq_or_404(db, company_id, rfq_id)
+
     get_decision_or_404(
         db,
         company_id,
@@ -583,6 +616,8 @@ def list_award_audit(
                 ProcurementAwardAudit.company_id == company_id,
                 ProcurementAwardAudit.decision_id == decision_id,
             )
-            .order_by(ProcurementAwardAudit.created_at.asc())
+            .order_by(
+                ProcurementAwardAudit.created_at.asc()
+            )
         ).all()
     )
