@@ -77,6 +77,39 @@ class SupplierCreate(BaseModel):
         return value or None
 
 
+class SupplierUpdate(BaseModel):
+    supplier_code: str | None = Field(default=None, max_length=60)
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    country: str | None = Field(default=None, min_length=2, max_length=2)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
+    address: str | None = None
+    notes: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_updated_name(cls, value):
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Supplier name must contain at least 2 characters")
+        return value
+
+    @field_validator("supplier_code", "email", "phone", "whatsapp")
+    @classmethod
+    def clean_updated_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+    @field_validator("country")
+    @classmethod
+    def uppercase_updated_country(cls, value):
+        value = value.strip().upper() if value else None
+        return value or None
+
+
 class SupplierOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
