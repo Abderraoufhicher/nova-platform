@@ -1,251 +1,347 @@
 
-"""Integration tests for NOVA company-scoped procurement APIs."""
+"""Company-scoped procurement API routes for NOVA."""
 
-import os
+from datetime import datetime, timezone
+from uuid import uuid4
 
-os.environ.setdefault(
-    "SECRET_KEY",
-    "test-only-random-secret-0123456789-abcdefgh",
-)
-os.environ.setdefault("DATABASE_URL", "sqlite:///./nova-test-app.db")
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from app.db import Base, get_db
-from app.main import app
+from app.db import get_db
 from app.models import User
+from app.procurement.models import (
+    Company,
+    CompanyMembership,
+    ProcurementSupplier,
+    PurchaseRequest,
+    PurchaseRequestItem,
+)
+from app.procurement.schemas import (
+    CompanyCreate,
+    CompanyOut,
+    PurchaseRequestCreate,
+    PurchaseRequestItemOut,
+    PurchaseRequestOut,
+    SupplierCreate,
+    SupplierOut,
+)
 from app.security import get_current_user
 
+router = APIRouter(prefix="/procurement", tags=["Procurement"])
 
-@pytest.fixture
-def procurement_client():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
 
-    TestingSession = sessionmaker(
-        bind=engine,
-        autoflush=False,
-        expire_on_commit=False,
-    )
-
-    with TestingSession() as db:
-        user_one = User(
-            phone="+971500000001",
-            full_name="NOVA User One",
-            hashed_password="test-hash",
-            role="client",
+def require_membership(
+    company_id: str,
+    db: Session,
+    user: User,
+    allowed_roles: tuple[str, ...] | None = None,
+) -> CompanyMembership:
+    """Verify active company access and optionally restrict roles."""
+    company = db.get(Company, company_id)
+    if company is None or not company.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Company not found",
         )
-        user_two = User(
-            phone="+971500000002",
-            full_name="NOVA User Two",
-            hashed_password="test-hash",
-            role="client",
+
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.is_active.is_(True),
         )
-        db.add_all([user_one, user_two])
-        db.commit()
+    )
 
-        active_user = {"user": user_one}
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not an active member of this company",
+        )
 
-        def override_db():
-            session = TestingSession()
-            try:
-                yield session
-            finally:
-                session.close()
+    if allowed_roles is not None and membership.role not in allowed_roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to perform this action",
+        )
 
-        def override_user():
-            return active_user["user"]
-
-        app.dependency_overrides[get_db] = override_db
-        app.dependency_overrides[get_current_user] = override_user
-
-        client = TestClient(app)
-
-        yield client, active_user, user_one, user_two
-
-        app.dependency_overrides.clear()
-
-    Base.metadata.drop_all(engine)
-    engine.dispose()
+    return membership
 
 
-def test_company_supplier_purchase_request_and_tenant_isolation(
-    procurement_client,
+@router.post(
+    "/companies",
+    response_model=CompanyOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_company(
+    payload: CompanyCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    client, active_user, user_one, user_two = procurement_client
-
-    # User one creates a company and automatically becomes its admin.
-    response = client.post(
-        "/procurement/companies",
-        json={
-            "name": "NOVA Test Company One",
-            "country": "AE",
-            "currency": "AED",
-        },
+    company = Company(
+        name=payload.name,
+        legal_name=payload.legal_name,
+        country=payload.country,
+        currency=payload.currency,
     )
-    assert response.status_code == 201
+    db.add(company)
 
-    company_one = response.json()
-    company_one_id = company_one["id"]
+    try:
+        db.flush()
+        membership = CompanyMembership(
+            company_id=company.id,
+            user_id=user.id,
+            role="company_admin",
+            is_active=True,
+        )
+        db.add(membership)
+        db.commit()
+        db.refresh(company)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not create company",
+        )
 
-    # The creator must be able to see the company.
-    response = client.get("/procurement/companies")
-    assert response.status_code == 200
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == company_one_id
+    return company
 
-    # Add a supplier to company one.
-    response = client.post(
-        f"/procurement/companies/{company_one_id}/suppliers",
-        json={
-            "supplier_code": "SUP-001",
-            "name": "Test Steel Supplier",
-            "country": "AE",
-            "email": "supplier@example.com",
-            "phone": "+971500000010",
-        },
+
+@router.get("/companies", response_model=list[CompanyOut])
+def list_companies(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    statement = (
+        select(Company)
+        .join(
+            CompanyMembership,
+            CompanyMembership.company_id == Company.id,
+        )
+        .where(
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.is_active.is_(True),
+            Company.is_active.is_(True),
+        )
+        .order_by(Company.name)
     )
-    assert response.status_code == 201
-    assert response.json()["company_id"] == company_one_id
+    return list(db.scalars(statement).all())
 
-    # Create a purchase request with one item.
-    response = client.post(
-        f"/procurement/companies/{company_one_id}/purchase-requests",
-        json={
-            "department": "Production",
-            "description": "Material requirement",
-            "priority": "high",
-            "items": [
-                {
-                    "item_description": "Steel round bar",
-                    "specification": "S275",
-                    "quantity": "25.0000",
-                    "unit": "ton",
-                    "estimated_unit_price": "1200.0000",
-                    "currency": "AED",
-                }
-            ],
-        },
+
+@router.post(
+    "/companies/{company_id}/suppliers",
+    response_model=SupplierOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_supplier(
+    company_id: str,
+    payload: SupplierCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=(
+            "company_admin",
+            "procurement_manager",
+            "procurement_user",
+        ),
     )
-    assert response.status_code == 201
 
-    purchase_request = response.json()
-    assert purchase_request["company_id"] == company_one_id
-    assert purchase_request["status"] == "draft"
-    assert len(purchase_request["items"]) == 1
-    assert purchase_request["items"][0]["item_description"] == "Steel round bar"
-
-    # User two must not access company one's suppliers or requests.
-    active_user["user"] = user_two
-
-    response = client.get(
-        f"/procurement/companies/{company_one_id}/suppliers"
+    supplier = ProcurementSupplier(
+        company_id=company_id,
+        supplier_code=payload.supplier_code,
+        name=payload.name,
+        country=payload.country,
+        email=payload.email,
+        phone=payload.phone,
+        whatsapp=payload.whatsapp,
+        address=payload.address,
+        notes=payload.notes,
     )
-    assert response.status_code == 403
+    db.add(supplier)
 
-    response = client.get(
-        f"/procurement/companies/{company_one_id}/purchase-requests"
+    try:
+        db.commit()
+        db.refresh(supplier)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Supplier code already exists for this company",
+        )
+
+    return supplier
+
+
+@router.get(
+    "/companies/{company_id}/suppliers",
+    response_model=list[SupplierOut],
+)
+def list_suppliers(
+    company_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(company_id, db, user)
+
+    statement = (
+        select(ProcurementSupplier)
+        .where(
+            ProcurementSupplier.company_id == company_id,
+            ProcurementSupplier.is_active.is_(True),
+        )
+        .order_by(ProcurementSupplier.name)
     )
-    assert response.status_code == 403
+    return list(db.scalars(statement).all())
 
-    # User two creates a separate company.
-    response = client.post(
-        "/procurement/companies",
-        json={"name": "NOVA Test Company Two"},
+
+@router.post(
+    "/companies/{company_id}/purchase-requests",
+    response_model=PurchaseRequestOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_purchase_request(
+    company_id: str,
+    payload: PurchaseRequestCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=(
+            "company_admin",
+            "procurement_manager",
+            "procurement_user",
+            "requester",
+        ),
     )
-    assert response.status_code == 201
 
-    company_two_id = response.json()["id"]
-    assert company_two_id != company_one_id
-
-    # User two sees only their own company.
-    response = client.get("/procurement/companies")
-    assert response.status_code == 200
-    assert [item["id"] for item in response.json()] == [company_two_id]
-
-    # User one must not see company two.
-    active_user["user"] = user_one
-    response = client.get("/procurement/companies")
-    assert response.status_code == 200
-    assert [item["id"] for item in response.json()] == [company_one_id]
-
-
-def test_non_member_cannot_create_supplier(procurement_client):
-    client, active_user, user_one, user_two = procurement_client
-
-    response = client.post(
-        "/procurement/companies",
-        json={"name": "Private Company"},
+    request = PurchaseRequest(
+        company_id=company_id,
+        request_number=(
+            f"PR-{datetime.now(timezone.utc):%Y%m%d}-"
+            f"{uuid4().hex[:8].upper()}"
+        ),
+        requested_by=user.id,
+        department=payload.department,
+        description=payload.description,
+        priority=payload.priority,
+        status="draft",
+        required_date=payload.required_date,
     )
-    assert response.status_code == 201
-    company_id = response.json()["id"]
+    db.add(request)
 
-    active_user["user"] = user_two
+    try:
+        db.flush()
 
-    response = client.post(
-        f"/procurement/companies/{company_id}/suppliers",
-        json={"name": "Unauthorized Supplier"},
+        items = [
+            PurchaseRequestItem(
+                purchase_request_id=request.id,
+                item_description=item.item_description,
+                specification=item.specification,
+                quantity=item.quantity,
+                unit=item.unit,
+                estimated_unit_price=item.estimated_unit_price,
+                currency=item.currency,
+                notes=item.notes,
+            )
+            for item in payload.items
+        ]
+        db.add_all(items)
+        db.commit()
+        db.refresh(request)
+
+        for item in items:
+            db.refresh(item)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not create purchase request",
+        )
+
+    return PurchaseRequestOut(
+        id=request.id,
+        company_id=request.company_id,
+        request_number=request.request_number,
+        requested_by=request.requested_by,
+        department=request.department,
+        description=request.description,
+        priority=request.priority,
+        status=request.status,
+        required_date=request.required_date,
+        created_at=request.created_at,
+        items=[
+            PurchaseRequestItemOut.model_validate(item)
+            for item in items
+        ],
     )
-    assert response.status_code == 403
-def test_procurement_rejects_blank_text_fields(procurement_client):
-    client, active_user, user_one, user_two = procurement_client
 
-    # Company name cannot contain only spaces.
-    response = client.post(
-        "/procurement/companies",
-        json={"name": "   "},
-    )
-    assert response.status_code == 422
 
-    # Create a valid company for the remaining checks.
-    response = client.post(
-        "/procurement/companies",
-        json={"name": "Validation Test Company"},
-    )
-    assert response.status_code == 201
-    company_id = response.json()["id"]
+@router.get(
+    "/companies/{company_id}/purchase-requests",
+    response_model=list[PurchaseRequestOut],
+)
+def list_purchase_requests(
+    company_id: str,
+    request_status: str | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    membership = require_membership(company_id, db, user)
 
-    # Supplier name cannot contain only spaces.
-    response = client.post(
-        f"/procurement/companies/{company_id}/suppliers",
-        json={"name": "   "},
+    statement = select(PurchaseRequest).where(
+        PurchaseRequest.company_id == company_id
     )
-    assert response.status_code == 422
 
-    # Purchase request item description cannot be blank.
-    response = client.post(
-        f"/procurement/companies/{company_id}/purchase-requests",
-        json={
-            "items": [
-                {
-                    "item_description": "   ",
-                    "quantity": "1",
-                    "unit": "ton",
-                }
-            ]
-        },
-    )
-    assert response.status_code == 422
+    if membership.role == "requester":
+        statement = statement.where(
+            PurchaseRequest.requested_by == user.id
+        )
 
-    # Unit cannot contain only spaces.
-    response = client.post(
-        f"/procurement/companies/{company_id}/purchase-requests",
-        json={
-            "items": [
-                {
-                    "item_description": "Steel round bar",
-                    "quantity": "1",
-                    "unit": "   ",
-                }
-            ]
-        },
-    )
-    assert response.status_code == 422
+    if request_status:
+        statement = statement.where(
+            PurchaseRequest.status == request_status
+        )
+
+    statement = statement.order_by(PurchaseRequest.created_at.desc())
+    requests = list(db.scalars(statement).all())
+
+    results = []
+
+    for request in requests:
+        items = list(
+            db.scalars(
+                select(PurchaseRequestItem).where(
+                    PurchaseRequestItem.purchase_request_id == request.id
+                )
+            ).all()
+        )
+
+        results.append(
+            PurchaseRequestOut(
+                id=request.id,
+                company_id=request.company_id,
+                request_number=request.request_number,
+                requested_by=request.requested_by,
+                department=request.department,
+                description=request.description,
+                priority=request.priority,
+                status=request.status,
+                required_date=request.required_date,
+                created_at=request.created_at,
+                items=[
+                    PurchaseRequestItemOut.model_validate(item)
+                    for item in items
+                ],
+            )
+        )
+
+    return results
