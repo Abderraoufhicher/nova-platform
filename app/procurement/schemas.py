@@ -1,3 +1,4 @@
+
 """Validated API schemas for NOVA procurement."""
 
 from datetime import datetime
@@ -93,6 +94,65 @@ class SupplierOut(BaseModel):
     created_at: datetime
 
 
+class SupplierContactCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=150)
+    job_title: str | None = Field(default=None, max_length=100)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+    is_primary: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def clean_contact_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Contact name must contain at least 2 characters")
+        return value
+
+    @field_validator("job_title", "email", "phone")
+    @classmethod
+    def clean_contact_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+
+class SupplierContactUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=150)
+    job_title: str | None = Field(default=None, max_length=100)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+    is_primary: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_updated_contact_name(cls, value):
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Contact name must contain at least 2 characters")
+        return value
+
+    @field_validator("job_title", "email", "phone")
+    @classmethod
+    def clean_updated_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+
+class SupplierContactOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    supplier_id: str
+    name: str
+    job_title: str | None
+    email: str | None
+    phone: str | None
+    is_primary: bool
+    created_at: datetime
+
+
 class PurchaseRequestItemCreate(BaseModel):
     item_description: str = Field(min_length=2, max_length=5000)
     specification: str | None = None
@@ -173,7 +233,6 @@ class PurchaseRequestOut(BaseModel):
     created_at: datetime
     items: list[PurchaseRequestItemOut]
 
-# Company membership and role management
 
 MembershipRole = Literal[
     "company_admin",
