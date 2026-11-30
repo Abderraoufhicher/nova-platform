@@ -172,3 +172,33 @@ class PurchaseRequestOut(BaseModel):
     required_date: datetime | None
     created_at: datetime
     items: list[PurchaseRequestItemOut]
+
+# Company membership and role management
+
+MembershipRole = Literal[
+    "company_admin",
+    "procurement_manager",
+    "procurement_user",
+    "requester",
+    "viewer",
+]
+
+
+class MembershipCreate(BaseModel):
+    user_id: int = Field(gt=0)
+    role: MembershipRole = "requester"
+
+
+class MembershipRoleUpdate(BaseModel):
+    role: MembershipRole
+
+
+class MembershipOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    user_id: int
+    role: MembershipRole
+    is_active: bool
+    created_at: datetime
