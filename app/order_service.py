@@ -103,7 +103,6 @@ def create_order_transaction(
                 f"Insufficient stock for {product.name}",
             )
 
-        # Synchronize the already-loaded ORM object with the SQL update.
         product.stock_qty -= qty
 
     order = Order(
@@ -147,6 +146,13 @@ def update_order_status_transaction(
     if order is None:
         raise OrderServiceError(404, "Order not found")
 
+    # Repeated cancellation must return a conflict.
+    if order.status == "cancelled" and new_status == "cancelled":
+        raise OrderServiceError(
+            409,
+            "Invalid order transition: cancelled to cancelled",
+        )
+
     store = db.get(Store, order.store_id)
 
     if user.role == "admin":
@@ -160,13 +166,7 @@ def update_order_status_transaction(
         if order.client_id != user.id:
             raise OrderServiceError(403, "Not your order")
 
-        if order.status != "pending":
-            raise OrderServiceError(
-                403,
-                "Clients may only cancel their pending orders",
-            )
-
-        if new_status != "cancelled":
+        if order.status != "pending" or new_status != "cancelled":
             raise OrderServiceError(
                 403,
                 "Clients may only cancel their pending orders",
