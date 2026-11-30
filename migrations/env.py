@@ -12,6 +12,7 @@ from app.db import Base
 # Import all models so SQLAlchemy registers every table.
 from app import models as legacy_models  # noqa: F401
 from app.procurement import models as procurement_models  # noqa: F401
+from app.procurement import award_models  # noqa: F401
 
 
 config = context.config
