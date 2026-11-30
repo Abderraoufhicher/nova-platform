@@ -294,3 +294,90 @@ class MembershipOut(BaseModel):
     role: MembershipRole
     is_active: bool
     created_at: datetime
+
+
+class ProcurementRFQCreate(BaseModel):
+    purchase_request_id: str
+    title: str = Field(min_length=2, max_length=250)
+    description: str | None = None
+    currency: str = Field(default="AED", min_length=3, max_length=3)
+    delivery_location: str | None = None
+    delivery_terms: str | None = None
+    payment_terms: str | None = None
+    closing_at: datetime | None = None
+    supplier_ids: list[str] = Field(min_length=1, max_length=100)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("RFQ title must contain at least 2 characters")
+        return value
+
+    @field_validator("currency")
+    @classmethod
+    def uppercase_rfq_currency(cls, value: str) -> str:
+        return value.strip().upper()
+
+    @field_validator("supplier_ids")
+    @classmethod
+    def validate_supplier_ids(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value]
+        if any(not item for item in cleaned):
+            raise ValueError("Supplier IDs cannot be blank")
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError("Duplicate supplier IDs are not allowed")
+        return cleaned
+
+
+class ProcurementRFQItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rfq_id: str
+    source_purchase_request_item_id: str | None
+    item_description: str
+    specification: str | None
+    quantity: Decimal
+    unit: str
+    currency: str
+    notes: str | None
+
+
+class ProcurementRFQSupplierOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    rfq_id: str
+    supplier_id: str
+    contact_id: str | None
+    invitation_status: str
+    communication_channel: str
+    invited_at: datetime | None
+    responded_at: datetime | None
+    notes: str | None
+    created_at: datetime
+
+
+class ProcurementRFQOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    purchase_request_id: str
+    rfq_number: str
+    title: str
+    description: str | None
+    status: str
+    currency: str
+    delivery_location: str | None
+    delivery_terms: str | None
+    payment_terms: str | None
+    closing_at: datetime | None
+    issued_at: datetime | None
+    created_by: int
+    created_at: datetime
+    updated_at: datetime
+    items: list[ProcurementRFQItemOut] = []
+    suppliers: list[ProcurementRFQSupplierOut] = []
