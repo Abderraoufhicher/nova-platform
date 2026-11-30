@@ -100,13 +100,19 @@ def get_rfq_or_404(
     db: Session,
     company_id: str,
     rfq_id: str,
+    for_update: bool = False,
 ) -> ProcurementRFQ:
-    rfq = db.scalar(
-        select(ProcurementRFQ).where(
-            ProcurementRFQ.id == rfq_id,
-            ProcurementRFQ.company_id == company_id,
-        )
+    """Fetch an RFQ scoped to its company, optionally locking its row."""
+
+    statement = select(ProcurementRFQ).where(
+        ProcurementRFQ.id == rfq_id,
+        ProcurementRFQ.company_id == company_id,
     )
+
+    if for_update:
+        statement = statement.with_for_update()
+
+    rfq = db.scalar(statement)
 
     if rfq is None:
         raise HTTPException(
@@ -351,7 +357,14 @@ def issue_rfq(
     user: User = Depends(get_current_user),
 ):
     require_company_access(db, company_id, user, write=True)
-    rfq = get_rfq_or_404(db, company_id, rfq_id)
+
+    # Serialize concurrent state transitions for this RFQ.
+    rfq = get_rfq_or_404(
+        db,
+        company_id,
+        rfq_id,
+        for_update=True,
+    )
 
     if rfq.status != "draft":
         raise HTTPException(
@@ -399,7 +412,14 @@ def close_rfq(
     user: User = Depends(get_current_user),
 ):
     require_company_access(db, company_id, user, write=True)
-    rfq = get_rfq_or_404(db, company_id, rfq_id)
+
+    # Lock the RFQ before checking and changing its status.
+    rfq = get_rfq_or_404(
+        db,
+        company_id,
+        rfq_id,
+        for_update=True,
+    )
 
     if rfq.status != "issued":
         raise HTTPException(
