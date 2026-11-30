@@ -128,7 +128,22 @@ def clear_primary_contact(
     db: Session,
     supplier_id: str,
 ) -> None:
-    """Ensure that a supplier has at most one primary contact."""
+    """Lock the supplier and clear its current primary contact."""
+
+    # Lock the parent supplier row first.
+    # Concurrent requests for the same supplier must wait here.
+    supplier = db.scalar(
+        select(ProcurementSupplier)
+        .where(ProcurementSupplier.id == supplier_id)
+        .with_for_update()
+    )
+
+    if supplier is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Supplier not found",
+        )
+
     contacts = db.scalars(
         select(SupplierContact).where(
             SupplierContact.supplier_id == supplier_id,
