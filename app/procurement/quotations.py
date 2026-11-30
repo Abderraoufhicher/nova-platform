@@ -733,3 +733,6 @@ def compare_quotations(
         ),
         "results": results,
     }
+from app.procurement.awards import router as awards_router
+
+router.include_router(awards_router)
