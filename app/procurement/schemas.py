@@ -13,15 +13,24 @@ class CompanyCreate(BaseModel):
     country: str = Field(default="AE", min_length=2, max_length=2)
     currency: str = Field(default="AED", min_length=3, max_length=3)
 
-    @field_validator("name", "legal_name")
+    @field_validator("name")
     @classmethod
-    def clean_names(cls, value):
-        return value.strip() if value else value
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Company name must contain at least 2 characters")
+        return value
+
+    @field_validator("legal_name")
+    @classmethod
+    def clean_legal_name(cls, value):
+        value = value.strip() if value else None
+        return value or None
 
     @field_validator("country", "currency")
     @classmethod
     def uppercase_codes(cls, value: str) -> str:
-        return value.upper()
+        return value.strip().upper()
 
 
 class CompanyOut(BaseModel):
@@ -46,15 +55,25 @@ class SupplierCreate(BaseModel):
     address: str | None = None
     notes: str | None = None
 
-    @field_validator("name", "supplier_code", "email", "phone", "whatsapp")
+    @field_validator("name")
     @classmethod
-    def clean_text(cls, value):
-        return value.strip() if value else value
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Supplier name must contain at least 2 characters")
+        return value
+
+    @field_validator("supplier_code", "email", "phone", "whatsapp")
+    @classmethod
+    def clean_optional_text(cls, value):
+        value = value.strip() if value else None
+        return value or None
 
     @field_validator("country")
     @classmethod
     def uppercase_country(cls, value):
-        return value.upper() if value else value
+        value = value.strip().upper() if value else None
+        return value or None
 
 
 class SupplierOut(BaseModel):
@@ -88,15 +107,26 @@ class PurchaseRequestItemCreate(BaseModel):
     currency: str = Field(default="AED", min_length=3, max_length=3)
     notes: str | None = None
 
-    @field_validator("item_description", "unit")
+    @field_validator("item_description")
     @classmethod
-    def clean_required_text(cls, value: str) -> str:
-        return value.strip()
+    def clean_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Item description must contain at least 2 characters")
+        return value
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Unit cannot be empty")
+        return value
 
     @field_validator("currency")
     @classmethod
     def uppercase_currency(cls, value: str) -> str:
-        return value.upper()
+        return value.strip().upper()
 
 
 class PurchaseRequestCreate(BaseModel):
@@ -112,7 +142,8 @@ class PurchaseRequestCreate(BaseModel):
     @field_validator("department")
     @classmethod
     def clean_department(cls, value):
-        return value.strip() if value else value
+        value = value.strip() if value else None
+        return value or None
 
 
 class PurchaseRequestItemOut(BaseModel):
