@@ -1,5 +1,8 @@
-```python
+
 """API tests for NOVA supplier quotations."""
+
+from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,6 +77,22 @@ def quotation_client():
         engine.dispose()
 
 
+def add_membership(active_user, company_id, user_id, role):
+    SessionFactory = active_user["session_factory"]
+
+    with SessionFactory() as db:
+        membership = CompanyMembership(
+            company_id=company_id,
+            user_id=user_id,
+            role=role,
+            is_active=True,
+        )
+        db.add(membership)
+        db.commit()
+        db.refresh(membership)
+        return membership.id
+
+
 def prepare_issued_rfq(client):
     company_response = client.post(
         "/procurement/companies",
@@ -135,20 +154,20 @@ def prepare_issued_rfq(client):
     assert rfq_response.status_code == 201
     rfq = rfq_response.json()
 
+    assert len(rfq["items"]) == 1
+    assert len(rfq["suppliers"]) == 1
+
     issue_response = client.post(
         f"/procurement/companies/{company_id}/rfqs/{rfq['id']}/issue"
     )
     assert issue_response.status_code == 200
 
-    rfq_item = rfq["items"][0]
-    invitation = rfq["suppliers"][0]
-
     return {
         "company_id": company_id,
         "supplier": supplier,
         "rfq": rfq,
-        "rfq_item": rfq_item,
-        "invitation": invitation,
+        "rfq_item": rfq["items"][0],
+        "invitation": rfq["suppliers"][0],
     }
 
 
@@ -157,6 +176,13 @@ def quotation_url(data):
         f"/procurement/companies/{data['company_id']}"
         f"/rfqs/{data['rfq']['id']}"
         f"/suppliers/{data['invitation']['id']}/quotation"
+    )
+
+
+def quotations_list_url(data):
+    return (
+        f"/procurement/companies/{data['company_id']}"
+        f"/rfqs/{data['rfq']['id']}/quotations"
     )
 
 
@@ -199,4 +225,132 @@ def test_create_quotation_calculates_totals_and_returns_items(
     assert response.status_code == 201
     result = response.json()
 
-    assert
+    assert result["quotation_number"] == "SUP-QUOT-001"
+    assert result["currency"] == "AED"
+    assert Decimal(str(result["subtotal"])) == Decimal("250")
+    assert Decimal(str(result["tax_amount"])) == Decimal("5")
+    assert Decimal(str(result["discount_amount"])) == Decimal("2")
+    assert Decimal(str(result["total_amount"])) == Decimal("253")
+    assert result["delivery_days"] == 7
+    assert len(result["items"]) == 1
+    assert Decimal(str(result["items"][0]["line_total"])) == Decimal("250")
+
+
+def test_duplicate_quotation_is_rejected(quotation_client):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+    payload = quotation_payload(data)
+
+    first = client.post(quotation_url(data), json=payload)
+    assert first.status_code == 201
+
+    second = client.post(quotation_url(data), json=payload)
+    assert second.status_code == 409
+
+
+def test_quotation_rejects_item_not_belonging_to_rfq(
+    quotation_client,
+):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+    payload = quotation_payload(data)
+
+    payload["items"][0]["rfq_item_id"] = str(uuid4())
+
+    response = client.post(
+        quotation_url(data),
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
+def test_quotation_rejects_currency_different_from_rfq(
+    quotation_client,
+):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+    payload = quotation_payload(data)
+
+    payload["currency"] = "USD"
+
+    response = client.post(
+        quotation_url(data),
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
+def test_non_member_cannot_submit_quotation(quotation_client):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+
+    active_user["user"] = user_two
+
+    response = client.post(
+        quotation_url(data),
+        json=quotation_payload(data),
+    )
+
+    assert response.status_code == 403
+
+
+def test_viewer_can_read_quotations_but_cannot_submit(
+    quotation_client,
+):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+
+    created = client.post(
+        quotation_url(data),
+        json=quotation_payload(data),
+    )
+    assert created.status_code == 201
+    quotation_id = created.json()["id"]
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_two.id,
+        "viewer",
+    )
+    active_user["user"] = user_two
+
+    listing = client.get(quotations_list_url(data))
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+
+    detail = client.get(
+        f"{quotations_list_url(data)}/{quotation_id}"
+    )
+    assert detail.status_code == 200
+    assert detail.json()["id"] == quotation_id
+
+    denied = client.post(
+        quotation_url(data),
+        json=quotation_payload(data),
+    )
+    assert denied.status_code == 403
+
+
+def test_quotation_detail_cannot_be_read_from_another_rfq(
+    quotation_client,
+):
+    client, active_user, user_one, user_two = quotation_client
+    data = prepare_issued_rfq(client)
+
+    created = client.post(
+        quotation_url(data),
+        json=quotation_payload(data),
+    )
+    assert created.status_code == 201
+    quotation_id = created.json()["id"]
+
+    other_rfq = prepare_issued_rfq(client)
+
+    response = client.get(
+        f"{quotations_list_url(other_rfq)}/{quotation_id}"
+    )
+
+    assert response.status_code == 404
