@@ -186,8 +186,17 @@ def list_suppliers(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    require_membership(company_id, db, user)
-
+require_membership(
+    company_id,
+    db,
+    user,
+    allowed_roles=(
+        "company_admin",
+        "procurement_manager",
+        "procurement_user",
+        "requester",
+    ),
+)
     statement = (
         select(ProcurementSupplier)
         .where(
@@ -210,8 +219,11 @@ def create_purchase_request(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    require_membership(company_id, db, user)
-
+membership = require_membership(company_id, db, user)
+if membership.role == "requester":
+    statement = statement.where(
+        PurchaseRequest.requested_by == user.id
+    )
     request = PurchaseRequest(
         company_id=company_id,
         request_number=(
