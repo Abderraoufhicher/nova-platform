@@ -1,6 +1,8 @@
+
 """Award decision and immutable audit models for NOVA procurement."""
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -29,8 +31,6 @@ class ProcurementAwardDecision(Base):
     __tablename__ = "procurement_award_decisions"
 
     __table_args__ = (
-        # One decision lifecycle per RFQ. Rejected decisions must be
-        # resolved administratively rather than silently duplicated.
         UniqueConstraint(
             "rfq_id",
             name="uq_procurement_award_decision_rfq",
@@ -38,77 +38,42 @@ class ProcurementAwardDecision(Base):
     )
 
     id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=generate_award_id,
+        String(36), primary_key=True, default=generate_award_id
     )
     company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id"),
-        nullable=False,
-        index=True,
+        ForeignKey("companies.id"), nullable=False, index=True
     )
     rfq_id: Mapped[str] = mapped_column(
-        ForeignKey("procurement_rfqs.id"),
-        nullable=False,
-        index=True,
+        ForeignKey("procurement_rfqs.id"), nullable=False, index=True
     )
     quotation_id: Mapped[str] = mapped_column(
-        ForeignKey("procurement_quotations.id"),
-        nullable=False,
-        index=True,
+        ForeignKey("procurement_quotations.id"), nullable=False, index=True
     )
     supplier_id: Mapped[str] = mapped_column(
-        ForeignKey("procurement_suppliers.id"),
-        nullable=False,
-        index=True,
+        ForeignKey("procurement_suppliers.id"), nullable=False, index=True
     )
-
     status: Mapped[str] = mapped_column(
-        String(30),
-        default="pending_approval",
-        nullable=False,
-        index=True,
+        String(30), default="pending_approval", nullable=False, index=True
     )
-
-    currency: Mapped[str] = mapped_column(
-        String(3),
-        nullable=False,
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    awarded_amount: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False
     )
-    awarded_amount: Mapped[object] = mapped_column(
-        Numeric(18, 4),
-        nullable=False,
-    )
-
-    selection_reason: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-    )
+    selection_reason: Mapped[str] = mapped_column(Text, nullable=False)
     decision_notes: Mapped[str | None] = mapped_column(Text)
-
-    # Snapshot of the selected quotation and the comparison evidence
-    # supplied at decision time. Supplier text remains untrusted data.
-    decision_snapshot: Mapped[dict] = mapped_column(
-        JSON,
-        nullable=False,
-    )
+    decision_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
 
     created_by: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=False,
+        ForeignKey("users.id"), nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=award_utc_now,
-        nullable=False,
+        DateTime(timezone=True), default=award_utc_now, nullable=False
     )
-
     reviewed_by: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=True,
+        ForeignKey("users.id"), nullable=True
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
+        DateTime(timezone=True), nullable=True
     )
     review_comment: Mapped[str | None] = mapped_column(Text)
 
@@ -117,9 +82,7 @@ class ProcurementAwardAudit(Base):
     __tablename__ = "procurement_award_audits"
 
     id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=generate_award_id,
+        String(36), primary_key=True, default=generate_award_id
     )
     decision_id: Mapped[str] = mapped_column(
         ForeignKey("procurement_award_decisions.id"),
@@ -127,30 +90,15 @@ class ProcurementAwardAudit(Base):
         index=True,
     )
     company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id"),
-        nullable=False,
-        index=True,
+        ForeignKey("companies.id"), nullable=False, index=True
     )
     actor_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=False,
+        ForeignKey("users.id"), nullable=False
     )
-
-    action: Mapped[str] = mapped_column(
-        String(40),
-        nullable=False,
-    )
-    reason: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-    )
-
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
     before_state: Mapped[dict | None] = mapped_column(JSON)
-    after_state: Mapped[dict] = mapped_column(
-        JSON,
-        nullable=False,
-    )
-
+    after_state: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=award_utc_now,
