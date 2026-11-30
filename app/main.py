@@ -1,4 +1,3 @@
-
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
@@ -13,7 +12,6 @@ from app.procurement.rfq_router import router as rfq_router
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.models import Order, Product, Store, User
-from app.procurement import models as procurement_models
 from app.order_service import (
     OrderServiceError,
     create_order_transaction,
@@ -94,7 +92,6 @@ def login(
     client_ip = request.client.host if request.client else "unknown"
     ip_key = f"ip:{client_ip}"
 
-    # Atomic consume before password verification closes the parallel-request race.
     check_login_rate_limit([phone_key, ip_key])
 
     user = db.scalar(
@@ -243,18 +240,33 @@ def create_order(
     db: Session = Depends(get_db),
 ):
     try:
-        return create_order_transaction(
+        order = create_order_transaction(
             db,
             user,
             data.store_id,
             data.note,
             data.items,
         )
+
+        # Build the complete response while the transaction and session
+        # are still active. This also loads the order items relationship.
+        response = OrderOut.model_validate(order)
+
+        # Persist the order and inventory reservation together.
+        db.commit()
+
+        return response
+
     except OrderServiceError as error:
+        db.rollback()
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
         )
+
+    except Exception:
+        db.rollback()
+        raise
 
 
 @app.get("/orders", response_model=list[OrderOut])
@@ -291,17 +303,30 @@ def update_status(
     db: Session = Depends(get_db),
 ):
     try:
-        return update_order_status_transaction(
+        order = update_order_status_transaction(
             db,
             order_id,
             user,
             data.status,
         )
+
+        response = OrderOut.model_validate(order)
+
+        # Status change and inventory restoration are committed together.
+        db.commit()
+
+        return response
+
     except OrderServiceError as error:
+        db.rollback()
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
         )
+
+    except Exception:
+        db.rollback()
+        raise
 
 
 @app.get("/admin/stores", response_model=list[StoreOut])
