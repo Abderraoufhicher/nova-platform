@@ -201,10 +201,25 @@ def quotation_payload(data, quotation_number, price, delivery_days):
 def submit_two_quotations(client, data):
     created = []
 
-    for invitation, number, price, delivery in (
-        (data["invitations"][0], "ALPHA-001", 100, 5),
-        (data["invitations"][1], "BETA-001", 90, 10),
-    ):
+    supplier_by_code = {
+        supplier["supplier_code"]: supplier
+        for supplier in data["suppliers"]
+    }
+
+    invitation_by_supplier_id = {
+        invitation["supplier_id"]: invitation
+        for invitation in data["invitations"]
+    }
+
+    submissions = (
+        ("CMP-SUP-001", "ALPHA-001", 100, 5),
+        ("CMP-SUP-002", "BETA-001", 90, 10),
+    )
+
+    for supplier_code, number, price, delivery in submissions:
+        supplier = supplier_by_code[supplier_code]
+        invitation = invitation_by_supplier_id[supplier["id"]]
+
         url = (
             f"/procurement/companies/{data['company_id']}"
             f"/rfqs/{data['rfq']['id']}"
@@ -220,6 +235,7 @@ def submit_two_quotations(client, data):
                 delivery,
             ),
         )
+
         assert response.status_code == 201
         created.append(response.json())
 
