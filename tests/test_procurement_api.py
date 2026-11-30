@@ -130,6 +130,13 @@ def contacts_url(company_id, supplier_id):
     )
 
 
+def supplier_url(company_id, supplier_id):
+    return (
+        f"/procurement/companies/{company_id}"
+        f"/suppliers/{supplier_id}"
+    )
+
+
 def purchase_request_payload(description="Test purchase"):
     return {
         "department": "Procurement",
@@ -732,3 +739,244 @@ def test_requester_can_read_supplier_contacts_but_cannot_create(
         name="Requester Unauthorized Contact",
     )
     assert denied.status_code == 403
+
+
+def test_supplier_can_be_updated_by_procurement_user(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    supplier = create_supplier(client, company["id"]).json()
+
+    response = client.patch(
+        supplier_url(company["id"], supplier["id"]),
+        json={
+            "name": "Updated Steel Supplier",
+            "email": "updated@example.com",
+            "country": "sa",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Updated Steel Supplier"
+    assert response.json()["email"] == "updated@example.com"
+    assert response.json()["country"] == "SA"
+    assert response.json()["phone"] == "+971500000003"
+
+
+def test_supplier_update_rejects_empty_payload_and_null_name(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    supplier = create_supplier(client, company["id"]).json()
+    url = supplier_url(company["id"], supplier["id"])
+
+    empty = client.patch(url, json={})
+    assert empty.status_code == 422
+
+    null_name = client.patch(url, json={"name": None})
+    assert null_name.status_code == 422
+
+    blank_name = client.patch(url, json={"name": "   "})
+    assert blank_name.status_code == 422
+
+
+def test_viewer_cannot_update_or_deactivate_supplier(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    supplier = create_supplier(client, company["id"]).json()
+
+    add_membership(
+        active_user,
+        company["id"],
+        user_two.id,
+        "viewer",
+    )
+    active_user["user"] = user_two
+
+    update = client.patch(
+        supplier_url(company["id"], supplier["id"]),
+        json={"name": "Unauthorized"},
+    )
+    assert update.status_code == 403
+
+    deactivate = client.patch(
+        supplier_url(company["id"], supplier["id"]) + "/deactivate"
+    )
+    assert deactivate.status_code == 403
+
+
+def test_requester_cannot_update_or_deactivate_supplier(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    supplier = create_supplier(client, company["id"]).json()
+
+    add_membership(
+        active_user,
+        company["id"],
+        user_two.id,
+        "requester",
+    )
+    active_user["user"] = user_two
+
+    update = client.patch(
+        supplier_url(company["id"], supplier["id"]),
+        json={"name": "Unauthorized"},
+    )
+    assert update.status_code == 403
+
+    deactivate = client.patch(
+        supplier_url(company["id"], supplier["id"]) + "/deactivate"
+    )
+    assert deactivate.status_code == 403
+
+
+def test_supplier_cannot_be_updated_from_another_company(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    first_company = create_company(client)
+    supplier = create_supplier(
+        client,
+        first_company["id"],
+    ).json()
+
+    second_company_response = client.post(
+        "/procurement/companies",
+        json={"name": "Second NOVA Company"},
+    )
+    assert second_company_response.status_code == 201
+    second_company = second_company_response.json()
+
+    response = client.patch(
+        supplier_url(second_company["id"], supplier["id"]),
+        json={"name": "Cross Company Update"},
+    )
+    assert response.status_code == 404
+
+
+def test_supplier_deactivation_is_soft_and_excludes_supplier_from_list(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+
+    contact = create_contact(
+        client,
+        company_id,
+        supplier["id"],
+        name="Preserved Contact",
+    )
+    assert contact.status_code == 201
+
+    deactivate = client.patch(
+        supplier_url(company_id, supplier["id"]) + "/deactivate"
+    )
+    assert deactivate.status_code == 200
+    assert deactivate.json()["is_active"] is False
+
+    listed = client.get(
+        f"/procurement/companies/{company_id}/suppliers"
+    )
+    assert listed.status_code == 200
+    assert all(
+        item["id"] != supplier["id"]
+        for item in listed.json()
+    )
+
+    contacts = client.get(
+        contacts_url(company_id, supplier["id"])
+    )
+    assert contacts.status_code == 200
+    assert len(contacts.json()) == 1
+    assert contacts.json()[0]["name"] == "Preserved Contact"
+
+
+def test_inactive_supplier_can_be_reactivated(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+    url = supplier_url(company_id, supplier["id"])
+
+    deactivate = client.patch(url + "/deactivate")
+    assert deactivate.status_code == 200
+    assert deactivate.json()["is_active"] is False
+
+    reactivate = client.patch(url + "/reactivate")
+    assert reactivate.status_code == 200
+    assert reactivate.json()["is_active"] is True
+
+    listed = client.get(
+        f"/procurement/companies/{company_id}/suppliers"
+    )
+    assert listed.status_code == 200
+    assert any(
+        item["id"] == supplier["id"]
+        for item in listed.json()
+    )
+
+
+def test_inactive_supplier_rejects_new_contacts(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+
+    deactivate = client.patch(
+        supplier_url(company_id, supplier["id"]) + "/deactivate"
+    )
+    assert deactivate.status_code == 200
+
+    response = create_contact(
+        client,
+        company_id,
+        supplier["id"],
+        name="New Contact",
+    )
+    assert response.status_code == 409
+
+
+def test_supplier_code_conflict_is_reported_on_update(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+
+    company = create_company(client)
+    company_id = company["id"]
+
+    first = create_supplier(
+        client,
+        company_id,
+        "SUP-FIRST",
+    ).json()
+    second = create_supplier(
+        client,
+        company_id,
+        "SUP-SECOND",
+    ).json()
+
+    response = client.patch(
+        supplier_url(company_id, second["id"]),
+        json={"supplier_code": first["supplier_code"]},
+    )
+    assert response.status_code == 409
