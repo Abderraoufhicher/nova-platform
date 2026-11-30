@@ -17,6 +17,7 @@ from app.procurement.models import (
     ProcurementSupplier,
     PurchaseRequest,
     PurchaseRequestItem,
+    SupplierContact,
 )
 from app.procurement.schemas import (
     CompanyCreate,
@@ -24,12 +25,21 @@ from app.procurement.schemas import (
     PurchaseRequestCreate,
     PurchaseRequestItemOut,
     PurchaseRequestOut,
+    SupplierContactCreate,
+    SupplierContactOut,
+    SupplierContactUpdate,
     SupplierCreate,
     SupplierOut,
 )
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Procurement"])
+
+SUPPLIER_WRITE_ROLES = (
+    "company_admin",
+    "procurement_manager",
+    "procurement_user",
+)
 
 
 def require_membership(
@@ -67,6 +77,66 @@ def require_membership(
         )
 
     return membership
+
+
+def get_supplier_or_404(
+    db: Session,
+    company_id: str,
+    supplier_id: str,
+) -> ProcurementSupplier:
+    """Return a supplier only when it belongs to the requested company."""
+    supplier = db.scalar(
+        select(ProcurementSupplier).where(
+            ProcurementSupplier.id == supplier_id,
+            ProcurementSupplier.company_id == company_id,
+        )
+    )
+
+    if supplier is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Supplier not found",
+        )
+
+    return supplier
+
+
+def get_supplier_contact_or_404(
+    db: Session,
+    supplier_id: str,
+    contact_id: str,
+) -> SupplierContact:
+    """Return a contact only when it belongs to the requested supplier."""
+    contact = db.scalar(
+        select(SupplierContact).where(
+            SupplierContact.id == contact_id,
+            SupplierContact.supplier_id == supplier_id,
+        )
+    )
+
+    if contact is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Supplier contact not found",
+        )
+
+    return contact
+
+
+def clear_primary_contact(
+    db: Session,
+    supplier_id: str,
+) -> None:
+    """Ensure that a supplier has at most one primary contact."""
+    contacts = db.scalars(
+        select(SupplierContact).where(
+            SupplierContact.supplier_id == supplier_id,
+            SupplierContact.is_primary.is_(True),
+        )
+    ).all()
+
+    for contact in contacts:
+        contact.is_primary = False
 
 
 @router.post(
@@ -144,11 +214,7 @@ def create_supplier(
         company_id,
         db,
         user,
-        allowed_roles=(
-            "company_admin",
-            "procurement_manager",
-            "procurement_user",
-        ),
+        allowed_roles=SUPPLIER_WRITE_ROLES,
     )
 
     supplier = ProcurementSupplier(
@@ -197,6 +263,134 @@ def list_suppliers(
         .order_by(ProcurementSupplier.name)
     )
     return list(db.scalars(statement).all())
+
+
+@router.get(
+    "/companies/{company_id}/suppliers/{supplier_id}/contacts",
+    response_model=list[SupplierContactOut],
+)
+def list_supplier_contacts(
+    company_id: str,
+    supplier_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(company_id, db, user)
+    get_supplier_or_404(db, company_id, supplier_id)
+
+    statement = (
+        select(SupplierContact)
+        .where(SupplierContact.supplier_id == supplier_id)
+        .order_by(
+            SupplierContact.is_primary.desc(),
+            SupplierContact.name,
+        )
+    )
+    return list(db.scalars(statement).all())
+
+
+@router.post(
+    "/companies/{company_id}/suppliers/{supplier_id}/contacts",
+    response_model=SupplierContactOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_supplier_contact(
+    company_id: str,
+    supplier_id: str,
+    payload: SupplierContactCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=SUPPLIER_WRITE_ROLES,
+    )
+    get_supplier_or_404(db, company_id, supplier_id)
+
+    if payload.is_primary:
+        clear_primary_contact(db, supplier_id)
+
+    contact = SupplierContact(
+        supplier_id=supplier_id,
+        name=payload.name,
+        job_title=payload.job_title,
+        email=payload.email,
+        phone=payload.phone,
+        is_primary=payload.is_primary,
+    )
+    db.add(contact)
+
+    try:
+        db.commit()
+        db.refresh(contact)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not create supplier contact",
+        )
+
+    return contact
+
+
+@router.patch(
+    "/companies/{company_id}/suppliers/{supplier_id}/contacts/{contact_id}",
+    response_model=SupplierContactOut,
+)
+def update_supplier_contact(
+    company_id: str,
+    supplier_id: str,
+    contact_id: str,
+    payload: SupplierContactUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=SUPPLIER_WRITE_ROLES,
+    )
+    get_supplier_or_404(db, company_id, supplier_id)
+    contact = get_supplier_contact_or_404(
+        db,
+        supplier_id,
+        contact_id,
+    )
+
+    changes = payload.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="At least one field must be provided",
+        )
+
+    if "name" in changes and changes["name"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Contact name cannot be null",
+        )
+
+    if changes.get("is_primary") is True:
+        clear_primary_contact(db, supplier_id)
+
+    for field, value in changes.items():
+        setattr(contact, field, value)
+
+    try:
+        db.commit()
+        db.refresh(contact)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not update supplier contact",
+        )
+
+    return contact
 
 
 @router.post(
