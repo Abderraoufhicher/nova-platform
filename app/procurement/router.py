@@ -38,7 +38,7 @@ def require_membership(
     user: User,
     allowed_roles: tuple[str, ...] | None = None,
 ) -> CompanyMembership:
-    """Verify active company access and optionally restrict membership roles."""
+    """Verify active company access and optionally restrict roles."""
     company = db.get(Company, company_id)
     if company is None or not company.is_active:
         raise HTTPException(
@@ -53,6 +53,7 @@ def require_membership(
             CompanyMembership.is_active.is_(True),
         )
     )
+
     if membership is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -88,7 +89,6 @@ def create_company(
 
     try:
         db.flush()
-
         membership = CompanyMembership(
             company_id=company.id,
             user_id=user.id,
@@ -186,17 +186,8 @@ def list_suppliers(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-require_membership(
-    company_id,
-    db,
-    user,
-    allowed_roles=(
-        "company_admin",
-        "procurement_manager",
-        "procurement_user",
-        "requester",
-    ),
-)
+    require_membership(company_id, db, user)
+
     statement = (
         select(ProcurementSupplier)
         .where(
@@ -219,11 +210,18 @@ def create_purchase_request(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-membership = require_membership(company_id, db, user)
-if membership.role == "requester":
-    statement = statement.where(
-        PurchaseRequest.requested_by == user.id
+    require_membership(
+        company_id,
+        db,
+        user,
+        allowed_roles=(
+            "company_admin",
+            "procurement_manager",
+            "procurement_user",
+            "requester",
+        ),
     )
+
     request = PurchaseRequest(
         company_id=company_id,
         request_number=(
@@ -258,8 +256,10 @@ if membership.role == "requester":
         db.add_all(items)
         db.commit()
         db.refresh(request)
+
         for item in items:
             db.refresh(item)
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -295,11 +295,16 @@ def list_purchase_requests(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    require_membership(company_id, db, user)
+    membership = require_membership(company_id, db, user)
 
     statement = select(PurchaseRequest).where(
         PurchaseRequest.company_id == company_id
     )
+
+    if membership.role == "requester":
+        statement = statement.where(
+            PurchaseRequest.requested_by == user.id
+        )
 
     if request_status:
         statement = statement.where(
@@ -310,6 +315,7 @@ def list_purchase_requests(
     requests = list(db.scalars(statement).all())
 
     results = []
+
     for request in requests:
         items = list(
             db.scalars(
