@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool, StaticPool
 
 from app.db import Base
-from app.models import Order, OrderItem, Product, Store, User
+from app.models import Order, Product, Store, User
 from app.order_service import (
     OrderServiceError,
     create_order_transaction,
@@ -45,9 +45,15 @@ def db():
             )
             other = User(
                 phone="+33333333",
-                full_name="Other",
+                full_name="Other Client",
                 hashed_password="x",
                 role="client",
+            )
+            other_owner = User(
+                phone="+55555555",
+                full_name="Other Owner",
+                hashed_password="x",
+                role="store_owner",
             )
             admin = User(
                 phone="+44444444",
@@ -56,7 +62,7 @@ def db():
                 role="admin",
             )
 
-            session.add_all([client, owner, other, admin])
+            session.add_all([client, owner, other, other_owner, admin])
             session.flush()
 
             store = Store(
@@ -80,7 +86,16 @@ def db():
             session.add(product)
             session.commit()
 
-            yield session, client, owner, other, admin, store, product
+            yield (
+                session,
+                client,
+                owner,
+                other,
+                other_owner,
+                admin,
+                store,
+                product,
+            )
     finally:
         Base.metadata.drop_all(engine)
         engine.dispose()
@@ -110,7 +125,7 @@ def update_status(db, order_id, user, status):
 
 
 def test_create_order_reserves_stock_and_saves_price(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -134,7 +149,7 @@ def test_create_order_reserves_stock_and_saves_price(db):
 
 
 def test_duplicate_product_lines_are_combined(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -156,7 +171,7 @@ def test_duplicate_product_lines_are_combined(db):
 
 
 def test_insufficient_stock_does_not_create_order_or_deduct_stock(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     with pytest.raises(OrderServiceError) as error:
         create_order(
@@ -179,7 +194,7 @@ def test_insufficient_stock_does_not_create_order_or_deduct_stock(db):
 
 
 def test_product_from_another_store_is_rejected(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     with pytest.raises(OrderServiceError) as error:
         create_order(
@@ -198,7 +213,7 @@ def test_product_from_another_store_is_rejected(db):
 
 
 def test_unapproved_store_cannot_receive_orders(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     with session.begin():
         session.get(Store, store.id).is_approved = False
@@ -220,7 +235,7 @@ def test_unapproved_store_cannot_receive_orders(db):
 
 
 def test_cancellation_restores_stock_exactly_once(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -259,7 +274,7 @@ def test_cancellation_restores_stock_exactly_once(db):
 
 
 def test_owner_can_confirm_order(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -279,7 +294,7 @@ def test_owner_can_confirm_order(db):
 
 
 def test_client_cannot_cancel_confirmed_order(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -288,12 +303,7 @@ def test_client_cannot_cancel_confirmed_order(db):
         [OrderItemIn(product_id=product.id, qty=2)],
     )
 
-    update_status(
-        session,
-        order.id,
-        owner,
-        "confirmed",
-    )
+    update_status(session, order.id, owner, "confirmed")
 
     with pytest.raises(OrderServiceError) as error:
         update_status(
@@ -314,7 +324,7 @@ def test_client_cannot_cancel_confirmed_order(db):
 
 
 def test_other_client_cannot_cancel_order(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -335,7 +345,7 @@ def test_other_client_cannot_cancel_order(db):
 
 
 def test_other_store_owner_cannot_update_order(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -345,7 +355,7 @@ def test_other_store_owner_cannot_update_order(db):
     )
 
     another_store = Store(
-        owner_id=other.id,
+        owner_id=other_owner.id,
         name="Other Shop",
         city="City",
         phone="456",
@@ -359,7 +369,7 @@ def test_other_store_owner_cannot_update_order(db):
         update_status(
             session,
             order.id,
-            other,
+            other_owner,
             "confirmed",
         )
 
@@ -367,7 +377,7 @@ def test_other_store_owner_cannot_update_order(db):
 
 
 def test_admin_can_update_order(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -387,7 +397,7 @@ def test_admin_can_update_order(db):
 
 
 def test_invalid_status_transition_is_rejected(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     order = create_order(
         session,
@@ -408,7 +418,7 @@ def test_invalid_status_transition_is_rejected(db):
 
 
 def test_service_requires_caller_owned_transaction(db):
-    session, client, owner, other, admin, store, product = db
+    session, client, owner, other, other_owner, admin, store, product = db
 
     with pytest.raises(RuntimeError):
         create_order_transaction(
@@ -495,8 +505,6 @@ def test_postgres_concurrent_orders_never_oversell():
         pytest.skip("PostgreSQL integration test is not explicitly enabled")
 
     schema_name = f"nova_test_{uuid4().hex}"
-
-    # This connection is created only after all URL allowlist checks pass.
     admin_engine = create_engine(url, poolclass=NullPool)
 
     try:
@@ -569,10 +577,11 @@ def test_postgres_concurrent_orders_never_oversell():
 
             try:
                 with Session(test_engine) as session:
-                    user = session.get(User, client_id)
-                    barrier.wait(timeout=10)
-
+                    # Start the transaction before reading the user.
                     with session.begin():
+                        user = session.get(User, client_id)
+                        barrier.wait(timeout=10)
+
                         create_order_transaction(
                             session,
                             user,
