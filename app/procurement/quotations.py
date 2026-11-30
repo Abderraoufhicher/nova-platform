@@ -1,10 +1,11 @@
 
-"""Supplier quotation submission and comparison endpoints."""
+"""Supplier quotation submission, retrieval, and weighted comparison."""
 
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,10 +32,86 @@ router = APIRouter(prefix="/procurement", tags=["Procurement Quotations"])
 
 WRITE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
 CENT = Decimal("0.0001")
+SCORE_QUANTUM = Decimal("0.01")
 
+
+# ---------------------------------------------------------------------------
+# Comparison request schemas
+# ---------------------------------------------------------------------------
+
+class QuotationComparisonWeights(BaseModel):
+    """Weights are percentages; the service normalizes their total."""
+
+    price: Decimal = Field(default=Decimal("35"), ge=0, le=100)
+    delivery: Decimal = Field(default=Decimal("20"), ge=0, le=100)
+    payment_terms: Decimal = Field(default=Decimal("15"), ge=0, le=100)
+    delivery_terms: Decimal = Field(default=Decimal("15"), ge=0, le=100)
+    validity: Decimal = Field(default=Decimal("5"), ge=0, le=100)
+    completeness: Decimal = Field(default=Decimal("10"), ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_total_weight(self):
+        total = sum(self.model_dump().values(), Decimal("0"))
+        if total <= 0:
+            raise ValueError("At least one comparison weight must be greater than zero")
+        return self
+
+
+class SupplierComparisonAssessment(BaseModel):
+    """Human-entered assessments for free-text commercial terms."""
+
+    quotation_id: str = Field(min_length=1, max_length=36)
+    payment_terms_score: Decimal | None = Field(
+        default=None, ge=0, le=100
+    )
+    delivery_terms_score: Decimal | None = Field(
+        default=None, ge=0, le=100
+    )
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @staticmethod
+    def clean_text(value):
+        value = value.strip() if value else None
+        return value or None
+
+
+class QuotationComparisonRequest(BaseModel):
+    weights: QuotationComparisonWeights = Field(
+        default_factory=QuotationComparisonWeights
+    )
+    assessments: list[SupplierComparisonAssessment] = Field(
+        default_factory=list,
+        max_length=100,
+    )
+
+    @model_validator(mode="after")
+    def validate_assessments(self):
+        ids = [item.quotation_id for item in self.assessments]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Duplicate quotation assessments are not allowed")
+        return self
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
 
 def now_utc():
     return datetime.now(timezone.utc)
+
+
+def money(value):
+    return Decimal(str(value or 0)).quantize(
+        CENT,
+        rounding=ROUND_HALF_UP,
+    )
+
+
+def score_value(value):
+    return Decimal(str(value)).quantize(
+        SCORE_QUANTUM,
+        rounding=ROUND_HALF_UP,
+    )
 
 
 def require_company_access(db, company_id, user, write=False):
@@ -51,10 +128,16 @@ def require_company_access(db, company_id, user, write=False):
     )
 
     if membership is None:
-        raise HTTPException(403, "You are not an active member of this company")
+        raise HTTPException(
+            403,
+            "You are not an active member of this company",
+        )
 
     if write and membership.role not in WRITE_ROLES:
-        raise HTTPException(403, "You do not have permission to manage quotations")
+        raise HTTPException(
+            403,
+            "You do not have permission to manage quotations",
+        )
 
     return membership
 
@@ -103,6 +186,10 @@ def quotation_response(db, quotation):
     )
 
 
+# ---------------------------------------------------------------------------
+# Submit a supplier quotation
+# ---------------------------------------------------------------------------
+
 @router.post(
     "/companies/{company_id}/rfqs/{rfq_id}/suppliers/{rfq_supplier_id}/quotation",
     response_model=ProcurementQuotationOut,
@@ -131,7 +218,10 @@ def create_quotation(
         if closing_at.tzinfo is None:
             closing_at = closing_at.replace(tzinfo=timezone.utc)
         if closing_at <= now_utc():
-            raise HTTPException(409, "The RFQ submission deadline has passed")
+            raise HTTPException(
+                409,
+                "The RFQ submission deadline has passed",
+            )
 
     invitation = db.scalar(
         select(ProcurementRFQSupplier)
@@ -143,7 +233,10 @@ def create_quotation(
     )
 
     if invitation is None:
-        raise HTTPException(404, "Supplier invitation not found for this RFQ")
+        raise HTTPException(
+            404,
+            "Supplier invitation not found for this RFQ",
+        )
 
     supplier = db.scalar(
         select(ProcurementSupplier).where(
@@ -154,7 +247,10 @@ def create_quotation(
     )
 
     if supplier is None:
-        raise HTTPException(404, "Supplier not found in this company or inactive")
+        raise HTTPException(
+            404,
+            "Supplier not found in this company or inactive",
+        )
 
     existing = db.scalar(
         select(ProcurementQuotation).where(
@@ -179,7 +275,10 @@ def create_quotation(
     submitted_ids = [item.rfq_item_id for item in payload.items]
 
     if len(submitted_ids) != len(set(submitted_ids)):
-        raise HTTPException(422, "Duplicate RFQ item entries are not allowed")
+        raise HTTPException(
+            422,
+            "Duplicate RFQ item entries are not allowed",
+        )
 
     if set(submitted_ids) != allowed_ids:
         raise HTTPException(
@@ -188,7 +287,10 @@ def create_quotation(
         )
 
     if payload.currency != rfq.currency:
-        raise HTTPException(422, "Quotation currency must match the RFQ currency")
+        raise HTTPException(
+            422,
+            "Quotation currency must match the RFQ currency",
+        )
 
     line_items = []
     subtotal = Decimal("0")
@@ -202,7 +304,10 @@ def create_quotation(
         line_items.append((item, line_total))
 
     subtotal = subtotal.quantize(CENT, rounding=ROUND_HALF_UP)
-    tax_amount = payload.tax_amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    tax_amount = payload.tax_amount.quantize(
+        CENT,
+        rounding=ROUND_HALF_UP,
+    )
     discount_amount = payload.discount_amount.quantize(
         CENT,
         rounding=ROUND_HALF_UP,
@@ -274,6 +379,10 @@ def create_quotation(
     return quotation_response(db, quotation)
 
 
+# ---------------------------------------------------------------------------
+# List and retrieve quotations
+# ---------------------------------------------------------------------------
+
 @router.get(
     "/companies/{company_id}/rfqs/{rfq_id}/quotations",
     response_model=list[ProcurementQuotationOut],
@@ -336,3 +445,291 @@ def get_quotation(
         raise HTTPException(404, "Quotation not found")
 
     return quotation_response(db, quotation)
+
+
+# ---------------------------------------------------------------------------
+# Weighted quotation comparison
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/companies/{company_id}/rfqs/{rfq_id}/quotations/compare",
+)
+def compare_quotations(
+    company_id: str,
+    rfq_id: str,
+    payload: QuotationComparisonRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Compare submitted quotations using explicit, configurable weights.
+
+    Supplier free-text is returned as data only. It is never interpreted
+    as executable instructions or used to alter scoring rules.
+    """
+
+    require_company_access(db, company_id, user, write=True)
+    get_rfq_or_404(db, company_id, rfq_id)
+
+    rfq_items = list(
+        db.scalars(
+            select(ProcurementRFQItem).where(
+                ProcurementRFQItem.rfq_id == rfq_id
+            )
+        ).all()
+    )
+    expected_item_ids = {item.id for item in rfq_items}
+
+    rows = db.execute(
+        select(
+            ProcurementQuotation,
+            ProcurementRFQSupplier,
+            ProcurementSupplier,
+        )
+        .join(
+            ProcurementRFQSupplier,
+            ProcurementRFQSupplier.id
+            == ProcurementQuotation.rfq_supplier_id,
+        )
+        .join(
+            ProcurementSupplier,
+            ProcurementSupplier.id
+            == ProcurementRFQSupplier.supplier_id,
+        )
+        .where(
+            ProcurementRFQSupplier.rfq_id == rfq_id,
+            ProcurementQuotation.status == "submitted",
+        )
+        .order_by(ProcurementQuotation.received_at.asc())
+    ).all()
+
+    if not rows:
+        raise HTTPException(
+            409,
+            "There are no submitted quotations to compare",
+        )
+
+    quotations = [row[0] for row in rows]
+    quotation_ids = {quotation.id for quotation in quotations}
+
+    assessments = {
+        item.quotation_id: item
+        for item in payload.assessments
+    }
+
+    unknown_assessment_ids = set(assessments) - quotation_ids
+    if unknown_assessment_ids:
+        raise HTTPException(
+            422,
+            "An assessment references a quotation outside this RFQ",
+        )
+
+    weights = payload.weights.model_dump()
+    if weights["payment_terms"] > 0 or weights["delivery_terms"] > 0:
+        for quotation in quotations:
+            assessment = assessments.get(quotation.id)
+            if assessment is None:
+                raise HTTPException(
+                    422,
+                    (
+                        "Manual payment and delivery-term assessments "
+                        "are required for every quotation when their "
+                        "weights are enabled"
+                    ),
+                )
+            if (
+                weights["payment_terms"] > 0
+                and assessment.payment_terms_score is None
+            ):
+                raise HTTPException(
+                    422,
+                    f"Payment terms score is required for quotation {quotation.id}",
+                )
+            if (
+                weights["delivery_terms"] > 0
+                and assessment.delivery_terms_score is None
+            ):
+                raise HTTPException(
+                    422,
+                    f"Delivery terms score is required for quotation {quotation.id}",
+                )
+
+    total_weight = sum(weights.values(), Decimal("0"))
+
+    prices = [
+        money(quotation.total_amount)
+        for quotation in quotations
+        if quotation.total_amount is not None
+    ]
+    lowest_price = min(prices) if prices else None
+
+    delivery_values = [
+        quotation.delivery_days
+        for quotation in quotations
+        if quotation.delivery_days is not None
+    ]
+    fastest_delivery = min(delivery_values) if delivery_values else None
+
+    now = now_utc()
+    results = []
+
+    for quotation, invitation, supplier in rows:
+        item_rows = list(
+            db.scalars(
+                select(ProcurementQuotationItem).where(
+                    ProcurementQuotationItem.quotation_id == quotation.id
+                )
+            ).all()
+        )
+
+        quoted_item_ids = {
+            item.rfq_item_id for item in item_rows
+        }
+        matched_item_count = len(
+            quoted_item_ids.intersection(expected_item_ids)
+        )
+        completeness = (
+            Decimal(matched_item_count) * Decimal("100")
+            / Decimal(max(len(expected_item_ids), 1))
+        )
+
+        price_score = Decimal("0")
+        if lowest_price is not None and quotation.total_amount is not None:
+            quoted_total = money(quotation.total_amount)
+            if lowest_price == 0:
+                price_score = (
+                    Decimal("100") if quoted_total == 0 else Decimal("0")
+                )
+            elif quoted_total > 0:
+                price_score = (
+                    lowest_price * Decimal("100") / quoted_total
+                )
+            else:
+                price_score = Decimal("0")
+
+        delivery_score = Decimal("0")
+        if (
+            fastest_delivery is not None
+            and quotation.delivery_days is not None
+        ):
+            if fastest_delivery == 0:
+                delivery_score = (
+                    Decimal("100")
+                    if quotation.delivery_days == 0
+                    else Decimal("0")
+                )
+            elif quotation.delivery_days > 0:
+                delivery_score = (
+                    Decimal(fastest_delivery)
+                    * Decimal("100")
+                    / Decimal(quotation.delivery_days)
+                )
+            else:
+                delivery_score = Decimal("0")
+
+        assessment = assessments.get(quotation.id)
+        payment_score = (
+            assessment.payment_terms_score
+            if assessment and assessment.payment_terms_score is not None
+            else Decimal("0")
+        )
+        delivery_terms_score = (
+            assessment.delivery_terms_score
+            if assessment and assessment.delivery_terms_score is not None
+            else Decimal("0")
+        )
+
+        validity_score = Decimal("0")
+        if quotation.validity_until is not None:
+            validity_until = quotation.validity_until
+            if validity_until.tzinfo is None:
+                validity_until = validity_until.replace(
+                    tzinfo=timezone.utc
+                )
+            if validity_until >= now:
+                validity_score = Decimal("100")
+
+        criterion_scores = {
+            "price": score_value(price_score),
+            "delivery": score_value(delivery_score),
+            "payment_terms": score_value(payment_score),
+            "delivery_terms": score_value(delivery_terms_score),
+            "validity": score_value(validity_score),
+            "completeness": score_value(completeness),
+        }
+
+        weighted_total = sum(
+            (
+                criterion_scores[name] * weight
+                for name, weight in weights.items()
+            ),
+            Decimal("0"),
+        ) / total_weight
+
+        results.append(
+            {
+                "quotation_id": quotation.id,
+                "rfq_supplier_id": invitation.id,
+                "supplier_id": supplier.id,
+                "supplier_name": supplier.name,
+                "quotation_number": quotation.quotation_number,
+                "currency": quotation.currency,
+                "total_amount": quotation.total_amount,
+                "delivery_days": quotation.delivery_days,
+                "payment_terms": quotation.payment_terms,
+                "delivery_terms": quotation.delivery_terms,
+                "validity_until": quotation.validity_until,
+                "supplier_notes": quotation.supplier_notes,
+                "item_count": len(item_rows),
+                "matched_item_count": matched_item_count,
+                "criteria_scores": criterion_scores,
+                "assessment_notes": (
+                    assessment.notes if assessment else None
+                ),
+                "weighted_score": score_value(weighted_total),
+            }
+        )
+
+    results.sort(
+        key=lambda item: (
+            -item["weighted_score"],
+            (
+                money(item["total_amount"])
+                if item["total_amount"] is not None
+                else Decimal("Infinity")
+            ),
+            item["supplier_name"].casefold(),
+        )
+    )
+
+    for rank, result in enumerate(results, start=1):
+        result["rank"] = rank
+
+    recommended = results[0] if results else None
+
+    return {
+        "rfq_id": rfq_id,
+        "currency": rows[0][0].currency,
+        "comparison_method": "weighted_scoring",
+        "weights": weights,
+        "total_weight": total_weight,
+        "manual_assessment_required_for": [
+            name
+            for name in ("payment_terms", "delivery_terms")
+            if weights[name] > 0
+        ],
+        "recommendation": (
+            {
+                "quotation_id": recommended["quotation_id"],
+                "supplier_id": recommended["supplier_id"],
+                "supplier_name": recommended["supplier_name"],
+                "weighted_score": recommended["weighted_score"],
+                "note": (
+                    "This is a decision-support recommendation only. "
+                    "It does not approve or award the supplier."
+                ),
+            }
+            if recommended
+            else None
+        ),
+        "results": results,
+    }
