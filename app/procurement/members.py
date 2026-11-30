@@ -2,12 +2,12 @@
 """Company membership administration endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.procurement.models import CompanyMembership
+from app.procurement.models import Company, CompanyMembership
 from app.procurement.schemas import (
     MembershipOut,
     MembershipRoleUpdate,
@@ -45,8 +45,25 @@ def ensure_another_active_admin(
     company_id: str,
     target: CompanyMembership,
 ) -> None:
+    """Prevent removing the final active administrator.
+
+    Locking the company row serializes concurrent administrator changes
+    for the same company on databases that support SELECT FOR UPDATE.
+    """
     if target.role != "company_admin" or not target.is_active:
         return
+
+    company = db.scalar(
+        select(Company)
+        .where(Company.id == company_id)
+        .with_for_update()
+    )
+
+    if company is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Company not found",
+        )
 
     admin_count = db.scalar(
         select(func.count()).select_from(CompanyMembership).where(
