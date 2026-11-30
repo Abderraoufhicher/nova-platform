@@ -29,10 +29,9 @@ from app.procurement.quotations import (
 )
 from app.security import get_current_user
 
-
 router = APIRouter(
-    prefix="/procurement",
     tags=["Procurement Award Decisions"],
+)
 )
 
 DECISION_ROLES = ("company_admin", "procurement_manager")
