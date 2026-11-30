@@ -195,3 +195,57 @@ def test_non_member_cannot_create_supplier(procurement_client):
         json={"name": "Unauthorized Supplier"},
     )
     assert response.status_code == 403
+def test_procurement_rejects_blank_text_fields(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+
+    # Company name cannot contain only spaces.
+    response = client.post(
+        "/procurement/companies",
+        json={"name": "   "},
+    )
+    assert response.status_code == 422
+
+    # Create a valid company for the remaining checks.
+    response = client.post(
+        "/procurement/companies",
+        json={"name": "Validation Test Company"},
+    )
+    assert response.status_code == 201
+    company_id = response.json()["id"]
+
+    # Supplier name cannot contain only spaces.
+    response = client.post(
+        f"/procurement/companies/{company_id}/suppliers",
+        json={"name": "   "},
+    )
+    assert response.status_code == 422
+
+    # Purchase request item description cannot be blank.
+    response = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests",
+        json={
+            "items": [
+                {
+                    "item_description": "   ",
+                    "quantity": "1",
+                    "unit": "ton",
+                }
+            ]
+        },
+    )
+    assert response.status_code == 422
+
+    # Unit cannot contain only spaces.
+    response = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests",
+        json={
+            "items": [
+                {
+                    "item_description": "Steel round bar",
+                    "quantity": "1",
+                    "unit": "   ",
+                }
+            ]
+        },
+    )
+    assert response.status_code == 422
