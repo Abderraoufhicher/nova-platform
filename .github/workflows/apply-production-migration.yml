@@ -63,6 +63,20 @@ jobs:
               f.write("DATABASE_URL=" + url + "\n")
           PY
 
+      - name: Generate temporary migration secret
+        run: |
+          python - <<'PY'
+          import os
+          import secrets
+
+          secret = secrets.token_urlsafe(48)
+
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("SECRET_KEY=" + secret + "\n")
+
+          print("Temporary migration secret generated.")
+          PY
+
       - name: Preflight production schema
         run: |
           python - <<'PY'
@@ -133,7 +147,6 @@ jobs:
 
                   print("PREFLIGHT PASSED")
                   print("Current Alembic revision:", version)
-                  print("Safe migration can proceed.")
 
           finally:
               engine.dispose()
