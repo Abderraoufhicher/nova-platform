@@ -1,4 +1,3 @@
-
 """Alembic environment for NOVA database migrations."""
 
 from logging.config import fileConfig
@@ -13,6 +12,7 @@ from app.db import Base
 from app import models as legacy_models  # noqa: F401
 from app.procurement import models as procurement_models  # noqa: F401
 from app.procurement import award_models  # noqa: F401
+from app.procurement import purchase_orders as purchase_order_models  # noqa: F401
 
 
 config = context.config
