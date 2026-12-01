@@ -1,0 +1,426 @@
+
+import html
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth_tokens import create_action_token, consume_action_token
+from app.config import settings
+from app.db import get_db
+from app.email_service import send_email
+from app.models import AuthActionToken, User
+from app.schemas import (
+    EmailRequest,
+    ResetPasswordRequest,
+    Token,
+    UserCreate,
+    UserOut,
+    VerifyEmailRequest,
+)
+from app.security import (
+    check_login_rate_limit,
+    clear_login_failures,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
+
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def get_client_ip(request: Request) -> str:
+    if request.client:
+        return request.client.host
+    return "unknown"
+
+
+def send_verification_email(user: User, raw_token: str) -> None:
+    link = (
+        f"{settings.frontend_base_url}"
+        f"/verify-email?token={raw_token}"
+    )
+
+    safe_name = html.escape(user.full_name)
+
+    text_body = (
+        f"Hello {user.full_name},\n\n"
+        "Thank you for creating your NOVA account.\n"
+        "Please verify your email using this link:\n\n"
+        f"{link}\n\n"
+        f"This link expires in "
+        f"{settings.email_verification_token_minutes} minutes.\n\n"
+        "If you did not create this account, ignore this email."
+    )
+
+    html_body = f"""
+    <html>
+      <body>
+        <h2>Welcome to NOVA</h2>
+        <p>Hello {safe_name},</p>
+        <p>Please verify your email address to activate your account.</p>
+        <p>
+          <a href="{link}"
+             style="background:#202a44;color:white;padding:12px 20px;
+                    text-decoration:none;border-radius:6px;">
+            Verify email
+          </a>
+        </p>
+        <p>This link expires in
+        {settings.email_verification_token_minutes} minutes.</p>
+        <p>If you did not create this account, ignore this email.</p>
+      </body>
+    </html>
+    """
+
+    send_email(
+        recipient=user.email,
+        subject="Verify your NOVA account",
+        text_body=text_body,
+        html_body=html_body,
+    )
+
+
+def send_password_reset_email(user: User, raw_token: str) -> None:
+    link = (
+        f"{settings.frontend_base_url}"
+        f"/reset-password?token={raw_token}"
+    )
+
+    safe_name = html.escape(user.full_name)
+
+    text_body = (
+        f"Hello {user.full_name},\n\n"
+        "We received a request to reset your NOVA password.\n"
+        "Use the following link to choose a new password:\n\n"
+        f"{link}\n\n"
+        f"This link expires in "
+        f"{settings.password_reset_token_minutes} minutes.\n\n"
+        "If you did not request a password reset, ignore this email."
+    )
+
+    html_body = f"""
+    <html>
+      <body>
+        <h2>NOVA password reset</h2>
+        <p>Hello {safe_name},</p>
+        <p>Use the link below to reset your password.</p>
+        <p>
+          <a href="{link}"
+             style="background:#202a44;color:white;padding:12px 20px;
+                    text-decoration:none;border-radius:6px;">
+            Reset password
+          </a>
+        </p>
+        <p>This link expires in
+        {settings.password_reset_token_minutes} minutes.</p>
+        <p>If you did not request this, ignore this email.</p>
+      </body>
+    </html>
+    """
+
+    send_email(
+        recipient=user.email,
+        subject="Reset your NOVA password",
+        text_body=text_body,
+        html_body=html_body,
+    )
+
+
+@router.post(
+    "/register",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    data: UserCreate,
+    db: Session = Depends(get_db),
+):
+    email = data.email.strip().lower()
+
+    user = User(
+        email=email,
+        phone=data.phone,
+        full_name=data.full_name,
+        hashed_password=hash_password(data.password),
+        role=data.role,
+        email_verified=False,
+    )
+
+    db.add(user)
+
+    try:
+        db.flush()
+
+        raw_token = create_action_token(
+            db=db,
+            user_id=user.id,
+            purpose="email_verification",
+            expires_minutes=settings.email_verification_token_minutes,
+        )
+
+        db.commit()
+        db.refresh(user)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email or phone already registered",
+        )
+
+    except Exception:
+        db.rollback()
+        raise
+
+    try:
+        send_verification_email(user, raw_token)
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Your account was created, but the verification email "
+                "could not be sent. Configure email delivery and request "
+                "a new verification email."
+            ),
+        ) from error
+
+    return user
+
+
+@router.post("/login", response_model=Token)
+def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    email = form.username.strip().lower()
+
+    email_key = f"email:{email}"
+    ip_key = f"ip:{get_client_ip(request)}"
+
+    check_login_rate_limit([email_key, ip_key])
+
+    user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if (
+        not user
+        or not verify_password(
+            form.password,
+            user.hashed_password,
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email before signing in",
+        )
+
+    clear_login_failures(email_key)
+
+    return Token(
+        access_token=create_access_token(str(user.id))
+    )
+
+
+@router.get("/me", response_model=UserOut)
+def me(
+    user: User = Depends(get_current_user),
+):
+    return user
+
+
+@router.post("/verify-email")
+def verify_email(
+    data: VerifyEmailRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    check_login_rate_limit([
+        f"verify-ip:{get_client_ip(request)}"
+    ])
+
+    action_token = consume_action_token(
+        db=db,
+        raw_token=data.token,
+        purpose="email_verification",
+    )
+
+    if action_token is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification link",
+        )
+
+    user = db.get(User, action_token.user_id)
+
+    if user is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification link",
+        )
+
+    user.email_verified = True
+
+    db.commit()
+
+    return {
+        "message": "Email verified successfully. You can now sign in."
+    }
+
+
+@router.post("/resend-verification", status_code=202)
+def resend_verification(
+    data: EmailRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    email = data.email.strip().lower()
+
+    check_login_rate_limit([
+        f"resend-email:{email}",
+        f"resend-ip:{get_client_ip(request)}",
+    ])
+
+    generic_response = {
+        "message": (
+            "If the account exists and needs verification, "
+            "a verification email will be sent."
+        )
+    }
+
+    user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if user is None or user.email_verified:
+        return generic_response
+
+    raw_token = create_action_token(
+        db=db,
+        user_id=user.id,
+        purpose="email_verification",
+        expires_minutes=settings.email_verification_token_minutes,
+    )
+
+    db.commit()
+
+    try:
+        send_verification_email(user, raw_token)
+    except RuntimeError:
+        # Keep the response generic to avoid account enumeration.
+        pass
+
+    return generic_response
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(
+    data: EmailRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    email = data.email.strip().lower()
+
+    check_login_rate_limit([
+        f"forgot-email:{email}",
+        f"forgot-ip:{get_client_ip(request)}",
+    ])
+
+    generic_response = {
+        "message": (
+            "If an account exists for this email, "
+            "password reset instructions will be sent."
+        )
+    }
+
+    user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if user is None or not user.email_verified:
+        return generic_response
+
+    raw_token = create_action_token(
+        db=db,
+        user_id=user.id,
+        purpose="password_reset",
+        expires_minutes=settings.password_reset_token_minutes,
+    )
+
+    db.commit()
+
+    try:
+        send_password_reset_email(user, raw_token)
+    except RuntimeError:
+        # Do not reveal whether the email belongs to an account.
+        pass
+
+    return generic_response
+
+
+@router.post("/reset-password")
+def reset_password(
+    data: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    check_login_rate_limit([
+        f"reset-ip:{get_client_ip(request)}"
+    ])
+
+    action_token = consume_action_token(
+        db=db,
+        raw_token=data.token,
+        purpose="password_reset",
+    )
+
+    if action_token is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset link",
+        )
+
+    user = db.get(User, action_token.user_id)
+
+    if user is None or not user.email_verified:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid password reset request",
+        )
+
+    user.hashed_password = hash_password(data.new_password)
+
+    # Invalidate every other outstanding password reset token.
+    outstanding_tokens = db.scalars(
+        select(AuthActionToken).where(
+            AuthActionToken.user_id == user.id,
+            AuthActionToken.purpose == "password_reset",
+            AuthActionToken.used_at.is_(None),
+        )
+    ).all()
+
+    for token in outstanding_tokens:
+        token.used_at = action_token.used_at
+
+    db.commit()
+
+    return {
+        "message": "Password reset successfully. Please sign in."
+    }
