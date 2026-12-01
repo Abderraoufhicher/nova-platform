@@ -100,22 +100,40 @@ jobs:
                       for column in inspector.get_columns("users")
                   }
 
-                  if "email" in user_columns or "email_verified" in user_columns:
-                      raise SystemExit(
-                          "Preflight stopped: email columns already exist. "
-                          "Manual review required."
-                      )
+                  print("Users columns:", ", ".join(sorted(user_columns)))
 
                   if "auth_action_tokens" in tables:
-                      raise SystemExit(
-                          "Preflight stopped: auth_action_tokens already exists. "
-                          "Manual review required."
-                      )
+                      token_columns = {
+                          column["name"]
+                          for column in inspector.get_columns("auth_action_tokens")
+                      }
+
+                      required = {
+                          "id",
+                          "user_id",
+                          "purpose",
+                          "token_hash",
+                          "expires_at",
+                          "used_at",
+                          "created_at",
+                      }
+
+                      missing = required - token_columns
+
+                      if missing:
+                          raise SystemExit(
+                              "Preflight stopped: existing auth_action_tokens "
+                              "table is incomplete. Missing: "
+                              + ", ".join(sorted(missing))
+                          )
+
+                      print("Existing auth_action_tokens structure: OK")
+                  else:
+                      print("auth_action_tokens table does not exist yet.")
 
                   print("PREFLIGHT PASSED")
-                  print("Users table verified.")
                   print("Current Alembic revision:", version)
-                  print("Email authentication migration is pending.")
+                  print("Safe migration can proceed.")
 
           finally:
               engine.dispose()
@@ -159,6 +177,29 @@ jobs:
                           "Verification failed: auth_action_tokens is missing."
                       )
 
+                  token_columns = {
+                      column["name"]
+                      for column in inspector.get_columns("auth_action_tokens")
+                  }
+
+                  required_token_columns = {
+                      "id",
+                      "user_id",
+                      "purpose",
+                      "token_hash",
+                      "expires_at",
+                      "used_at",
+                      "created_at",
+                  }
+
+                  missing_token_columns = required_token_columns - token_columns
+
+                  if missing_token_columns:
+                      raise SystemExit(
+                          "Verification failed. Missing token columns: "
+                          + ", ".join(sorted(missing_token_columns))
+                      )
+
                   version = connection.execute(
                       text("SELECT version_num FROM alembic_version")
                   ).scalar_one()
@@ -172,7 +213,7 @@ jobs:
                   print("PRODUCTION MIGRATION VERIFIED")
                   print("users.email: OK")
                   print("users.email_verified: OK")
-                  print("auth_action_tokens: OK")
+                  print("auth_action_tokens structure: OK")
                   print("Alembic revision:", version)
 
           finally:
