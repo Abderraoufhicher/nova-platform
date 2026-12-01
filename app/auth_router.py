@@ -21,11 +21,13 @@ from app.schemas import (
     VerifyEmailRequest,
 )
 from app.security import (
+    check_login_attempts,
     check_login_rate_limit,
     clear_login_failures,
     create_access_token,
     get_current_user,
     hash_password,
+    record_login_failure,
     verify_password,
 )
 
@@ -203,7 +205,8 @@ def login(
     email_key = f"email:{email}"
     ip_key = f"ip:{get_client_ip(request)}"
 
-    check_login_rate_limit([email_key, ip_key])
+    # Check existing failures without consuming an attempt.
+    check_login_attempts([email_key, ip_key])
 
     user = db.scalar(
         select(User).where(User.email == email)
@@ -216,6 +219,9 @@ def login(
             user.hashed_password,
         )
     ):
+        # Count only failed credential attempts.
+        record_login_failure([email_key, ip_key])
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -228,6 +234,7 @@ def login(
             detail="Please verify your email before signing in",
         )
 
+    # A successful login clears failures for this email only.
     clear_login_failures(email_key)
 
     return Token(
