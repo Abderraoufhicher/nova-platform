@@ -1,3 +1,4 @@
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
@@ -10,6 +11,7 @@ from app.procurement.members import router as members_router
 from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
 from app.procurement.purchase_orders import router as purchase_orders_router
+
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.models import Order, Product, Store, User
@@ -62,14 +64,26 @@ def on_startup():
     Base.metadata.create_all(bind=engine)
 
 
+# =========================================================
+# AUTHENTICATION
+# =========================================================
+
 @app.post("/auth/register", response_model=UserOut, status_code=201)
-def register(data: UserCreate, db: Session = Depends(get_db)):
+def register(
+    data: UserCreate,
+    db: Session = Depends(get_db),
+):
+    email = data.email.strip().lower()
+
     user = User(
+        email=email,
         phone=data.phone,
         full_name=data.full_name,
         hashed_password=hash_password(data.password),
         role=data.role,
+        email_verified=False,
     )
+
     db.add(user)
 
     try:
@@ -78,7 +92,7 @@ def register(data: UserCreate, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Phone already registered",
+            detail="Email or phone already registered",
         )
 
     db.refresh(user)
@@ -91,27 +105,39 @@ def login(
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    phone_key = f"phone:{form.username.strip()}"
+    email = form.username.strip().lower()
+
+    email_key = f"email:{email}"
+
     client_ip = request.client.host if request.client else "unknown"
     ip_key = f"ip:{client_ip}"
 
-    check_login_rate_limit([phone_key, ip_key])
+    check_login_rate_limit([email_key, ip_key])
 
     user = db.scalar(
-        select(User).where(User.phone == form.username.strip())
+        select(User).where(User.email == email)
     )
 
-    if not user or not verify_password(
-        form.password,
-        user.hashed_password,
+    if (
+        not user
+        or not verify_password(
+            form.password,
+            user.hashed_password,
+        )
     ):
         raise HTTPException(
             status_code=401,
-            detail="Incorrect phone or password",
+            detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    clear_login_failures(phone_key)
+    if not user.email_verified:
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your email before signing in",
+        )
+
+    clear_login_failures(email_key)
 
     return Token(
         access_token=create_access_token(str(user.id))
@@ -119,14 +145,22 @@ def login(
 
 
 @app.get("/auth/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)):
+def me(
+    user: User = Depends(get_current_user),
+):
     return user
 
+
+# =========================================================
+# STORES
+# =========================================================
 
 @app.post("/stores", response_model=StoreOut)
 def create_store(
     data: StoreCreate,
-    user: User = Depends(require_roles("store_owner", "admin")),
+    user: User = Depends(
+        require_roles("store_owner", "admin")
+    ),
     db: Session = Depends(get_db),
 ):
     store = Store(
@@ -147,7 +181,9 @@ def list_stores(
     city: str | None = None,
     db: Session = Depends(get_db),
 ):
-    query = select(Store).where(Store.is_approved.is_(True))
+    query = select(Store).where(
+        Store.is_approved.is_(True)
+    )
 
     if city:
         query = query.where(Store.city == city)
@@ -163,25 +199,43 @@ def get_store(
     store = db.get(Store, store_id)
 
     if not store or not store.is_approved:
-        raise HTTPException(404, "Store not found")
+        raise HTTPException(
+            404,
+            "Store not found",
+        )
 
     return store
 
 
-@app.post("/stores/{store_id}/products", response_model=ProductOut)
+# =========================================================
+# PRODUCTS
+# =========================================================
+
+@app.post(
+    "/stores/{store_id}/products",
+    response_model=ProductOut,
+)
 def create_product(
     store_id: int,
     data: ProductCreate,
-    user: User = Depends(require_roles("store_owner", "admin")),
+    user: User = Depends(
+        require_roles("store_owner", "admin")
+    ),
     db: Session = Depends(get_db),
 ):
     store = db.get(Store, store_id)
 
     if not store:
-        raise HTTPException(404, "Store not found")
+        raise HTTPException(
+            404,
+            "Store not found",
+        )
 
     if store.owner_id != user.id and user.role != "admin":
-        raise HTTPException(403, "Not your store")
+        raise HTTPException(
+            403,
+            "Not your store",
+        )
 
     product = Product(
         **data.model_dump(),
@@ -206,11 +260,16 @@ def list_products(
     store = db.get(Store, store_id)
 
     if not store or not store.is_approved:
-        raise HTTPException(404, "Store not found")
+        raise HTTPException(
+            404,
+            "Store not found",
+        )
 
     return list(
         db.scalars(
-            select(Product).where(Product.store_id == store_id)
+            select(Product).where(
+                Product.store_id == store_id
+            )
         )
     )
 
@@ -228,15 +287,27 @@ def search_products(
     )
 
     if q:
-        query = query.where(Product.name.ilike(f"%{q}%"))
+        query = query.where(
+            Product.name.ilike(f"%{q}%")
+        )
 
     if category:
-        query = query.where(Product.category == category)
+        query = query.where(
+            Product.category == category
+        )
 
     return list(db.scalars(query))
 
 
-@app.post("/orders", response_model=OrderOut, status_code=201)
+# =========================================================
+# ORDERS
+# =========================================================
+
+@app.post(
+    "/orders",
+    response_model=OrderOut,
+    status_code=201,
+)
 def create_order(
     data: OrderCreate,
     user: User = Depends(require_roles("client")),
@@ -253,10 +324,12 @@ def create_order(
 
         response = OrderOut.model_validate(order)
         db.commit()
+
         return response
 
     except OrderServiceError as error:
         db.rollback()
+
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
@@ -277,11 +350,16 @@ def list_my_orders(
     if user.role == "store_owner":
         query = query.where(
             Order.store_id.in_(
-                select(Store.id).where(Store.owner_id == user.id)
+                select(Store.id).where(
+                    Store.owner_id == user.id
+                )
             )
         )
+
     elif user.role != "admin":
-        query = query.where(Order.client_id == user.id)
+        query = query.where(
+            Order.client_id == user.id
+        )
 
     return list(
         db.scalars(
@@ -293,7 +371,10 @@ def list_my_orders(
     )
 
 
-@app.patch("/orders/{order_id}/status", response_model=OrderOut)
+@app.patch(
+    "/orders/{order_id}/status",
+    response_model=OrderOut,
+)
 def update_status(
     order_id: int,
     data: OrderStatusUpdate,
@@ -310,10 +391,12 @@ def update_status(
 
         response = OrderOut.model_validate(order)
         db.commit()
+
         return response
 
     except OrderServiceError as error:
         db.rollback()
+
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
@@ -324,14 +407,23 @@ def update_status(
         raise
 
 
-@app.get("/admin/stores", response_model=list[StoreOut])
+# =========================================================
+# ADMIN
+# =========================================================
+
+@app.get(
+    "/admin/stores",
+    response_model=list[StoreOut],
+)
 def admin_pending(
     user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ):
     return list(
         db.scalars(
-            select(Store).where(Store.is_approved.is_(False))
+            select(Store).where(
+                Store.is_approved.is_(False)
+            )
         )
     )
 
@@ -348,9 +440,13 @@ def admin_approve_store(
     store = db.get(Store, store_id)
 
     if not store:
-        raise HTTPException(404, "Store not found")
+        raise HTTPException(
+            404,
+            "Store not found",
+        )
 
     store.is_approved = True
+
     db.commit()
     db.refresh(store)
 
