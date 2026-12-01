@@ -40,7 +40,10 @@ class Settings(BaseSettings):
 
     rate_limit_redis_url: str | None = None
 
-    # Email SMTP configuration
+    # Brevo API configuration
+    brevo_api_key: str | None = None
+
+    # SMTP configuration (legacy fallback)
     smtp_host: str | None = None
 
     smtp_port: int = Field(
@@ -53,7 +56,6 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
 
     smtp_from_email: str | None = None
-
     smtp_from_name: str = "NOVA Platform"
 
     smtp_use_tls: bool = True
@@ -64,7 +66,7 @@ class Settings(BaseSettings):
         le=60,
     )
 
-    # Frontend URL used in verification and reset links
+    # Frontend URL
     frontend_base_url: str = "http://localhost:3000"
 
     # Authentication action token validity
