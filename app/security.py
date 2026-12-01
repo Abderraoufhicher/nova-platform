@@ -34,6 +34,29 @@ _redis_client = None
 _redis_client_url = None
 
 
+_REDIS_CONSUME_SCRIPT = """
+local window = tonumber(ARGV[1])
+local now = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+
+for i, key in ipairs(KEYS) do
+    redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+
+    if redis.call('ZCARD', key) >= limit then
+        return 0
+    end
+end
+
+for i, key in ipairs(KEYS) do
+    redis.call('ZADD', key, now, member .. ':' .. i)
+    redis.call('EXPIRE', key, window + 1)
+end
+
+return 1
+"""
+
+
 _REDIS_CHECK_SCRIPT = """
 local window = tonumber(ARGV[1])
 local now = tonumber(ARGV[2])
@@ -113,10 +136,21 @@ def _prune_memory_attempts(now: datetime) -> None:
             del _login_attempts[key]
 
 
+def _raise_rate_limit_error() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Too many login attempts. Please try again later.",
+        headers={
+            "Retry-After": str(
+                settings.login_rate_limit_window_seconds
+            )
+        },
+    )
+
+
 def check_login_attempts(keys: list[str]) -> None:
     """
-    Check whether login attempts are allowed without consuming
-    an attempt. Successful logins therefore do not increase failures.
+    Check existing failed login attempts without consuming one.
     """
 
     now = datetime.now(timezone.utc)
@@ -139,15 +173,7 @@ def check_login_attempts(keys: list[str]) -> None:
             ) from error
 
         if not allowed:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many login attempts. Please try again later.",
-                headers={
-                    "Retry-After": str(
-                        settings.login_rate_limit_window_seconds
-                    )
-                },
-            )
+            _raise_rate_limit_error()
 
         return
 
@@ -159,20 +185,12 @@ def check_login_attempts(keys: list[str]) -> None:
             >= settings.login_rate_limit_attempts
             for key in keys
         ):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many login attempts. Please try again later.",
-                headers={
-                    "Retry-After": str(
-                        settings.login_rate_limit_window_seconds
-                    )
-                },
-            )
+            _raise_rate_limit_error()
 
 
 def record_login_failure(keys: list[str]) -> None:
     """
-    Record failed login attempts for every supplied key.
+    Record failed login attempts only.
     """
 
     now = datetime.now(timezone.utc)
@@ -205,13 +223,47 @@ def record_login_failure(keys: list[str]) -> None:
 
 def check_login_rate_limit(keys: list[str]) -> None:
     """
-    Consume one rate-limit attempt.
-
+    Atomically check and consume one request attempt.
     Used by verification and password recovery endpoints.
     """
 
-    check_login_attempts(keys)
-    record_login_failure(keys)
+    now = datetime.now(timezone.utc)
+    redis_client = _get_redis_client()
+
+    if redis_client is not None:
+        try:
+            allowed = redis_client.eval(
+                _REDIS_CONSUME_SCRIPT,
+                len(keys),
+                *_rate_limit_keys(keys),
+                settings.login_rate_limit_window_seconds,
+                now.timestamp(),
+                settings.login_rate_limit_attempts,
+                uuid4().hex,
+            )
+        except Exception as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Login protection is temporarily unavailable",
+            ) from error
+
+        if not allowed:
+            _raise_rate_limit_error()
+
+        return
+
+    with _login_attempts_lock:
+        _prune_memory_attempts(now)
+
+        if any(
+            len(_login_attempts[key])
+            >= settings.login_rate_limit_attempts
+            for key in keys
+        ):
+            _raise_rate_limit_error()
+
+        for key in keys:
+            _login_attempts[key].append(now)
 
 
 def clear_login_failures(key: str) -> None:
