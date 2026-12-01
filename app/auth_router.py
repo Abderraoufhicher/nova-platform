@@ -1,5 +1,6 @@
 
 import html
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -33,6 +34,7 @@ from app.security import (
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = logging.getLogger(__name__)
 
 
 def get_client_ip(request: Request) -> str:
@@ -205,7 +207,6 @@ def login(
     email_key = f"email:{email}"
     ip_key = f"ip:{get_client_ip(request)}"
 
-    # Check existing failures without consuming an attempt.
     check_login_attempts([email_key, ip_key])
 
     user = db.scalar(
@@ -219,7 +220,6 @@ def login(
             user.hashed_password,
         )
     ):
-        # Count only failed credential attempts.
         record_login_failure([email_key, ip_key])
 
         raise HTTPException(
@@ -234,7 +234,6 @@ def login(
             detail="Please verify your email before signing in",
         )
 
-    # A successful login clears failures for this email only.
     clear_login_failures(email_key)
 
     return Token(
@@ -314,7 +313,12 @@ def resend_verification(
         select(User).where(User.email == email)
     )
 
-    if user is None or user.email_verified:
+    if user is None:
+        logger.info("Verification email skipped: account not found")
+        return generic_response
+
+    if user.email_verified:
+        logger.info("Verification email skipped: account already verified")
         return generic_response
 
     raw_token = create_action_token(
@@ -326,11 +330,15 @@ def resend_verification(
 
     db.commit()
 
+    logger.info("Verification email attempt started")
+
     try:
         send_verification_email(user, raw_token)
+        logger.info("Verification email handoff completed")
     except RuntimeError:
-        # Keep the response generic to avoid account enumeration.
-        pass
+        logger.warning(
+            "Verification email attempt failed; see SMTP log"
+        )
 
     return generic_response
 
@@ -359,7 +367,16 @@ def forgot_password(
         select(User).where(User.email == email)
     )
 
-    if user is None or not user.email_verified:
+    if user is None:
+        logger.info(
+            "Password reset email skipped: account not found"
+        )
+        return generic_response
+
+    if not user.email_verified:
+        logger.info(
+            "Password reset email skipped: account email is not verified"
+        )
         return generic_response
 
     raw_token = create_action_token(
@@ -371,11 +388,15 @@ def forgot_password(
 
     db.commit()
 
+    logger.info("Password reset email attempt started")
+
     try:
         send_password_reset_email(user, raw_token)
+        logger.info("Password reset email handoff completed")
     except RuntimeError:
-        # Do not reveal whether the email belongs to an account.
-        pass
+        logger.warning(
+            "Password reset email attempt failed; see SMTP log"
+        )
 
     return generic_response
 
@@ -414,7 +435,6 @@ def reset_password(
 
     user.hashed_password = hash_password(data.new_password)
 
-    # Invalidate every other outstanding password reset token.
     outstanding_tokens = db.scalars(
         select(AuthActionToken).where(
             AuthActionToken.user_id == user.id,
