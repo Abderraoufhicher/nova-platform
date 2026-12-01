@@ -32,13 +32,30 @@ def client(monkeypatch):
 
     application = FastAPI()
     application.include_router(router)
-
     application.dependency_overrides[get_db] = override_get_db
 
     monkeypatch.setattr(
         auth_router,
         "check_login_rate_limit",
         lambda keys: None,
+    )
+
+    monkeypatch.setattr(
+        auth_router,
+        "check_login_attempts",
+        lambda keys: None,
+    )
+
+    monkeypatch.setattr(
+        auth_router,
+        "record_login_failure",
+        lambda keys: None,
+    )
+
+    monkeypatch.setattr(
+        auth_router,
+        "clear_login_failures",
+        lambda key: None,
     )
 
     with TestClient(application) as test_client:
@@ -59,6 +76,26 @@ def register_user(client, email="test@example.com"):
             "role": "client",
         },
     )
+
+
+def verify_registered_user(client, monkeypatch):
+    tokens = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "send_verification_email",
+        lambda user, token: tokens.append(token),
+    )
+
+    response = register_user(client)
+    assert response.status_code == 201
+
+    verification = client.post(
+        "/auth/verify-email",
+        json={"token": tokens[0]},
+    )
+
+    assert verification.status_code == 200
 
 
 def test_registration_creates_unverified_account(
@@ -109,25 +146,7 @@ def test_email_verification_allows_login(
     client,
     monkeypatch,
 ):
-    sent_emails = []
-
-    monkeypatch.setattr(
-        auth_router,
-        "send_verification_email",
-        lambda user, token: sent_emails.append(token),
-    )
-
-    register_response = register_user(client)
-
-    assert register_response.status_code == 201
-    assert len(sent_emails) == 1
-
-    verification_response = client.post(
-        "/auth/verify-email",
-        json={"token": sent_emails[0]},
-    )
-
-    assert verification_response.status_code == 200
+    verify_registered_user(client, monkeypatch)
 
     login_response = client.post(
         "/auth/login",
@@ -139,6 +158,93 @@ def test_email_verification_allows_login(
 
     assert login_response.status_code == 200
     assert "access_token" in login_response.json()
+
+
+def test_successful_login_does_not_record_failure(
+    client,
+    monkeypatch,
+):
+    verify_registered_user(client, monkeypatch)
+
+    recorded_failures = []
+    cleared_keys = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "record_login_failure",
+        lambda keys: recorded_failures.append(keys),
+    )
+
+    monkeypatch.setattr(
+        auth_router,
+        "clear_login_failures",
+        lambda key: cleared_keys.append(key),
+    )
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "test@example.com",
+            "password": TEST_PASSWORD,
+        },
+    )
+
+    assert response.status_code == 200
+    assert recorded_failures == []
+    assert cleared_keys == ["email:test@example.com"]
+
+
+def test_failed_login_records_failure(
+    client,
+    monkeypatch,
+):
+    verify_registered_user(client, monkeypatch)
+
+    recorded_failures = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "record_login_failure",
+        lambda keys: recorded_failures.append(keys),
+    )
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "test@example.com",
+            "password": "WrongPassword123",
+        },
+    )
+
+    assert response.status_code == 401
+    assert len(recorded_failures) == 1
+    assert recorded_failures[0][0] == "email:test@example.com"
+    assert recorded_failures[0][1].startswith("ip:")
+
+
+def test_unknown_email_records_failure(
+    client,
+    monkeypatch,
+):
+    recorded_failures = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "record_login_failure",
+        lambda keys: recorded_failures.append(keys),
+    )
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "unknown@example.com",
+            "password": TEST_PASSWORD,
+        },
+    )
+
+    assert response.status_code == 401
+    assert len(recorded_failures) == 1
+    assert recorded_failures[0][0] == "email:unknown@example.com"
 
 
 def test_verification_token_cannot_be_reused(
