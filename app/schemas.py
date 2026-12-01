@@ -1,3 +1,5 @@
+
+import re
 from datetime import datetime
 from typing import Literal
 
@@ -5,31 +7,48 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserCreate(BaseModel):
-    phone: str = Field(min_length=3, max_length=20, pattern=r"^[+0-9][0-9 ()-]{2,19}$")
+    email: str = Field(min_length=5, max_length=254)
     full_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=72)
+    phone: str | None = Field(default=None, max_length=20)
     role: Literal["client", "store_owner"] = "client"
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Invalid email address")
+        return value
 
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must be at most 72 UTF-8 bytes")
-        if not any(char.islower() for char in value) or not any(char.isupper() for char in value) or not any(char.isdigit() for char in value):
-            raise ValueError("Password must contain uppercase, lowercase, and numeric characters")
+        if (
+            not any(char.islower() for char in value)
+            or not any(char.isupper() for char in value)
+            or not any(char.isdigit() for char in value)
+        ):
+            raise ValueError(
+                "Password must contain uppercase, lowercase, and numeric characters"
+            )
         return value
 
     @field_validator("phone", "full_name")
     @classmethod
-    def strip_text(cls, value: str) -> str:
-        return value.strip()
+    def strip_text(cls, value: str | None) -> str | None:
+        return value.strip() if value else value
 
 
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    phone: str
+    email: str | None
+    email_verified: bool
+    phone: str | None
     full_name: str
     role: str
 
