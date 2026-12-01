@@ -11,7 +11,6 @@ import {
   Moon,
   Sun,
   UserRound,
-  Store,
   ShieldCheck,
   RefreshCw,
   LogOut,
@@ -35,32 +34,28 @@ import {
 
 const translations = {
   ar: {
-    brand: "NOVA",
-    tagline: "منصة أعمالك، في مكان واحد",
+    tagline: "منصة المشتريات الذكية للشركات",
     welcome: "مرحباً بك في NOVA",
-    subtitle: "منصة ذكية لإدارة أعمالك وعملياتك التجارية.",
+    subtitle: "منصة موحدة لإدارة المشتريات والموردين والمخزون وعمليات شركتك.",
     login: "تسجيل الدخول",
     register: "إنشاء حساب",
-    createTitle: "ابدأ رحلتك مع NOVA",
+    createTitle: "أنشئ حساب شركتك",
     loginTitle: "مرحباً بعودتك",
-    loginSubtitle: "أدخل بياناتك للوصول إلى حسابك.",
+    loginSubtitle: "أدخل بياناتك للوصول إلى منصة NOVA.",
     name: "الاسم الكامل",
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
     confirmPassword: "تأكيد كلمة المرور",
     phone: "رقم الهاتف (اختياري)",
-    accountType: "نوع الحساب",
-    individual: "حساب فردي",
-    merchant: "حساب تاجر",
     loginButton: "دخول إلى حسابي",
-    registerButton: "إنشاء حساب جديد",
+    registerButton: "إنشاء الحساب",
     forgot: "نسيت كلمة المرور؟",
     noAccount: "ليس لديك حساب؟",
     haveAccount: "لديك حساب بالفعل؟",
     createNow: "أنشئ حسابك",
     loginNow: "سجل الدخول",
     forgotTitle: "استعادة كلمة المرور",
-    forgotSubtitle: "أدخل بريدك الإلكتروني وسنرسل لك تعليمات الاستعادة.",
+    forgotSubtitle: "أدخل بريدك الإلكتروني لاستلام تعليمات الاستعادة.",
     sendReset: "إرسال رابط الاستعادة",
     resend: "إعادة إرسال رسالة التفعيل",
     resendTitle: "تفعيل البريد الإلكتروني",
@@ -79,14 +74,14 @@ const translations = {
     dashboard: "لوحة التحكم",
     signedIn: "تم تسجيل الدخول بنجاح",
     accountInfo: "معلومات الحساب",
-    role: "نوع الحساب",
-    status: "حالة البريد",
+    status: "حالة البريد الإلكتروني",
     confirmed: "مؤكد",
     pending: "بانتظار التفعيل",
     logout: "تسجيل الخروج",
-    dashboardSubtitle: "مرحباً بك في مساحة عملك.",
-    workspace: "مساحة العمل",
-    comingSoon: "سيتم تفعيل أدوات إدارة الأعمال والمشتريات في المراحل القادمة.",
+    dashboardSubtitle: "مرحباً بك في منصة NOVA لإدارة المشتريات.",
+    workspace: "مساحة الشركة",
+    comingSoon: "ستتمكن هنا من إدارة شركتك وموظفيك ومورديك وطلبات الشراء والمخزون.",
+    companyNote: "الخطوة التالية: إعداد مساحة شركتك وإضافة الموظفين.",
     errorGeneric: "حدث خطأ. يرجى المحاولة مرة أخرى.",
     passwordMismatch: "كلمتا المرور غير متطابقتين.",
     required: "يرجى ملء جميع الحقول المطلوبة.",
@@ -94,28 +89,24 @@ const translations = {
     back: "العودة إلى تسجيل الدخول",
     language: "اللغة",
     theme: "المظهر",
-    footer: "NOVA Platform",
+    footer: "NOVA Procurement Platform",
     rights: "جميع الحقوق محفوظة.",
   },
 
   fr: {
-    brand: "NOVA",
-    tagline: "Votre entreprise, au même endroit",
+    tagline: "La plateforme intelligente des achats d'entreprise",
     welcome: "Bienvenue sur NOVA",
-    subtitle: "Une plateforme intelligente pour gérer votre activité.",
+    subtitle: "Une plateforme unifiée pour gérer les achats, les fournisseurs, les stocks et les opérations de votre entreprise.",
     login: "Connexion",
     register: "Créer un compte",
-    createTitle: "Commencez votre parcours avec NOVA",
+    createTitle: "Créez votre compte",
     loginTitle: "Heureux de vous revoir",
-    loginSubtitle: "Entrez vos identifiants pour accéder à votre compte.",
+    loginSubtitle: "Entrez vos identifiants pour accéder à NOVA.",
     name: "Nom complet",
     email: "Adresse e-mail",
     password: "Mot de passe",
     confirmPassword: "Confirmer le mot de passe",
     phone: "Téléphone (facultatif)",
-    accountType: "Type de compte",
-    individual: "Particulier",
-    merchant: "Commerçant",
     loginButton: "Se connecter",
     registerButton: "Créer mon compte",
     forgot: "Mot de passe oublié ?",
@@ -143,14 +134,14 @@ const translations = {
     dashboard: "Tableau de bord",
     signedIn: "Connexion réussie",
     accountInfo: "Informations du compte",
-    role: "Type de compte",
     status: "Statut de l'e-mail",
     confirmed: "Vérifié",
     pending: "En attente",
     logout: "Déconnexion",
-    dashboardSubtitle: "Bienvenue dans votre espace de travail.",
-    workspace: "Espace de travail",
-    comingSoon: "Les outils de gestion commerciale et des achats seront activés dans les prochaines étapes.",
+    dashboardSubtitle: "Bienvenue sur la plateforme de gestion des achats NOVA.",
+    workspace: "Espace entreprise",
+    comingSoon: "Vous pourrez gérer ici votre entreprise, vos employés, vos fournisseurs, vos demandes d'achat et vos stocks.",
+    companyNote: "Prochaine étape : configurer votre espace entreprise et ajouter des employés.",
     errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     passwordMismatch: "Les mots de passe ne correspondent pas.",
     required: "Veuillez remplir tous les champs obligatoires.",
@@ -158,37 +149,33 @@ const translations = {
     back: "Retour à la connexion",
     language: "Langue",
     theme: "Apparence",
-    footer: "NOVA Platform",
+    footer: "NOVA Procurement Platform",
     rights: "Tous droits réservés.",
   },
 
   en: {
-    brand: "NOVA",
-    tagline: "Your business, all in one place",
+    tagline: "The intelligent enterprise procurement platform",
     welcome: "Welcome to NOVA",
-    subtitle: "A smart platform to manage your business and operations.",
+    subtitle: "One platform to manage company procurement, suppliers, inventory and operations.",
     login: "Sign in",
     register: "Create account",
-    createTitle: "Start your journey with NOVA",
+    createTitle: "Create your account",
     loginTitle: "Welcome back",
-    loginSubtitle: "Enter your details to access your account.",
+    loginSubtitle: "Enter your details to access NOVA.",
     name: "Full name",
     email: "Email address",
     password: "Password",
     confirmPassword: "Confirm password",
     phone: "Phone number (optional)",
-    accountType: "Account type",
-    individual: "Individual account",
-    merchant: "Merchant account",
     loginButton: "Sign in to my account",
-    registerButton: "Create a new account",
+    registerButton: "Create account",
     forgot: "Forgot password?",
     noAccount: "Don't have an account?",
     haveAccount: "Already have an account?",
     createNow: "Create your account",
     loginNow: "Sign in",
     forgotTitle: "Reset your password",
-    forgotSubtitle: "Enter your email address and we will send you recovery instructions.",
+    forgotSubtitle: "Enter your email address to receive recovery instructions.",
     sendReset: "Send recovery link",
     resend: "Resend verification email",
     resendTitle: "Email verification",
@@ -207,14 +194,14 @@ const translations = {
     dashboard: "Dashboard",
     signedIn: "Successfully signed in",
     accountInfo: "Account information",
-    role: "Account type",
     status: "Email status",
     confirmed: "Verified",
     pending: "Pending verification",
     logout: "Sign out",
-    dashboardSubtitle: "Welcome to your workspace.",
-    workspace: "Workspace",
-    comingSoon: "Business management and procurement tools will be activated in upcoming stages.",
+    dashboardSubtitle: "Welcome to the NOVA procurement platform.",
+    workspace: "Company workspace",
+    comingSoon: "Manage your company, employees, suppliers, purchase requests and inventory here.",
+    companyNote: "Next step: set up your company workspace and add employees.",
     errorGeneric: "Something went wrong. Please try again.",
     passwordMismatch: "The passwords do not match.",
     required: "Please complete all required fields.",
@@ -222,18 +209,16 @@ const translations = {
     back: "Back to sign in",
     language: "Language",
     theme: "Appearance",
-    footer: "NOVA Platform",
+    footer: "NOVA Procurement Platform",
     rights: "All rights reserved.",
   },
 };
 
 function App() {
-  const [language, setLanguage] = useState(
-    () => {
-      const saved = localStorage.getItem("nova_language");
-      return translations[saved] ? saved : "ar";
-    }
-  );
+  const [language, setLanguage] = useState(() => {
+    const saved = localStorage.getItem("nova_language");
+    return translations[saved] ? saved : "ar";
+  });
 
   const [dark, setDark] = useState(
     () => localStorage.getItem("nova_theme") !== "light"
@@ -251,7 +236,6 @@ function App() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [role, setRole] = useState("client");
   const [actionToken, setActionToken] = useState("");
 
   const t = translations[language];
@@ -326,9 +310,8 @@ function App() {
 
   function changeLanguage() {
     const languages = ["ar", "fr", "en"];
-    const currentIndex = languages.indexOf(language);
-    const nextLanguage = languages[(currentIndex + 1) % languages.length];
-    setLanguage(nextLanguage);
+    const next = (languages.indexOf(language) + 1) % languages.length;
+    setLanguage(languages[next]);
   }
 
   const languageLabels = {
@@ -381,7 +364,6 @@ function App() {
         email,
         password,
         phone,
-        role,
       });
 
       setNotice(t.resendSent);
@@ -495,8 +477,8 @@ function App() {
         <a
           className="brand"
           href="/"
-          onClick={(e) => {
-            e.preventDefault();
+          onClick={(event) => {
+            event.preventDefault();
             setUser(null);
             changeMode("login");
           }}
@@ -569,13 +551,6 @@ function App() {
               </div>
 
               <div className="profile-row">
-                <span>{t.role}</span>
-                <strong>
-                  {user.role === "store_owner" ? t.merchant : t.individual}
-                </strong>
-              </div>
-
-              <div className="profile-row">
                 <span>{t.status}</span>
                 <strong
                   className={
@@ -600,6 +575,8 @@ function App() {
               </div>
             </article>
           </section>
+
+          <p className="company-note">{t.companyNote}</p>
         </main>
       ) : (
         <main className="auth-layout">
@@ -611,7 +588,7 @@ function App() {
               </div>
 
               <div className="intro-heading">
-                <span className="intro-kicker">NOVA PLATFORM</span>
+                <span className="intro-kicker">NOVA PROCUREMENT</span>
                 <h1>{t.welcome}</h1>
                 <p>{t.subtitle}</p>
               </div>
@@ -676,10 +653,8 @@ function App() {
                     <Mail size={21} />
                   ) : mode === "resend" ? (
                     <RefreshCw size={21} />
-                  ) : mode === "verify" ? (
-                    <ShieldCheck size={21} />
                   ) : (
-                    <LockKeyhole size={21} />
+                    <ShieldCheck size={21} />
                   )}
                 </span>
 
@@ -755,12 +730,11 @@ function App() {
 
                       <div className="input-wrap">
                         <Mail size={18} />
-
                         <input
                           id="email"
                           type="email"
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(event) => setEmail(event.target.value)}
                           placeholder="name@example.com"
                           autoComplete="email"
                           required
@@ -776,12 +750,11 @@ function App() {
 
                         <div className="input-wrap">
                           <UserRound size={18} />
-
                           <input
                             id="fullName"
                             type="text"
                             value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
+                            onChange={(event) => setFullName(event.target.value)}
                             placeholder={t.name}
                             autoComplete="name"
                             maxLength={120}
@@ -795,48 +768,15 @@ function App() {
 
                         <div className="input-wrap">
                           <UserRound size={18} />
-
                           <input
                             id="phone"
                             type="tel"
                             value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder="+213..."
+                            onChange={(event) => setPhone(event.target.value)}
+                            placeholder="+971..."
                             autoComplete="tel"
                             maxLength={20}
                           />
-                        </div>
-                      </div>
-
-                      <div className="field-group">
-                        <label>{t.accountType}</label>
-
-                        <div className="role-options">
-                          <button
-                            type="button"
-                            className={
-                              role === "client"
-                                ? "role-option selected"
-                                : "role-option"
-                            }
-                            onClick={() => setRole("client")}
-                          >
-                            <UserRound size={19} />
-                            <span>{t.individual}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className={
-                              role === "store_owner"
-                                ? "role-option selected"
-                                : "role-option"
-                            }
-                            onClick={() => setRole("store_owner")}
-                          >
-                            <Store size={19} />
-                            <span>{t.merchant}</span>
-                          </button>
                         </div>
                       </div>
                     </>
@@ -850,12 +790,11 @@ function App() {
 
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
-
                         <input
                           id="password"
                           type={showPassword ? "text" : "password"}
                           value={password}
-                          onChange={(e) => setPassword(e.target.value)}
+                          onChange={(event) => setPassword(event.target.value)}
                           placeholder="••••••••"
                           autoComplete={
                             mode === "login"
@@ -870,9 +809,7 @@ function App() {
                         <button
                           className="password-toggle"
                           type="button"
-                          onClick={() =>
-                            setShowPassword((value) => !value)
-                          }
+                          onClick={() => setShowPassword((value) => !value)}
                           aria-label="Toggle password visibility"
                         >
                           {showPassword ? (
@@ -884,9 +821,7 @@ function App() {
                       </div>
 
                       {mode !== "login" && (
-                        <span className="field-hint">
-                          {t.passwordHint}
-                        </span>
+                        <span className="field-hint">{t.passwordHint}</span>
                       )}
                     </div>
                   )}
@@ -897,12 +832,11 @@ function App() {
 
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
-
                         <input
                           id="confirm"
                           type="password"
                           value={confirm}
-                          onChange={(e) => setConfirm(e.target.value)}
+                          onChange={(event) => setConfirm(event.target.value)}
                           placeholder="••••••••"
                           autoComplete="new-password"
                           minLength={8}
@@ -957,7 +891,6 @@ function App() {
               {mode === "login" && (
                 <p className="switch-prompt">
                   {t.noAccount}
-
                   <button
                     type="button"
                     onClick={() => changeMode("register")}
@@ -970,7 +903,6 @@ function App() {
               {mode === "register" && (
                 <p className="switch-prompt">
                   {t.haveAccount}
-
                   <button
                     type="button"
                     onClick={() => changeMode("login")}
@@ -994,7 +926,6 @@ function App() {
                   ) : (
                     <ArrowLeft size={16} />
                   )}
-
                   {t.back}
                 </button>
               )}
@@ -1012,7 +943,6 @@ function App() {
         <span>
           {t.footer} © {new Date().getFullYear()}
         </span>
-
         <span>{t.rights}</span>
       </footer>
     </div>
