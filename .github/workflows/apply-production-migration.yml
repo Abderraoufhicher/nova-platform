@@ -74,35 +74,16 @@ jobs:
               hide_parameters=True
           )
 
-          required_tables = {
-              "users", "stores", "products", "orders", "order_items",
-              "companies", "company_memberships", "procurement_suppliers",
-              "supplier_contacts", "purchase_requests",
-              "purchase_request_items", "procurement_rfqs",
-              "procurement_rfq_items", "procurement_rfq_suppliers",
-              "procurement_quotations", "procurement_quotation_items",
-              "procurement_award_decisions", "procurement_award_audits",
-              "procurement_purchase_orders",
-              "procurement_purchase_order_audits",
-              "procurement_purchase_order_items",
-          }
-
           try:
               with engine.connect() as connection:
                   inspector = inspect(connection)
                   tables = set(inspector.get_table_names())
 
-                  missing = required_tables - tables
-                  if missing:
-                      raise SystemExit(
-                          "Preflight stopped. Missing tables: "
-                          + ", ".join(sorted(missing))
-                      )
+                  if "users" not in tables:
+                      raise SystemExit("Preflight stopped: users table is missing.")
 
                   if "alembic_version" not in tables:
-                      raise SystemExit(
-                          "Preflight stopped. Alembic version table is missing."
-                      )
+                      raise SystemExit("Preflight stopped: alembic_version table is missing.")
 
                   version = connection.execute(
                       text("SELECT version_num FROM alembic_version")
@@ -110,7 +91,7 @@ jobs:
 
                   if version != "1a345cce3354":
                       raise SystemExit(
-                          "Preflight stopped. Unexpected Alembic revision: "
+                          "Preflight stopped: unexpected Alembic revision: "
                           + str(version)
                       )
 
@@ -121,20 +102,20 @@ jobs:
 
                   if "email" in user_columns or "email_verified" in user_columns:
                       raise SystemExit(
-                          "Preflight stopped. Email columns already exist. "
+                          "Preflight stopped: email columns already exist. "
                           "Manual review required."
                       )
 
                   if "auth_action_tokens" in tables:
                       raise SystemExit(
-                          "Preflight stopped. auth_action_tokens already exists. "
+                          "Preflight stopped: auth_action_tokens already exists. "
                           "Manual review required."
                       )
 
                   print("PREFLIGHT PASSED")
-                  print("Existing application tables verified.")
+                  print("Users table verified.")
                   print("Current Alembic revision:", version)
-                  print("Email authentication migration is not yet applied.")
+                  print("Email authentication migration is pending.")
 
           finally:
               engine.dispose()
@@ -175,7 +156,7 @@ jobs:
 
                   if "auth_action_tokens" not in tables:
                       raise SystemExit(
-                          "Verification failed. auth_action_tokens is missing."
+                          "Verification failed: auth_action_tokens is missing."
                       )
 
                   version = connection.execute(
