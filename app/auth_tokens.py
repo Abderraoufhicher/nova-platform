@@ -44,11 +44,13 @@ def create_action_token(
 
     # Invalidate previous unused tokens for this user and purpose.
     previous_tokens = db.scalars(
-        select(AuthActionToken).where(
+        select(AuthActionToken)
+        .where(
             AuthActionToken.user_id == user_id,
             AuthActionToken.purpose == purpose,
             AuthActionToken.used_at.is_(None),
         )
+        .with_for_update()
     ).all()
 
     for previous_token in previous_tokens:
@@ -79,7 +81,7 @@ def consume_action_token(
     """
     Validate and consume a single-use action token.
 
-    Returns the token record when valid.
+    Locks the matching database row to prevent concurrent reuse.
     Returns None when invalid, expired, or already used.
 
     The caller must commit the transaction.
@@ -94,11 +96,13 @@ def consume_action_token(
     token_hash = hash_action_token(raw_token)
 
     action_token = db.scalar(
-        select(AuthActionToken).where(
+        select(AuthActionToken)
+        .where(
             AuthActionToken.token_hash == token_hash,
             AuthActionToken.purpose == purpose,
             AuthActionToken.used_at.is_(None),
         )
+        .with_for_update()
     )
 
     if action_token is None:
