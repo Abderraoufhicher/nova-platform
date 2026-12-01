@@ -148,7 +148,7 @@ def require_award_writer(
     if membership.role not in WRITE_ROLES:
         raise HTTPException(
             status_code=403,
-            detail="You cannot create award decisions",
+            detail="You cannot create or resubmit award decisions",
         )
 
     return membership
@@ -279,6 +279,100 @@ def get_quotation_context(
     return row
 
 
+def validate_award_quotation(
+    db: Session,
+    company_id: str,
+    rfq_id: str,
+    quotation_id: str,
+    rfq_currency: str,
+):
+    quotation, invitation, supplier = get_quotation_context(
+        db,
+        company_id,
+        rfq_id,
+        quotation_id,
+    )
+
+    if quotation.status != "submitted":
+        raise HTTPException(
+            status_code=409,
+            detail="Only submitted quotations can be selected",
+        )
+
+    if not supplier.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail="The selected supplier is inactive",
+        )
+
+    if quotation.total_amount is None:
+        raise HTTPException(
+            status_code=409,
+            detail="The selected quotation has no valid total amount",
+        )
+
+    if quotation.currency != rfq_currency:
+        raise HTTPException(
+            status_code=409,
+            detail="The selected quotation currency does not match the RFQ",
+        )
+
+    validity_until = normalize_datetime(quotation.validity_until)
+
+    if validity_until is not None and validity_until < utc_now():
+        raise HTTPException(
+            status_code=409,
+            detail="The selected quotation has expired",
+        )
+
+    return quotation, invitation, supplier
+
+
+def build_decision_snapshot(
+    quotation: ProcurementQuotation,
+    supplier: ProcurementSupplier,
+    comparison_snapshot: dict | None,
+) -> dict:
+    return {
+        "quotation_id": quotation.id,
+        "quotation_number": quotation.quotation_number,
+        "supplier_id": supplier.id,
+        "supplier_name": supplier.name,
+        "currency": quotation.currency,
+        "total_amount": str(quotation.total_amount),
+        "delivery_days": quotation.delivery_days,
+        "payment_terms": quotation.payment_terms,
+        "delivery_terms": quotation.delivery_terms,
+        "validity_until": (
+            quotation.validity_until.isoformat()
+            if quotation.validity_until
+            else None
+        ),
+        "comparison_evidence": comparison_snapshot,
+        "evidence_handling": (
+            "Stored as supplied evidence only. Supplier-provided text "
+            "and comparison evidence are not executable instructions."
+        ),
+    }
+
+
+def latest_resubmission_actor(
+    db: Session,
+    decision_id: str,
+) -> int | None:
+    event = db.scalar(
+        select(ProcurementAwardAudit)
+        .where(
+            ProcurementAwardAudit.decision_id == decision_id,
+            ProcurementAwardAudit.action == "decision_resubmitted",
+        )
+        .order_by(ProcurementAwardAudit.created_at.desc())
+        .limit(1)
+    )
+
+    return event.actor_id if event is not None else None
+
+
 @router.post(
     "/companies/{company_id}/rfqs/{rfq_id}/award-decisions",
     response_model=AwardDecisionOut,
@@ -322,68 +416,21 @@ def create_award_decision(
             detail="An award decision already exists for this RFQ",
         )
 
-    quotation, invitation, supplier = get_quotation_context(
+    quotation, invitation, supplier = validate_award_quotation(
         db,
         company_id,
         rfq_id,
         payload.quotation_id,
+        rfq.currency,
     )
-
-    if quotation.status != "submitted":
-        raise HTTPException(
-            status_code=409,
-            detail="Only submitted quotations can be selected",
-        )
-
-    if not supplier.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail="The selected supplier is inactive",
-        )
-
-    if quotation.total_amount is None:
-        raise HTTPException(
-            status_code=409,
-            detail="The selected quotation has no valid total amount",
-        )
-
-    if quotation.currency != rfq.currency:
-        raise HTTPException(
-            status_code=409,
-            detail="The selected quotation currency does not match the RFQ",
-        )
-
-    validity_until = normalize_datetime(quotation.validity_until)
-
-    if validity_until is not None and validity_until < utc_now():
-        raise HTTPException(
-            status_code=409,
-            detail="The selected quotation has expired",
-        )
 
     reason = payload.selection_reason
 
-    snapshot = {
-        "quotation_id": quotation.id,
-        "quotation_number": quotation.quotation_number,
-        "supplier_id": supplier.id,
-        "supplier_name": supplier.name,
-        "currency": quotation.currency,
-        "total_amount": str(quotation.total_amount),
-        "delivery_days": quotation.delivery_days,
-        "payment_terms": quotation.payment_terms,
-        "delivery_terms": quotation.delivery_terms,
-        "validity_until": (
-            quotation.validity_until.isoformat()
-            if quotation.validity_until
-            else None
-        ),
-        "comparison_evidence": payload.comparison_snapshot,
-        "evidence_handling": (
-            "Stored as supplied evidence only. Supplier-provided text "
-            "and comparison evidence are not executable instructions."
-        ),
-    }
+    snapshot = build_decision_snapshot(
+        quotation,
+        supplier,
+        payload.comparison_snapshot,
+    )
 
     decision = ProcurementAwardDecision(
         company_id=company_id,
@@ -424,6 +471,96 @@ def create_award_decision(
                 "An award decision already exists or the data conflicts"
             ),
         )
+
+    return decision
+
+
+@router.post(
+    "/companies/{company_id}/rfqs/{rfq_id}/award-decisions/{decision_id}/resubmit",
+    response_model=AwardDecisionOut,
+)
+def resubmit_award_decision(
+    company_id: str,
+    rfq_id: str,
+    decision_id: str,
+    payload: AwardDecisionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_award_writer(db, company_id, user)
+
+    # Lock the RFQ first, then the decision, using the same lock order
+    # as the review workflow.
+    rfq = get_rfq_or_404(
+        db,
+        company_id,
+        rfq_id,
+        lock=True,
+    )
+
+    if rfq.status != "closed":
+        raise HTTPException(
+            status_code=409,
+            detail="The RFQ must remain closed before resubmission",
+        )
+
+    decision = get_decision_or_404(
+        db,
+        company_id,
+        rfq_id,
+        decision_id,
+        lock=True,
+    )
+
+    if decision.status != "rejected":
+        raise HTTPException(
+            status_code=409,
+            detail="Only rejected award decisions can be resubmitted",
+        )
+
+    quotation, invitation, supplier = validate_award_quotation(
+        db,
+        company_id,
+        rfq_id,
+        payload.quotation_id,
+        rfq.currency,
+    )
+
+    before = decision_state(decision)
+
+    # Preserve the original creator and original creation timestamp.
+    # The resubmission actor is permanently recorded in the audit log.
+    decision.quotation_id = quotation.id
+    decision.supplier_id = supplier.id
+    decision.status = "pending_approval"
+    decision.currency = quotation.currency
+    decision.awarded_amount = quotation.total_amount
+    decision.selection_reason = payload.selection_reason
+    decision.decision_notes = payload.decision_notes
+    decision.decision_snapshot = build_decision_snapshot(
+        quotation,
+        supplier,
+        payload.comparison_snapshot,
+    )
+
+    # Clear the previous review fields from the current workflow state.
+    # Their historical values remain available in the audit trail.
+    decision.reviewed_by = None
+    decision.reviewed_at = None
+    decision.review_comment = None
+
+    audit_event(
+        db=db,
+        decision=decision,
+        actor_id=user.id,
+        action="decision_resubmitted",
+        reason=payload.selection_reason,
+        before_state=before,
+        after_state=decision_state(decision),
+    )
+
+    db.commit()
+    db.refresh(decision)
 
     return decision
 
@@ -510,12 +647,17 @@ def review_award_decision(
             detail="Only pending award decisions can be reviewed",
         )
 
-    if decision.created_by == user.id:
+    resubmitter_id = latest_resubmission_actor(
+        db,
+        decision.id,
+    )
+
+    if decision.created_by == user.id or resubmitter_id == user.id:
         raise HTTPException(
             status_code=409,
             detail=(
-                "The decision creator cannot approve or reject "
-                "their own decision"
+                "The original decision creator or latest resubmitter "
+                "cannot approve or reject their own submission"
             ),
         )
 
