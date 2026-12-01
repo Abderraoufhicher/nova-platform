@@ -277,6 +277,24 @@ def create_decision(client, data):
     )
 
 
+def resubmit_decision(client, data, decision_id):
+    return client.post(
+        f"{award_decisions_url(data)}/{decision_id}/resubmit",
+        json={
+            "quotation_id": data["quotation"]["id"],
+            "selection_reason": (
+                "Resubmitted after reviewing the required "
+                "commercial and delivery conditions."
+            ),
+            "decision_notes": "Updated submission for approval.",
+            "comparison_snapshot": {
+                "comparison_method": "weighted_scoring",
+                "resubmission": True,
+            },
+        },
+    )
+
+
 def test_create_award_decision_and_audit_event(award_client):
     client, active_user, user_one, user_two, user_three, user_four = (
         award_client
@@ -530,3 +548,162 @@ def test_award_decision_list_returns_created_decision(award_client):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["id"] == created.json()["id"]
+
+
+# Resubmission tests
+
+
+def test_rejected_award_can_be_resubmitted(award_client):
+    client, active_user, user_one, user_two, user_three, user_four = (
+        award_client
+    )
+    data = prepare_closed_rfq_with_quotation(client)
+
+    created = create_decision(client, data)
+    assert created.status_code == 201
+    decision_id = created.json()["id"]
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_two.id,
+        "procurement_manager",
+    )
+
+    active_user["user"] = user_two
+
+    rejected = client.post(
+        f"{award_decisions_url(data)}/{decision_id}/reject",
+        json={"comment": "Please revise the commercial justification."},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_three.id,
+        "procurement_user",
+    )
+    active_user["user"] = user_three
+
+    resubmitted = resubmit_decision(client, data, decision_id)
+
+    assert resubmitted.status_code == 200
+    result = resubmitted.json()
+
+    assert result["id"] == decision_id
+    assert result["status"] == "pending_approval"
+    assert result["created_by"] == user_one.id
+    assert result["reviewed_by"] is None
+    assert result["reviewed_at"] is None
+    assert result["review_comment"] is None
+    assert result["quotation_id"] == data["quotation"]["id"]
+    assert result["decision_notes"] == (
+        "Updated submission for approval."
+    )
+
+    audit_response = client.get(
+        f"{award_decisions_url(data)}/{decision_id}/audit"
+    )
+    assert audit_response.status_code == 200
+
+    audit = audit_response.json()
+    actions = [item["action"] for item in audit]
+
+    assert actions == [
+        "decision_created",
+        "decision_rejected",
+        "decision_resubmitted",
+    ]
+    assert audit[-1]["actor_id"] == user_three.id
+    assert audit[-1]["before_state"]["status"] == "rejected"
+    assert audit[-1]["after_state"]["status"] == "pending_approval"
+
+
+def test_resubmitter_cannot_approve_own_resubmitted_decision(
+    award_client,
+):
+    client, active_user, user_one, user_two, user_three, user_four = (
+        award_client
+    )
+    data = prepare_closed_rfq_with_quotation(client)
+
+    created = create_decision(client, data)
+    assert created.status_code == 201
+    decision_id = created.json()["id"]
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_two.id,
+        "procurement_manager",
+    )
+    active_user["user"] = user_two
+
+    rejected = client.post(
+        f"{award_decisions_url(data)}/{decision_id}/reject",
+        json={"comment": "Further commercial review is required."},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+
+    resubmitted = resubmit_decision(client, data, decision_id)
+
+    assert resubmitted.status_code == 200
+    assert resubmitted.json()["status"] == "pending_approval"
+
+    approval_attempt = client.post(
+        f"{award_decisions_url(data)}/{decision_id}/approve",
+        json={"comment": "Attempted approval by the resubmitter."},
+    )
+
+    assert approval_attempt.status_code == 409
+    assert "resubmitter" in (
+        approval_attempt.json()["detail"].lower()
+    )
+
+
+def test_approved_award_cannot_be_resubmitted(award_client):
+    client, active_user, user_one, user_two, user_three, user_four = (
+        award_client
+    )
+    data = prepare_closed_rfq_with_quotation(client)
+
+    created = create_decision(client, data)
+    assert created.status_code == 201
+    decision_id = created.json()["id"]
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_two.id,
+        "procurement_manager",
+    )
+    active_user["user"] = user_two
+
+    approved = client.post(
+        f"{award_decisions_url(data)}/{decision_id}/approve",
+        json={"comment": "Approved after management review."},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+
+    add_membership(
+        active_user,
+        data["company_id"],
+        user_three.id,
+        "procurement_user",
+    )
+    active_user["user"] = user_three
+
+    resubmission_attempt = resubmit_decision(
+        client,
+        data,
+        decision_id,
+    )
+
+    assert resubmission_attempt.status_code == 409
+    assert "rejected" in (
+        resubmission_attempt.json()["detail"].lower()
+    )
