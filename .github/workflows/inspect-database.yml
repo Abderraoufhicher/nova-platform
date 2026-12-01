@@ -3,6 +3,9 @@ name: NOVA Database Inspection
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - nova-repair
 
 permissions:
   contents: read
