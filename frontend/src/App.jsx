@@ -97,14 +97,15 @@ const translations = {
     footer: "NOVA Platform",
     rights: "جميع الحقوق محفوظة.",
   },
+
   fr: {
     brand: "NOVA",
     tagline: "Votre entreprise, au même endroit",
     welcome: "Bienvenue sur NOVA",
-    subtitle: "Une plateforme moderne pour gérer votre activité.",
+    subtitle: "Une plateforme intelligente pour gérer votre activité.",
     login: "Connexion",
     register: "Créer un compte",
-    createTitle: "Commencez avec NOVA",
+    createTitle: "Commencez votre parcours avec NOVA",
     loginTitle: "Heureux de vous revoir",
     loginSubtitle: "Entrez vos identifiants pour accéder à votre compte.",
     name: "Nom complet",
@@ -124,7 +125,7 @@ const translations = {
     loginNow: "Se connecter",
     forgotTitle: "Récupération du mot de passe",
     forgotSubtitle: "Saisissez votre e-mail pour recevoir les instructions.",
-    sendReset: "Envoyer le lien",
+    sendReset: "Envoyer le lien de récupération",
     resend: "Renvoyer l'e-mail de vérification",
     resendTitle: "Vérification de l'e-mail",
     resendSubtitle: "Saisissez votre e-mail pour recevoir un nouveau lien.",
@@ -160,15 +161,84 @@ const translations = {
     footer: "NOVA Platform",
     rights: "Tous droits réservés.",
   },
+
+  en: {
+    brand: "NOVA",
+    tagline: "Your business, all in one place",
+    welcome: "Welcome to NOVA",
+    subtitle: "A smart platform to manage your business and operations.",
+    login: "Sign in",
+    register: "Create account",
+    createTitle: "Start your journey with NOVA",
+    loginTitle: "Welcome back",
+    loginSubtitle: "Enter your details to access your account.",
+    name: "Full name",
+    email: "Email address",
+    password: "Password",
+    confirmPassword: "Confirm password",
+    phone: "Phone number (optional)",
+    accountType: "Account type",
+    individual: "Individual account",
+    merchant: "Merchant account",
+    loginButton: "Sign in to my account",
+    registerButton: "Create a new account",
+    forgot: "Forgot password?",
+    noAccount: "Don't have an account?",
+    haveAccount: "Already have an account?",
+    createNow: "Create your account",
+    loginNow: "Sign in",
+    forgotTitle: "Reset your password",
+    forgotSubtitle: "Enter your email address and we will send you recovery instructions.",
+    sendReset: "Send recovery link",
+    resend: "Resend verification email",
+    resendTitle: "Email verification",
+    resendSubtitle: "Enter your email address to receive a new verification link.",
+    verifyTitle: "Verify your email",
+    verifying: "Verifying your email address...",
+    resetTitle: "Set a new password",
+    resetButton: "Save new password",
+    passwordHint: "At least 8 characters, including uppercase, lowercase and a number.",
+    secure: "Your account is protected",
+    verified: "Your email has been successfully verified. You can now sign in.",
+    resetSuccess: "Your password has been changed successfully. You can now sign in.",
+    emailSent: "If the account exists, you will receive an email with the required instructions.",
+    resendSent: "If the account requires verification, a new email will be sent.",
+    accountCreated: "Your account was created, but the verification email could not be sent. You can request another email after configuring the email service.",
+    dashboard: "Dashboard",
+    signedIn: "Successfully signed in",
+    accountInfo: "Account information",
+    role: "Account type",
+    status: "Email status",
+    confirmed: "Verified",
+    pending: "Pending verification",
+    logout: "Sign out",
+    dashboardSubtitle: "Welcome to your workspace.",
+    workspace: "Workspace",
+    comingSoon: "Business management and procurement tools will be activated in upcoming stages.",
+    errorGeneric: "Something went wrong. Please try again.",
+    passwordMismatch: "The passwords do not match.",
+    required: "Please complete all required fields.",
+    invalidLink: "The link is invalid or has expired.",
+    back: "Back to sign in",
+    language: "Language",
+    theme: "Appearance",
+    footer: "NOVA Platform",
+    rights: "All rights reserved.",
+  },
 };
 
 function App() {
   const [language, setLanguage] = useState(
-    () => localStorage.getItem("nova_language") || "ar"
+    () => {
+      const saved = localStorage.getItem("nova_language");
+      return translations[saved] ? saved : "ar";
+    }
   );
+
   const [dark, setDark] = useState(
     () => localStorage.getItem("nova_theme") !== "light"
   );
+
   const [mode, setMode] = useState("login");
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -253,6 +323,19 @@ function App() {
     setPassword("");
     setConfirm("");
   }
+
+  function changeLanguage() {
+    const languages = ["ar", "fr", "en"];
+    const currentIndex = languages.indexOf(language);
+    const nextLanguage = languages[(currentIndex + 1) % languages.length];
+    setLanguage(nextLanguage);
+  }
+
+  const languageLabels = {
+    ar: "عربي",
+    fr: "FR",
+    en: "EN",
+  };
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -409,11 +492,15 @@ function App() {
   return (
     <div className={`app-shell ${dark ? "dark" : "light"}`}>
       <header className="topbar">
-        <a className="brand" href="/" onClick={(e) => {
-          e.preventDefault();
-          setUser(null);
-          changeMode("login");
-        }}>
+        <a
+          className="brand"
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            setUser(null);
+            changeMode("login");
+          }}
+        >
           <span className="brand-symbol">N</span>
           <span className="brand-name">NOVA</span>
         </a>
@@ -431,10 +518,12 @@ function App() {
           <button
             className="language-button"
             type="button"
-            onClick={() => setLanguage(isArabic ? "fr" : "ar")}
+            onClick={changeLanguage}
+            title={t.language}
+            aria-label={t.language}
           >
             <Globe size={16} />
-            {isArabic ? "FR" : "عربي"}
+            {languageLabels[language]}
           </button>
         </div>
       </header>
@@ -445,12 +534,17 @@ function App() {
             <div className="welcome-icon">
               <CheckCircle2 size={28} />
             </div>
+
             <div>
               <span className="eyebrow">{t.signedIn}</span>
               <h1>{t.dashboard}</h1>
               <p>{t.dashboardSubtitle}</p>
             </div>
-            <button className="secondary-button logout-button" onClick={handleLogout}>
+
+            <button
+              className="secondary-button logout-button"
+              onClick={handleLogout}
+            >
               <LogOut size={17} />
               {t.logout}
             </button>
@@ -458,34 +552,49 @@ function App() {
 
           <section className="dashboard-grid">
             <article className="dashboard-card profile-card">
-              <div className="card-icon"><UserRound size={21} /></div>
+              <div className="card-icon">
+                <UserRound size={21} />
+              </div>
+
               <h3>{t.accountInfo}</h3>
+
               <div className="profile-row">
                 <span>{t.name}</span>
                 <strong>{user.full_name}</strong>
               </div>
+
               <div className="profile-row">
                 <span>{t.email}</span>
                 <strong>{user.email}</strong>
               </div>
+
               <div className="profile-row">
                 <span>{t.role}</span>
                 <strong>
                   {user.role === "store_owner" ? t.merchant : t.individual}
                 </strong>
               </div>
+
               <div className="profile-row">
                 <span>{t.status}</span>
-                <strong className={user.email_verified ? "status-good" : "status-pending"}>
+                <strong
+                  className={
+                    user.email_verified ? "status-good" : "status-pending"
+                  }
+                >
                   {user.email_verified ? t.confirmed : t.pending}
                 </strong>
               </div>
             </article>
 
             <article className="dashboard-card workspace-card">
-              <div className="card-icon"><Building2 size={21} /></div>
+              <div className="card-icon">
+                <Building2 size={21} />
+              </div>
+
               <h3>{t.workspace}</h3>
               <p>{t.comingSoon}</p>
+
               <div className="workspace-decoration">
                 <Package size={42} strokeWidth={1.2} />
               </div>
@@ -510,12 +619,22 @@ function App() {
               <div className="intro-visual">
                 <div className="visual-orbit orbit-one"></div>
                 <div className="visual-orbit orbit-two"></div>
+
                 <div className="visual-core">
                   <span>N</span>
                 </div>
-                <div className="floating-tile tile-one"><Building2 size={22} /></div>
-                <div className="floating-tile tile-two"><Package size={22} /></div>
-                <div className="floating-tile tile-three"><ShieldCheck size={22} /></div>
+
+                <div className="floating-tile tile-one">
+                  <Building2 size={22} />
+                </div>
+
+                <div className="floating-tile tile-two">
+                  <Package size={22} />
+                </div>
+
+                <div className="floating-tile tile-three">
+                  <ShieldCheck size={22} />
+                </div>
               </div>
 
               <div className="intro-bottom">
@@ -536,6 +655,7 @@ function App() {
                   >
                     {t.login}
                   </button>
+
                   <button
                     type="button"
                     className={mode === "register" ? "active" : ""}
@@ -548,30 +668,47 @@ function App() {
 
               <div className="form-heading">
                 <span className="form-icon">
-                  {mode === "register" ? <UserRound size={21} /> :
-                    mode === "reset" ? <LockKeyhole size={21} /> :
-                    mode === "forgot" ? <Mail size={21} /> :
-                    mode === "resend" ? <RefreshCw size={21} /> :
-                    mode === "verify" ? <ShieldCheck size={21} /> :
-                    <LockKeyhole size={21} />}
+                  {mode === "register" ? (
+                    <UserRound size={21} />
+                  ) : mode === "reset" ? (
+                    <LockKeyhole size={21} />
+                  ) : mode === "forgot" ? (
+                    <Mail size={21} />
+                  ) : mode === "resend" ? (
+                    <RefreshCw size={21} />
+                  ) : mode === "verify" ? (
+                    <ShieldCheck size={21} />
+                  ) : (
+                    <LockKeyhole size={21} />
+                  )}
                 </span>
 
                 <h2>
-                  {mode === "register" ? t.createTitle :
-                    mode === "forgot" ? t.forgotTitle :
-                    mode === "resend" ? t.resendTitle :
-                    mode === "reset" ? t.resetTitle :
-                    mode === "verify" ? t.verifyTitle :
-                    t.loginTitle}
+                  {mode === "register"
+                    ? t.createTitle
+                    : mode === "forgot"
+                    ? t.forgotTitle
+                    : mode === "resend"
+                    ? t.resendTitle
+                    : mode === "reset"
+                    ? t.resetTitle
+                    : mode === "verify"
+                    ? t.verifyTitle
+                    : t.loginTitle}
                 </h2>
 
                 <p>
-                  {mode === "login" ? t.loginSubtitle :
-                    mode === "register" ? t.subtitle :
-                    mode === "forgot" ? t.forgotSubtitle :
-                    mode === "resend" ? t.resendSubtitle :
-                    mode === "verify" ? t.verifying :
-                    t.passwordHint}
+                  {mode === "login"
+                    ? t.loginSubtitle
+                    : mode === "register"
+                    ? t.subtitle
+                    : mode === "forgot"
+                    ? t.forgotSubtitle
+                    : mode === "resend"
+                    ? t.resendSubtitle
+                    : mode === "verify"
+                    ? t.verifying
+                    : t.passwordHint}
                 </p>
               </div>
 
@@ -598,18 +735,27 @@ function App() {
                 <form
                   className="auth-form"
                   onSubmit={
-                    mode === "login" ? handleLogin :
-                    mode === "register" ? handleRegister :
-                    mode === "forgot" ? handleForgot :
-                    mode === "resend" ? handleResend :
-                    handleReset
+                    mode === "login"
+                      ? handleLogin
+                      : mode === "register"
+                      ? handleRegister
+                      : mode === "forgot"
+                      ? handleForgot
+                      : mode === "resend"
+                      ? handleResend
+                      : handleReset
                   }
                 >
-                  {(mode === "login" || mode === "register" || mode === "forgot" || mode === "resend") && (
+                  {(mode === "login" ||
+                    mode === "register" ||
+                    mode === "forgot" ||
+                    mode === "resend") && (
                     <div className="field-group">
                       <label htmlFor="email">{t.email}</label>
+
                       <div className="input-wrap">
                         <Mail size={18} />
+
                         <input
                           id="email"
                           type="email"
@@ -627,8 +773,10 @@ function App() {
                     <>
                       <div className="field-group">
                         <label htmlFor="fullName">{t.name}</label>
+
                         <div className="input-wrap">
                           <UserRound size={18} />
+
                           <input
                             id="fullName"
                             type="text"
@@ -644,8 +792,10 @@ function App() {
 
                       <div className="field-group">
                         <label htmlFor="phone">{t.phone}</label>
+
                         <div className="input-wrap">
                           <UserRound size={18} />
+
                           <input
                             id="phone"
                             type="tel"
@@ -660,18 +810,28 @@ function App() {
 
                       <div className="field-group">
                         <label>{t.accountType}</label>
+
                         <div className="role-options">
                           <button
                             type="button"
-                            className={role === "client" ? "role-option selected" : "role-option"}
+                            className={
+                              role === "client"
+                                ? "role-option selected"
+                                : "role-option"
+                            }
                             onClick={() => setRole("client")}
                           >
                             <UserRound size={19} />
                             <span>{t.individual}</span>
                           </button>
+
                           <button
                             type="button"
-                            className={role === "store_owner" ? "role-option selected" : "role-option"}
+                            className={
+                              role === "store_owner"
+                                ? "role-option selected"
+                                : "role-option"
+                            }
                             onClick={() => setRole("store_owner")}
                           >
                             <Store size={19} />
@@ -682,35 +842,51 @@ function App() {
                     </>
                   )}
 
-                  {(mode === "login" || mode === "register" || mode === "reset") && (
+                  {(mode === "login" ||
+                    mode === "register" ||
+                    mode === "reset") && (
                     <div className="field-group">
-                      <label htmlFor="password">
-                        {mode === "reset" ? t.password : t.password}
-                      </label>
+                      <label htmlFor="password">{t.password}</label>
+
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
+
                         <input
                           id="password"
                           type={showPassword ? "text" : "password"}
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="••••••••"
-                          autoComplete={mode === "login" ? "current-password" : "new-password"}
+                          autoComplete={
+                            mode === "login"
+                              ? "current-password"
+                              : "new-password"
+                          }
                           minLength={8}
                           maxLength={72}
                           required
                         />
+
                         <button
                           className="password-toggle"
                           type="button"
-                          onClick={() => setShowPassword((value) => !value)}
+                          onClick={() =>
+                            setShowPassword((value) => !value)
+                          }
                           aria-label="Toggle password visibility"
                         >
-                          {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                          {showPassword ? (
+                            <EyeOff size={17} />
+                          ) : (
+                            <Eye size={17} />
+                          )}
                         </button>
                       </div>
+
                       {mode !== "login" && (
-                        <span className="field-hint">{t.passwordHint}</span>
+                        <span className="field-hint">
+                          {t.passwordHint}
+                        </span>
                       )}
                     </div>
                   )}
@@ -718,8 +894,10 @@ function App() {
                   {(mode === "register" || mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="confirm">{t.confirmPassword}</label>
+
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
+
                         <input
                           id="confirm"
                           type="password"
@@ -737,23 +915,39 @@ function App() {
 
                   {mode === "login" && (
                     <div className="forgot-row">
-                      <button type="button" onClick={() => changeMode("forgot")}>
+                      <button
+                        type="button"
+                        onClick={() => changeMode("forgot")}
+                      >
                         {t.forgot}
                       </button>
                     </div>
                   )}
 
-                  <button className="submit-button" type="submit" disabled={loading}>
+                  <button
+                    className="submit-button"
+                    type="submit"
+                    disabled={loading}
+                  >
                     {loading ? (
                       <span className="button-spinner"></span>
                     ) : (
                       <>
-                        {mode === "login" ? t.loginButton :
-                          mode === "register" ? t.registerButton :
-                          mode === "forgot" ? t.sendReset :
-                          mode === "resend" ? t.resend :
-                          t.resetButton}
-                        {isArabic ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}
+                        {mode === "login"
+                          ? t.loginButton
+                          : mode === "register"
+                          ? t.registerButton
+                          : mode === "forgot"
+                          ? t.sendReset
+                          : mode === "resend"
+                          ? t.resend
+                          : t.resetButton}
+
+                        {isArabic ? (
+                          <ArrowLeft size={18} />
+                        ) : (
+                          <ArrowRight size={18} />
+                        )}
                       </>
                     )}
                   </button>
@@ -763,7 +957,11 @@ function App() {
               {mode === "login" && (
                 <p className="switch-prompt">
                   {t.noAccount}
-                  <button type="button" onClick={() => changeMode("register")}>
+
+                  <button
+                    type="button"
+                    onClick={() => changeMode("register")}
+                  >
                     {t.createNow}
                   </button>
                 </p>
@@ -772,19 +970,31 @@ function App() {
               {mode === "register" && (
                 <p className="switch-prompt">
                   {t.haveAccount}
-                  <button type="button" onClick={() => changeMode("login")}>
+
+                  <button
+                    type="button"
+                    onClick={() => changeMode("login")}
+                  >
                     {t.loginNow}
                   </button>
                 </p>
               )}
 
-              {(mode === "forgot" || mode === "resend" || mode === "reset" || mode === "verify") && (
+              {(mode === "forgot" ||
+                mode === "resend" ||
+                mode === "reset" ||
+                mode === "verify") && (
                 <button
                   type="button"
                   className="back-link"
                   onClick={() => changeMode("login")}
                 >
-                  {isArabic ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
+                  {isArabic ? (
+                    <ArrowRight size={16} />
+                  ) : (
+                    <ArrowLeft size={16} />
+                  )}
+
                   {t.back}
                 </button>
               )}
@@ -799,7 +1009,10 @@ function App() {
       )}
 
       <footer className="site-footer">
-        <span>{t.footer} © {new Date().getFullYear()}</span>
+        <span>
+          {t.footer} © {new Date().getFullYear()}
+        </span>
+
         <span>{t.rights}</span>
       </footer>
     </div>
