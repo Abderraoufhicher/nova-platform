@@ -18,6 +18,59 @@ export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
 }
 
+// Convert API errors into readable messages.
+function formatErrorDetail(detail) {
+  if (!detail) {
+    return "The server could not complete your request.";
+  }
+
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === "string") {
+          return item;
+        }
+
+        if (item && typeof item === "object") {
+          const location = Array.isArray(item.loc)
+            ? item.loc.filter((part) => part !== "body").join(" → ")
+            : "";
+
+          const message =
+            typeof item.msg === "string"
+              ? item.msg
+              : "Invalid value";
+
+          return location
+            ? `${location}: ${message}`
+            : message;
+        }
+
+        return String(item);
+      })
+      .filter(Boolean)
+      .join(" | ");
+  }
+
+  if (typeof detail === "object") {
+    if (typeof detail.message === "string") {
+      return detail.message;
+    }
+
+    if (typeof detail.msg === "string") {
+      return detail.msg;
+    }
+
+    return "The server returned an unexpected error.";
+  }
+
+  return String(detail);
+}
+
 async function request(path, options = {}) {
   const headers = {
     Accept: "application/json",
@@ -30,24 +83,45 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch (error) {
+    throw new Error(
+      "Unable to connect to NOVA server. Please check your internet connection and try again."
+    );
+  }
 
   const contentType = response.headers.get("content-type") || "";
 
-  const data = contentType.includes("application/json")
-    ? await response.json()
-    : await response.text();
+  let data = null;
+
+  try {
+    if (contentType.includes("application/json")) {
+      const responseText = await response.text();
+      data = responseText ? JSON.parse(responseText) : null;
+    } else {
+      data = await response.text();
+    }
+  } catch (error) {
+    data = null;
+  }
 
   if (!response.ok) {
-    const message =
-      typeof data === "object" && data !== null
+    const detail =
+      data && typeof data === "object"
         ? data.detail || data.message
         : data;
 
-    throw new Error(message || `Request failed (${response.status})`);
+    const message = formatErrorDetail(detail);
+
+    throw new Error(
+      `${message} (HTTP ${response.status})`
+    );
   }
 
   return data;
@@ -56,7 +130,9 @@ async function request(path, options = {}) {
 function postJson(path, body) {
   return request(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body),
   });
 }
@@ -64,7 +140,9 @@ function postJson(path, body) {
 function patchJson(path, body = {}) {
   return request(path, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body),
   });
 }
@@ -79,14 +157,13 @@ export async function register(data) {
     full_name: data.full_name.trim(),
     password: data.password,
     phone: data.phone?.trim() || null,
-    // Compatibility with the current backend.
-    // The user will not choose an account type.
     role: "client",
   });
 }
 
 export async function login(email, password) {
   const body = new URLSearchParams();
+
   body.set("username", email.trim().toLowerCase());
   body.set("password", password);
 
@@ -98,7 +175,7 @@ export async function login(email, password) {
     body: body.toString(),
   });
 
-  if (result.access_token) {
+  if (result?.access_token) {
     saveToken(result.access_token);
   }
 
