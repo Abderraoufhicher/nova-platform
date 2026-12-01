@@ -47,9 +47,7 @@ async function request(path, options = {}) {
         ? data.detail || data.message
         : data;
 
-    throw new Error(
-      message || `Request failed (${response.status})`
-    );
+    throw new Error(message || `Request failed (${response.status})`);
   }
 
   return data;
@@ -58,12 +56,22 @@ async function request(path, options = {}) {
 function postJson(path, body) {
   return request(path, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
+
+function patchJson(path, body = {}) {
+  return request(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// ========================================
+// Authentication
+// ========================================
 
 export async function register(data) {
   return postJson("/auth/register", {
@@ -71,13 +79,14 @@ export async function register(data) {
     full_name: data.full_name.trim(),
     password: data.password,
     phone: data.phone?.trim() || null,
-    role: data.role || "client",
+    // Compatibility with the current backend.
+    // The user will not choose an account type.
+    role: "client",
   });
 }
 
 export async function login(email, password) {
   const body = new URLSearchParams();
-
   body.set("username", email.trim().toLowerCase());
   body.set("password", password);
 
@@ -125,4 +134,116 @@ export async function resetPassword(token, newPassword) {
     token,
     new_password: newPassword,
   });
+}
+
+// ========================================
+// Companies
+// ========================================
+
+export async function getCompanies() {
+  return request("/procurement/companies");
+}
+
+export async function createCompany(data) {
+  return postJson("/procurement/companies", {
+    name: data.name.trim(),
+    legal_name: data.legal_name?.trim() || null,
+    country: data.country || "AE",
+    currency: data.currency || "AED",
+  });
+}
+
+// ========================================
+// Employees
+// ========================================
+
+export async function getCompanyMembers(companyId) {
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/members`
+  );
+}
+
+export async function updateMemberRole(
+  companyId,
+  membershipId,
+  role
+) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/members/${encodeURIComponent(membershipId)}/role`,
+    { role }
+  );
+}
+
+export async function deactivateMember(companyId, membershipId) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/members/${encodeURIComponent(membershipId)}/deactivate`
+  );
+}
+
+// ========================================
+// Suppliers
+// ========================================
+
+export async function getSuppliers(companyId) {
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`
+  );
+}
+
+export async function createSupplier(companyId, data) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
+    {
+      supplier_code: data.supplier_code?.trim() || null,
+      name: data.name.trim(),
+      country: data.country?.trim().toUpperCase() || null,
+      email: data.email?.trim() || null,
+      phone: data.phone?.trim() || null,
+      whatsapp: data.whatsapp?.trim() || null,
+      address: data.address?.trim() || null,
+      notes: data.notes?.trim() || null,
+    }
+  );
+}
+
+// ========================================
+// Purchase Requests
+// ========================================
+
+export async function getPurchaseRequests(
+  companyId,
+  requestStatus = null
+) {
+  const query = requestStatus
+    ? `?request_status=${encodeURIComponent(requestStatus)}`
+    : "";
+
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests${query}`
+  );
+}
+
+export async function createPurchaseRequest(companyId, data) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests`,
+    {
+      department: data.department?.trim() || null,
+      description: data.description?.trim() || null,
+      priority: data.priority || "normal",
+      required_date: data.required_date || null,
+      items: data.items.map((item) => ({
+        item_description: item.item_description.trim(),
+        specification: item.specification?.trim() || null,
+        quantity: item.quantity,
+        unit: item.unit.trim(),
+        estimated_unit_price:
+          item.estimated_unit_price === "" ||
+          item.estimated_unit_price == null
+            ? null
+            : Number(item.estimated_unit_price),
+        currency: item.currency || "AED",
+        notes: item.notes?.trim() || null,
+      })),
+    }
+  );
 }
