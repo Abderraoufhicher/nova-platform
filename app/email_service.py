@@ -1,4 +1,4 @@
-
+import logging
 import smtplib
 import ssl
 
@@ -6,6 +6,9 @@ from email.message import EmailMessage
 from email.utils import formataddr
 
 from app.config import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 def send_email(
@@ -23,18 +26,24 @@ def send_email(
     """
 
     if not settings.smtp_host:
+        logger.error("Email delivery configuration error: SMTP_HOST is missing")
         raise RuntimeError("SMTP_HOST is not configured")
 
     if not settings.smtp_from_email:
+        logger.error(
+            "Email delivery configuration error: SMTP_FROM_EMAIL is missing"
+        )
         raise RuntimeError("SMTP_FROM_EMAIL is not configured")
 
     if bool(settings.smtp_username) != bool(settings.smtp_password):
+        logger.error(
+            "Email delivery configuration error: SMTP credentials are incomplete"
+        )
         raise RuntimeError(
             "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
         )
 
     message = EmailMessage()
-
     message["Subject"] = subject
     message["From"] = formataddr(
         (
@@ -92,7 +101,10 @@ def send_email(
 
                 server.send_message(message)
 
+        logger.info("NOVA email accepted by SMTP server")
+
     except (smtplib.SMTPException, OSError) as error:
+        logger.exception("NOVA SMTP delivery failed")
         raise RuntimeError(
             "Email delivery failed. Check SMTP configuration."
         ) from error
