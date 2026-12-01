@@ -9,6 +9,7 @@ from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
 from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
+from app.procurement.purchase_orders import router as purchase_orders_router
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.models import Order, Product, Store, User
@@ -45,6 +46,8 @@ app.include_router(procurement_router)
 app.include_router(members_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
+app.include_router(purchase_orders_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -248,13 +251,8 @@ def create_order(
             data.items,
         )
 
-        # Build the complete response while the transaction and session
-        # are still active. This also loads the order items relationship.
         response = OrderOut.model_validate(order)
-
-        # Persist the order and inventory reservation together.
         db.commit()
-
         return response
 
     except OrderServiceError as error:
@@ -311,10 +309,7 @@ def update_status(
         )
 
         response = OrderOut.model_validate(order)
-
-        # Status change and inventory restoration are committed together.
         db.commit()
-
         return response
 
     except OrderServiceError as error:
@@ -356,7 +351,6 @@ def admin_approve_store(
         raise HTTPException(404, "Store not found")
 
     store.is_approved = True
-
     db.commit()
     db.refresh(store)
 
