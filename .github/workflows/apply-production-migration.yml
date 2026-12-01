@@ -1,0 +1,180 @@
+
+name: NOVA Production Database Migration
+
+on:
+  push:
+    branches:
+      - nova-repair
+    paths:
+      - ".github/workflows/apply-production-migration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-production-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply approved procurement migration to Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repair branch
+        uses: actions/checkout@v5
+        with:
+          ref: nova-repair
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Prepare secure database connection
+        env:
+          NOVA_DATABASE_URL: ${{ secrets.NOVA_DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          import secrets
+
+          url = os.environ.get("NOVA_DATABASE_URL", "").strip()
+          if not url:
+              raise SystemExit("NOVA_DATABASE_URL secret is missing.")
+
+          if url.startswith("postgres://"):
+              url = "postgresql+psycopg://" + url[len("postgres://"):]
+          elif url.startswith("postgresql://"):
+              url = "postgresql+psycopg://" + url[len("postgresql://"):]
+
+          if "sslmode=" not in url:
+              url += ("&" if "?" in url else "?") + "sslmode=require"
+
+          secret_key = secrets.token_urlsafe(48)
+          print("::add-mask::" + url)
+          print("::add-mask::" + secret_key)
+
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("DATABASE_URL=" + url + "\n")
+              f.write("SECRET_KEY=" + secret_key + "\n")
+          PY
+
+      - name: Preflight production schema
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+
+          engine = create_engine(os.environ["DATABASE_URL"], hide_parameters=True)
+
+          legacy = {
+              "users", "stores", "products", "orders", "order_items"
+          }
+
+          procurement = {
+              "companies", "company_memberships", "procurement_suppliers",
+              "supplier_contacts", "purchase_requests", "purchase_request_items",
+              "procurement_rfqs", "procurement_rfq_items", "procurement_rfq_suppliers",
+              "procurement_quotations", "procurement_quotation_items",
+              "procurement_award_decisions", "procurement_award_audits",
+              "procurement_purchase_orders", "procurement_purchase_order_audits",
+              "procurement_purchase_order_items",
+          }
+
+          with engine.connect() as connection:
+              inspector = inspect(connection)
+              existing = set(inspector.get_table_names())
+
+              missing = legacy - existing
+              if missing:
+                  raise SystemExit(
+                      "Missing legacy tables: " + ", ".join(sorted(missing))
+                  )
+
+              present = procurement & existing
+
+              if present and present != procurement:
+                  raise SystemExit(
+                      "Only some procurement tables exist. Manual review required."
+                  )
+
+              has_version = "alembic_version" in existing
+
+              if present == procurement and not has_version:
+                  raise SystemExit(
+                      "Procurement tables exist without Alembic tracking."
+                  )
+
+              if has_version:
+                  version = connection.execute(
+                      text("SELECT version_num FROM alembic_version")
+                  ).scalar_one_or_none()
+
+                  if version not in (None, "1a345cce3354"):
+                      raise SystemExit(
+                          "Unexpected Alembic revision: " + str(version)
+                      )
+
+              print("Preflight passed.")
+              print("Five existing tables verified.")
+              print("Procurement tables already present:", len(present))
+
+          engine.dispose()
+          PY
+
+      - name: Apply migration
+        run: alembic upgrade head
+
+      - name: Verify production migration
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+
+          engine = create_engine(os.environ["DATABASE_URL"], hide_parameters=True)
+
+          legacy = {
+              "users", "stores", "products", "orders", "order_items"
+          }
+
+          procurement = {
+              "companies", "company_memberships", "procurement_suppliers",
+              "supplier_contacts", "purchase_requests", "purchase_request_items",
+              "procurement_rfqs", "procurement_rfq_items", "procurement_rfq_suppliers",
+              "procurement_quotations", "procurement_quotation_items",
+              "procurement_award_decisions", "procurement_award_audits",
+              "procurement_purchase_orders", "procurement_purchase_order_audits",
+              "procurement_purchase_order_items",
+          }
+
+          with engine.connect() as connection:
+              existing = set(inspect(connection).get_table_names())
+              missing = (legacy | procurement) - existing
+
+              if missing:
+                  raise SystemExit(
+                      "Missing tables: " + ", ".join(sorted(missing))
+                  )
+
+              version = connection.execute(
+                  text("SELECT version_num FROM alembic_version")
+              ).scalar_one()
+
+              if version != "1a345cce3354":
+                  raise SystemExit("Unexpected Alembic revision: " + version)
+
+              print("PRODUCTION MIGRATION VERIFIED")
+              print("Existing tables preserved:", len(legacy))
+              print("New procurement tables:", len(procurement))
+              print("Alembic revision:", version)
+
+          engine.dispose()
+          PY
