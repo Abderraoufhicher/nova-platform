@@ -1,35 +1,16 @@
 
 import { useEffect, useState } from "react";
 import {
-  ArrowRight,
-  ArrowLeft,
-  Eye,
-  EyeOff,
-  Globe,
-  LockKeyhole,
-  Mail,
-  Moon,
-  Sun,
-  UserRound,
-  ShieldCheck,
-  RefreshCw,
-  LogOut,
-  Package,
-  Building2,
-  CheckCircle2,
-  AlertCircle,
+  ArrowRight, ArrowLeft, Eye, EyeOff, Globe, LockKeyhole, Mail,
+  Moon, Sun, UserRound, ShieldCheck, RefreshCw, LogOut,
+  Package, Building2, CheckCircle2, AlertCircle,
 } from "lucide-react";
 
+import CompanyWorkspace from "./CompanyWorkspace";
+
 import {
-  register,
-  login,
-  getCurrentUser,
-  logout,
-  getToken,
-  verifyEmail,
-  resendVerification,
-  forgotPassword,
-  resetPassword,
+  register, login, getCurrentUser, logout, getToken,
+  verifyEmail, resendVerification, forgotPassword, resetPassword,
 } from "./services/api";
 
 const translations = {
@@ -39,7 +20,7 @@ const translations = {
     subtitle: "منصة موحدة لإدارة المشتريات والموردين والمخزون وعمليات شركتك.",
     login: "تسجيل الدخول",
     register: "إنشاء حساب",
-    createTitle: "أنشئ حساب شركتك",
+    createTitle: "أنشئ حسابك",
     loginTitle: "مرحباً بعودتك",
     loginSubtitle: "أدخل بياناتك للوصول إلى منصة NOVA.",
     name: "الاسم الكامل",
@@ -79,9 +60,6 @@ const translations = {
     pending: "بانتظار التفعيل",
     logout: "تسجيل الخروج",
     dashboardSubtitle: "مرحباً بك في منصة NOVA لإدارة المشتريات.",
-    workspace: "مساحة الشركة",
-    comingSoon: "ستتمكن هنا من إدارة شركتك وموظفيك ومورديك وطلبات الشراء والمخزون.",
-    companyNote: "الخطوة التالية: إعداد مساحة شركتك وإضافة الموظفين.",
     errorGeneric: "حدث خطأ. يرجى المحاولة مرة أخرى.",
     passwordMismatch: "كلمتا المرور غير متطابقتين.",
     required: "يرجى ملء جميع الحقول المطلوبة.",
@@ -92,7 +70,6 @@ const translations = {
     footer: "NOVA Procurement Platform",
     rights: "جميع الحقوق محفوظة.",
   },
-
   fr: {
     tagline: "La plateforme intelligente des achats d'entreprise",
     welcome: "Bienvenue sur NOVA",
@@ -139,9 +116,6 @@ const translations = {
     pending: "En attente",
     logout: "Déconnexion",
     dashboardSubtitle: "Bienvenue sur la plateforme de gestion des achats NOVA.",
-    workspace: "Espace entreprise",
-    comingSoon: "Vous pourrez gérer ici votre entreprise, vos employés, vos fournisseurs, vos demandes d'achat et vos stocks.",
-    companyNote: "Prochaine étape : configurer votre espace entreprise et ajouter des employés.",
     errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     passwordMismatch: "Les mots de passe ne correspondent pas.",
     required: "Veuillez remplir tous les champs obligatoires.",
@@ -152,7 +126,6 @@ const translations = {
     footer: "NOVA Procurement Platform",
     rights: "Tous droits réservés.",
   },
-
   en: {
     tagline: "The intelligent enterprise procurement platform",
     welcome: "Welcome to NOVA",
@@ -199,9 +172,6 @@ const translations = {
     pending: "Pending verification",
     logout: "Sign out",
     dashboardSubtitle: "Welcome to the NOVA procurement platform.",
-    workspace: "Company workspace",
-    comingSoon: "Manage your company, employees, suppliers, purchase requests and inventory here.",
-    companyNote: "Next step: set up your company workspace and add employees.",
     errorGeneric: "Something went wrong. Please try again.",
     passwordMismatch: "The passwords do not match.",
     required: "Please complete all required fields.",
@@ -310,15 +280,12 @@ function App() {
 
   function changeLanguage() {
     const languages = ["ar", "fr", "en"];
-    const next = (languages.indexOf(language) + 1) % languages.length;
-    setLanguage(languages[next]);
+    setLanguage(
+      languages[(languages.indexOf(language) + 1) % languages.length]
+    );
   }
 
-  const languageLabels = {
-    ar: "عربي",
-    fr: "FR",
-    en: "EN",
-  };
+  const languageLabels = { ar: "عربي", fr: "FR", en: "EN" };
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -330,11 +297,9 @@ function App() {
     }
 
     setLoading(true);
-
     try {
       await login(email, password);
-      const currentUser = await getCurrentUser();
-      setUser(currentUser);
+      setUser(await getCurrentUser());
     } catch (err) {
       setError(err.message || t.errorGeneric);
     } finally {
@@ -357,15 +322,8 @@ function App() {
     }
 
     setLoading(true);
-
     try {
-      await register({
-        full_name: fullName,
-        email,
-        password,
-        phone,
-      });
-
+      await register({ full_name: fullName, email, password, phone });
       setNotice(t.resendSent);
       setMode("resend");
     } catch (err) {
@@ -390,7 +348,6 @@ function App() {
     }
 
     setLoading(true);
-
     try {
       await forgotPassword(email);
       setNotice(t.emailSent);
@@ -411,7 +368,6 @@ function App() {
     }
 
     setLoading(true);
-
     try {
       await resendVerification(email);
       setNotice(t.resendSent);
@@ -437,7 +393,6 @@ function App() {
     }
 
     setLoading(true);
-
     try {
       const result = await resetPassword(actionToken, password);
       setNotice(result.message || t.resetSuccess);
@@ -516,13 +471,11 @@ function App() {
             <div className="welcome-icon">
               <CheckCircle2 size={28} />
             </div>
-
             <div>
               <span className="eyebrow">{t.signedIn}</span>
               <h1>{t.dashboard}</h1>
               <p>{t.dashboardSubtitle}</p>
             </div>
-
             <button
               className="secondary-button logout-button"
               onClick={handleLogout}
@@ -532,51 +485,30 @@ function App() {
             </button>
           </section>
 
+          <CompanyWorkspace language={language} />
+
           <section className="dashboard-grid">
             <article className="dashboard-card profile-card">
               <div className="card-icon">
                 <UserRound size={21} />
               </div>
-
               <h3>{t.accountInfo}</h3>
-
               <div className="profile-row">
                 <span>{t.name}</span>
                 <strong>{user.full_name}</strong>
               </div>
-
               <div className="profile-row">
                 <span>{t.email}</span>
                 <strong>{user.email}</strong>
               </div>
-
               <div className="profile-row">
                 <span>{t.status}</span>
-                <strong
-                  className={
-                    user.email_verified ? "status-good" : "status-pending"
-                  }
-                >
+                <strong className={user.email_verified ? "status-good" : "status-pending"}>
                   {user.email_verified ? t.confirmed : t.pending}
                 </strong>
               </div>
             </article>
-
-            <article className="dashboard-card workspace-card">
-              <div className="card-icon">
-                <Building2 size={21} />
-              </div>
-
-              <h3>{t.workspace}</h3>
-              <p>{t.comingSoon}</p>
-
-              <div className="workspace-decoration">
-                <Package size={42} strokeWidth={1.2} />
-              </div>
-            </article>
           </section>
-
-          <p className="company-note">{t.companyNote}</p>
         </main>
       ) : (
         <main className="auth-layout">
@@ -596,22 +528,10 @@ function App() {
               <div className="intro-visual">
                 <div className="visual-orbit orbit-one"></div>
                 <div className="visual-orbit orbit-two"></div>
-
-                <div className="visual-core">
-                  <span>N</span>
-                </div>
-
-                <div className="floating-tile tile-one">
-                  <Building2 size={22} />
-                </div>
-
-                <div className="floating-tile tile-two">
-                  <Package size={22} />
-                </div>
-
-                <div className="floating-tile tile-three">
-                  <ShieldCheck size={22} />
-                </div>
+                <div className="visual-core"><span>N</span></div>
+                <div className="floating-tile tile-one"><Building2 size={22} /></div>
+                <div className="floating-tile tile-two"><Package size={22} /></div>
+                <div className="floating-tile tile-three"><ShieldCheck size={22} /></div>
               </div>
 
               <div className="intro-bottom">
@@ -632,7 +552,6 @@ function App() {
                   >
                     {t.login}
                   </button>
-
                   <button
                     type="button"
                     className={mode === "register" ? "active" : ""}
@@ -645,45 +564,27 @@ function App() {
 
               <div className="form-heading">
                 <span className="form-icon">
-                  {mode === "register" ? (
-                    <UserRound size={21} />
-                  ) : mode === "reset" ? (
-                    <LockKeyhole size={21} />
-                  ) : mode === "forgot" ? (
-                    <Mail size={21} />
-                  ) : mode === "resend" ? (
-                    <RefreshCw size={21} />
-                  ) : (
-                    <ShieldCheck size={21} />
-                  )}
+                  {mode === "register" ? <UserRound size={21} /> :
+                   mode === "reset" ? <LockKeyhole size={21} /> :
+                   mode === "forgot" ? <Mail size={21} /> :
+                   mode === "resend" ? <RefreshCw size={21} /> :
+                   <ShieldCheck size={21} />}
                 </span>
 
                 <h2>
-                  {mode === "register"
-                    ? t.createTitle
-                    : mode === "forgot"
-                    ? t.forgotTitle
-                    : mode === "resend"
-                    ? t.resendTitle
-                    : mode === "reset"
-                    ? t.resetTitle
-                    : mode === "verify"
-                    ? t.verifyTitle
-                    : t.loginTitle}
+                  {mode === "register" ? t.createTitle :
+                   mode === "forgot" ? t.forgotTitle :
+                   mode === "resend" ? t.resendTitle :
+                   mode === "reset" ? t.resetTitle :
+                   mode === "verify" ? t.verifyTitle : t.loginTitle}
                 </h2>
 
                 <p>
-                  {mode === "login"
-                    ? t.loginSubtitle
-                    : mode === "register"
-                    ? t.subtitle
-                    : mode === "forgot"
-                    ? t.forgotSubtitle
-                    : mode === "resend"
-                    ? t.resendSubtitle
-                    : mode === "verify"
-                    ? t.verifying
-                    : t.passwordHint}
+                  {mode === "login" ? t.loginSubtitle :
+                   mode === "register" ? t.subtitle :
+                   mode === "forgot" ? t.forgotSubtitle :
+                   mode === "resend" ? t.resendSubtitle :
+                   mode === "verify" ? t.verifying : t.passwordHint}
                 </p>
               </div>
 
@@ -710,24 +611,16 @@ function App() {
                 <form
                   className="auth-form"
                   onSubmit={
-                    mode === "login"
-                      ? handleLogin
-                      : mode === "register"
-                      ? handleRegister
-                      : mode === "forgot"
-                      ? handleForgot
-                      : mode === "resend"
-                      ? handleResend
-                      : handleReset
+                    mode === "login" ? handleLogin :
+                    mode === "register" ? handleRegister :
+                    mode === "forgot" ? handleForgot :
+                    mode === "resend" ? handleResend : handleReset
                   }
                 >
-                  {(mode === "login" ||
-                    mode === "register" ||
-                    mode === "forgot" ||
-                    mode === "resend") && (
+                  {(mode === "login" || mode === "register" ||
+                    mode === "forgot" || mode === "resend") && (
                     <div className="field-group">
                       <label htmlFor="email">{t.email}</label>
-
                       <div className="input-wrap">
                         <Mail size={18} />
                         <input
@@ -747,7 +640,6 @@ function App() {
                     <>
                       <div className="field-group">
                         <label htmlFor="fullName">{t.name}</label>
-
                         <div className="input-wrap">
                           <UserRound size={18} />
                           <input
@@ -765,7 +657,6 @@ function App() {
 
                       <div className="field-group">
                         <label htmlFor="phone">{t.phone}</label>
-
                         <div className="input-wrap">
                           <UserRound size={18} />
                           <input
@@ -782,12 +673,9 @@ function App() {
                     </>
                   )}
 
-                  {(mode === "login" ||
-                    mode === "register" ||
-                    mode === "reset") && (
+                  {(mode === "login" || mode === "register" || mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="password">{t.password}</label>
-
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
                         <input
@@ -796,30 +684,20 @@ function App() {
                           value={password}
                           onChange={(event) => setPassword(event.target.value)}
                           placeholder="••••••••"
-                          autoComplete={
-                            mode === "login"
-                              ? "current-password"
-                              : "new-password"
-                          }
+                          autoComplete={mode === "login" ? "current-password" : "new-password"}
                           minLength={8}
                           maxLength={72}
                           required
                         />
-
                         <button
                           className="password-toggle"
                           type="button"
                           onClick={() => setShowPassword((value) => !value)}
                           aria-label="Toggle password visibility"
                         >
-                          {showPassword ? (
-                            <EyeOff size={17} />
-                          ) : (
-                            <Eye size={17} />
-                          )}
+                          {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                         </button>
                       </div>
-
                       {mode !== "login" && (
                         <span className="field-hint">{t.passwordHint}</span>
                       )}
@@ -829,7 +707,6 @@ function App() {
                   {(mode === "register" || mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="confirm">{t.confirmPassword}</label>
-
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
                         <input
@@ -849,39 +726,22 @@ function App() {
 
                   {mode === "login" && (
                     <div className="forgot-row">
-                      <button
-                        type="button"
-                        onClick={() => changeMode("forgot")}
-                      >
+                      <button type="button" onClick={() => changeMode("forgot")}>
                         {t.forgot}
                       </button>
                     </div>
                   )}
 
-                  <button
-                    className="submit-button"
-                    type="submit"
-                    disabled={loading}
-                  >
+                  <button className="submit-button" type="submit" disabled={loading}>
                     {loading ? (
                       <span className="button-spinner"></span>
                     ) : (
                       <>
-                        {mode === "login"
-                          ? t.loginButton
-                          : mode === "register"
-                          ? t.registerButton
-                          : mode === "forgot"
-                          ? t.sendReset
-                          : mode === "resend"
-                          ? t.resend
-                          : t.resetButton}
-
-                        {isArabic ? (
-                          <ArrowLeft size={18} />
-                        ) : (
-                          <ArrowRight size={18} />
-                        )}
+                        {mode === "login" ? t.loginButton :
+                         mode === "register" ? t.registerButton :
+                         mode === "forgot" ? t.sendReset :
+                         mode === "resend" ? t.resend : t.resetButton}
+                        {isArabic ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}
                       </>
                     )}
                   </button>
@@ -891,10 +751,7 @@ function App() {
               {mode === "login" && (
                 <p className="switch-prompt">
                   {t.noAccount}
-                  <button
-                    type="button"
-                    onClick={() => changeMode("register")}
-                  >
+                  <button type="button" onClick={() => changeMode("register")}>
                     {t.createNow}
                   </button>
                 </p>
@@ -903,29 +760,20 @@ function App() {
               {mode === "register" && (
                 <p className="switch-prompt">
                   {t.haveAccount}
-                  <button
-                    type="button"
-                    onClick={() => changeMode("login")}
-                  >
+                  <button type="button" onClick={() => changeMode("login")}>
                     {t.loginNow}
                   </button>
                 </p>
               )}
 
-              {(mode === "forgot" ||
-                mode === "resend" ||
-                mode === "reset" ||
-                mode === "verify") && (
+              {(mode === "forgot" || mode === "resend" ||
+                mode === "reset" || mode === "verify") && (
                 <button
                   type="button"
                   className="back-link"
                   onClick={() => changeMode("login")}
                 >
-                  {isArabic ? (
-                    <ArrowRight size={16} />
-                  ) : (
-                    <ArrowLeft size={16} />
-                  )}
+                  {isArabic ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
                   {t.back}
                 </button>
               )}
@@ -940,9 +788,7 @@ function App() {
       )}
 
       <footer className="site-footer">
-        <span>
-          {t.footer} © {new Date().getFullYear()}
-        </span>
+        <span>{t.footer} © {new Date().getFullYear()}</span>
         <span>{t.rights}</span>
       </footer>
     </div>
