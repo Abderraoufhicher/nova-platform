@@ -1,11 +1,10 @@
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth_router import router as auth_router
 from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
 from app.procurement.rfq_router import router as rfq_router
@@ -28,127 +27,49 @@ from app.schemas import (
     ProductOut,
     StoreCreate,
     StoreOut,
-    Token,
-    UserCreate,
-    UserOut,
 )
-from app.security import (
-    check_login_rate_limit,
-    clear_login_failures,
-    create_access_token,
-    get_current_user,
-    hash_password,
-    require_roles,
-    verify_password,
+from app.security import get_current_user, require_roles
+
+
+app = FastAPI(
+    title="Nova Platform API",
+    version="1.0.0",
 )
 
-app = FastAPI(title="Nova Platform API")
+# Authentication
+app.include_router(auth_router)
 
+# Procurement
 app.include_router(procurement_router)
 app.include_router(members_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
 app.include_router(purchase_orders_router)
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept"],
+    allow_methods=[
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+    ],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+    ],
 )
 
 
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
-
-
-# =========================================================
-# AUTHENTICATION
-# =========================================================
-
-@app.post("/auth/register", response_model=UserOut, status_code=201)
-def register(
-    data: UserCreate,
-    db: Session = Depends(get_db),
-):
-    email = data.email.strip().lower()
-
-    user = User(
-        email=email,
-        phone=data.phone,
-        full_name=data.full_name,
-        hashed_password=hash_password(data.password),
-        role=data.role,
-        email_verified=False,
-    )
-
-    db.add(user)
-
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Email or phone already registered",
-        )
-
-    db.refresh(user)
-    return user
-
-
-@app.post("/auth/login", response_model=Token)
-def login(
-    request: Request,
-    form: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db),
-):
-    email = form.username.strip().lower()
-
-    email_key = f"email:{email}"
-
-    client_ip = request.client.host if request.client else "unknown"
-    ip_key = f"ip:{client_ip}"
-
-    check_login_rate_limit([email_key, ip_key])
-
-    user = db.scalar(
-        select(User).where(User.email == email)
-    )
-
-    if (
-        not user
-        or not verify_password(
-            form.password,
-            user.hashed_password,
-        )
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if not user.email_verified:
-        raise HTTPException(
-            status_code=403,
-            detail="Please verify your email before signing in",
-        )
-
-    clear_login_failures(email_key)
-
-    return Token(
-        access_token=create_access_token(str(user.id))
-    )
-
-
-@app.get("/auth/me", response_model=UserOut)
-def me(
-    user: User = Depends(get_current_user),
-):
-    return user
 
 
 # =========================================================
@@ -200,8 +121,8 @@ def get_store(
 
     if not store or not store.is_approved:
         raise HTTPException(
-            404,
-            "Store not found",
+            status_code=404,
+            detail="Store not found",
         )
 
     return store
@@ -227,14 +148,14 @@ def create_product(
 
     if not store:
         raise HTTPException(
-            404,
-            "Store not found",
+            status_code=404,
+            detail="Store not found",
         )
 
     if store.owner_id != user.id and user.role != "admin":
         raise HTTPException(
-            403,
-            "Not your store",
+            status_code=403,
+            detail="Not your store",
         )
 
     product = Product(
@@ -261,8 +182,8 @@ def list_products(
 
     if not store or not store.is_approved:
         raise HTTPException(
-            404,
-            "Store not found",
+            status_code=404,
+            detail="Store not found",
         )
 
     return list(
@@ -441,8 +362,8 @@ def admin_approve_store(
 
     if not store:
         raise HTTPException(
-            404,
-            "Store not found",
+            status_code=404,
+            detail="Store not found",
         )
 
     store.is_approved = True
