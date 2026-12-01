@@ -30,6 +30,10 @@ def create_action_token(
     """
     Create a secure, single-use action token.
 
+    Previous password-reset tokens are invalidated.
+    Previous email-verification tokens remain valid until
+    their own expiration, so delayed emails still work.
+
     Only the token hash is stored in the database.
     The caller must commit the transaction.
     """
@@ -42,21 +46,20 @@ def create_action_token(
 
     now = datetime.now(timezone.utc)
 
-    # Invalidate previous unused tokens for this user and purpose.
-    previous_tokens = db.scalars(
-        select(AuthActionToken)
-        .where(
-            AuthActionToken.user_id == user_id,
-            AuthActionToken.purpose == purpose,
-            AuthActionToken.used_at.is_(None),
-        )
-        .with_for_update()
-    ).all()
+    if purpose == "password_reset":
+        previous_tokens = db.scalars(
+            select(AuthActionToken)
+            .where(
+                AuthActionToken.user_id == user_id,
+                AuthActionToken.purpose == purpose,
+                AuthActionToken.used_at.is_(None),
+            )
+            .with_for_update()
+        ).all()
 
-    for previous_token in previous_tokens:
-        previous_token.used_at = now
+        for previous_token in previous_tokens:
+            previous_token.used_at = now
 
-    # Generate a cryptographically secure random token.
     raw_token = secrets.token_urlsafe(32)
 
     action_token = AuthActionToken(
@@ -69,7 +72,6 @@ def create_action_token(
     db.add(action_token)
     db.flush()
 
-    # Return the raw token only to the caller.
     return raw_token
 
 
@@ -111,14 +113,12 @@ def consume_action_token(
     now = datetime.now(timezone.utc)
     expires_at = action_token.expires_at
 
-    # Support databases that return naive datetime values.
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
 
     if expires_at <= now:
         return None
 
-    # Mark the token as used immediately.
     action_token.used_at = now
     db.flush()
 
