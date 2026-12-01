@@ -2,12 +2,12 @@
 name: NOVA Production Database Migration
 
 on:
-  push:
-    branches:
-      - nova-repair
-    paths:
-      - ".github/workflows/apply-production-migration.yml"
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type APPLY to authorize the production database migration"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   migrate:
-    name: Apply approved procurement migration to Render
+    name: Apply email authentication migration
+    if: ${{ inputs.confirmation == 'APPLY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -44,11 +45,11 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          import secrets
 
           url = os.environ.get("NOVA_DATABASE_URL", "").strip()
+
           if not url:
-              raise SystemExit("NOVA_DATABASE_URL secret is missing.")
+              raise SystemExit("ERROR: NOVA_DATABASE_URL secret is missing.")
 
           if url.startswith("postgres://"):
               url = "postgresql+psycopg://" + url[len("postgres://"):]
@@ -58,13 +59,8 @@ jobs:
           if "sslmode=" not in url:
               url += ("&" if "?" in url else "?") + "sslmode=require"
 
-          secret_key = secrets.token_urlsafe(48)
-          print("::add-mask::" + url)
-          print("::add-mask::" + secret_key)
-
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write("DATABASE_URL=" + url + "\n")
-              f.write("SECRET_KEY=" + secret_key + "\n")
           PY
 
       - name: Preflight production schema
@@ -73,64 +69,78 @@ jobs:
           import os
           from sqlalchemy import create_engine, inspect, text
 
-          engine = create_engine(os.environ["DATABASE_URL"], hide_parameters=True)
+          engine = create_engine(
+              os.environ["DATABASE_URL"],
+              hide_parameters=True
+          )
 
-          legacy = {
-              "users", "stores", "products", "orders", "order_items"
-          }
-
-          procurement = {
+          required_tables = {
+              "users", "stores", "products", "orders", "order_items",
               "companies", "company_memberships", "procurement_suppliers",
-              "supplier_contacts", "purchase_requests", "purchase_request_items",
-              "procurement_rfqs", "procurement_rfq_items", "procurement_rfq_suppliers",
+              "supplier_contacts", "purchase_requests",
+              "purchase_request_items", "procurement_rfqs",
+              "procurement_rfq_items", "procurement_rfq_suppliers",
               "procurement_quotations", "procurement_quotation_items",
               "procurement_award_decisions", "procurement_award_audits",
-              "procurement_purchase_orders", "procurement_purchase_order_audits",
+              "procurement_purchase_orders",
+              "procurement_purchase_order_audits",
               "procurement_purchase_order_items",
           }
 
-          with engine.connect() as connection:
-              inspector = inspect(connection)
-              existing = set(inspector.get_table_names())
+          try:
+              with engine.connect() as connection:
+                  inspector = inspect(connection)
+                  tables = set(inspector.get_table_names())
 
-              missing = legacy - existing
-              if missing:
-                  raise SystemExit(
-                      "Missing legacy tables: " + ", ".join(sorted(missing))
-                  )
+                  missing = required_tables - tables
+                  if missing:
+                      raise SystemExit(
+                          "Preflight stopped. Missing tables: "
+                          + ", ".join(sorted(missing))
+                      )
 
-              present = procurement & existing
+                  if "alembic_version" not in tables:
+                      raise SystemExit(
+                          "Preflight stopped. Alembic version table is missing."
+                      )
 
-              if present and present != procurement:
-                  raise SystemExit(
-                      "Only some procurement tables exist. Manual review required."
-                  )
-
-              has_version = "alembic_version" in existing
-
-              if present == procurement and not has_version:
-                  raise SystemExit(
-                      "Procurement tables exist without Alembic tracking."
-                  )
-
-              if has_version:
                   version = connection.execute(
                       text("SELECT version_num FROM alembic_version")
                   ).scalar_one_or_none()
 
-                  if version not in (None, "1a345cce3354"):
+                  if version != "1a345cce3354":
                       raise SystemExit(
-                          "Unexpected Alembic revision: " + str(version)
+                          "Preflight stopped. Unexpected Alembic revision: "
+                          + str(version)
                       )
 
-              print("Preflight passed.")
-              print("Five existing tables verified.")
-              print("Procurement tables already present:", len(present))
+                  user_columns = {
+                      column["name"]
+                      for column in inspector.get_columns("users")
+                  }
 
-          engine.dispose()
+                  if "email" in user_columns or "email_verified" in user_columns:
+                      raise SystemExit(
+                          "Preflight stopped. Email columns already exist. "
+                          "Manual review required."
+                      )
+
+                  if "auth_action_tokens" in tables:
+                      raise SystemExit(
+                          "Preflight stopped. auth_action_tokens already exists. "
+                          "Manual review required."
+                      )
+
+                  print("PREFLIGHT PASSED")
+                  print("Existing application tables verified.")
+                  print("Current Alembic revision:", version)
+                  print("Email authentication migration is not yet applied.")
+
+          finally:
+              engine.dispose()
           PY
 
-      - name: Apply migration
+      - name: Apply email authentication migration
         run: alembic upgrade head
 
       - name: Verify production migration
@@ -139,42 +149,51 @@ jobs:
           import os
           from sqlalchemy import create_engine, inspect, text
 
-          engine = create_engine(os.environ["DATABASE_URL"], hide_parameters=True)
+          engine = create_engine(
+              os.environ["DATABASE_URL"],
+              hide_parameters=True
+          )
 
-          legacy = {
-              "users", "stores", "products", "orders", "order_items"
-          }
+          try:
+              with engine.connect() as connection:
+                  inspector = inspect(connection)
+                  tables = set(inspector.get_table_names())
 
-          procurement = {
-              "companies", "company_memberships", "procurement_suppliers",
-              "supplier_contacts", "purchase_requests", "purchase_request_items",
-              "procurement_rfqs", "procurement_rfq_items", "procurement_rfq_suppliers",
-              "procurement_quotations", "procurement_quotation_items",
-              "procurement_award_decisions", "procurement_award_audits",
-              "procurement_purchase_orders", "procurement_purchase_order_audits",
-              "procurement_purchase_order_items",
-          }
+                  columns = {
+                      column["name"]
+                      for column in inspector.get_columns("users")
+                  }
 
-          with engine.connect() as connection:
-              existing = set(inspect(connection).get_table_names())
-              missing = (legacy | procurement) - existing
+                  required_columns = {"email", "email_verified"}
+                  missing_columns = required_columns - columns
 
-              if missing:
-                  raise SystemExit(
-                      "Missing tables: " + ", ".join(sorted(missing))
-                  )
+                  if missing_columns:
+                      raise SystemExit(
+                          "Verification failed. Missing users columns: "
+                          + ", ".join(sorted(missing_columns))
+                      )
 
-              version = connection.execute(
-                  text("SELECT version_num FROM alembic_version")
-              ).scalar_one()
+                  if "auth_action_tokens" not in tables:
+                      raise SystemExit(
+                          "Verification failed. auth_action_tokens is missing."
+                      )
 
-              if version != "1a345cce3354":
-                  raise SystemExit("Unexpected Alembic revision: " + version)
+                  version = connection.execute(
+                      text("SELECT version_num FROM alembic_version")
+                  ).scalar_one()
 
-              print("PRODUCTION MIGRATION VERIFIED")
-              print("Existing tables preserved:", len(legacy))
-              print("New procurement tables:", len(procurement))
-              print("Alembic revision:", version)
+                  if version != "b7c2e91d4a60":
+                      raise SystemExit(
+                          "Verification failed. Unexpected revision: "
+                          + str(version)
+                      )
 
-          engine.dispose()
+                  print("PRODUCTION MIGRATION VERIFIED")
+                  print("users.email: OK")
+                  print("users.email_verified: OK")
+                  print("auth_action_tokens: OK")
+                  print("Alembic revision:", version)
+
+          finally:
+              engine.dispose()
           PY
