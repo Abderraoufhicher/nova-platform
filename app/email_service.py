@@ -1,14 +1,16 @@
-import logging
-import smtplib
-import ssl
 
-from email.message import EmailMessage
-from email.utils import formataddr
+import json
+import logging
+import urllib.error
+import urllib.request
 
 from app.config import settings
 
 
 logger = logging.getLogger(__name__)
+
+
+BREVO_EMAIL_API_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 def send_email(
@@ -18,16 +20,15 @@ def send_email(
     html_body: str | None = None,
 ) -> None:
     """
-    Send an email using the configured SMTP provider.
-
-    SMTP credentials must be configured through environment variables.
-    Port 465 uses implicit SSL.
-    Other ports use STARTTLS when SMTP_USE_TLS is enabled.
+    Send transactional email through Brevo HTTPS API.
+    Uses HTTPS port 443 instead of SMTP ports.
     """
 
-    if not settings.smtp_host:
-        logger.error("Email delivery configuration error: SMTP_HOST is missing")
-        raise RuntimeError("SMTP_HOST is not configured")
+    if not settings.brevo_api_key:
+        logger.error(
+            "Email delivery configuration error: BREVO_API_KEY is missing"
+        )
+        raise RuntimeError("BREVO_API_KEY is not configured")
 
     if not settings.smtp_from_email:
         logger.error(
@@ -35,76 +36,75 @@ def send_email(
         )
         raise RuntimeError("SMTP_FROM_EMAIL is not configured")
 
-    if bool(settings.smtp_username) != bool(settings.smtp_password):
-        logger.error(
-            "Email delivery configuration error: SMTP credentials are incomplete"
-        )
-        raise RuntimeError(
-            "SMTP_USERNAME and SMTP_PASSWORD must be configured together"
-        )
-
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = formataddr(
-        (
-            settings.smtp_from_name,
-            settings.smtp_from_email,
-        )
-    )
-    message["To"] = recipient
-
-    message.set_content(text_body)
+    payload = {
+        "sender": {
+            "name": settings.smtp_from_name,
+            "email": settings.smtp_from_email,
+        },
+        "to": [
+            {
+                "email": recipient,
+            }
+        ],
+        "subject": subject,
+        "textContent": text_body,
+    }
 
     if html_body:
-        message.add_alternative(
-            html_body,
-            subtype="html",
-        )
+        payload["htmlContent"] = html_body
 
-    context = ssl.create_default_context()
+    request_data = json.dumps(payload).encode("utf-8")
+
+    request = urllib.request.Request(
+        url=BREVO_EMAIL_API_URL,
+        data=request_data,
+        headers={
+            "accept": "application/json",
+            "api-key": settings.brevo_api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
 
     try:
-        if settings.smtp_port == 465:
-            with smtplib.SMTP_SSL(
-                settings.smtp_host,
-                settings.smtp_port,
-                timeout=settings.smtp_timeout_seconds,
-                context=context,
-            ) as server:
+        with urllib.request.urlopen(
+            request,
+            timeout=settings.smtp_timeout_seconds,
+        ) as response:
 
-                if settings.smtp_username:
-                    server.login(
-                        settings.smtp_username,
-                        settings.smtp_password,
-                    )
+            if not 200 <= response.status < 300:
+                raise RuntimeError(
+                    f"Brevo API returned HTTP {response.status}"
+                )
 
-                server.send_message(message)
+            logger.info(
+                "NOVA email accepted by Brevo API"
+            )
 
-        else:
-            with smtplib.SMTP(
-                settings.smtp_host,
-                settings.smtp_port,
-                timeout=settings.smtp_timeout_seconds,
-            ) as server:
+    except urllib.error.HTTPError as error:
+        try:
+            error_details = error.read().decode(
+                "utf-8",
+                errors="replace",
+            )
+        except Exception:
+            error_details = "No response details available"
 
-                server.ehlo()
+        logger.error(
+            "Brevo API rejected email. HTTP status: %s. Response: %s",
+            error.code,
+            error_details[:1000],
+        )
 
-                if settings.smtp_use_tls:
-                    server.starttls(context=context)
-                    server.ehlo()
-
-                if settings.smtp_username:
-                    server.login(
-                        settings.smtp_username,
-                        settings.smtp_password,
-                    )
-
-                server.send_message(message)
-
-        logger.info("NOVA email accepted by SMTP server")
-
-    except (smtplib.SMTPException, OSError) as error:
-        logger.exception("NOVA SMTP delivery failed")
         raise RuntimeError(
-            "Email delivery failed. Check SMTP configuration."
+            f"Brevo API rejected the email (HTTP {error.code})"
+        ) from error
+
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        logger.exception(
+            "NOVA Brevo API connection failed"
+        )
+
+        raise RuntimeError(
+            "Could not connect to Brevo API"
         ) from error
