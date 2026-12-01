@@ -41,6 +41,7 @@ jobs:
         run: |
           python - <<'PY'
           import os
+          import secrets
 
           url = os.environ.get("NOVA_DATABASE_URL", "").strip()
           if not url:
@@ -56,6 +57,7 @@ jobs:
 
           with open(os.environ["GITHUB_ENV"], "a") as env_file:
               env_file.write("DATABASE_URL=" + url + "\n")
+              env_file.write("SECRET_KEY=" + secrets.token_urlsafe(48) + "\n")
           PY
 
       - name: Verify existing schema and generate migration
