@@ -1,0 +1,609 @@
+
+"""Inventory API for NOVA ERP."""
+
+from decimal import Decimal
+from datetime import datetime
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import User
+from app.security import get_current_user
+from app.procurement.models import CompanyMembership
+from app.procurement.quotations import require_company_access
+from app.procurement.purchase_orders import (
+    PurchaseOrder,
+    PurchaseOrderItem,
+)
+from app.procurement.inventory_models import (
+    InventoryWarehouse,
+    InventoryItem,
+    InventoryBalance,
+    InventoryReceipt,
+    InventoryReceiptLine,
+    InventoryMovement,
+)
+
+router = APIRouter(prefix="/procurement", tags=["Inventory"])
+
+MANAGER_ROLES = ("company_admin", "procurement_manager")
+WRITE_ROLES = (
+    "company_admin",
+    "procurement_manager",
+    "procurement_user",
+)
+
+
+def make_id() -> str:
+    return str(uuid4())
+
+
+def check_membership(
+    db: Session,
+    company_id: str,
+    user: User,
+    roles: tuple[str, ...] | None = None,
+):
+    member: CompanyMembership = require_company_access(
+        db, company_id, user, write=False
+    )
+
+    if roles and member.role not in roles:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission for this inventory action",
+        )
+
+    return member
+
+
+def get_warehouse(
+    db: Session,
+    company_id: str,
+    warehouse_id: str,
+    lock: bool = False,
+):
+    stmt = select(InventoryWarehouse).where(
+        InventoryWarehouse.id == warehouse_id,
+        InventoryWarehouse.company_id == company_id,
+        InventoryWarehouse.is_active.is_(True),
+    )
+
+    if lock:
+        stmt = stmt.with_for_update()
+
+    warehouse = db.scalar(stmt)
+
+    if warehouse is None:
+        raise HTTPException(404, "Warehouse not found or inactive")
+
+    return warehouse
+
+
+class WarehouseCreate(BaseModel):
+    warehouse_code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=2, max_length=200)
+    location: str | None = None
+    description: str | None = None
+
+
+class WarehouseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    warehouse_code: str
+    name: str
+    location: str | None
+    description: str | None
+    is_active: bool
+    created_at: datetime
+
+
+class InventoryItemCreate(BaseModel):
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=2, max_length=250)
+    description: str | None = None
+    specification: str | None = None
+    category: str | None = None
+    unit: str = Field(min_length=1, max_length=30)
+    minimum_stock: Decimal = Field(default=Decimal("0"), ge=0)
+
+
+class InventoryItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    sku: str
+    name: str
+    description: str | None
+    specification: str | None
+    category: str | None
+    unit: str
+    minimum_stock: Decimal
+    is_active: bool
+    created_at: datetime
+
+
+class ReceiptLineCreate(BaseModel):
+    purchase_order_item_id: str
+    item_id: str
+    quantity: Decimal = Field(gt=0)
+    notes: str | None = None
+
+
+class ReceiptCreate(BaseModel):
+    warehouse_id: str
+    purchase_order_id: str
+    receipt_number: str = Field(min_length=1, max_length=80)
+    supplier_delivery_note: str | None = None
+    notes: str | None = None
+    lines: list[ReceiptLineCreate] = Field(min_length=1)
+
+
+class BalanceOut(BaseModel):
+    item_id: str
+    sku: str
+    item_name: str
+    unit: str
+    warehouse_id: str
+    warehouse_name: str
+    quantity: Decimal
+    minimum_stock: Decimal
+    below_minimum: bool
+
+
+class MovementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    company_id: str
+    warehouse_id: str
+    item_id: str
+    receipt_line_id: str | None
+    movement_type: str
+    quantity: Decimal
+    reference_type: str | None
+    reference_id: str | None
+    notes: str | None
+    created_by: int
+    created_at: datetime
+
+
+@router.post(
+    "/companies/{company_id}/inventory/warehouses",
+    response_model=WarehouseOut,
+    status_code=201,
+)
+def create_warehouse(
+    company_id: str,
+    data: WarehouseCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, MANAGER_ROLES)
+
+    warehouse = InventoryWarehouse(
+        company_id=company_id,
+        warehouse_code=data.warehouse_code.strip().upper(),
+        name=data.name.strip(),
+        location=data.location,
+        description=data.description,
+        created_by=user.id,
+    )
+
+    db.add(warehouse)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            409, "Warehouse code already exists in this company"
+        )
+
+    db.refresh(warehouse)
+    return warehouse
+
+
+@router.get(
+    "/companies/{company_id}/inventory/warehouses",
+    response_model=list[WarehouseOut],
+)
+def list_warehouses(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+
+    return list(
+        db.scalars(
+            select(InventoryWarehouse)
+            .where(
+                InventoryWarehouse.company_id == company_id,
+                InventoryWarehouse.is_active.is_(True),
+            )
+            .order_by(InventoryWarehouse.name)
+        ).all()
+    )
+
+
+@router.post(
+    "/companies/{company_id}/inventory/items",
+    response_model=InventoryItemOut,
+    status_code=201,
+)
+def create_inventory_item(
+    company_id: str,
+    data: InventoryItemCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, MANAGER_ROLES)
+
+    item = InventoryItem(
+        company_id=company_id,
+        sku=data.sku.strip().upper(),
+        name=data.name.strip(),
+        description=data.description,
+        specification=data.specification,
+        category=data.category,
+        unit=data.unit.strip(),
+        minimum_stock=data.minimum_stock,
+        created_by=user.id,
+    )
+
+    db.add(item)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            409, "SKU already exists in this company"
+        )
+
+    db.refresh(item)
+    return item
+
+
+@router.get(
+    "/companies/{company_id}/inventory/items",
+    response_model=list[InventoryItemOut],
+)
+def list_inventory_items(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+
+    return list(
+        db.scalars(
+            select(InventoryItem)
+            .where(
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            )
+            .order_by(InventoryItem.name)
+        ).all()
+    )
+
+
+@router.get(
+    "/companies/{company_id}/inventory/balances",
+    response_model=list[BalanceOut],
+)
+def list_inventory_balances(
+    company_id: str,
+    warehouse_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+
+    stmt = (
+        select(
+            InventoryBalance.item_id,
+            InventoryItem.sku,
+            InventoryItem.name.label("item_name"),
+            InventoryItem.unit,
+            InventoryBalance.warehouse_id,
+            InventoryWarehouse.name.label("warehouse_name"),
+            InventoryBalance.quantity,
+            InventoryItem.minimum_stock,
+        )
+        .join(
+            InventoryItem,
+            InventoryItem.id == InventoryBalance.item_id,
+        )
+        .join(
+            InventoryWarehouse,
+            InventoryWarehouse.id == InventoryBalance.warehouse_id,
+        )
+        .where(InventoryBalance.company_id == company_id)
+    )
+
+    if warehouse_id:
+        get_warehouse(db, company_id, warehouse_id)
+        stmt = stmt.where(
+            InventoryBalance.warehouse_id == warehouse_id
+        )
+
+    rows = db.execute(stmt.order_by(InventoryItem.name)).all()
+
+    return [
+        BalanceOut(
+            **{
+                "item_id": row.item_id,
+                "sku": row.sku,
+                "item_name": row.item_name,
+                "unit": row.unit,
+                "warehouse_id": row.warehouse_id,
+                "warehouse_name": row.warehouse_name,
+                "quantity": row.quantity,
+                "minimum_stock": row.minimum_stock,
+                "below_minimum": row.quantity < row.minimum_stock,
+            }
+        )
+        for row in rows
+    ]
+
+
+@router.get(
+    "/companies/{company_id}/inventory/movements",
+    response_model=list[MovementOut],
+)
+def list_inventory_movements(
+    company_id: str,
+    warehouse_id: str | None = None,
+    item_id: str | None = None,
+    limit: int = 100,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+
+    if limit < 1 or limit > 500:
+        raise HTTPException(422, "Limit must be between 1 and 500")
+
+    stmt = select(InventoryMovement).where(
+        InventoryMovement.company_id == company_id
+    )
+
+    if warehouse_id:
+        get_warehouse(db, company_id, warehouse_id)
+        stmt = stmt.where(
+            InventoryMovement.warehouse_id == warehouse_id
+        )
+
+    if item_id:
+        item = db.scalar(
+            select(InventoryItem).where(
+                InventoryItem.id == item_id,
+                InventoryItem.company_id == company_id,
+            )
+        )
+        if item is None:
+            raise HTTPException(404, "Inventory item not found")
+
+        stmt = stmt.where(InventoryMovement.item_id == item_id)
+
+    return list(
+        db.scalars(
+            stmt.order_by(
+                InventoryMovement.created_at.desc()
+            ).limit(limit)
+        ).all()
+    )
+
+
+@router.post(
+    "/companies/{company_id}/inventory/receipts",
+    status_code=201,
+)
+def receive_purchase_order(
+    company_id: str,
+    data: ReceiptCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, WRITE_ROLES)
+
+    if len({line.purchase_order_item_id for line in data.lines}) != len(data.lines):
+        raise HTTPException(
+            422, "Do not repeat the same purchase order item in one receipt"
+        )
+
+    warehouse = get_warehouse(
+        db, company_id, data.warehouse_id, lock=True
+    )
+
+    order = db.scalar(
+        select(PurchaseOrder)
+        .where(
+            PurchaseOrder.id == data.purchase_order_id,
+            PurchaseOrder.company_id == company_id,
+        )
+        .with_for_update()
+    )
+
+    if order is None:
+        raise HTTPException(404, "Purchase order not found")
+
+    if order.status != "issued":
+        raise HTTPException(
+            409, "Only issued purchase orders can be received"
+        )
+
+    receipt = InventoryReceipt(
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        purchase_order_id=order.id,
+        receipt_number=data.receipt_number.strip(),
+        supplier_delivery_note=data.supplier_delivery_note,
+        notes=data.notes,
+        status="posted",
+        received_by=user.id,
+    )
+
+    db.add(receipt)
+    db.flush()
+
+    response_lines = []
+
+    for line in data.lines:
+        po_item = db.scalar(
+            select(PurchaseOrderItem)
+            .where(
+                PurchaseOrderItem.id == line.purchase_order_item_id,
+                PurchaseOrderItem.purchase_order_id == order.id,
+            )
+            .with_for_update()
+        )
+
+        if po_item is None:
+            raise HTTPException(
+                404, "Purchase order line not found"
+            )
+
+        item = db.scalar(
+            select(InventoryItem)
+            .where(
+                InventoryItem.id == line.item_id,
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            )
+        )
+
+        if item is None:
+            raise HTTPException(
+                404, "Inventory item not found or inactive"
+            )
+
+        if item.unit.strip().lower() != po_item.unit.strip().lower():
+            raise HTTPException(
+                409,
+                f"Unit mismatch for item {item.sku}: "
+                f"inventory unit is {item.unit}, "
+                f"purchase order unit is {po_item.unit}",
+            )
+
+        received_before = db.scalar(
+            select(
+                func.coalesce(func.sum(InventoryReceiptLine.quantity), 0)
+            )
+            .join(
+                InventoryReceipt,
+                InventoryReceipt.id == InventoryReceiptLine.receipt_id,
+            )
+            .where(
+                InventoryReceipt.company_id == company_id,
+                InventoryReceipt.purchase_order_id == order.id,
+                InventoryReceipt.status == "posted",
+                InventoryReceiptLine.purchase_order_item_id == po_item.id,
+            )
+        )
+
+        received_before = Decimal(str(received_before or 0))
+        ordered_quantity = Decimal(str(po_item.quantity))
+        requested_quantity = Decimal(str(line.quantity))
+        remaining = ordered_quantity - received_before
+
+        if requested_quantity > remaining:
+            raise HTTPException(
+                409,
+                f"Receiving quantity exceeds remaining quantity for "
+                f"'{po_item.item_description}'. "
+                f"Remaining: {remaining} {po_item.unit}",
+            )
+
+        receipt_line = InventoryReceiptLine(
+            receipt_id=receipt.id,
+            purchase_order_item_id=po_item.id,
+            item_id=item.id,
+            quantity=requested_quantity,
+            unit=po_item.unit,
+            notes=line.notes,
+        )
+        db.add(receipt_line)
+        db.flush()
+
+        balance = db.scalar(
+            select(InventoryBalance)
+            .where(
+                InventoryBalance.company_id == company_id,
+                InventoryBalance.warehouse_id == warehouse.id,
+                InventoryBalance.item_id == item.id,
+            )
+            .with_for_update()
+        )
+
+        if balance is None:
+            balance = InventoryBalance(
+                company_id=company_id,
+                warehouse_id=warehouse.id,
+                item_id=item.id,
+                quantity=Decimal("0"),
+            )
+            db.add(balance)
+            db.flush()
+
+        balance.quantity = (
+            Decimal(str(balance.quantity)) + requested_quantity
+        )
+
+        movement = InventoryMovement(
+            company_id=company_id,
+            warehouse_id=warehouse.id,
+            item_id=item.id,
+            receipt_line_id=receipt_line.id,
+            movement_type="receipt",
+            quantity=requested_quantity,
+            reference_type="purchase_order",
+            reference_id=order.id,
+            notes=line.notes or data.notes,
+            created_by=user.id,
+        )
+        db.add(movement)
+
+        response_lines.append({
+            "purchase_order_item_id": po_item.id,
+            "item_id": item.id,
+            "sku": item.sku,
+            "item_name": item.name,
+            "quantity_received": str(requested_quantity),
+            "unit": po_item.unit,
+            "remaining_after_receipt": str(
+                remaining - requested_quantity
+            ),
+        })
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            409,
+            "Receipt could not be saved because of a duplicate or conflicting record",
+        )
+
+    return {
+        "message": "Inventory receipt posted successfully",
+        "receipt_id": receipt.id,
+        "receipt_number": receipt.receipt_number,
+        "purchase_order_id": order.id,
+        "purchase_order_number": order.po_number,
+        "warehouse_id": warehouse.id,
+        "warehouse_name": warehouse.name,
+        "received_by": user.id,
+        "received_at": receipt.received_at,
+        "lines": response_lines,
+    }
