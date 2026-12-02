@@ -1,5 +1,5 @@
 
-"""Award decision and immutable audit models for NOVA procurement."""
+"""Award decisions and audit models for NOVA procurement."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -98,6 +98,37 @@ class ProcurementAwardAudit(Base):
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     before_state: Mapped[dict | None] = mapped_column(JSON)
+    after_state: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=award_utc_now,
+        nullable=False,
+        index=True,
+    )
+
+
+class MembershipPermissionAudit(Base):
+    """Immutable history of employee award permission changes."""
+
+    __tablename__ = "membership_permission_audits"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=generate_award_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    membership_id: Mapped[str] = mapped_column(
+        ForeignKey("company_memberships.id"), nullable=False, index=True
+    )
+    actor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    target_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    before_state: Mapped[dict] = mapped_column(JSON, nullable=False)
     after_state: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
