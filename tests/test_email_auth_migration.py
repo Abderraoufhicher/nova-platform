@@ -3,7 +3,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
-from app.config import settings
+import app.db as app_db
 
 
 BASE_REVISION = "1a345cce3354"
@@ -17,8 +17,9 @@ def test_email_auth_migration_preserves_existing_users(
     database_path = tmp_path / "migration_test.db"
     database_url = f"sqlite:///{database_path}"
 
+    # Ensure Alembic uses this isolated test database.
     monkeypatch.setattr(
-        settings,
+        app_db,
         "database_url",
         database_url,
     )
@@ -53,7 +54,7 @@ def test_email_auth_migration_preserves_existing_users(
         # Mark the existing database as being at the known baseline.
         command.stamp(config, BASE_REVISION)
 
-        # Apply only the new email authentication migration.
+        # Apply the email authentication migration.
         command.upgrade(config, "head")
 
         inspector = inspect(engine)
@@ -65,7 +66,6 @@ def test_email_auth_migration_preserves_existing_users(
 
         assert "email" in user_columns
         assert "email_verified" in user_columns
-
         assert "auth_action_tokens" in inspector.get_table_names()
 
         with engine.connect() as connection:
