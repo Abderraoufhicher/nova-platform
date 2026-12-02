@@ -1,4 +1,3 @@
-
 def test_resend_verification_keeps_old_token_valid(
     client,
     monkeypatch,
