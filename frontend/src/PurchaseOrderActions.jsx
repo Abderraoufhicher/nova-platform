@@ -16,20 +16,22 @@ import {
   cancelManualPurchaseOrder,
 } from "./services/manualPurchaseOrders";
 
-import { cancelPurchaseOrder } from "./services/awards";
+import {
+  cancelPurchaseOrder,
+  getPurchaseOrders,
+} from "./services/awards";
 
 const TEXT = {
   ar: {
     edit: "تعديل المسودة",
     cancel: "إلغاء أمر الشراء",
-    reason: "سبب العملية",
     editReason: "سبب التعديل",
     cancelReason: "سبب الإلغاء",
     save: "حفظ التعديلات",
     close: "إغلاق",
     add: "إضافة صنف",
     remove: "حذف",
-    supplier: "المورد",
+    supplier: "رقم المورد",
     currency: "العملة",
     project: "المشروع",
     cost: "مركز التكلفة",
@@ -52,12 +54,11 @@ const TEXT = {
     required: "يرجى إدخال سبب لا يقل عن 3 أحرف.",
     failed: "تعذر تنفيذ العملية.",
     loading: "جارٍ تحميل بيانات الأمر...",
-    noItems: "يجب إضافة صنف واحد على الأقل.",
+    noItems: "يجب إضافة صنف واحد على الأقل مع بيانات صحيحة.",
   },
   en: {
     edit: "Edit draft",
     cancel: "Cancel purchase order",
-    reason: "Reason",
     editReason: "Reason for amendment",
     cancelReason: "Cancellation reason",
     save: "Save changes",
@@ -87,12 +88,11 @@ const TEXT = {
     required: "Enter a reason of at least 3 characters.",
     failed: "Could not complete the operation.",
     loading: "Loading order details...",
-    noItems: "At least one item is required.",
+    noItems: "At least one valid item is required.",
   },
   fr: {
     edit: "Modifier le brouillon",
     cancel: "Annuler le bon",
-    reason: "Motif",
     editReason: "Motif de modification",
     cancelReason: "Motif d'annulation",
     save: "Enregistrer",
@@ -122,7 +122,7 @@ const TEXT = {
     required: "Saisissez un motif d'au moins 3 caractères.",
     failed: "Impossible d'effectuer l'opération.",
     loading: "Chargement du bon...",
-    noItems: "Au moins un article est requis.",
+    noItems: "Au moins un article valide est requis.",
   },
 };
 
@@ -147,6 +147,7 @@ export default function PurchaseOrderActions({
   const rtl = language === "ar";
 
   const [mode, setMode] = useState("");
+  const [resolvedStatus, setResolvedStatus] = useState(status || "");
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -168,9 +169,49 @@ export default function PurchaseOrderActions({
     items: [blankItem()],
   });
 
-  const canEdit = source === "manual" && status === "draft";
-  const canCancel = status === "draft" || status === "issued";
+  // Load the latest status from the correct PO source.
+  useEffect(() => {
+    let active = true;
 
+    async function loadStatus() {
+      if (!companyId || !orderId) return;
+
+      try {
+        const orders =
+          source === "manual"
+            ? await getManualPurchaseOrders(companyId)
+            : await getPurchaseOrders(companyId);
+
+        const found = Array.isArray(orders)
+          ? orders.find(
+              (item) => String(item.id) === String(orderId)
+            )
+          : null;
+
+        if (active && found) {
+          setResolvedStatus(found.status || "");
+        }
+      } catch {
+        if (active) {
+          setResolvedStatus(status || "");
+        }
+      }
+    }
+
+    loadStatus();
+
+    return () => {
+      active = false;
+    };
+  }, [companyId, orderId, source, status]);
+
+  const canEdit =
+    source === "manual" && resolvedStatus === "draft";
+
+  const canCancel =
+    resolvedStatus === "draft" || resolvedStatus === "issued";
+
+  // Load the complete manual PO when the edit panel is opened.
   useEffect(() => {
     if (mode !== "edit" || order || !companyId) return;
 
@@ -182,8 +223,11 @@ export default function PurchaseOrderActions({
 
       try {
         const orders = await getManualPurchaseOrders(companyId);
+
         const found = Array.isArray(orders)
-          ? orders.find((item) => String(item.id) === String(orderId))
+          ? orders.find(
+              (item) => String(item.id) === String(orderId)
+            )
           : null;
 
         if (!found) {
@@ -193,6 +237,7 @@ export default function PurchaseOrderActions({
         if (!active) return;
 
         setOrder(found);
+
         setForm({
           supplier_id: found.supplier_id || "",
           currency: found.currency || "AED",
@@ -207,20 +252,23 @@ export default function PurchaseOrderActions({
           delivery_location: found.delivery_location_snapshot || "",
           tax_amount: String(found.tax_amount ?? 0),
           discount_amount: String(found.discount_amount ?? 0),
-          items: Array.isArray(found.items) && found.items.length
-            ? found.items.map((item) => ({
-                item_description: item.item_description || "",
-                specification: item.specification || "",
-                category: item.category || "",
-                quantity: String(item.quantity ?? 1),
-                unit: item.unit || "pcs",
-                unit_price: String(item.unit_price ?? 0),
-                notes: item.notes || "",
-              }))
-            : [blankItem()],
+          items:
+            Array.isArray(found.items) && found.items.length
+              ? found.items.map((item) => ({
+                  item_description: item.item_description || "",
+                  specification: item.specification || "",
+                  category: item.category || "",
+                  quantity: String(item.quantity ?? 1),
+                  unit: item.unit || "pcs",
+                  unit_price: String(item.unit_price ?? 0),
+                  notes: item.notes || "",
+                }))
+              : [blankItem()],
         });
       } catch (err) {
-        if (active) setError(err.message || t.failed);
+        if (active) {
+          setError(err.message || t.failed);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -242,14 +290,19 @@ export default function PurchaseOrderActions({
   }
 
   function updateField(name, value) {
-    setForm((current) => ({ ...current, [name]: value }));
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
   }
 
   function updateItem(index, name, value) {
     setForm((current) => ({
       ...current,
       items: current.items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, [name]: value } : item
+        itemIndex === index
+          ? { ...item, [name]: value }
+          : item
       ),
     }));
   }
@@ -264,14 +317,25 @@ export default function PurchaseOrderActions({
       return;
     }
 
-    if (!form.items.length || form.items.some(
-      (item) =>
-        item.item_description.trim().length < 2 ||
-        !item.unit.trim() ||
-        Number(item.quantity) <= 0 ||
-        Number(item.unit_price) < 0
-    )) {
+    const invalidItems =
+      !form.items.length ||
+      form.items.some(
+        (item) =>
+          item.item_description.trim().length < 2 ||
+          !item.unit.trim() ||
+          !Number.isFinite(Number(item.quantity)) ||
+          Number(item.quantity) <= 0 ||
+          !Number.isFinite(Number(item.unit_price)) ||
+          Number(item.unit_price) < 0
+      );
+
+    if (invalidItems) {
       setError(t.noItems);
+      return;
+    }
+
+    if (!String(form.supplier_id).trim()) {
+      setError(t.failed);
       return;
     }
 
@@ -283,6 +347,7 @@ export default function PurchaseOrderActions({
         orderId,
         {
           ...form,
+          supplier_id: form.supplier_id,
           tax_amount: Number(form.tax_amount || 0),
           discount_amount: Number(form.discount_amount || 0),
           items: form.items.map((item) => ({
@@ -294,7 +359,6 @@ export default function PurchaseOrderActions({
         reason
       );
 
-      setNotice(t.updated);
       window.location.reload();
     } catch (err) {
       setError(err.message || t.failed);
@@ -318,12 +382,19 @@ export default function PurchaseOrderActions({
 
     try {
       if (source === "manual") {
-        await cancelManualPurchaseOrder(companyId, orderId, reason);
+        await cancelManualPurchaseOrder(
+          companyId,
+          orderId,
+          reason
+        );
       } else {
-        await cancelPurchaseOrder(companyId, orderId, reason);
+        await cancelPurchaseOrder(
+          companyId,
+          orderId,
+          reason
+        );
       }
 
-      setNotice(t.cancelled);
       window.location.reload();
     } catch (err) {
       setError(err.message || t.failed);
@@ -338,29 +409,136 @@ export default function PurchaseOrderActions({
       <input
         type={type}
         value={form[name]}
-        onChange={(event) => updateField(name, event.target.value)}
+        onChange={(event) =>
+          updateField(name, event.target.value)
+        }
       />
     </label>
   );
 
   return (
-    <section className="nova-po-actions" dir={rtl ? "rtl" : "ltr"}>
+    <section
+      className="nova-po-actions"
+      dir={rtl ? "rtl" : "ltr"}
+    >
       <style>{`
-        .nova-po-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; color:inherit; }
-        .nova-po-action-btn { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--border-color,rgba(130,130,150,.3)); border-radius:8px; padding:8px 11px; background:transparent; color:inherit; font:inherit; font-size:12px; cursor:pointer; }
-        .nova-po-action-btn.primary { background:var(--accent-color,#6752d5); color:white; border-color:transparent; }
-        .nova-po-action-btn.danger { color:#dc6262; border-color:rgba(220,90,90,.4); }
-        .nova-po-action-panel { flex-basis:100%; margin-top:8px; padding:14px; border:1px solid var(--border-color,rgba(130,130,150,.25)); border-radius:10px; background:var(--card-bg,rgba(120,120,140,.04)); }
-        .nova-po-action-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-        .nova-po-action-field { display:flex; flex-direction:column; gap:5px; min-width:0; font-size:12px; }
-        .nova-po-action-field span { font-weight:700; opacity:.8; }
-        .nova-po-action-field input,.nova-po-action-field textarea { width:100%; box-sizing:border-box; padding:9px; border:1px solid var(--border-color,rgba(130,130,150,.3)); border-radius:7px; background:var(--input-bg,transparent); color:inherit; font:inherit; }
-        .nova-po-action-field textarea { min-height:70px; resize:vertical; }
-        .nova-po-action-item { margin:12px 0; padding:11px; border:1px solid var(--border-color,rgba(130,130,150,.2)); border-radius:8px; }
-        .nova-po-action-item-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; font-size:12px; font-weight:750; }
-        .nova-po-action-error { color:#df6666; font-size:12px; flex-basis:100%; }
-        .nova-po-action-notice { color:#27a875; font-size:12px; flex-basis:100%; }
-        @media(max-width:560px) { .nova-po-action-grid { grid-template-columns:1fr; } }
+        .nova-po-actions {
+          display:flex;
+          flex-wrap:wrap;
+          gap:8px;
+          margin-top:12px;
+          color:inherit;
+        }
+
+        .nova-po-action-btn {
+          display:inline-flex;
+          align-items:center;
+          gap:7px;
+          border:1px solid var(--border-color,rgba(130,130,150,.3));
+          border-radius:8px;
+          padding:8px 11px;
+          background:transparent;
+          color:inherit;
+          font:inherit;
+          font-size:12px;
+          cursor:pointer;
+        }
+
+        .nova-po-action-btn.primary {
+          background:var(--accent-color,#6752d5);
+          color:white;
+          border-color:transparent;
+        }
+
+        .nova-po-action-btn.danger {
+          color:#dc6262;
+          border-color:rgba(220,90,90,.4);
+        }
+
+        .nova-po-action-btn:disabled {
+          opacity:.55;
+          cursor:not-allowed;
+        }
+
+        .nova-po-action-panel {
+          flex-basis:100%;
+          margin-top:8px;
+          padding:14px;
+          border:1px solid var(--border-color,rgba(130,130,150,.25));
+          border-radius:10px;
+          background:var(--card-bg,rgba(120,120,140,.04));
+        }
+
+        .nova-po-action-grid {
+          display:grid;
+          grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:10px;
+        }
+
+        .nova-po-action-field {
+          display:flex;
+          flex-direction:column;
+          gap:5px;
+          min-width:0;
+          font-size:12px;
+        }
+
+        .nova-po-action-field span {
+          font-weight:700;
+          opacity:.8;
+        }
+
+        .nova-po-action-field input,
+        .nova-po-action-field textarea {
+          width:100%;
+          box-sizing:border-box;
+          padding:9px;
+          border:1px solid var(--border-color,rgba(130,130,150,.3));
+          border-radius:7px;
+          background:var(--input-bg,transparent);
+          color:inherit;
+          font:inherit;
+        }
+
+        .nova-po-action-field textarea {
+          min-height:70px;
+          resize:vertical;
+        }
+
+        .nova-po-action-item {
+          margin:12px 0;
+          padding:11px;
+          border:1px solid var(--border-color,rgba(130,130,150,.2));
+          border-radius:8px;
+        }
+
+        .nova-po-action-item-head {
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:8px;
+          margin-bottom:9px;
+          font-size:12px;
+          font-weight:750;
+        }
+
+        .nova-po-action-error {
+          color:#df6666;
+          font-size:12px;
+          flex-basis:100%;
+        }
+
+        .nova-po-action-notice {
+          color:#27a875;
+          font-size:12px;
+          flex-basis:100%;
+        }
+
+        @media(max-width:560px) {
+          .nova-po-action-grid {
+            grid-template-columns:1fr;
+          }
+        }
       `}</style>
 
       {canEdit && (
@@ -372,6 +550,7 @@ export default function PurchaseOrderActions({
             setOrder(null);
             setReason("");
             setError("");
+            setNotice("");
           }}
         >
           <Edit3 size={14} />
@@ -387,6 +566,7 @@ export default function PurchaseOrderActions({
             setMode("cancel");
             setReason("");
             setError("");
+            setNotice("");
           }}
         >
           <Ban size={14} />
@@ -394,8 +574,17 @@ export default function PurchaseOrderActions({
         </button>
       )}
 
-      {error && <div className="nova-po-action-error">{error}</div>}
-      {notice && <div className="nova-po-action-notice">{notice}</div>}
+      {error && (
+        <div className="nova-po-action-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="nova-po-action-notice" role="status">
+          {notice}
+        </div>
+      )}
 
       {mode === "cancel" && (
         <div className="nova-po-action-panel">
@@ -409,22 +598,29 @@ export default function PurchaseOrderActions({
               required
             />
           </label>
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+
+          <div style={{ display:"flex", gap:8, marginTop:10 }}>
             <button
               type="button"
               className="nova-po-action-btn"
               onClick={closePanel}
               disabled={saving}
             >
-              <X size={14} /> {t.close}
+              <X size={14} />
+              {t.close}
             </button>
+
             <button
               type="button"
               className="nova-po-action-btn danger"
               onClick={submitCancel}
               disabled={saving}
             >
-              {saving ? <Loader2 size={14} /> : <Ban size={14} />}
+              {saving ? (
+                <Loader2 size={14} />
+              ) : (
+                <Ban size={14} />
+              )}
               {t.cancel}
             </button>
           </div>
@@ -432,7 +628,10 @@ export default function PurchaseOrderActions({
       )}
 
       {mode === "edit" && (
-        <form className="nova-po-action-panel" onSubmit={submitEdit}>
+        <form
+          className="nova-po-action-panel"
+          onSubmit={submitEdit}
+        >
           {loading ? (
             <p>{t.loading}</p>
           ) : (
@@ -451,19 +650,30 @@ export default function PurchaseOrderActions({
               </div>
 
               {form.items.map((item, index) => (
-                <div className="nova-po-action-item" key={index}>
+                <div
+                  className="nova-po-action-item"
+                  key={index}
+                >
                   <div className="nova-po-action-item-head">
-                    <span>{t.description} #{index + 1}</span>
+                    <span>
+                      {t.description} #{index + 1}
+                    </span>
+
                     <button
                       type="button"
                       className="nova-po-action-btn danger"
-                      onClick={() => setForm((current) => ({
-                        ...current,
-                        items: current.items.filter((_, i) => i !== index),
-                      }))}
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          items: current.items.filter(
+                            (_, i) => i !== index
+                          ),
+                        }))
+                      }
                       disabled={form.items.length === 1}
                     >
-                      <Trash2 size={13} /> {t.remove}
+                      <Trash2 size={13} />
+                      {t.remove}
                     </button>
                   </div>
 
@@ -477,15 +687,44 @@ export default function PurchaseOrderActions({
                       ["unit_price", t.price],
                       ["notes", t.notes],
                     ].map(([name, label]) => (
-                      <label className="nova-po-action-field" key={name}>
+                      <label
+                        className="nova-po-action-field"
+                        key={name}
+                      >
                         <span>{label}</span>
                         <input
-                          type={name === "quantity" || name === "unit_price" ? "number" : "text"}
-                          min={name === "quantity" ? "0.0001" : name === "unit_price" ? "0" : undefined}
-                          step={name === "quantity" || name === "unit_price" ? "0.0001" : undefined}
+                          type={
+                            name === "quantity" ||
+                            name === "unit_price"
+                              ? "number"
+                              : "text"
+                          }
+                          min={
+                            name === "quantity"
+                              ? "0.0001"
+                              : name === "unit_price"
+                                ? "0"
+                                : undefined
+                          }
+                          step={
+                            name === "quantity" ||
+                            name === "unit_price"
+                              ? "0.0001"
+                              : undefined
+                          }
                           value={item[name] ?? ""}
-                          onChange={(event) => updateItem(index, name, event.target.value)}
-                          required={name === "item_description" || name === "quantity" || name === "unit"}
+                          onChange={(event) =>
+                            updateItem(
+                              index,
+                              name,
+                              event.target.value
+                            )
+                          }
+                          required={
+                            name === "item_description" ||
+                            name === "quantity" ||
+                            name === "unit"
+                          }
                         />
                       </label>
                     ))}
@@ -496,40 +735,54 @@ export default function PurchaseOrderActions({
               <button
                 type="button"
                 className="nova-po-action-btn"
-                onClick={() => setForm((current) => ({
-                  ...current,
-                  items: [...current.items, blankItem()],
-                }))}
+                onClick={() =>
+                  setForm((current) => ({
+                    ...current,
+                    items: [
+                      ...current.items,
+                      blankItem(),
+                    ],
+                  }))
+                }
               >
-                <Plus size={14} /> {t.add}
+                <Plus size={14} />
+                {t.add}
               </button>
 
-              <label className="nova-po-action-field" style={{ marginTop: 12 }}>
+              <label
+                className="nova-po-action-field"
+                style={{ marginTop:12 }}
+              >
                 <span>{t.editReason} *</span>
                 <textarea
                   value={reason}
-                  onChange={(event) => setReason(event.target.value)}
+                  onChange={(event) =>
+                    setReason(event.target.value)
+                  }
                   minLength={3}
                   maxLength={2000}
                   required
                 />
               </label>
 
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <div style={{ display:"flex", gap:8, marginTop:12 }}>
                 <button
                   type="button"
                   className="nova-po-action-btn"
                   onClick={closePanel}
                   disabled={saving}
                 >
-                  <X size={14} /> {t.close}
+                  <X size={14} />
+                  {t.close}
                 </button>
+
                 <button
                   type="submit"
                   className="nova-po-action-btn primary"
                   disabled={saving || loading}
                 >
-                  <Save size={14} /> {saving ? "…" : t.save}
+                  <Save size={14} />
+                  {saving ? "…" : t.save}
                 </button>
               </div>
             </>
