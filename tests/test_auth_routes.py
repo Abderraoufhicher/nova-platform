@@ -34,10 +34,26 @@ def client(monkeypatch):
     application.include_router(router)
     application.dependency_overrides[get_db] = override_get_db
 
-    monkeypatch.setattr(auth_router, "check_login_rate_limit", lambda keys: None)
-    monkeypatch.setattr(auth_router, "check_login_attempts", lambda keys: None)
-    monkeypatch.setattr(auth_router, "record_login_failure", lambda keys: None)
-    monkeypatch.setattr(auth_router, "clear_login_failures", lambda key: None)
+    monkeypatch.setattr(
+        auth_router,
+        "check_login_rate_limit",
+        lambda keys: None,
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "check_login_attempts",
+        lambda keys: None,
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "record_login_failure",
+        lambda keys: None,
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "clear_login_failures",
+        lambda key: None,
+    )
 
     with TestClient(application) as test_client:
         yield test_client
@@ -70,6 +86,7 @@ def verify_registered_user(client, monkeypatch):
 
     response = register_user(client)
     assert response.status_code == 201
+    assert len(tokens) == 1
 
     verification = client.post(
         "/auth/verify-email",
@@ -218,7 +235,8 @@ def test_verification_token_cannot_be_reused(client, monkeypatch):
         lambda user, token: sent_emails.append(token),
     )
 
-    register_user(client)
+    response = register_user(client)
+    assert response.status_code == 201
 
     first_response = client.post(
         "/auth/verify-email",
@@ -379,3 +397,169 @@ def test_invalid_verification_token_is_rejected(client):
     )
 
     assert response.status_code == 400
+
+
+def test_resend_verification_does_not_send_for_verified_account(
+    client,
+    monkeypatch,
+):
+    sent_tokens = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "send_verification_email",
+        lambda user, token: sent_tokens.append(token),
+    )
+
+    response = register_user(client)
+    assert response.status_code == 201
+    assert len(sent_tokens) == 1
+
+    verified = client.post(
+        "/auth/verify-email",
+        json={"token": sent_tokens[0]},
+    )
+    assert verified.status_code == 200
+
+    resend = client.post(
+        "/auth/resend-verification",
+        json={"email": "test@example.com"},
+    )
+
+    assert resend.status_code == 202
+    assert len(sent_tokens) == 1
+
+
+def test_forgot_password_does_not_send_for_unverified_account(
+    client,
+    monkeypatch,
+):
+    sent_tokens = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "send_password_reset_email",
+        lambda user, token: sent_tokens.append(token),
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "send_verification_email",
+        lambda user, token: None,
+    )
+
+    response = register_user(client)
+    assert response.status_code == 201
+
+    forgot = client.post(
+        "/auth/forgot-password",
+        json={"email": "test@example.com"},
+    )
+
+    assert forgot.status_code == 202
+    assert sent_tokens == []
+
+
+def test_password_reset_token_cannot_be_reused(
+    client,
+    monkeypatch,
+):
+    verification_tokens = []
+    reset_tokens = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "send_verification_email",
+        lambda user, token: verification_tokens.append(token),
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "send_password_reset_email",
+        lambda user, token: reset_tokens.append(token),
+    )
+
+    assert register_user(client).status_code == 201
+
+    verified = client.post(
+        "/auth/verify-email",
+        json={"token": verification_tokens[0]},
+    )
+    assert verified.status_code == 200
+
+    forgot = client.post(
+        "/auth/forgot-password",
+        json={"email": "test@example.com"},
+    )
+    assert forgot.status_code == 202
+    assert len(reset_tokens) == 1
+
+    first_reset = client.post(
+        "/auth/reset-password",
+        json={
+            "token": reset_tokens[0],
+            "new_password": NEW_PASSWORD,
+        },
+    )
+    assert first_reset.status_code == 200
+
+    reused_reset = client.post(
+        "/auth/reset-password",
+        json={
+            "token": reset_tokens[0],
+            "new_password": "AnotherStrongPassword456",
+        },
+    )
+    assert reused_reset.status_code == 400
+
+
+def test_new_password_reset_request_invalidates_previous_token(
+    client,
+    monkeypatch,
+):
+    verification_tokens = []
+    reset_tokens = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "send_verification_email",
+        lambda user, token: verification_tokens.append(token),
+    )
+    monkeypatch.setattr(
+        auth_router,
+        "send_password_reset_email",
+        lambda user, token: reset_tokens.append(token),
+    )
+
+    assert register_user(client).status_code == 201
+
+    verified = client.post(
+        "/auth/verify-email",
+        json={"token": verification_tokens[0]},
+    )
+    assert verified.status_code == 200
+
+    for _ in range(2):
+        response = client.post(
+            "/auth/forgot-password",
+            json={"email": "test@example.com"},
+        )
+        assert response.status_code == 202
+
+    assert len(reset_tokens) == 2
+
+    old_token_response = client.post(
+        "/auth/reset-password",
+        json={
+            "token": reset_tokens[0],
+            "new_password": NEW_PASSWORD,
+        },
+    )
+    assert old_token_response.status_code == 400
+
+    latest_token_response = client.post(
+        "/auth/reset-password",
+        json={
+            "token": reset_tokens[1],
+            "new_password": NEW_PASSWORD,
+        },
+    )
+    assert latest_token_response.status_code == 200
