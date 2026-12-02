@@ -46,6 +46,7 @@ app.include_router(procurement_router)
 app.include_router(members_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
+app.include_router(inventory_router)
 
 # Supplier award decisions and approval workflow
 # The awards router has no internal prefix, so /procurement is added here.
