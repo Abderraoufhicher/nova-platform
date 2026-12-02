@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 import { ClipboardCheck, AlertCircle, CheckCircle2 } from "lucide-react";
 import { createInventoryAdjustment } from "./services/inventory";
@@ -6,30 +5,45 @@ import { createInventoryAdjustment } from "./services/inventory";
 const copy = {
   ar: {
     title: "الجرد الفعلي وتسوية المخزون",
-    warehouse: "المستودع", item: "الصنف", select: "اختر",
-    system: "الرصيد في النظام", counted: "الكمية الفعلية بعد الجرد",
-    reason: "سبب التسوية", reference: "المرجع (اختياري)",
-    submit: "اعتماد نتيجة الجرد", saving: "جارٍ تسجيل التسوية...",
+    warehouse: "المستودع",
+    item: "الصنف",
+    select: "اختر",
+    system: "الرصيد في النظام",
+    counted: "الكمية الفعلية بعد الجرد",
+    reason: "سبب التسوية",
+    reference: "المرجع (اختياري)",
+    submit: "اعتماد نتيجة الجرد",
+    saving: "جارٍ تسجيل التسوية...",
     required: "يرجى إكمال الحقول المطلوبة.",
     success: "تم تسجيل نتيجة الجرد وتحديث رصيد المخزون.",
     noData: "أنشئ مستودعاً وصنفاً أولاً.",
   },
   fr: {
     title: "Inventaire physique et ajustement",
-    warehouse: "Entrepôt", item: "Article", select: "Sélectionner",
-    system: "Stock dans le système", counted: "Quantité physique comptée",
-    reason: "Motif de l'ajustement", reference: "Référence (facultatif)",
-    submit: "Valider le comptage", saving: "Enregistrement...",
+    warehouse: "Entrepôt",
+    item: "Article",
+    select: "Sélectionner",
+    system: "Stock dans le système",
+    counted: "Quantité physique comptée",
+    reason: "Motif de l'ajustement",
+    reference: "Référence (facultatif)",
+    submit: "Valider le comptage",
+    saving: "Enregistrement...",
     required: "Veuillez remplir les champs obligatoires.",
     success: "Comptage enregistré et stock mis à jour.",
     noData: "Créez d'abord un entrepôt et un article.",
   },
   en: {
     title: "Physical stock count and adjustment",
-    warehouse: "Warehouse", item: "Item", select: "Select",
-    system: "System balance", counted: "Physical counted quantity",
-    reason: "Adjustment reason", reference: "Reference (optional)",
-    submit: "Post stock count", saving: "Posting adjustment...",
+    warehouse: "Warehouse",
+    item: "Item",
+    select: "Select",
+    system: "System balance",
+    counted: "Physical counted quantity",
+    reason: "Adjustment reason",
+    reference: "Reference (optional)",
+    submit: "Post stock count",
+    saving: "Posting adjustment...",
     required: "Please complete the required fields.",
     success: "Physical count posted and stock balance updated.",
     noData: "Create a warehouse and an item first.",
@@ -57,11 +71,12 @@ export default function InventoryAdjustment({
   const [notice, setNotice] = useState("");
 
   const selectedBalance = useMemo(
-    () => balances.find(
-      (row) =>
-        String(row.warehouse_id) === String(warehouseId) &&
-        String(row.item_id) === String(itemId)
-    ),
+    () =>
+      balances.find(
+        (row) =>
+          String(row.warehouse_id) === String(warehouseId) &&
+          String(row.item_id) === String(itemId)
+      ),
     [balances, warehouseId, itemId]
   );
 
