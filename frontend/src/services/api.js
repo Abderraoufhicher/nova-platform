@@ -18,54 +18,29 @@ export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
 }
 
-// Convert API errors into readable messages.
 function formatErrorDetail(detail) {
-  if (!detail) {
-    return "The server could not complete your request.";
-  }
+  if (!detail) return "The server could not complete your request.";
 
-  if (typeof detail === "string") {
-    return detail;
-  }
+  if (typeof detail === "string") return detail;
 
   if (Array.isArray(detail)) {
-    return detail
-      .map((item) => {
-        if (typeof item === "string") {
-          return item;
-        }
+    return detail.map((item) => {
+      if (typeof item === "string") return item;
 
-        if (item && typeof item === "object") {
-          const location = Array.isArray(item.loc)
-            ? item.loc.filter((part) => part !== "body").join(" → ")
-            : "";
+      if (item && typeof item === "object") {
+        const location = Array.isArray(item.loc)
+          ? item.loc.filter((part) => part !== "body").join(" → ")
+          : "";
+        const message = typeof item.msg === "string" ? item.msg : "Invalid value";
+        return location ? `${location}: ${message}` : message;
+      }
 
-          const message =
-            typeof item.msg === "string"
-              ? item.msg
-              : "Invalid value";
-
-          return location
-            ? `${location}: ${message}`
-            : message;
-        }
-
-        return String(item);
-      })
-      .filter(Boolean)
-      .join(" | ");
+      return String(item);
+    }).filter(Boolean).join(" | ");
   }
 
   if (typeof detail === "object") {
-    if (typeof detail.message === "string") {
-      return detail.message;
-    }
-
-    if (typeof detail.msg === "string") {
-      return detail.msg;
-    }
-
-    return "The server returned an unexpected error.";
+    return detail.message || detail.msg || "The server returned an unexpected error.";
   }
 
   return String(detail);
@@ -78,10 +53,7 @@ async function request(path, options = {}) {
   };
 
   const token = getToken();
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
 
@@ -90,14 +62,11 @@ async function request(path, options = {}) {
       ...options,
       headers,
     });
-  } catch (error) {
-    throw new Error(
-      "Unable to connect to NOVA server. Please check your internet connection and try again."
-    );
+  } catch {
+    throw new Error("Unable to connect to NOVA server. Check your internet connection.");
   }
 
   const contentType = response.headers.get("content-type") || "";
-
   let data = null;
 
   try {
@@ -107,21 +76,16 @@ async function request(path, options = {}) {
     } else {
       data = await response.text();
     }
-  } catch (error) {
+  } catch {
     data = null;
   }
 
   if (!response.ok) {
-    const detail =
-      data && typeof data === "object"
-        ? data.detail || data.message
-        : data;
+    const detail = data && typeof data === "object"
+      ? data.detail || data.message
+      : data;
 
-    const message = formatErrorDetail(detail);
-
-    throw new Error(
-      `${message} (HTTP ${response.status})`
-    );
+    throw new Error(`${formatErrorDetail(detail)} (HTTP ${response.status})`);
   }
 
   return data;
@@ -130,9 +94,7 @@ async function request(path, options = {}) {
 function postJson(path, body) {
   return request(path, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
@@ -140,16 +102,12 @@ function postJson(path, body) {
 function patchJson(path, body = {}) {
   return request(path, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-// ========================================
 // Authentication
-// ========================================
 
 export async function register(data) {
   return postJson("/auth/register", {
@@ -163,22 +121,16 @@ export async function register(data) {
 
 export async function login(email, password) {
   const body = new URLSearchParams();
-
   body.set("username", email.trim().toLowerCase());
   body.set("password", password);
 
   const result = await request("/auth/login", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
   });
 
-  if (result?.access_token) {
-    saveToken(result.access_token);
-  }
-
+  if (result?.access_token) saveToken(result.access_token);
   return result;
 }
 
@@ -213,9 +165,7 @@ export async function resetPassword(token, newPassword) {
   });
 }
 
-// ========================================
 // Companies
-// ========================================
 
 export async function getCompanies() {
   return request("/procurement/companies");
@@ -230,21 +180,13 @@ export async function createCompany(data) {
   });
 }
 
-// ========================================
 // Employees
-// ========================================
 
 export async function getCompanyMembers(companyId) {
-  return request(
-    `/procurement/companies/${encodeURIComponent(companyId)}/members`
-  );
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/members`);
 }
 
-export async function updateMemberRole(
-  companyId,
-  membershipId,
-  role
-) {
+export async function updateMemberRole(companyId, membershipId, role) {
   return patchJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/members/${encodeURIComponent(membershipId)}/role`,
     { role }
@@ -257,14 +199,10 @@ export async function deactivateMember(companyId, membershipId) {
   );
 }
 
-// ========================================
 // Suppliers
-// ========================================
 
 export async function getSuppliers(companyId) {
-  return request(
-    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`
-  );
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/suppliers`);
 }
 
 export async function createSupplier(companyId, data) {
@@ -283,14 +221,9 @@ export async function createSupplier(companyId, data) {
   );
 }
 
-// ========================================
 // Purchase Requests
-// ========================================
 
-export async function getPurchaseRequests(
-  companyId,
-  requestStatus = null
-) {
+export async function getPurchaseRequests(companyId, requestStatus = null) {
   const query = requestStatus
     ? `?request_status=${encodeURIComponent(requestStatus)}`
     : "";
@@ -314,13 +247,61 @@ export async function createPurchaseRequest(companyId, data) {
         quantity: item.quantity,
         unit: item.unit.trim(),
         estimated_unit_price:
-          item.estimated_unit_price === "" ||
-          item.estimated_unit_price == null
+          item.estimated_unit_price === "" || item.estimated_unit_price == null
             ? null
             : Number(item.estimated_unit_price),
         currency: item.currency || "AED",
         notes: item.notes?.trim() || null,
       })),
     }
+  );
+}
+
+// Requests for Quotation (RFQ)
+
+export async function getRFQs(companyId, rfqStatus = null) {
+  const query = rfqStatus
+    ? `?rfq_status=${encodeURIComponent(rfqStatus)}`
+    : "";
+
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/rfqs${query}`
+  );
+}
+
+export async function createRFQ(companyId, data) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/rfqs`,
+    {
+      purchase_request_id: data.purchase_request_id,
+      title: data.title.trim(),
+      description: data.description?.trim() || null,
+      currency: data.currency || "AED",
+      delivery_location: data.delivery_location?.trim() || null,
+      delivery_terms: data.delivery_terms?.trim() || null,
+      payment_terms: data.payment_terms?.trim() || null,
+      closing_at: data.closing_at || null,
+      supplier_ids: data.supplier_ids,
+    }
+  );
+}
+
+export async function issueRFQ(companyId, rfqId) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/rfqs/${encodeURIComponent(rfqId)}/issue`,
+    {}
+  );
+}
+
+export async function closeRFQ(companyId, rfqId) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/rfqs/${encodeURIComponent(rfqId)}/close`,
+    {}
+  );
+}
+
+export async function getRFQ(companyId, rfqId) {
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/rfqs/${encodeURIComponent(rfqId)}`
   );
 }
