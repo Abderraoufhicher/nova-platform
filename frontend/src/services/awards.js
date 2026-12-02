@@ -1,4 +1,3 @@
-
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   "https://nova-api-xpv0.onrender.com"
@@ -7,19 +6,11 @@ const API_BASE_URL = (
 const TOKEN_KEY = "nova_access_token";
 
 function getHeaders(json = false) {
-  const headers = {
-    Accept: "application/json",
-  };
-
-  if (json) {
-    headers["Content-Type"] = "application/json";
-  }
+  const headers = { Accept: "application/json" };
+  if (json) headers["Content-Type"] = "application/json";
 
   const token = sessionStorage.getItem(TOKEN_KEY);
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   return headers;
 }
@@ -76,48 +67,45 @@ async function request(path, options = {}) {
   return data;
 }
 
-function postJson(path, payload) {
+function postJson(path, payload = {}) {
   return request(path, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-function basePath(companyId, rfqId) {
+function rfqPath(companyId, rfqId) {
   return (
     `/procurement/companies/${encodeURIComponent(companyId)}` +
     `/rfqs/${encodeURIComponent(rfqId)}`
   );
 }
 
-// Retrieve submitted supplier quotations for an RFQ.
+function companyPath(companyId) {
+  return `/procurement/companies/${encodeURIComponent(companyId)}`;
+}
+
+// Quotations
+
 export async function getAwardQuotations(companyId, rfqId) {
-  return request(`${basePath(companyId, rfqId)}/quotations`);
+  return request(`${rfqPath(companyId, rfqId)}/quotations`);
 }
 
-// Retrieve award decisions for an RFQ.
+// Award decisions
+
 export async function getAwardDecisions(companyId, rfqId) {
-  return request(`${basePath(companyId, rfqId)}/award-decisions`);
+  return request(`${rfqPath(companyId, rfqId)}/award-decisions`);
 }
 
-// Create a new supplier award decision.
-export async function createAwardDecision(
-  companyId,
-  rfqId,
-  payload
-) {
-  return postJson(
-    `${basePath(companyId, rfqId)}/award-decisions`,
-    {
-      quotation_id: payload.quotation_id,
-      selection_reason: payload.selection_reason,
-      decision_notes: payload.decision_notes || null,
-      comparison_snapshot: payload.comparison_snapshot || null,
-    }
-  );
+export async function createAwardDecision(companyId, rfqId, payload) {
+  return postJson(`${rfqPath(companyId, rfqId)}/award-decisions`, {
+    quotation_id: payload.quotation_id,
+    selection_reason: payload.selection_reason,
+    decision_notes: payload.decision_notes || null,
+    comparison_snapshot: payload.comparison_snapshot || null,
+  });
 }
 
-// Resubmit a rejected award decision.
 export async function resubmitAwardDecision(
   companyId,
   rfqId,
@@ -125,7 +113,7 @@ export async function resubmitAwardDecision(
   payload
 ) {
   return postJson(
-    `${basePath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/resubmit`,
+    `${rfqPath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/resubmit`,
     {
       quotation_id: payload.quotation_id,
       selection_reason: payload.selection_reason,
@@ -135,7 +123,6 @@ export async function resubmitAwardDecision(
   );
 }
 
-// Approve a pending award decision.
 export async function approveAwardDecision(
   companyId,
   rfqId,
@@ -143,12 +130,11 @@ export async function approveAwardDecision(
   comment
 ) {
   return postJson(
-    `${basePath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/approve`,
+    `${rfqPath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/approve`,
     { comment }
   );
 }
 
-// Reject a pending award decision.
 export async function rejectAwardDecision(
   companyId,
   rfqId,
@@ -156,18 +142,39 @@ export async function rejectAwardDecision(
   comment
 ) {
   return postJson(
-    `${basePath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/reject`,
+    `${rfqPath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/reject`,
     { comment }
   );
 }
 
-// Retrieve the audit history of an award decision.
-export async function getAwardAudit(
-  companyId,
-  rfqId,
-  decisionId
-) {
+export async function getAwardAudit(companyId, rfqId, decisionId) {
   return request(
-    `${basePath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/audit`
+    `${rfqPath(companyId, rfqId)}/award-decisions/${encodeURIComponent(decisionId)}/audit`
+  );
+}
+
+// Purchase orders
+
+export async function getPurchaseOrders(companyId) {
+  return request(`${companyPath(companyId)}/purchase-orders`);
+}
+
+export async function getPurchaseOrder(companyId, orderId) {
+  return request(
+    `${companyPath(companyId)}/purchase-orders/${encodeURIComponent(orderId)}`
+  );
+}
+
+export async function createPurchaseOrder(companyId, rfqId, decisionId) {
+  return postJson(
+    `${rfqPath(companyId, rfqId)}/awards/${encodeURIComponent(decisionId)}/purchase-order`,
+    {}
+  );
+}
+
+export async function issuePurchaseOrder(companyId, orderId, comment) {
+  return postJson(
+    `${companyPath(companyId)}/purchase-orders/${encodeURIComponent(orderId)}/issue`,
+    { comment }
   );
 }
