@@ -85,20 +85,29 @@ export function createManualPurchaseOrder(companyId, payload) {
   return postJson(companyPath(companyId), {
     supplier_id: payload.supplier_id,
     currency: (payload.currency || "AED").toUpperCase(),
+
+    project_name: payload.project_name?.trim() || null,
+    cost_center: payload.cost_center?.trim() || null,
+
     tax_amount: Number(payload.tax_amount || 0),
     discount_amount: Number(payload.discount_amount || 0),
+
     payment_terms: payload.payment_terms?.trim() || null,
     delivery_terms: payload.delivery_terms?.trim() || null,
+
     delivery_days:
       payload.delivery_days === "" ||
       payload.delivery_days == null
         ? null
         : Number(payload.delivery_days),
+
     delivery_location:
       payload.delivery_location?.trim() || null,
+
     items: (payload.items || []).map((item) => ({
       item_description: item.item_description.trim(),
       specification: item.specification?.trim() || null,
+      category: item.category?.trim() || null,
       quantity: Number(item.quantity),
       unit: item.unit.trim(),
       unit_price: Number(item.unit_price),
@@ -115,5 +124,16 @@ export function issueManualPurchaseOrder(
   return postJson(
     `${companyPath(companyId)}/${encodeURIComponent(orderId)}/issue`,
     { comment: comment.trim() }
+  );
+}
+
+export function cancelManualPurchaseOrder(
+  companyId,
+  orderId,
+  reason
+) {
+  return postJson(
+    `${companyPath(companyId)}/${encodeURIComponent(orderId)}/cancel`,
+    { reason: reason.trim() }
   );
 }
