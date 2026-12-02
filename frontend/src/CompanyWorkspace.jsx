@@ -13,7 +13,7 @@ import {
 import { getCompanies, createCompany } from "./services/api";
 import ProcurementWorkspace from "./ProcurementWorkspace";
 
-const content = {
+const translations = {
   ar: {
     title: "مساحة الشركة",
     subtitle: "مساحة عمل موحدة لإدارة عمليات شركتك.",
@@ -33,7 +33,6 @@ const content = {
     required: "يرجى إدخال اسم الشركة.",
     success: "تم إنشاء الشركة بنجاح.",
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
-    workspace: "مساحة العمل",
     welcome: "مرحباً بك في مساحة شركتك",
     workspaceHint: "أدر الموردين وطلبات الشراء من مكان واحد.",
     countries: [
@@ -70,7 +69,6 @@ const content = {
     required: "Veuillez saisir le nom de l'entreprise.",
     success: "Entreprise créée avec succès.",
     error: "Impossible de terminer l'opération. Réessayez.",
-    workspace: "Espace de travail",
     welcome: "Bienvenue dans votre espace entreprise",
     workspaceHint: "Gérez les fournisseurs et les demandes d'achat au même endroit.",
     countries: [
@@ -107,7 +105,6 @@ const content = {
     required: "Please enter the company name.",
     success: "Company created successfully.",
     error: "The operation could not be completed. Please try again.",
-    workspace: "Workspace",
     welcome: "Welcome to your company workspace",
     workspaceHint: "Manage suppliers and purchase requests in one place.",
     countries: [
@@ -142,7 +139,7 @@ const currencies = [
 ];
 
 export default function CompanyWorkspace({ language = "ar" }) {
-  const t = content[language] || content.ar;
+  const t = translations[language] || translations.ar;
   const rtl = language === "ar";
 
   const [companies, setCompanies] = useState([]);
@@ -217,12 +214,16 @@ export default function CompanyWorkspace({ language = "ar" }) {
       setCompanies(list);
 
       const createdId = result?.id;
-      const exists = list.some(
+      const createdExists = list.some(
         (company) => String(company.id) === String(createdId)
       );
 
       setSelectedId(
-        exists ? String(createdId) : list[0]?.id ? String(list[0].id) : ""
+        createdExists
+          ? String(createdId)
+          : list[0]?.id
+            ? String(list[0].id)
+            : ""
       );
 
       setName("");
@@ -243,227 +244,225 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-company-header {
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:16px;
-      flex-wrap:wrap;
-      margin-bottom:25px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 25px;
     }
 
-    .nova-company-heading {
-      display:flex;
-      align-items:center;
-      gap:14px;
+    .nova-company-heading,
+    .nova-company-current {
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
 
     .nova-company-icon {
-      width:52px;
-      height:52px;
-      border-radius:16px;
-      display:grid;
-      place-items:center;
-      background:linear-gradient(135deg,#7558df,#3b82c4);
-      color:white;
-      flex-shrink:0;
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #7558df, #3b82c4);
+      color: white;
+      flex-shrink: 0;
     }
 
     .nova-company h1 {
-      font-size:clamp(24px,4vw,32px);
-      margin:0 0 7px;
+      font-size: clamp(24px, 4vw, 32px);
+      margin: 0 0 7px;
     }
 
     .nova-company p {
-      line-height:1.7;
-      opacity:.75;
-      margin:0;
+      line-height: 1.7;
+      opacity: .75;
+      margin: 0;
     }
 
     .nova-company-panel {
-      border:1px solid var(--border-color,rgba(130,130,150,.22));
-      background:var(--card-bg,rgba(120,120,140,.06));
-      border-radius:20px;
-      padding:23px;
-      margin-bottom:20px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.22));
+      background: var(--card-bg, rgba(120,120,140,.06));
+      border-radius: 20px;
+      padding: 23px;
+      margin-bottom: 20px;
     }
 
     .nova-company-panel h2 {
-      font-size:19px;
-      margin:0 0 18px;
+      font-size: 19px;
+      margin: 0 0 18px;
     }
 
     .nova-company-form {
-      display:grid;
-      grid-template-columns:repeat(2,minmax(0,1fr));
-      gap:16px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
     }
 
     .nova-company-field {
-      display:flex;
-      flex-direction:column;
-      gap:8px;
-      min-width:0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
     }
 
     .nova-company-field label {
-      font-size:13px;
-      font-weight:650;
+      font-size: 13px;
+      font-weight: 650;
     }
 
     .nova-company-field input,
     .nova-company-field select {
-      width:100%;
-      min-height:47px;
-      border-radius:11px;
-      border:1px solid var(--border-color,rgba(130,130,150,.3));
-      background:var(--input-bg,transparent);
-      color:inherit;
-      padding:0 13px;
-      font:inherit;
-      box-sizing:border-box;
+      width: 100%;
+      min-height: 47px;
+      border-radius: 11px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.3));
+      background: var(--input-bg, transparent);
+      color: inherit;
+      padding: 0 13px;
+      font: inherit;
+      box-sizing: border-box;
     }
 
     .nova-company-primary,
     .nova-company-secondary {
-      border-radius:11px;
-      padding:12px 17px;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      gap:9px;
-      font:inherit;
-      font-weight:700;
-      cursor:pointer;
+      border-radius: 11px;
+      padding: 12px 17px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
     }
 
     .nova-company-primary {
-      background:#6752d5;
-      color:white;
-      border:1px solid #6752d5;
+      background: #6752d5;
+      color: white;
+      border: 1px solid #6752d5;
     }
 
     .nova-company-secondary {
-      background:var(--card-bg,rgba(120,120,140,.1));
-      color:inherit;
-      border:1px solid var(--border-color,rgba(130,130,150,.25));
+      background: var(--card-bg, rgba(120,120,140,.1));
+      color: inherit;
+      border: 1px solid var(--border-color, rgba(130,130,150,.25));
     }
 
     .nova-company-primary:disabled,
     .nova-company-secondary:disabled {
-      opacity:.6;
-      cursor:wait;
+      opacity: .6;
+      cursor: wait;
     }
 
     .nova-company-actions {
-      display:flex;
-      justify-content:flex-start;
-      gap:10px;
-      flex-wrap:wrap;
-      margin-top:19px;
+      display: flex;
+      justify-content: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 19px;
     }
 
     .nova-company-list {
-      display:grid;
-      grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-      gap:12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
     }
 
     .nova-company-choice {
-      text-align:start;
-      padding:16px;
-      border-radius:15px;
-      border:1px solid var(--border-color,rgba(130,130,150,.25));
-      background:var(--card-bg,rgba(120,120,140,.06));
-      color:inherit;
-      cursor:pointer;
-      display:flex;
-      align-items:center;
-      gap:13px;
-      min-height:75px;
-      font:inherit;
+      text-align: start;
+      padding: 16px;
+      border-radius: 15px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.25));
+      background: var(--card-bg, rgba(120,120,140,.06));
+      color: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-height: 75px;
+      font: inherit;
     }
 
     .nova-company-choice.active {
-      border-color:#7965df;
-      box-shadow:0 0 0 2px rgba(121,101,223,.14);
+      border-color: #7965df;
+      box-shadow: 0 0 0 2px rgba(121,101,223,.14);
     }
 
     .nova-company-choice strong {
-      display:block;
-      margin-bottom:5px;
+      display: block;
+      margin-bottom: 5px;
     }
 
     .nova-company-choice small {
-      opacity:.7;
+      opacity: .7;
     }
 
     .nova-company-alert {
-      padding:13px 15px;
-      border-radius:12px;
-      margin:15px 0;
-      display:flex;
-      gap:10px;
-      align-items:flex-start;
-      font-size:14px;
+      padding: 13px 15px;
+      border-radius: 12px;
+      margin: 15px 0;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 14px;
     }
 
     .nova-company-alert.error {
-      background:rgba(220,65,65,.1);
-      color:#e36b6b;
+      background: rgba(220,65,65,.1);
+      color: #e36b6b;
     }
 
     .nova-company-alert.success {
-      background:rgba(35,165,110,.1);
-      color:#31ae7b;
+      background: rgba(35,165,110,.1);
+      color: #31ae7b;
     }
 
     .nova-company-current {
-      display:flex;
-      align-items:center;
-      gap:13px;
-      margin-bottom:10px;
+      margin-bottom: 10px;
     }
 
     .nova-company-current h2 {
-      margin:0 0 5px;
-      font-size:22px;
+      margin: 0 0 5px;
+      font-size: 22px;
     }
 
     .nova-company-empty {
-      text-align:center;
-      padding:24px 10px;
+      text-align: center;
+      padding: 24px 10px;
     }
 
     .nova-company-empty-icon {
-      margin:0 auto 12px;
-      width:54px;
-      height:54px;
-      border-radius:16px;
-      display:grid;
-      place-items:center;
-      background:rgba(110,90,210,.12);
-      color:#8b79ed;
+      margin: 0 auto 12px;
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      background: rgba(110,90,210,.12);
+      color: #8b79ed;
     }
 
-    @media(max-width:700px) {
+    @media (max-width: 700px) {
       .nova-company {
-        width:calc(100% - 24px);
-        margin:24px auto;
+        width: calc(100% - 24px);
+        margin: 24px auto;
       }
 
       .nova-company-panel {
-        padding:17px;
+        padding: 17px;
       }
 
       .nova-company-form {
-        grid-template-columns:1fr;
+        grid-template-columns: 1fr;
       }
     }
   `;
 
   return (
     <>
-      <style>{styles} />
+      <style>{styles}</style>
 
       <main className="nova-company" dir={rtl ? "rtl" : "ltr"}>
         <header className="nova-company-header">
