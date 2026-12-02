@@ -1,4 +1,3 @@
-
 """Inventory API for NOVA ERP."""
 
 from decimal import Decimal
@@ -405,6 +404,85 @@ def list_inventory_movements(
     )
 
 
+@router.get(
+    "/companies/{company_id}/inventory/purchase-orders/{purchase_order_id}/received-quantities"
+)
+def get_purchase_order_received_quantities(
+    company_id: str,
+    purchase_order_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return received and remaining quantities for every purchase-order line."""
+    check_membership(db, company_id, user)
+
+    order = db.scalar(
+        select(PurchaseOrder).where(
+            PurchaseOrder.id == purchase_order_id,
+            PurchaseOrder.company_id == company_id,
+        )
+    )
+
+    if order is None:
+        raise HTTPException(404, "Purchase order not found")
+
+    received_subquery = (
+        select(
+            InventoryReceiptLine.purchase_order_item_id.label("po_item_id"),
+            func.coalesce(func.sum(InventoryReceiptLine.quantity), 0).label(
+                "received_quantity"
+            ),
+        )
+        .join(
+            InventoryReceipt,
+            InventoryReceipt.id == InventoryReceiptLine.receipt_id,
+        )
+        .where(
+            InventoryReceipt.company_id == company_id,
+            InventoryReceipt.purchase_order_id == purchase_order_id,
+            InventoryReceipt.status == "posted",
+        )
+        .group_by(InventoryReceiptLine.purchase_order_item_id)
+        .subquery()
+    )
+
+    rows = db.execute(
+        select(
+            PurchaseOrderItem,
+            func.coalesce(
+                received_subquery.c.received_quantity, 0
+            ).label("received_quantity"),
+        )
+        .outerjoin(
+            received_subquery,
+            received_subquery.c.po_item_id == PurchaseOrderItem.id,
+        )
+        .where(PurchaseOrderItem.purchase_order_id == purchase_order_id)
+        .order_by(PurchaseOrderItem.id)
+    ).all()
+
+    result_lines = []
+
+    for po_item, received_value in rows:
+        ordered = Decimal(str(po_item.quantity or 0))
+        received = Decimal(str(received_value or 0))
+        remaining = max(Decimal("0"), ordered - received)
+
+        result_lines.append({
+            "purchase_order_item_id": po_item.id,
+            "ordered_quantity": str(ordered),
+            "received_quantity": str(received),
+            "remaining_quantity": str(remaining),
+            "unit": po_item.unit,
+        })
+
+    return {
+        "purchase_order_id": order.id,
+        "purchase_order_number": order.po_number,
+        "lines": result_lines,
+    }
+
+
 @router.post(
     "/companies/{company_id}/inventory/receipts",
     status_code=201,
@@ -607,6 +685,8 @@ def receive_purchase_order(
         "received_at": receipt.received_at,
         "lines": response_lines,
     }
+
+
 # Register stock issue and warehouse transfer endpoints.
 from app.procurement import inventory_operations
 from app.procurement import inventory_adjustments
