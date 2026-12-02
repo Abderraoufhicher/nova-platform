@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, FileText, X } from "lucide-react";
+import { Plus, RefreshCw, FileText, X, Printer, Download } from "lucide-react";
 
 import {
   getPurchaseOrders,
@@ -58,6 +58,8 @@ const translations = {
     manual: "أمر شراء يدوي",
     rfq: "أمر شراء من RFQ",
     close: "إغلاق",
+    print: "طباعة",
+    downloadPdf: "تحميل PDF",
   },
   fr: {
     title: "Bons de commande",
@@ -102,6 +104,8 @@ const translations = {
     manual: "Bon manuel",
     rfq: "Bon issu d'une RFQ",
     close: "Fermer",
+    print: "Imprimer",
+    downloadPdf: "Télécharger PDF",
   },
   en: {
     title: "Purchase Orders",
@@ -146,6 +150,8 @@ const translations = {
     manual: "Manual purchase order",
     rfq: "RFQ purchase order",
     close: "Close",
+    print: "Print",
+    downloadPdf: "Download PDF",
   },
 };
 
@@ -168,6 +174,305 @@ function dateText(value) {
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleString();
+}
+
+function safePrintText(value) {
+  return String(value ?? "—").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function printPurchaseOrder(order, company, language, saveAsPdf = false) {
+  const isArabic = language === "ar";
+  const isFrench = language === "fr";
+
+  const labels = isArabic
+    ? {
+        title: "أمر شراء",
+        number: "رقم الأمر",
+        supplier: "المورد",
+        date: "التاريخ",
+        status: "الحالة",
+        issued: "صادر",
+        draft: "مسودة",
+        description: "وصف الصنف",
+        specification: "المواصفات",
+        quantity: "الكمية",
+        unit: "الوحدة",
+        price: "سعر الوحدة",
+        lineTotal: "إجمالي البند",
+        total: "الإجمالي النهائي",
+        payment: "شروط الدفع",
+        delivery: "شروط التسليم",
+        days: "مدة التوريد",
+        location: "موقع التسليم",
+        companySign: "اعتماد الشركة / التوقيع والختم",
+        supplierSign: "توقيع المورد",
+        manual: "أمر شراء يدوي",
+        rfq: "أمر شراء من RFQ",
+        print: "طباعة الأمر",
+        savePdf: "حفظ كملف PDF",
+      }
+    : isFrench
+      ? {
+          title: "Bon de commande",
+          number: "Numéro",
+          supplier: "Fournisseur",
+          date: "Date",
+          status: "Statut",
+          issued: "Émis",
+          draft: "Brouillon",
+          description: "Description",
+          specification: "Spécifications",
+          quantity: "Quantité",
+          unit: "Unité",
+          price: "Prix unitaire",
+          lineTotal: "Total ligne",
+          total: "Total final",
+          payment: "Conditions de paiement",
+          delivery: "Conditions de livraison",
+          days: "Délai de livraison",
+          location: "Lieu de livraison",
+          companySign: "Approbation / signature et cachet",
+          supplierSign: "Signature du fournisseur",
+          manual: "Bon manuel",
+          rfq: "Bon issu d'une RFQ",
+          print: "Imprimer le bon",
+          savePdf: "Enregistrer en PDF",
+        }
+      : {
+          title: "Purchase Order",
+          number: "PO Number",
+          supplier: "Supplier",
+          date: "Date",
+          status: "Status",
+          issued: "Issued",
+          draft: "Draft",
+          description: "Item description",
+          specification: "Specification",
+          quantity: "Quantity",
+          unit: "Unit",
+          price: "Unit price",
+          lineTotal: "Line total",
+          total: "Grand total",
+          payment: "Payment terms",
+          delivery: "Delivery terms",
+          days: "Delivery lead time",
+          location: "Delivery location",
+          companySign: "Company approval / signature and stamp",
+          supplierSign: "Supplier signature",
+          manual: "Manual purchase order",
+          rfq: "RFQ purchase order",
+          print: "Print order",
+          savePdf: "Save as PDF",
+        };
+
+  const popup = window.open("", "_blank", "width=1050,height=850");
+
+  if (!popup) {
+    window.alert(
+      isArabic
+        ? "يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مجدداً."
+        : "Please allow pop-ups for this website and try again."
+    );
+    return;
+  }
+
+  const currency = order.currency || company?.currency || "";
+  const rows = (order.items || [])
+    .map(
+      (item) => `
+        <tr>
+          <td>${safePrintText(item.item_description)}</td>
+          <td>${safePrintText(item.specification || "—")}</td>
+          <td>${safePrintText(item.quantity)}</td>
+          <td>${safePrintText(item.unit)}</td>
+          <td>${safePrintText(money(item.unit_price))} ${safePrintText(item.currency || currency)}</td>
+          <td>${safePrintText(money(item.line_total))} ${safePrintText(item.currency || currency)}</td>
+        </tr>
+      `
+    )
+    .join("");
+
+  const companyName = company?.legal_name || company?.name || "NOVA";
+
+  const html = `<!doctype html>
+<html lang="${language}" dir="${isArabic ? "rtl" : "ltr"}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${safePrintText(labels.title)} - ${safePrintText(order.po_number)}</title>
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: #172033;
+      font-family: Arial, "Noto Sans Arabic", sans-serif;
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 3px solid #6752d5;
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0 0 5px; font-size: 25px; color: #292544; }
+    .brand { font-size: 19px; font-weight: 800; color: #6752d5; }
+    .meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 18px;
+      margin: 18px 0;
+    }
+    .meta div, .term {
+      background: #f5f6fa;
+      border-radius: 6px;
+      padding: 9px;
+    }
+    .meta strong { display: block; color: #687386; font-size: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td {
+      border: 1px solid #d9dce5;
+      padding: 8px;
+      text-align: start;
+      vertical-align: top;
+    }
+    th { background: #292544; color: white; }
+    tbody tr:nth-child(even) { background: #f7f8fb; }
+    .total {
+      margin-top: 15px;
+      padding: 13px;
+      border: 2px solid #6752d5;
+      border-radius: 7px;
+      text-align: end;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .terms {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .signs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 35px;
+      margin-top: 55px;
+    }
+    .sign {
+      border-top: 1px solid #8790a0;
+      text-align: center;
+      padding-top: 8px;
+      min-height: 55px;
+    }
+    .toolbar { text-align: center; margin-bottom: 18px; }
+    .toolbar button {
+      padding: 10px 18px;
+      background: #6752d5;
+      color: white;
+      border: 0;
+      border-radius: 6px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    @media print {
+      .toolbar { display: none; }
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button id="printButton">${safePrintText(saveAsPdf ? labels.savePdf : labels.print)}</button>
+  </div>
+  <header>
+    <div>
+      <div class="brand">${safePrintText(companyName)}</div>
+      <div>${safePrintText(company?.country || "")}</div>
+    </div>
+    <div>
+      <h1>${safePrintText(labels.title)}</h1>
+      <div>${safePrintText(order.source === "manual" ? labels.manual : labels.rfq)}</div>
+    </div>
+  </header>
+  <section class="meta">
+    <div><strong>${safePrintText(labels.number)}</strong>${safePrintText(order.po_number)}</div>
+    <div><strong>${safePrintText(labels.status)}</strong>${safePrintText(order.status === "issued" ? labels.issued : labels.draft)}</div>
+    <div><strong>${safePrintText(labels.supplier)}</strong>${safePrintText(order.supplier_name_snapshot)}</div>
+    <div><strong>${safePrintText(labels.date)}</strong>${safePrintText(dateText(order.created_at))}</div>
+    ${order.issued_at
+      ? `<div><strong>${safePrintText(labels.issued)}</strong>${safePrintText(dateText(order.issued_at))}</div>`
+      : ""}
+  </section>
+  <table>
+    <thead>
+      <tr>
+        <th>${safePrintText(labels.description)}</th>
+        <th>${safePrintText(labels.specification)}</th>
+        <th>${safePrintText(labels.quantity)}</th>
+        <th>${safePrintText(labels.unit)}</th>
+        <th>${safePrintText(labels.price)}</th>
+        <th>${safePrintText(labels.lineTotal)}</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="total">
+    ${safePrintText(labels.total)}:
+    ${safePrintText(money(order.total_amount))} ${safePrintText(currency)}
+  </div>
+  <section class="terms">
+    ${order.payment_terms_snapshot
+      ? `<div class="term"><strong>${safePrintText(labels.payment)}</strong><br>${safePrintText(order.payment_terms_snapshot)}</div>`
+      : ""}
+    ${order.delivery_terms_snapshot
+      ? `<div class="term"><strong>${safePrintText(labels.delivery)}</strong><br>${safePrintText(order.delivery_terms_snapshot)}</div>`
+      : ""}
+    ${order.delivery_days_snapshot != null
+      ? `<div class="term"><strong>${safePrintText(labels.days)}</strong><br>${safePrintText(order.delivery_days_snapshot)}</div>`
+      : ""}
+    ${order.delivery_location_snapshot
+      ? `<div class="term"><strong>${safePrintText(labels.location)}</strong><br>${safePrintText(order.delivery_location_snapshot)}</div>`
+      : ""}
+  </section>
+  <section class="signs">
+    <div class="sign">${safePrintText(labels.companySign)}</div>
+    <div class="sign">${safePrintText(labels.supplierSign)}</div>
+  </section>
+</body>
+</html>`;
+
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+
+  setTimeout(() => {
+    if (popup.closed) return;
+
+    const printButton = popup.document.getElementById("printButton");
+
+    if (printButton) {
+      printButton.addEventListener("click", () => {
+        popup.focus();
+        popup.print();
+      });
+    }
+
+    if (saveAsPdf) {
+      popup.focus();
+      popup.print();
+    }
+  }, 500);
 }
 
 export default function PurchaseOrdersDirectory({
@@ -623,7 +928,7 @@ export default function PurchaseOrdersDirectory({
         {!loading && filteredOrders.map((order) => (
           <article
             className="nova-po-directory-card"
-            key={`${order.source}-${order.id}`}
+            key={\`\${order.source}-\${order.id}\`}
           >
             <div className="nova-po-directory-head">
               <div>
@@ -728,6 +1033,26 @@ export default function PurchaseOrdersDirectory({
 
             <div className="nova-po-directory-total">
               {t.amount}: {money(order.total_amount)} {order.currency}
+            </div>
+
+            <div className="nova-po-directory-actions">
+              <button
+                type="button"
+                className="nova-po-directory-btn"
+                onClick={() => printPurchaseOrder(order, company, language, false)}
+              >
+                <Printer size={15} />
+                {t.print}
+              </button>
+
+              <button
+                type="button"
+                className="nova-po-directory-btn primary"
+                onClick={() => printPurchaseOrder(order, company, language, true)}
+              >
+                <Download size={15} />
+                {t.downloadPdf}
+              </button>
             </div>
 
             {order.status === "draft" && (
