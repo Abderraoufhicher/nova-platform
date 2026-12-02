@@ -1,127 +1,151 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, RefreshCw, FileText, X } from "lucide-react";
+
 import {
   getPurchaseOrders,
   issuePurchaseOrder,
 } from "./services/awards";
 
+import {
+  getManualPurchaseOrders,
+  issueManualPurchaseOrder,
+} from "./services/manualPurchaseOrders";
+
+import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
+
 const translations = {
   ar: {
     title: "أوامر الشراء",
-    subtitle: "عرض ومتابعة جميع أوامر الشراء الخاصة بالشركة",
+    subtitle: "إدارة جميع أوامر الشراء اليدوية والمرتبطة بطلبات عروض الأسعار",
+    create: "إنشاء أمر شراء جديد",
     refresh: "تحديث",
     loading: "جارٍ تحميل أوامر الشراء...",
-    empty: "لا توجد أوامر شراء لهذه الشركة حتى الآن.",
-    error: "تعذر تحميل أوامر الشراء.",
+    empty: "لا توجد أوامر شراء حتى الآن.",
     draft: "مسودة",
     issued: "صادر",
+    all: "الكل",
+    drafts: "المسودات",
+    issuedOrders: "الأوامر الصادرة",
     number: "رقم الأمر",
     supplier: "المورد",
     date: "تاريخ الإنشاء",
     issuedAt: "تاريخ الإصدار",
     amount: "الإجمالي",
-    payment: "شروط الدفع",
-    delivery: "شروط التسليم",
-    deliveryDays: "مدة التوريد",
-    days: "يوم",
-    location: "موقع التسليم",
+    currency: "العملة",
     description: "الوصف",
     specification: "المواصفات",
     quantity: "الكمية",
     unit: "الوحدة",
     unitPrice: "سعر الوحدة",
-    lineTotal: "إجمالي السطر",
+    lineTotal: "الإجمالي",
+    payment: "شروط الدفع",
+    delivery: "شروط التسليم",
+    deliveryDays: "مدة التوريد",
+    days: "يوم",
+    location: "موقع التسليم",
     issue: "إصدار أمر الشراء",
     comment: "ملاحظة الإصدار",
-    commentHint: "اكتب سبب أو ملاحظة إصدار الأمر",
+    commentHint: "أدخل ملاحظة إصدار الأمر",
     cancel: "إلغاء",
-    confirm: "هل تريد إصدار أمر الشراء؟ بعد الإصدار لن يبقى مسودة.",
+    confirm: "هل تريد إصدار أمر الشراء؟ لن يبقى الأمر مسودة بعد الإصدار.",
     commentRequired: "يجب إدخال ملاحظة من 3 أحرف على الأقل.",
     success: "تم إصدار أمر الشراء بنجاح.",
-    saving: "جارٍ الإصدار...",
+    saving: "جارٍ إصدار الأمر...",
+    error: "تعذر تنفيذ العملية.",
     noItems: "لا توجد أصناف.",
-    all: "الكل",
-    drafts: "المسودات",
-    issuedOrders: "الأوامر الصادرة",
     noSupplier: "غير محدد",
+    manual: "أمر شراء يدوي",
+    rfq: "أمر شراء من RFQ",
+    close: "إغلاق",
   },
   fr: {
     title: "Bons de commande",
-    subtitle: "Consulter et suivre tous les bons de commande",
+    subtitle: "Gérer les bons de commande manuels et ceux issus des demandes de prix",
+    create: "Créer un bon de commande",
     refresh: "Actualiser",
     loading: "Chargement des bons de commande...",
-    empty: "Aucun bon de commande pour cette entreprise.",
-    error: "Impossible de charger les bons de commande.",
+    empty: "Aucun bon de commande pour le moment.",
     draft: "Brouillon",
     issued: "Émis",
+    all: "Tous",
+    drafts: "Brouillons",
+    issuedOrders: "Émis",
     number: "Numéro",
     supplier: "Fournisseur",
     date: "Date de création",
     issuedAt: "Date d'émission",
     amount: "Total",
-    payment: "Conditions de paiement",
-    delivery: "Conditions de livraison",
-    deliveryDays: "Délai de livraison",
-    days: "jours",
-    location: "Lieu de livraison",
+    currency: "Devise",
     description: "Description",
     specification: "Spécifications",
     quantity: "Quantité",
     unit: "Unité",
     unitPrice: "Prix unitaire",
     lineTotal: "Total ligne",
+    payment: "Conditions de paiement",
+    delivery: "Conditions de livraison",
+    deliveryDays: "Délai de livraison",
+    days: "jours",
+    location: "Lieu de livraison",
     issue: "Émettre le bon",
     comment: "Note d'émission",
     commentHint: "Saisissez une note d'émission",
     cancel: "Annuler",
-    confirm: "Émettre ce bon de commande ? Il ne sera plus en brouillon.",
+    confirm: "Émettre ce bon de commande ?",
     commentRequired: "La note doit contenir au moins 3 caractères.",
     success: "Bon de commande émis avec succès.",
     saving: "Émission en cours...",
+    error: "Impossible d'effectuer l'opération.",
     noItems: "Aucun article.",
-    all: "Tous",
-    drafts: "Brouillons",
-    issuedOrders: "Émis",
     noSupplier: "Non spécifié",
+    manual: "Bon manuel",
+    rfq: "Bon issu d'une RFQ",
+    close: "Fermer",
   },
   en: {
     title: "Purchase Orders",
-    subtitle: "View and track all company purchase orders",
+    subtitle: "Manage manual purchase orders and orders created from RFQs",
+    create: "Create purchase order",
     refresh: "Refresh",
     loading: "Loading purchase orders...",
-    empty: "No purchase orders found for this company.",
-    error: "Could not load purchase orders.",
+    empty: "No purchase orders found.",
     draft: "Draft",
     issued: "Issued",
+    all: "All",
+    drafts: "Drafts",
+    issuedOrders: "Issued",
     number: "PO Number",
     supplier: "Supplier",
     date: "Created",
     issuedAt: "Issued at",
     amount: "Total",
-    payment: "Payment terms",
-    delivery: "Delivery terms",
-    deliveryDays: "Delivery time",
-    days: "days",
-    location: "Delivery location",
+    currency: "Currency",
     description: "Description",
     specification: "Specification",
     quantity: "Quantity",
     unit: "Unit",
     unitPrice: "Unit price",
     lineTotal: "Line total",
+    payment: "Payment terms",
+    delivery: "Delivery terms",
+    deliveryDays: "Delivery time",
+    days: "days",
+    location: "Delivery location",
     issue: "Issue purchase order",
     comment: "Issue note",
-    commentHint: "Enter a reason or note for issuing this order",
+    commentHint: "Enter an issue note",
     cancel: "Cancel",
-    confirm: "Issue this purchase order? It will no longer be a draft.",
+    confirm: "Issue this purchase order?",
     commentRequired: "Enter an issue note with at least 3 characters.",
     success: "Purchase order issued successfully.",
     saving: "Issuing...",
+    error: "Could not complete the operation.",
     noItems: "No items.",
-    all: "All",
-    drafts: "Drafts",
-    issuedOrders: "Issued",
     noSupplier: "Not specified",
+    manual: "Manual purchase order",
+    rfq: "RFQ purchase order",
+    close: "Close",
   },
 };
 
@@ -153,18 +177,26 @@ export default function PurchaseOrdersDirectory({
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
 
-  const [orders, setOrders] = useState([]);
+  const [legacyOrders, setLegacyOrders] = useState([]);
+  const [manualOrders, setManualOrders] = useState([]);
+
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
   const [filter, setFilter] = useState("all");
+  const [showForm, setShowForm] = useState(false);
+
   const [issueFormId, setIssueFormId] = useState("");
+  const [issueFormSource, setIssueFormSource] = useState("");
   const [issueComment, setIssueComment] = useState("");
 
   const loadOrders = useCallback(async () => {
     if (!company?.id) {
-      setOrders([]);
+      setLegacyOrders([]);
+      setManualOrders([]);
       return;
     }
 
@@ -172,26 +204,85 @@ export default function PurchaseOrdersDirectory({
     setError("");
 
     try {
-      const result = await getPurchaseOrders(company.id);
-      setOrders(Array.isArray(result) ? result : []);
+      const results = await Promise.allSettled([
+        getPurchaseOrders(company.id),
+        getManualPurchaseOrders(company.id),
+      ]);
+
+      const legacyResult = results[0];
+      const manualResult = results[1];
+
+      if (legacyResult.status === "fulfilled") {
+        setLegacyOrders(
+          Array.isArray(legacyResult.value)
+            ? legacyResult.value.map((order) => ({
+                ...order,
+                source: order.source || "rfq",
+              }))
+            : []
+        );
+      } else {
+        setLegacyOrders([]);
+      }
+
+      if (manualResult.status === "fulfilled") {
+        setManualOrders(
+          Array.isArray(manualResult.value)
+            ? manualResult.value.map((order) => ({
+                ...order,
+                source: "manual",
+              }))
+            : []
+        );
+      } else {
+        setManualOrders([]);
+      }
+
+      if (
+        legacyResult.status === "rejected" &&
+        manualResult.status === "rejected"
+      ) {
+        throw legacyResult.reason;
+      }
+
+      if (
+        legacyResult.status === "rejected" ||
+        manualResult.status === "rejected"
+      ) {
+        setError(
+          language === "ar"
+            ? "تعذر تحميل أحد مصادر أوامر الشراء. تحقق من اتصال الخادم."
+            : language === "fr"
+              ? "Impossible de charger une source de bons de commande."
+              : "One purchase order source could not be loaded."
+        );
+      }
     } catch (err) {
       setError(err.message || t.error);
     } finally {
       setLoading(false);
     }
-  }, [company?.id, t.error]);
+  }, [company?.id, language, t.error]);
 
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
 
-  const filteredOrders = orders.filter((order) => {
+  const allOrders = useMemo(() => {
+    return [...manualOrders, ...legacyOrders].sort((a, b) => {
+      const first = new Date(a.created_at || 0).getTime();
+      const second = new Date(b.created_at || 0).getTime();
+      return second - first;
+    });
+  }, [manualOrders, legacyOrders]);
+
+  const filteredOrders = allOrders.filter((order) => {
     if (filter === "draft") return order.status === "draft";
     if (filter === "issued") return order.status === "issued";
     return true;
   });
 
-  async function handleIssue(orderId) {
+  async function handleIssue(order) {
     setError("");
     setNotice("");
 
@@ -205,14 +296,24 @@ export default function PurchaseOrdersDirectory({
     setSaving(true);
 
     try {
-      await issuePurchaseOrder(
-        company.id,
-        orderId,
-        issueComment.trim()
-      );
+      if (order.source === "manual") {
+        await issueManualPurchaseOrder(
+          company.id,
+          order.id,
+          issueComment.trim()
+        );
+      } else {
+        await issuePurchaseOrder(
+          company.id,
+          order.id,
+          issueComment.trim()
+        );
+      }
 
       setIssueComment("");
       setIssueFormId("");
+      setIssueFormSource("");
+
       await loadOrders();
       setNotice(t.success);
     } catch (err) {
@@ -220,6 +321,12 @@ export default function PurchaseOrdersDirectory({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleCreated() {
+    setShowForm(false);
+    setFilter("all");
+    await loadOrders();
   }
 
   const styles = `
@@ -257,6 +364,10 @@ export default function PurchaseOrdersDirectory({
     }
 
     .nova-po-directory-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       border: 1px solid var(--border-color, rgba(130,130,150,.3));
       background: var(--card-bg, rgba(120,120,140,.06));
       color: inherit;
@@ -307,6 +418,16 @@ export default function PurchaseOrdersDirectory({
       background: rgba(103,82,213,.13);
       font-size: 12px;
       font-weight: 750;
+    }
+
+    .nova-po-directory-source {
+      display: inline-block;
+      margin-inline-start: 8px;
+      padding: 4px 8px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.25));
+      border-radius: 7px;
+      font-size: 11px;
+      opacity: .8;
     }
 
     .nova-po-directory-table-wrap {
@@ -379,6 +500,16 @@ export default function PurchaseOrdersDirectory({
       border: 1px dashed var(--border-color, rgba(130,130,150,.3));
       border-radius: 12px;
     }
+
+    @media(max-width:600px) {
+      .nova-po-directory-head {
+        align-items: stretch;
+      }
+
+      .nova-po-directory-head > button {
+        width: 100%;
+      }
+    }
   `;
 
   return (
@@ -395,14 +526,30 @@ export default function PurchaseOrdersDirectory({
             <p>{t.subtitle}</p>
           </div>
 
-          <button
-            type="button"
-            className="nova-po-directory-btn"
-            onClick={loadOrders}
-            disabled={loading || saving}
-          >
-            {t.refresh}
-          </button>
+          <div className="nova-po-directory-actions">
+            <button
+              type="button"
+              className="nova-po-directory-btn"
+              onClick={loadOrders}
+              disabled={loading || saving}
+            >
+              <RefreshCw size={15} />
+              {t.refresh}
+            </button>
+
+            <button
+              type="button"
+              className="nova-po-directory-btn primary"
+              onClick={() => {
+                setShowForm((current) => !current);
+                setError("");
+                setNotice("");
+              }}
+            >
+              {showForm ? <X size={15} /> : <Plus size={15} />}
+              {showForm ? t.close : t.create}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -417,6 +564,15 @@ export default function PurchaseOrdersDirectory({
           </div>
         )}
 
+        {showForm && (
+          <ManualPurchaseOrderForm
+            company={company}
+            language={language}
+            onCreated={handleCreated}
+            onCancel={() => setShowForm(false)}
+          />
+        )}
+
         <div className="nova-po-directory-filters">
           <button
             type="button"
@@ -427,7 +583,7 @@ export default function PurchaseOrdersDirectory({
             }
             onClick={() => setFilter("all")}
           >
-            {t.all} ({orders.length})
+            {t.all} ({allOrders.length})
           </button>
 
           <button
@@ -439,7 +595,7 @@ export default function PurchaseOrdersDirectory({
             }
             onClick={() => setFilter("draft")}
           >
-            {t.drafts} ({orders.filter((order) => order.status === "draft").length})
+            {t.drafts} ({allOrders.filter((order) => order.status === "draft").length})
           </button>
 
           <button
@@ -451,7 +607,7 @@ export default function PurchaseOrdersDirectory({
             }
             onClick={() => setFilter("issued")}
           >
-            {t.issuedOrders} ({orders.filter((order) => order.status === "issued").length})
+            {t.issuedOrders} ({allOrders.filter((order) => order.status === "issued").length})
           </button>
         </div>
 
@@ -459,19 +615,26 @@ export default function PurchaseOrdersDirectory({
 
         {!loading && filteredOrders.length === 0 && (
           <div className="nova-po-directory-empty">
-            {t.empty}
+            <FileText size={28} />
+            <p>{t.empty}</p>
           </div>
         )}
 
         {!loading && filteredOrders.map((order) => (
           <article
             className="nova-po-directory-card"
-            key={order.id}
+            key={`${order.source}-${order.id}`}
           >
             <div className="nova-po-directory-head">
-              <strong>
-                {t.number}: {order.po_number || "—"}
-              </strong>
+              <div>
+                <strong>
+                  {t.number}: {order.po_number || "—"}
+                </strong>
+
+                <span className="nova-po-directory-source">
+                  {order.source === "manual" ? t.manual : t.rfq}
+                </span>
+              </div>
 
               <span className="nova-po-directory-tag">
                 {order.status === "issued" ? t.issued : t.draft}
@@ -569,12 +732,14 @@ export default function PurchaseOrdersDirectory({
 
             {order.status === "draft" && (
               <div className="nova-po-directory-issue">
-                {issueFormId !== order.id ? (
+                {issueFormId !== order.id ||
+                issueFormSource !== order.source ? (
                   <button
                     type="button"
                     className="nova-po-directory-btn primary"
                     onClick={() => {
                       setIssueFormId(order.id);
+                      setIssueFormSource(order.source);
                       setIssueComment("");
                       setError("");
                       setNotice("");
@@ -584,7 +749,7 @@ export default function PurchaseOrdersDirectory({
                   </button>
                 ) : (
                   <>
-                    <label>{t.comment}</label>
+                    <label>{t.comment} *</label>
 
                     <textarea
                       value={issueComment}
@@ -602,6 +767,7 @@ export default function PurchaseOrdersDirectory({
                         className="nova-po-directory-btn"
                         onClick={() => {
                           setIssueFormId("");
+                          setIssueFormSource("");
                           setIssueComment("");
                         }}
                         disabled={saving}
@@ -612,7 +778,7 @@ export default function PurchaseOrdersDirectory({
                       <button
                         type="button"
                         className="nova-po-directory-btn primary"
-                        onClick={() => handleIssue(order.id)}
+                        onClick={() => handleIssue(order)}
                         disabled={saving}
                       >
                         {saving ? t.saving : t.issue}
