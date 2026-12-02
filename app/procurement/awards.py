@@ -166,12 +166,22 @@ def require_award_approver(
         write=False,
     )
 
-    if membership.role not in DECISION_ROLES:
+    # Company administrators and procurement managers can always review.
+    # Procurement users can review only when explicitly delegated.
+    can_review = (
+        membership.role in DECISION_ROLES
+        or (
+            membership.role == "procurement_user"
+            and membership.can_approve_awards is True
+        )
+    )
+
+    if not can_review:
         raise HTTPException(
             status_code=403,
             detail=(
-                "Only a company admin or procurement manager "
-                "can review awards"
+                "You do not have permission to approve or reject "
+                "award decisions"
             ),
         )
 
@@ -652,6 +662,8 @@ def review_award_decision(
         decision.id,
     )
 
+    # Preserve separation of duties:
+    # the original creator and latest resubmitter cannot review their own work.
     if decision.created_by == user.id or resubmitter_id == user.id:
         raise HTTPException(
             status_code=409,
