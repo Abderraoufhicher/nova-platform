@@ -11,6 +11,10 @@ const messages = {
     selectSupplier: "اختر المورد",
     noSuppliers: "لا يوجد موردون نشطون. أضف مورداً أولاً من إدارة المشتريات.",
     currency: "العملة",
+    project: "اسم المشروع",
+    projectPlaceholder: "مثال: مشروع برج النخيل",
+    costCenter: "مركز التكلفة",
+    costCenterPlaceholder: "مثال: CC-001",
     paymentTerms: "شروط الدفع",
     paymentPlaceholder: "مثال: 50% دفعة مقدمة والباقي بعد التسليم",
     deliveryTerms: "شروط التسليم",
@@ -20,6 +24,8 @@ const messages = {
     items: "الأصناف والمواد",
     description: "وصف الصنف",
     specification: "المواصفات",
+    category: "تصنيف المادة",
+    categoryPlaceholder: "مثال: Steel / Electrical / Civil",
     quantity: "الكمية",
     unit: "الوحدة",
     unitPrice: "سعر الوحدة",
@@ -37,6 +43,7 @@ const messages = {
     saved: "تم إنشاء أمر الشراء كمسودة بنجاح.",
     error: "تعذر إنشاء أمر الشراء.",
     currencyHint: "تُستخدم هذه العملة لجميع أصناف الأمر.",
+    discountError: "لا يمكن أن يتجاوز الخصم مجموع الأصناف والضريبة.",
   },
   fr: {
     title: "Créer un bon de commande manuel",
@@ -44,6 +51,10 @@ const messages = {
     selectSupplier: "Sélectionner un fournisseur",
     noSuppliers: "Aucun fournisseur actif. Ajoutez d'abord un fournisseur.",
     currency: "Devise",
+    project: "Nom du projet",
+    projectPlaceholder: "Exemple : Projet Tour Palm",
+    costCenter: "Centre de coûts",
+    costCenterPlaceholder: "Exemple : CC-001",
     paymentTerms: "Conditions de paiement",
     paymentPlaceholder: "Exemple : 50 % d'avance, solde à la livraison",
     deliveryTerms: "Conditions de livraison",
@@ -53,6 +64,8 @@ const messages = {
     items: "Articles et matériaux",
     description: "Description",
     specification: "Spécifications",
+    category: "Catégorie du matériau",
+    categoryPlaceholder: "Exemple : Steel / Electrical / Civil",
     quantity: "Quantité",
     unit: "Unité",
     unitPrice: "Prix unitaire",
@@ -70,6 +83,7 @@ const messages = {
     saved: "Bon de commande créé comme brouillon.",
     error: "Impossible de créer le bon de commande.",
     currencyHint: "Cette devise sera utilisée pour tous les articles.",
+    discountError: "La remise ne peut pas dépasser le sous-total et la taxe.",
   },
   en: {
     title: "Create Manual Purchase Order",
@@ -77,6 +91,10 @@ const messages = {
     selectSupplier: "Select supplier",
     noSuppliers: "No active suppliers. Add a supplier first.",
     currency: "Currency",
+    project: "Project name",
+    projectPlaceholder: "Example: Palm Tower Project",
+    costCenter: "Cost center",
+    costCenterPlaceholder: "Example: CC-001",
     paymentTerms: "Payment terms",
     paymentPlaceholder: "Example: 50% advance and balance upon delivery",
     deliveryTerms: "Delivery terms",
@@ -86,6 +104,8 @@ const messages = {
     items: "Items and materials",
     description: "Item description",
     specification: "Specification",
+    category: "Material category",
+    categoryPlaceholder: "Example: Steel / Electrical / Civil",
     quantity: "Quantity",
     unit: "Unit",
     unitPrice: "Unit price",
@@ -103,12 +123,14 @@ const messages = {
     saved: "Purchase order created successfully as a draft.",
     error: "Could not create the purchase order.",
     currencyHint: "This currency will be used for all order items.",
+    discountError: "Discount cannot exceed subtotal plus tax.",
   },
 };
 
 const blankItem = () => ({
   item_description: "",
   specification: "",
+  category: "",
   quantity: "1",
   unit: "pcs",
   unit_price: "0",
@@ -121,9 +143,7 @@ const currencies = [
 ];
 
 function formatMoney(value, currency) {
-  const amount = Number(value || 0);
-
-  return `${amount.toLocaleString(undefined, {
+  return `${Number(value || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} ${currency}`;
@@ -140,16 +160,20 @@ export default function ManualPurchaseOrderForm({
 
   const [suppliers, setSuppliers] = useState([]);
   const [supplierId, setSupplierId] = useState("");
-  const [currency, setCurrency] = useState(
-    company?.currency || "AED"
-  );
+  const [currency, setCurrency] = useState(company?.currency || "AED");
+
+  const [projectName, setProjectName] = useState("");
+  const [costCenter, setCostCenter] = useState("");
+
   const [paymentTerms, setPaymentTerms] = useState("");
   const [deliveryTerms, setDeliveryTerms] = useState("");
   const [deliveryDays, setDeliveryDays] = useState("");
   const [deliveryLocation, setDeliveryLocation] = useState("");
+
   const [items, setItems] = useState([blankItem()]);
   const [taxAmount, setTaxAmount] = useState("0");
   const [discountAmount, setDiscountAmount] = useState("0");
+
   const [loadingSuppliers, setLoadingSuppliers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -165,22 +189,21 @@ export default function ManualPurchaseOrderForm({
         const result = await getSuppliers(company.id);
 
         if (active) {
-          const activeSuppliers = Array.isArray(result)
-            ? result.filter((supplier) => supplier.is_active !== false)
-            : [];
-
-          setSuppliers(activeSuppliers);
+          setSuppliers(
+            Array.isArray(result)
+              ? result.filter((supplier) => supplier.is_active !== false)
+              : []
+          );
         }
       } catch (err) {
-        if (active) {
-          setError(err.message || t.error);
-        }
+        if (active) setError(err.message || t.error);
       } finally {
         if (active) setLoadingSuppliers(false);
       }
     }
 
     if (company?.id) loadSuppliers();
+    else setLoadingSuppliers(false);
 
     return () => {
       active = false;
@@ -240,43 +263,36 @@ export default function ManualPurchaseOrderForm({
           Number(item.unit_price) >= 0
       );
 
-    if (!supplierId || !validItems) {
+    if (!company?.id || !supplierId || !validItems) {
       setError(t.required);
       return;
     }
 
     if (discount > subtotal + tax) {
-      setError(
-        language === "ar"
-          ? "لا يمكن أن يتجاوز الخصم مجموع الأصناف والضريبة."
-          : language === "fr"
-            ? "La remise ne peut pas dépasser le sous-total et la taxe."
-            : "Discount cannot exceed subtotal plus tax."
-      );
+      setError(t.discountError);
       return;
     }
 
     setSaving(true);
 
     try {
-      const created = await createManualPurchaseOrder(
-        company.id,
-        {
-          supplier_id: supplierId,
-          currency,
-          tax_amount: tax,
-          discount_amount: discount,
-          payment_terms: paymentTerms,
-          delivery_terms: deliveryTerms,
-          delivery_days: deliveryDays,
-          delivery_location: deliveryLocation,
-          items: items.map((item) => ({
-            ...item,
-            quantity: Number(item.quantity),
-            unit_price: Number(item.unit_price),
-          })),
-        }
-      );
+      const created = await createManualPurchaseOrder(company.id, {
+        supplier_id: supplierId,
+        currency,
+        project_name: projectName,
+        cost_center: costCenter,
+        tax_amount: tax,
+        discount_amount: discount,
+        payment_terms: paymentTerms,
+        delivery_terms: deliveryTerms,
+        delivery_days: deliveryDays,
+        delivery_location: deliveryLocation,
+        items: items.map((item) => ({
+          ...item,
+          quantity: Number(item.quantity),
+          unit_price: Number(item.unit_price),
+        })),
+      });
 
       setNotice(t.saved);
 
@@ -376,7 +392,7 @@ export default function ManualPurchaseOrderForm({
 
     .nova-manual-po-item-grid {
       display: grid;
-      grid-template-columns: 2fr 1fr 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
 
@@ -547,6 +563,26 @@ export default function ManualPurchaseOrderForm({
           </div>
 
           <div className="nova-manual-po-field">
+            <label>{t.project}</label>
+            <input
+              value={projectName}
+              onChange={(event) => setProjectName(event.target.value)}
+              placeholder={t.projectPlaceholder}
+              maxLength={250}
+            />
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.costCenter}</label>
+            <input
+              value={costCenter}
+              onChange={(event) => setCostCenter(event.target.value)}
+              placeholder={t.costCenterPlaceholder}
+              maxLength={120}
+            />
+          </div>
+
+          <div className="nova-manual-po-field">
             <label>{t.paymentTerms}</label>
             <textarea
               value={paymentTerms}
@@ -593,9 +629,7 @@ export default function ManualPurchaseOrderForm({
         {items.map((item, index) => (
           <section className="nova-manual-po-item" key={index}>
             <div className="nova-manual-po-item-head">
-              <span>
-                {t.items} #{index + 1}
-              </span>
+              <span>{t.items} #{index + 1}</span>
 
               <button
                 type="button"
@@ -619,6 +653,19 @@ export default function ManualPurchaseOrderForm({
                   minLength={2}
                   maxLength={2000}
                   required
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.category}</label>
+                <input
+                  value={item.category}
+                  onChange={(event) =>
+                    updateItem(index, "category", event.target.value)
+                  }
+                  placeholder={t.categoryPlaceholder}
+                  maxLength={120}
+                  list="nova-po-categories"
                 />
               </div>
 
@@ -673,7 +720,7 @@ export default function ManualPurchaseOrderForm({
                 />
               </div>
 
-              <div className="nova-manual-po-field">
+              <div className="nova-manual-po-field full">
                 <label>{t.notes}</label>
                 <input
                   value={item.notes}
@@ -697,6 +744,17 @@ export default function ManualPurchaseOrderForm({
             </div>
           </section>
         ))}
+
+        <datalist id="nova-po-categories">
+          <option value="Steel" />
+          <option value="Civil" />
+          <option value="Mechanical" />
+          <option value="Electrical" />
+          <option value="Consumables" />
+          <option value="Equipment" />
+          <option value="Services" />
+          <option value="General" />
+        </datalist>
 
         <button
           type="button"
