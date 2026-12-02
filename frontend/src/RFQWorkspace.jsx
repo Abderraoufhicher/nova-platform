@@ -9,6 +9,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Users,
+  Award,
 } from "lucide-react";
 
 import {
@@ -21,6 +22,7 @@ import {
 } from "./services/api";
 
 import QuotationsWorkspace from "./QuotationsWorkspace";
+import AwardWorkspace from "./AwardWorkspace";
 
 const translations = {
   ar: {
@@ -38,6 +40,7 @@ const translations = {
     create: "إنشاء طلب عروض الأسعار",
     issue: "إصدار RFQ",
     close: "إغلاق RFQ",
+    cancel: "إلغاء",
     refresh: "تحديث",
     empty: "لا توجد طلبات عروض أسعار حتى الآن.",
     noRequests: "لا توجد طلبات شراء متاحة.",
@@ -60,8 +63,11 @@ const translations = {
     invited: "الموردون",
     confirmIssue: "هل تريد إصدار طلب عروض الأسعار؟",
     confirmClose: "هل تريد إغلاق طلب عروض الأسعار؟",
-    emailNotice: "الإصدار الحالي يغيّر حالة الطلب إلى صادر فقط. لا يتم إرسال بريد إلكتروني للموردين تلقائياً بعد.",
+    emailNotice:
+      "الإصدار الحالي يغيّر حالة الطلب إلى صادر فقط. لا يتم إرسال بريد إلكتروني للموردين تلقائياً بعد.",
+    award: "الترسية",
   },
+
   fr: {
     title: "Demandes de prix",
     subtitle: "Créer et gérer les demandes de prix fournisseurs",
@@ -77,6 +83,7 @@ const translations = {
     create: "Créer la demande de prix",
     issue: "Émettre RFQ",
     close: "Clôturer RFQ",
+    cancel: "Annuler",
     refresh: "Actualiser",
     empty: "Aucune demande de prix.",
     noRequests: "Aucune demande d'achat disponible.",
@@ -93,14 +100,18 @@ const translations = {
     saving: "Enregistrement...",
     success: "Opération effectuée avec succès.",
     error: "Impossible d'effectuer l'opération.",
-    required: "Choisissez une demande, au moins un fournisseur et un titre valide.",
+    required:
+      "Choisissez une demande, au moins un fournisseur et un titre valide.",
     currency: "Devise",
     items: "Articles",
     invited: "Fournisseurs",
     confirmIssue: "Émettre cette demande de prix ?",
     confirmClose: "Clôturer cette demande de prix ?",
-    emailNotice: "L'émission change uniquement le statut. Aucun e-mail automatique n'est encore envoyé aux fournisseurs.",
+    emailNotice:
+      "L'émission change uniquement le statut. Aucun e-mail automatique n'est encore envoyé aux fournisseurs.",
+    award: "Attribution",
   },
+
   en: {
     title: "Requests for Quotation",
     subtitle: "Create and manage supplier quotation requests",
@@ -116,6 +127,7 @@ const translations = {
     create: "Create RFQ",
     issue: "Issue RFQ",
     close: "Close RFQ",
+    cancel: "Cancel",
     refresh: "Refresh",
     empty: "No RFQs available yet.",
     noRequests: "No purchase requests available.",
@@ -132,13 +144,16 @@ const translations = {
     saving: "Saving...",
     success: "Operation completed successfully.",
     error: "The operation could not be completed.",
-    required: "Select a purchase request, at least one supplier and a valid title.",
+    required:
+      "Select a purchase request, at least one supplier and a valid title.",
     currency: "Currency",
     items: "Items",
     invited: "Suppliers",
     confirmIssue: "Issue this RFQ?",
     confirmClose: "Close this RFQ?",
-    emailNotice: "Issuing currently changes the RFQ status only. Supplier emails are not sent automatically yet.",
+    emailNotice:
+      "Issuing currently changes the RFQ status only. Supplier emails are not sent automatically yet.",
+    award: "Award",
   },
 };
 
@@ -148,16 +163,21 @@ const statusLabel = (status, t) => {
   return t.draft;
 };
 
-export default function RFQWorkspace({ company, language = "ar" }) {
+export default function RFQWorkspace({
+  company,
+  language = "ar",
+}) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
 
   const [requests, setRequests] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [rfqs, setRfqs] = useState([]);
+
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -179,15 +199,27 @@ export default function RFQWorkspace({ company, language = "ar" }) {
     setError("");
 
     try {
-      const [requestData, supplierData, rfqData] = await Promise.all([
+      const [
+        requestData,
+        supplierData,
+        rfqData,
+      ] = await Promise.all([
         getPurchaseRequests(company.id),
         getSuppliers(company.id),
         getRFQs(company.id),
       ]);
 
-      setRequests(Array.isArray(requestData) ? requestData : []);
-      setSuppliers(Array.isArray(supplierData) ? supplierData : []);
-      setRfqs(Array.isArray(rfqData) ? rfqData : []);
+      setRequests(
+        Array.isArray(requestData) ? requestData : []
+      );
+
+      setSuppliers(
+        Array.isArray(supplierData) ? supplierData : []
+      );
+
+      setRfqs(
+        Array.isArray(rfqData) ? rfqData : []
+      );
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -200,7 +232,10 @@ export default function RFQWorkspace({ company, language = "ar" }) {
   }, [company?.id]);
 
   function updateField(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
   }
 
   function toggleSupplier(id) {
@@ -210,7 +245,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
       return {
         ...current,
         supplier_ids: exists
-          ? current.supplier_ids.filter((item) => item !== id)
+          ? current.supplier_ids.filter(
+              (item) => item !== id
+            )
           : [...current.supplier_ids, id],
       };
     });
@@ -227,11 +264,13 @@ export default function RFQWorkspace({ company, language = "ar" }) {
       closing_at: "",
       supplier_ids: [],
     });
+
     setFormOpen(false);
   }
 
   async function submitRFQ(event) {
     event.preventDefault();
+
     setError("");
     setNotice("");
 
@@ -256,7 +295,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
       });
 
       resetForm();
+
       await loadData();
+
       setNotice(t.success);
     } catch (err) {
       setError(err.message || t.error);
@@ -274,7 +315,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
     try {
       await issueRFQ(company.id, rfqId);
+
       await loadData();
+
       setNotice(t.success);
     } catch (err) {
       setError(err.message || t.error);
@@ -292,7 +335,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
     try {
       await closeRFQ(company.id, rfqId);
+
       await loadData();
+
       setNotice(t.success);
     } catch (err) {
       setError(err.message || t.error);
@@ -302,101 +347,309 @@ export default function RFQWorkspace({ company, language = "ar" }) {
   }
 
   const styles = `
-    .nova-rfq{margin:28px 0;padding:20px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:17px;background:var(--card-bg,rgba(120,120,140,.04))}
-    .nova-rfq-head,.nova-rfq-actions,.nova-rfq-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-    .nova-rfq h2{font-size:20px;margin:0 0 6px}
-    .nova-rfq h3{font-size:15px;margin:0 0 14px}
-    .nova-rfq p{font-size:13px;line-height:1.7;opacity:.75}
-    .nova-rfq-btn{border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:10px;padding:10px 14px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
-    .nova-rfq-btn.primary{background:#6752d5;border-color:#6752d5;color:white}
-    .nova-rfq-btn:disabled{opacity:.55;cursor:wait}
-    .nova-rfq-form,.nova-rfq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    .nova-rfq-field{display:flex;flex-direction:column;gap:6px;min-width:0}
-    .nova-rfq-field.full{grid-column:1/-1}
-    .nova-rfq-field label{font-size:12px;font-weight:700}
-    .nova-rfq-field input,.nova-rfq-field select,.nova-rfq-field textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px}
-    .nova-rfq-field textarea{min-height:65px}
-    .nova-rfq-panel{border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:13px;padding:16px;margin:15px 0}
-    .nova-rfq-suppliers{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
-    .nova-rfq-supplier{display:flex;align-items:center;gap:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:9px;padding:10px;font-size:13px}
-    .nova-rfq-card{border:1px solid var(--border-color,rgba(130,130,150,.23));border-radius:13px;padding:15px;margin:12px 0}
-    .nova-rfq-tag{font-size:11px;padding:5px 9px;border-radius:20px;background:rgba(103,82,213,.13);color:#a99bf4;font-weight:700}
-    .nova-rfq-meta{display:flex;gap:13px;flex-wrap:wrap;font-size:12px;opacity:.75;margin:10px 0}
-    .nova-rfq-alert{padding:11px 13px;border-radius:9px;margin:12px 0;font-size:13px;display:flex;gap:8px}
-    .nova-rfq-alert.error{background:rgba(220,65,65,.1);color:#e36b6b}
-    .nova-rfq-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
-    .nova-rfq-email-note{padding:10px 12px;border-radius:9px;background:rgba(220,160,40,.1);font-size:12px;line-height:1.7;margin:12px 0}
-    @media(max-width:650px){.nova-rfq-form,.nova-rfq-grid{grid-template-columns:1fr}.nova-rfq-field.full{grid-column:auto}}
+    .nova-rfq{
+      margin:28px 0;
+      padding:20px;
+      border:1px solid var(--border-color,rgba(130,130,150,.22));
+      border-radius:17px;
+      background:var(--card-bg,rgba(120,120,140,.04))
+    }
+
+    .nova-rfq-head,
+    .nova-rfq-actions,
+    .nova-rfq-top{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      flex-wrap:wrap
+    }
+
+    .nova-rfq h2{
+      font-size:20px;
+      margin:0 0 6px
+    }
+
+    .nova-rfq h3{
+      font-size:15px;
+      margin:0 0 14px
+    }
+
+    .nova-rfq p{
+      font-size:13px;
+      line-height:1.7;
+      opacity:.75
+    }
+
+    .nova-rfq-btn{
+      border:1px solid var(--border-color,rgba(130,130,150,.3));
+      border-radius:10px;
+      padding:10px 14px;
+      background:var(--input-bg,transparent);
+      color:inherit;
+      font:inherit;
+      font-size:13px;
+      font-weight:700;
+      display:inline-flex;
+      align-items:center;
+      gap:7px;
+      cursor:pointer
+    }
+
+    .nova-rfq-btn.primary{
+      background:#6752d5;
+      border-color:#6752d5;
+      color:white
+    }
+
+    .nova-rfq-btn:disabled{
+      opacity:.55;
+      cursor:wait
+    }
+
+    .nova-rfq-form,
+    .nova-rfq-grid{
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:12px
+    }
+
+    .nova-rfq-field{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      min-width:0
+    }
+
+    .nova-rfq-field.full{
+      grid-column:1/-1
+    }
+
+    .nova-rfq-field label{
+      font-size:12px;
+      font-weight:700
+    }
+
+    .nova-rfq-field input,
+    .nova-rfq-field select,
+    .nova-rfq-field textarea{
+      width:100%;
+      box-sizing:border-box;
+      padding:10px;
+      border:1px solid var(--border-color,rgba(130,130,150,.3));
+      border-radius:9px;
+      background:var(--input-bg,transparent);
+      color:inherit;
+      font:inherit;
+      font-size:13px
+    }
+
+    .nova-rfq-field textarea{
+      min-height:65px
+    }
+
+    .nova-rfq-panel{
+      border:1px solid var(--border-color,rgba(130,130,150,.25));
+      border-radius:13px;
+      padding:16px;
+      margin:15px 0
+    }
+
+    .nova-rfq-suppliers{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+      gap:8px
+    }
+
+    .nova-rfq-supplier{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      border:1px solid var(--border-color,rgba(130,130,150,.25));
+      border-radius:9px;
+      padding:10px;
+      font-size:13px
+    }
+
+    .nova-rfq-card{
+      border:1px solid var(--border-color,rgba(130,130,150,.23));
+      border-radius:13px;
+      padding:15px;
+      margin:12px 0
+    }
+
+    .nova-rfq-tag{
+      font-size:11px;
+      padding:5px 9px;
+      border-radius:20px;
+      background:rgba(103,82,213,.13);
+      color:#a99bf4;
+      font-weight:700
+    }
+
+    .nova-rfq-meta{
+      display:flex;
+      gap:13px;
+      flex-wrap:wrap;
+      font-size:12px;
+      opacity:.75;
+      margin:10px 0
+    }
+
+    .nova-rfq-alert{
+      padding:11px 13px;
+      border-radius:9px;
+      margin:12px 0;
+      font-size:13px;
+      display:flex;
+      gap:8px
+    }
+
+    .nova-rfq-alert.error{
+      background:rgba(220,65,65,.1);
+      color:#e36b6b
+    }
+
+    .nova-rfq-alert.success{
+      background:rgba(35,165,110,.1);
+      color:#31ae7b
+    }
+
+    .nova-rfq-email-note{
+      padding:10px 12px;
+      border-radius:9px;
+      background:rgba(220,160,40,.1);
+      font-size:12px;
+      line-height:1.7;
+      margin:12px 0
+    }
+
+    .nova-rfq-award-title{
+      display:flex;
+      align-items:center;
+      gap:7px;
+      font-size:13px;
+      font-weight:700;
+      margin:14px 0 4px
+    }
+
+    @media(max-width:650px){
+      .nova-rfq-form,
+      .nova-rfq-grid{
+        grid-template-columns:1fr
+      }
+
+      .nova-rfq-field.full{
+        grid-column:auto
+      }
+    }
   `;
 
   return (
     <>
       <style>{styles}</style>
 
-      <section className="nova-rfq" dir={rtl ? "rtl" : "ltr"}>
+      <section
+        className="nova-rfq"
+        dir={rtl ? "rtl" : "ltr"}
+      >
         <div className="nova-rfq-head">
           <div>
             <h2>
-              <FileText size={19} style={{ verticalAlign: "middle" }} />{" "}
+              <FileText
+                size={19}
+                style={{ verticalAlign: "middle" }}
+              />{" "}
               {t.title}
             </h2>
-            <p>{t.subtitle} · {company.name}</p>
+
+            <p>
+              {t.subtitle} · {company?.name}
+            </p>
           </div>
 
           <div className="nova-rfq-actions">
             <button
               className="nova-rfq-btn"
               onClick={loadData}
-              disabled={loading}
+              disabled={loading || saving}
               type="button"
             >
-              <RefreshCw size={15} /> {t.refresh}
+              <RefreshCw size={15} />
+              {t.refresh}
             </button>
 
             <button
               type="button"
               className="nova-rfq-btn primary"
-              onClick={() => setFormOpen((value) => !value)}
+              onClick={() =>
+                setFormOpen((value) => !value)
+              }
             >
-              <Plus size={15} /> {t.new}
+              <Plus size={15} />
+              {t.new}
             </button>
           </div>
         </div>
 
         {error && (
           <div className="nova-rfq-alert error">
-            <AlertCircle size={16} /> {error}
+            <AlertCircle size={16} />
+            {error}
           </div>
         )}
 
         {notice && (
           <div className="nova-rfq-alert success">
-            <CheckCircle2 size={16} /> {notice}
+            <CheckCircle2 size={16} />
+            {notice}
           </div>
         )}
 
         {formOpen && (
-          <form className="nova-rfq-panel" onSubmit={submitRFQ}>
+          <form
+            className="nova-rfq-panel"
+            onSubmit={submitRFQ}
+          >
             <h3>{t.new}</h3>
 
-            {requests.length === 0 && <p>{t.noRequests}</p>}
-            {suppliers.length === 0 && <p>{t.noSuppliers}</p>}
+            {requests.length === 0 && (
+              <p>{t.noRequests}</p>
+            )}
+
+            {suppliers.length === 0 && (
+              <p>{t.noSuppliers}</p>
+            )}
 
             <div className="nova-rfq-form">
               <div className="nova-rfq-field full">
                 <label>{t.requests} *</label>
+
                 <select
                   value={form.purchase_request_id}
                   onChange={(event) =>
-                    updateField("purchase_request_id", event.target.value)
+                    updateField(
+                      "purchase_request_id",
+                      event.target.value
+                    )
                   }
                   required
                 >
-                  <option value="">{t.selectRequest}</option>
-                  {requests.map((request) => (
-                    <option key={request.id} value={request.id}>
-                      {request.request_number || request.id} —{" "}
-                      {request.description || request.department || ""}
+                  <option value="">
+                    {t.selectRequest}
+                  </option>
+
+                  {requests.map((requestItem) => (
+                    <option
+                      key={requestItem.id}
+                      value={requestItem.id}
+                    >
+                      {requestItem.request_number ||
+                        requestItem.id}{" "}
+                      —{" "}
+                      {requestItem.description ||
+                        requestItem.department ||
+                        ""}
                     </option>
                   ))}
                 </select>
@@ -404,9 +657,12 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
               <div className="nova-rfq-field full">
                 <label>{t.rfqTitle} *</label>
+
                 <input
                   value={form.title}
-                  onChange={(event) => updateField("title", event.target.value)}
+                  onChange={(event) =>
+                    updateField("title", event.target.value)
+                  }
                   minLength={2}
                   maxLength={250}
                   required
@@ -415,6 +671,7 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
               <div className="nova-rfq-field full">
                 <label>{t.description}</label>
+
                 <textarea
                   value={form.description}
                   onChange={(event) =>
@@ -425,16 +682,21 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
               <div className="nova-rfq-field">
                 <label>{t.location}</label>
+
                 <input
                   value={form.delivery_location}
                   onChange={(event) =>
-                    updateField("delivery_location", event.target.value)
+                    updateField(
+                      "delivery_location",
+                      event.target.value
+                    )
                   }
                 />
               </div>
 
               <div className="nova-rfq-field">
                 <label>{t.deadline}</label>
+
                 <input
                   type="datetime-local"
                   value={form.closing_at}
@@ -446,20 +708,28 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
               <div className="nova-rfq-field">
                 <label>{t.delivery}</label>
+
                 <textarea
                   value={form.delivery_terms}
                   onChange={(event) =>
-                    updateField("delivery_terms", event.target.value)
+                    updateField(
+                      "delivery_terms",
+                      event.target.value
+                    )
                   }
                 />
               </div>
 
               <div className="nova-rfq-field">
                 <label>{t.payment}</label>
+
                 <textarea
                   value={form.payment_terms}
                   onChange={(event) =>
-                    updateField("payment_terms", event.target.value)
+                    updateField(
+                      "payment_terms",
+                      event.target.value
+                    )
                   }
                 />
               </div>
@@ -467,18 +737,29 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
             <div className="nova-rfq-panel">
               <h3>
-                <Users size={16} style={{ verticalAlign: "middle" }} />{" "}
+                <Users
+                  size={16}
+                  style={{ verticalAlign: "middle" }}
+                />{" "}
                 {t.selectSuppliers} *
               </h3>
 
               <div className="nova-rfq-suppliers">
                 {suppliers.map((supplier) => (
-                  <label className="nova-rfq-supplier" key={supplier.id}>
+                  <label
+                    className="nova-rfq-supplier"
+                    key={supplier.id}
+                  >
                     <input
                       type="checkbox"
-                      checked={form.supplier_ids.includes(supplier.id)}
-                      onChange={() => toggleSupplier(supplier.id)}
+                      checked={form.supplier_ids.includes(
+                        supplier.id
+                      )}
+                      onChange={() =>
+                        toggleSupplier(supplier.id)
+                      }
                     />
+
                     <span>{supplier.name}</span>
                   </label>
                 ))}
@@ -491,15 +772,20 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 className="nova-rfq-btn"
                 onClick={resetForm}
               >
-                {t.close}
+                {t.cancel}
               </button>
 
               <button
                 type="submit"
                 className="nova-rfq-btn primary"
-                disabled={saving || requests.length === 0 || suppliers.length === 0}
+                disabled={
+                  saving ||
+                  requests.length === 0 ||
+                  suppliers.length === 0
+                }
               >
-                <Plus size={15} /> {saving ? t.saving : t.create}
+                <Plus size={15} />
+                {saving ? t.saving : t.create}
               </button>
             </div>
           </form>
@@ -507,8 +793,12 @@ export default function RFQWorkspace({ company, language = "ar" }) {
 
         <div className="nova-rfq-meta">
           <span>{rfqs.length} RFQ</span>
-          <span>{suppliers.length} {t.suppliers}</span>
-          <span>{requests.length} {t.requests}</span>
+          <span>
+            {suppliers.length} {t.suppliers}
+          </span>
+          <span>
+            {requests.length} {t.requests}
+          </span>
         </div>
 
         {loading && <p>{t.loading}</p>}
@@ -520,25 +810,40 @@ export default function RFQWorkspace({ company, language = "ar" }) {
         )}
 
         {rfqs.map((rfq) => (
-          <article className="nova-rfq-card" key={rfq.id}>
+          <article
+            className="nova-rfq-card"
+            key={rfq.id}
+          >
             <div className="nova-rfq-top">
               <div>
                 <strong>{rfq.rfq_number}</strong>
                 <p>{rfq.title}</p>
               </div>
+
               <span className="nova-rfq-tag">
                 {statusLabel(rfq.status, t)}
               </span>
             </div>
 
             <div className="nova-rfq-meta">
-              <span>{t.currency}: {rfq.currency}</span>
-              <span>{t.items}: {rfq.items?.length || 0}</span>
-              <span>{t.invited}: {rfq.suppliers?.length || 0}</span>
+              <span>
+                {t.currency}: {rfq.currency}
+              </span>
+
+              <span>
+                {t.items}: {rfq.items?.length || 0}
+              </span>
+
+              <span>
+                {t.invited}: {rfq.suppliers?.length || 0}
+              </span>
+
               <span>
                 {t.date}:{" "}
                 {rfq.created_at
-                  ? new Date(rfq.created_at).toLocaleDateString()
+                  ? new Date(
+                      rfq.created_at
+                    ).toLocaleDateString()
                   : "—"}
               </span>
             </div>
@@ -551,14 +856,18 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                   onClick={() => handleIssue(rfq.id)}
                   disabled={saving}
                 >
-                  <Send size={14} /> {t.issue}
+                  <Send size={14} />
+                  {t.issue}
                 </button>
               </div>
             )}
 
             {rfq.status === "issued" && (
               <>
-                <div className="nova-rfq-email-note">{t.emailNotice}</div>
+                <div className="nova-rfq-email-note">
+                  {t.emailNotice}
+                </div>
+
                 <div className="nova-rfq-actions">
                   <button
                     type="button"
@@ -566,19 +875,37 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                     onClick={() => handleClose(rfq.id)}
                     disabled={saving}
                   >
-                    <Lock size={14} /> {t.close}
+                    <Lock size={14} />
+                    {t.close}
                   </button>
                 </div>
               </>
             )}
 
-            {(rfq.status === "issued" || rfq.status === "closed") && (
+            {(rfq.status === "issued" ||
+              rfq.status === "closed") && (
               <QuotationsWorkspace
                 company={company}
                 rfq={rfq}
                 suppliers={suppliers}
                 language={language}
               />
+            )}
+
+            {rfq.status === "closed" && (
+              <>
+                <div className="nova-rfq-award-title">
+                  <Award size={16} />
+                  {t.award}
+                </div>
+
+                <AwardWorkspace
+                  company={company}
+                  rfq={rfq}
+                  suppliers={suppliers}
+                  language={language}
+                />
+              </>
             )}
           </article>
         ))}
