@@ -1,117 +1,224 @@
 
-/* NOVA workspace typography and section-title cleanup */
+/* =========================================================
+   NOVA ERP — Unified Workspace Typography
+   Applies to Procurement, RFQ, Purchase Orders,
+   Inventory and Employee Management.
+   ========================================================= */
 
-/* Remove the duplicated section heading rendered by CompanyWorkspace.
-   Each module already provides its own heading. */
-.nova-company-content-heading {
-  display: none !important;
-}
-
-/* Consistent typography across all workspace modules */
-.nova-company-content {
+/* Workspace base */
+html body .app-shell .nova-company-content {
   min-width: 0;
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 12px !important;
+  line-height: 1.6;
 }
 
-.nova-company-content h1 {
-  font-size: clamp(19px, 2vw, 22px) !important;
-  line-height: 1.35 !important;
-  font-weight: 800;
-  margin-top: 0;
-}
-
-.nova-company-content h2 {
-  font-size: 17px !important;
+/* Main section headings */
+html body .app-shell .nova-company-content h1 {
+  font-size: 20px !important;
   line-height: 1.4 !important;
+  font-weight: 800;
+}
+
+html body .app-shell .nova-company-content h2,
+html body .app-shell .nova-company-content .nova-proc-head h2,
+html body .app-shell .nova-company-content .nova-rfq-head h2,
+html body .app-shell .nova-company-content .nova-emp-head h2,
+html body .app-shell .nova-company-content .nova-po-directory h2,
+html body .app-shell .nova-company-content .nova-inventory .inv-head h2 {
+  font-size: 17px !important;
+  line-height: 1.45 !important;
   font-weight: 750;
 }
 
-.nova-company-content h3 {
-  font-size: 15px !important;
-  line-height: 1.45 !important;
+html body .app-shell .nova-company-content h3,
+html body .app-shell .nova-company-content .nova-proc-panel h3,
+html body .app-shell .nova-company-content .nova-rfq-panel h3 {
+  font-size: 14px !important;
+  line-height: 1.5 !important;
   font-weight: 700;
 }
 
-.nova-company-content h4,
-.nova-company-content h5 {
+html body .app-shell .nova-company-content h4,
+html body .app-shell .nova-company-content h5,
+html body .app-shell .nova-company-content h6 {
   font-size: 13px !important;
-  line-height: 1.45 !important;
+  line-height: 1.5 !important;
 }
 
-.nova-company-content p {
-  font-size: 12px;
-  line-height: 1.7;
+/* Descriptions and normal text */
+html body .app-shell .nova-company-content p,
+html body .app-shell .nova-company-content li,
+html body .app-shell .nova-company-content dd,
+html body .app-shell .nova-company-content dt {
+  font-size: 12px !important;
+  line-height: 1.65;
 }
 
-.nova-company-content label,
-.nova-company-content th {
+/* Form labels and table headings */
+html body .app-shell .nova-company-content label,
+html body .app-shell .nova-company-content th,
+html body .app-shell .nova-company-content legend {
   font-size: 11.5px !important;
+  line-height: 1.5;
 }
 
-.nova-company-content td,
-.nova-company-content li {
-  font-size: 12px;
+/* Table content */
+html body .app-shell .nova-company-content td {
+  font-size: 12px !important;
+  line-height: 1.55;
 }
 
-.nova-company-content input,
-.nova-company-content select,
-.nova-company-content textarea {
+html body .app-shell .nova-company-content table {
   font-size: 12px !important;
 }
 
-.nova-company-content button {
-  font-size: 12px;
+/* Buttons and form controls */
+html body .app-shell .nova-company-content button,
+html body .app-shell .nova-company-content input,
+html body .app-shell .nova-company-content select,
+html body .app-shell .nova-company-content textarea {
+  font-size: 12px !important;
+  line-height: 1.5;
 }
 
-.nova-company-content small {
-  font-size: 10.5px;
+html body .app-shell .nova-company-content button {
+  font-weight: 650;
 }
 
-/* Keep module headings visually distinct without becoming oversized */
-.nova-company-content .nova-proc-head h2,
-.nova-company-content .inv-head h2 {
-  font-size: 17px !important;
+html body .app-shell .nova-company-content input,
+html body .app-shell .nova-company-content select,
+html body .app-shell .nova-company-content textarea {
+  min-width: 0;
 }
 
-.nova-company-content .nova-proc-panel h3 {
+/* Procurement module */
+html body .app-shell .nova-company-content .nova-proc-head p {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-proc-btn,
+html body .app-shell .nova-company-content .nova-proc-filter,
+html body .app-shell .nova-company-content .nova-proc-field input,
+html body .app-shell .nova-company-content .nova-proc-field select,
+html body .app-shell .nova-company-content .nova-proc-field textarea {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-proc-card-title {
   font-size: 14px !important;
 }
 
-/* Tables remain compact and readable */
-.nova-company-content table {
-  font-size: 12px;
+html body .app-shell .nova-company-content .nova-proc-tag,
+html body .app-shell .nova-company-content .nova-proc-reference,
+html body .app-shell .nova-company-content .nova-proc-item-chip {
+  font-size: 10.5px !important;
 }
 
-.nova-company-content th,
-.nova-company-content td {
+/* RFQ module */
+html body .app-shell .nova-company-content .nova-rfq-head p {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-rfq-btn {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-rfq-meta,
+html body .app-shell .nova-company-content .nova-rfq-reference {
+  font-size: 11px !important;
+}
+
+/* Purchase orders */
+html body .app-shell .nova-company-content .nova-po-directory-head p {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-po-directory-btn,
+html body .app-shell .nova-company-content .nova-po-sort {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-po-directory-total {
+  font-size: 16px !important;
+  line-height: 1.5;
+}
+
+html body .app-shell .nova-company-content .nova-po-directory-tag {
+  font-size: 11px !important;
+}
+
+/* Inventory */
+html body .app-shell .nova-company-content .nova-inventory label {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-inventory th,
+html body .app-shell .nova-company-content .nova-inventory td {
+  font-size: 12px !important;
   padding: 9px 10px;
 }
 
-/* Mobile sizing */
-@media (max-width: 700px) {
-  .nova-company-content {
-    font-size: 12px;
-  }
+html body .app-shell .nova-company-content .nova-inventory .inv-stat strong {
+  font-size: 19px !important;
+  line-height: 1.4;
+}
 
-  .nova-company-content h1 {
+html body .app-shell .nova-company-content .nova-inventory .inv-muted {
+  font-size: 11px !important;
+}
+
+/* Employee management */
+html body .app-shell .nova-company-content .nova-emp-head p,
+html body .app-shell .nova-company-content .nova-emp-muted {
+  font-size: 12px !important;
+}
+
+html body .app-shell .nova-company-content .nova-emp-field label {
+  font-size: 12px !important;
+}
+
+/* Compact spacing for cards and panels */
+html body .app-shell .nova-company-content .nova-proc-panel,
+html body .app-shell .nova-company-content .nova-proc-card,
+html body .app-shell .nova-company-content .nova-po-directory-card,
+html body .app-shell .nova-company-content .nova-emp-panel {
+  border-radius: 12px;
+}
+
+html body .app-shell .nova-company-content .nova-proc-panel,
+html body .app-shell .nova-company-content .nova-emp-panel {
+  padding: 16px;
+}
+
+/* Avoid oversized content on mobile */
+@media (max-width: 700px) {
+  html body .app-shell .nova-company-content h1 {
     font-size: 19px !important;
   }
 
-  .nova-company-content h2 {
+  html body .app-shell .nova-company-content h2,
+  html body .app-shell .nova-company-content .nova-proc-head h2,
+  html body .app-shell .nova-company-content .nova-rfq-head h2,
+  html body .app-shell .nova-company-content .nova-emp-head h2,
+  html body .app-shell .nova-company-content .nova-po-directory h2,
+  html body .app-shell .nova-company-content .nova-inventory .inv-head h2 {
     font-size: 16px !important;
   }
 
-  .nova-company-content h3 {
+  html body .app-shell .nova-company-content h3 {
     font-size: 14px !important;
   }
 
-  .nova-company-content p {
-    font-size: 11.5px;
+  html body .app-shell .nova-company-content p {
+    font-size: 11.5px !important;
   }
 
-  .nova-company-content th,
-  .nova-company-content td {
+  html body .app-shell .nova-company-content th,
+  html body .app-shell .nova-company-content td {
     padding: 8px;
+  }
+
+  html body .app-shell .nova-company-content .nova-inventory .inv-stat strong {
+    font-size: 18px !important;
   }
 }
