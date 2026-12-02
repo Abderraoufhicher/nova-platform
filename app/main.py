@@ -9,6 +9,7 @@ from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
 from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
+from app.procurement.awards import router as awards_router
 from app.procurement.purchase_orders import router as purchase_orders_router
 
 from app.config import settings
@@ -44,6 +45,12 @@ app.include_router(procurement_router)
 app.include_router(members_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
+
+# Supplier award decisions and approval workflow
+# The awards router has no internal prefix, so /procurement is added here.
+app.include_router(awards_router, prefix="/procurement")
+
+# Purchase orders
 app.include_router(purchase_orders_router)
 
 
