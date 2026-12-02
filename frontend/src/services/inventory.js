@@ -122,3 +122,6 @@ export function transferInventoryStock(companyId, payload) {
     payload
   );
 }
+export function createInventoryAdjustment(companyId, payload) {
+  return post(`${base(companyId)}/adjustments`, payload);
+}
