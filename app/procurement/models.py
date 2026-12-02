@@ -187,6 +187,7 @@ class PurchaseRequestItem(Base):
     )
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
     specification: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(120))
     quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), nullable=False
     )
@@ -225,6 +226,8 @@ class ProcurementRFQ(Base):
     )
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    project_name: Mapped[str | None] = mapped_column(String(250))
+    cost_center: Mapped[str | None] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(
         String(30), default="draft", nullable=False
     )
@@ -265,6 +268,7 @@ class ProcurementRFQItem(Base):
     )
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
     specification: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(120))
     quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), nullable=False
     )
