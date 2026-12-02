@@ -1,0 +1,119 @@
+
+import { getToken } from "./api";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://nova-api-xpv0.onrender.com"
+).replace(/\/+$/, "");
+
+function companyPath(companyId) {
+  return (
+    `/procurement/companies/${encodeURIComponent(companyId)}` +
+    `/manual-purchase-orders`
+  );
+}
+
+async function request(path, options = {}) {
+  const headers = {
+    Accept: "application/json",
+    ...(options.headers || {}),
+  };
+
+  const token = getToken();
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("تعذر الاتصال بخادم NOVA.");
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  let data = null;
+
+  try {
+    if (contentType.includes("application/json")) {
+      data = await response.json();
+    } else {
+      data = await response.text();
+    }
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      data && typeof data === "object"
+        ? data.detail || data.message
+        : data;
+
+    const message = Array.isArray(detail)
+      ? detail.map((item) => item.msg || String(item)).join(" | ")
+      : typeof detail === "string"
+        ? detail
+        : "تعذر تنفيذ العملية.";
+
+    throw new Error(`${message} (HTTP ${response.status})`);
+  }
+
+  return data;
+}
+
+function postJson(path, payload = {}) {
+  return request(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getManualPurchaseOrders(companyId) {
+  return request(companyPath(companyId));
+}
+
+export function createManualPurchaseOrder(companyId, payload) {
+  return postJson(companyPath(companyId), {
+    supplier_id: payload.supplier_id,
+    currency: (payload.currency || "AED").toUpperCase(),
+    tax_amount: Number(payload.tax_amount || 0),
+    discount_amount: Number(payload.discount_amount || 0),
+    payment_terms: payload.payment_terms?.trim() || null,
+    delivery_terms: payload.delivery_terms?.trim() || null,
+    delivery_days:
+      payload.delivery_days === "" ||
+      payload.delivery_days == null
+        ? null
+        : Number(payload.delivery_days),
+    delivery_location:
+      payload.delivery_location?.trim() || null,
+    items: (payload.items || []).map((item) => ({
+      item_description: item.item_description.trim(),
+      specification: item.specification?.trim() || null,
+      quantity: Number(item.quantity),
+      unit: item.unit.trim(),
+      unit_price: Number(item.unit_price),
+      notes: item.notes?.trim() || null,
+    })),
+  });
+}
+
+export function issueManualPurchaseOrder(
+  companyId,
+  orderId,
+  comment
+) {
+  return postJson(
+    `${companyPath(companyId)}/${encodeURIComponent(orderId)}/issue`,
+    { comment: comment.trim() }
+  );
+}
