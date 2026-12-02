@@ -402,7 +402,7 @@ def test_only_company_admin_can_manage_members(procurement_client):
     assert denied_update.status_code == 403
 
 
-def test_last_admin_cannot_be_demoted_or_deactivated(
+def test_company_admin_cannot_change_own_role_or_deactivate(
     procurement_client,
 ):
     client, active_user, user_one, user_two = procurement_client
@@ -429,12 +429,12 @@ def test_last_admin_cannot_be_demoted_or_deactivated(
         f"{members_url}/{membership_id}/role",
         json={"role": "procurement_user"},
     )
-    assert demote.status_code == 409
+    assert demote.status_code == 403
 
     deactivate = client.patch(
         f"{members_url}/{membership_id}/deactivate"
     )
-    assert deactivate.status_code == 409
+    assert deactivate.status_code == 403
 
 
 def test_non_member_cannot_access_member_management(
