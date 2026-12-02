@@ -15,6 +15,7 @@ async function inventoryRequest(path, options = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
+
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
@@ -97,6 +98,7 @@ export function getInventoryMovements(
 
   if (warehouseId) params.set("warehouse_id", warehouseId);
   if (itemId) params.set("item_id", itemId);
+
   params.set("limit", "200");
 
   return inventoryRequest(
@@ -118,4 +120,15 @@ export function transferInventoryStock(companyId, payload) {
 
 export function createInventoryAdjustment(companyId, payload) {
   return post(`${base(companyId)}/adjustments`, payload);
+}
+
+export function getPurchaseOrderReceivedQuantities(
+  companyId,
+  purchaseOrderId
+) {
+  return inventoryRequest(
+    `${base(companyId)}/purchase-orders/${encodeURIComponent(
+      purchaseOrderId
+    )}/received-quantities`
+  );
 }
