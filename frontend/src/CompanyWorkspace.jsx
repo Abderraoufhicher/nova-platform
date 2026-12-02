@@ -9,11 +9,13 @@ import {
   BriefcaseBusiness,
   ShoppingCart,
   FileText,
+  Users,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
 import ProcurementWorkspace from "./ProcurementWorkspace";
 import RFQWorkspace from "./RFQWorkspace";
+import EmployeeManagement from "./EmployeeManagement";
 
 const translations = {
   ar: {
@@ -39,6 +41,7 @@ const translations = {
     workspaceHint: "أدر عمليات المشتريات والموردين وعروض الأسعار من مكان واحد.",
     procurement: "إدارة المشتريات",
     rfq: "طلبات عروض الأسعار RFQ",
+    employees: "إدارة الموظفين",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -54,6 +57,7 @@ const translations = {
       ["OT", "دولة أخرى"],
     ],
   },
+
   fr: {
     title: "Espace entreprise",
     subtitle: "Un espace unique pour gérer votre entreprise.",
@@ -77,6 +81,7 @@ const translations = {
     workspaceHint: "Gérez les achats, les fournisseurs et les demandes de prix.",
     procurement: "Gestion des achats",
     rfq: "Demandes de prix RFQ",
+    employees: "Gestion des employés",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -92,6 +97,7 @@ const translations = {
       ["OT", "Autre pays"],
     ],
   },
+
   en: {
     title: "Company workspace",
     subtitle: "One workspace to manage your company operations.",
@@ -115,6 +121,7 @@ const translations = {
     workspaceHint: "Manage procurement, suppliers and quotation requests in one place.",
     procurement: "Procurement",
     rfq: "Requests for Quotation (RFQ)",
+    employees: "Employees",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -612,7 +619,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <p>{t.workspaceHint}</p>
                 </section>
 
-                <nav className="nova-company-tabs" aria-label="Company sections">
+                <nav
+                  className="nova-company-tabs"
+                  aria-label="Company sections"
+                >
                   <button
                     type="button"
                     className={
@@ -638,6 +648,19 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     <FileText size={18} />
                     {t.rfq}
                   </button>
+
+                  <button
+                    type="button"
+                    className={
+                      activeSection === "employees"
+                        ? "nova-company-tab active"
+                        : "nova-company-tab"
+                    }
+                    onClick={() => setActiveSection("employees")}
+                  >
+                    <Users size={18} />
+                    {t.employees}
+                  </button>
                 </nav>
 
                 {activeSection === "procurement" && (
@@ -649,6 +672,13 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
                 {activeSection === "rfq" && (
                   <RFQWorkspace
+                    company={selectedCompany}
+                    language={language}
+                  />
+                )}
+
+                {activeSection === "employees" && (
+                  <EmployeeManagement
                     company={selectedCompany}
                     language={language}
                   />
