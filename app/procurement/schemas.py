@@ -189,6 +189,7 @@ class SupplierContactOut(BaseModel):
 class PurchaseRequestItemCreate(BaseModel):
     item_description: str = Field(min_length=2, max_length=5000)
     specification: str | None = None
+    category: str | None = Field(default=None, max_length=120)
     quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     unit: str = Field(min_length=1, max_length=30)
     estimated_unit_price: Decimal | None = Field(
@@ -215,6 +216,12 @@ class PurchaseRequestItemCreate(BaseModel):
         if not value:
             raise ValueError("Unit cannot be empty")
         return value
+
+    @field_validator("category")
+    @classmethod
+    def clean_category(cls, value):
+        value = value.strip() if value else None
+        return value or None
 
     @field_validator("currency")
     @classmethod
@@ -246,6 +253,7 @@ class PurchaseRequestItemOut(BaseModel):
     purchase_request_id: str
     item_description: str
     specification: str | None
+    category: str | None = None
     quantity: Decimal
     unit: str
     estimated_unit_price: Decimal | None
@@ -300,6 +308,8 @@ class ProcurementRFQCreate(BaseModel):
     purchase_request_id: str
     title: str = Field(min_length=2, max_length=250)
     description: str | None = None
+    project_name: str | None = Field(default=None, max_length=250)
+    cost_center: str | None = Field(default=None, max_length=120)
     currency: str = Field(default="AED", min_length=3, max_length=3)
     delivery_location: str | None = None
     delivery_terms: str | None = None
@@ -314,6 +324,12 @@ class ProcurementRFQCreate(BaseModel):
         if len(value) < 2:
             raise ValueError("RFQ title must contain at least 2 characters")
         return value
+
+    @field_validator("project_name", "cost_center")
+    @classmethod
+    def clean_project_fields(cls, value):
+        value = value.strip() if value else None
+        return value or None
 
     @field_validator("currency")
     @classmethod
@@ -339,6 +355,7 @@ class ProcurementRFQItemOut(BaseModel):
     source_purchase_request_item_id: str | None
     item_description: str
     specification: str | None
+    category: str | None = None
     quantity: Decimal
     unit: str
     currency: str
@@ -369,6 +386,8 @@ class ProcurementRFQOut(BaseModel):
     rfq_number: str
     title: str
     description: str | None
+    project_name: str | None = None
+    cost_center: str | None = None
     status: str
     currency: str
     delivery_location: str | None
@@ -379,8 +398,9 @@ class ProcurementRFQOut(BaseModel):
     created_by: int
     created_at: datetime
     updated_at: datetime
-    items: list[ProcurementRFQItemOut] = []
-    suppliers: list[ProcurementRFQSupplierOut] = []
+    items: list[ProcurementRFQItemOut] = Field(default_factory=list)
+    suppliers: list[ProcurementRFQSupplierOut] = Field(default_factory=list)
+
 
 class ProcurementQuotationItemCreate(BaseModel):
     rfq_item_id: str = Field(min_length=1, max_length=36)
@@ -410,16 +430,34 @@ class ProcurementQuotationItemCreate(BaseModel):
 class ProcurementQuotationCreate(BaseModel):
     quotation_number: str | None = Field(default=None, max_length=100)
     currency: str = Field(min_length=3, max_length=3)
-    tax_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
-    discount_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+    tax_amount: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        max_digits=18,
+        decimal_places=4,
+    )
+    discount_amount: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        max_digits=18,
+        decimal_places=4,
+    )
     delivery_days: int | None = Field(default=None, ge=0, le=36500)
     payment_terms: str | None = None
     delivery_terms: str | None = None
     validity_until: datetime | None = None
     supplier_notes: str | None = None
-    items: list[ProcurementQuotationItemCreate] = Field(min_length=1, max_length=200)
+    items: list[ProcurementQuotationItemCreate] = Field(
+        min_length=1,
+        max_length=200,
+    )
 
-    @field_validator("quotation_number", "payment_terms", "delivery_terms", "supplier_notes")
+    @field_validator(
+        "quotation_number",
+        "payment_terms",
+        "delivery_terms",
+        "supplier_notes",
+    )
     @classmethod
     def clean_quotation_optional_text(cls, value):
         value = value.strip() if value else None
