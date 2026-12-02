@@ -1,8 +1,11 @@
 
-"""Read-only audit history endpoints for purchase orders."""
+"""Purchase order audit history and manual draft update endpoints."""
+
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from pydantic import Field
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -13,9 +16,20 @@ from app.procurement.purchase_orders import (
     PurchaseOrderAudit,
 )
 from app.procurement.manual_purchase_orders import (
+    CREATE_ROLES,
     ManualPurchaseOrder,
     ManualPurchaseOrderAudit,
+    ManualPurchaseOrderCreate,
+    ManualPurchaseOrderItem,
+    ManualPurchaseOrderItemCreate,
+    money,
+    order_response,
+    order_state,
+    get_items,
+    get_order_or_404,
+    require_po_role,
 )
+from app.procurement.models import ProcurementSupplier
 from app.security import get_current_user
 
 
@@ -23,6 +37,10 @@ router = APIRouter(
     prefix="/procurement",
     tags=["Purchase Order Audit"],
 )
+
+
+class ManualPurchaseOrderUpdate(ManualPurchaseOrderCreate):
+    reason: str = Field(min_length=3, max_length=2000)
 
 
 def _audit_response(records, db: Session) -> list[dict]:
@@ -55,6 +73,38 @@ def _audit_response(records, db: Session) -> list[dict]:
         }
         for record in records
     ]
+
+
+def _manual_full_state(db: Session, order: ManualPurchaseOrder) -> dict:
+    return {
+        **order_state(order),
+        "supplier_id": order.supplier_id,
+        "supplier_name_snapshot": order.supplier_name_snapshot,
+        "supplier_email_snapshot": order.supplier_email_snapshot,
+        "supplier_phone_snapshot": order.supplier_phone_snapshot,
+        "payment_terms_snapshot": order.payment_terms_snapshot,
+        "delivery_terms_snapshot": order.delivery_terms_snapshot,
+        "delivery_days_snapshot": order.delivery_days_snapshot,
+        "delivery_location_snapshot": order.delivery_location_snapshot,
+        "subtotal": str(order.subtotal),
+        "tax_amount": str(order.tax_amount),
+        "discount_amount": str(order.discount_amount),
+        "items": [
+            {
+                "id": item.id,
+                "item_description": item.item_description,
+                "specification": item.specification,
+                "category": item.category,
+                "quantity": str(item.quantity),
+                "unit": item.unit,
+                "unit_price": str(item.unit_price),
+                "line_total": str(item.line_total),
+                "currency": item.currency,
+                "notes": item.notes,
+            }
+            for item in get_items(db, order.id)
+        ],
+    }
 
 
 @router.get(
@@ -130,3 +180,140 @@ def get_manual_purchase_order_audit(
     ).all()
 
     return _audit_response(records, db)
+
+
+@router.put(
+    "/companies/{company_id}/manual-purchase-orders/{order_id}"
+)
+def update_manual_purchase_order_draft(
+    company_id: str,
+    order_id: str,
+    payload: ManualPurchaseOrderUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_po_role(db, company_id, user, CREATE_ROLES)
+
+    order = get_order_or_404(
+        db,
+        company_id,
+        order_id,
+        lock=True,
+    )
+
+    if order.status != "draft":
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft manual purchase orders can be edited",
+        )
+
+    supplier = db.scalar(
+        select(ProcurementSupplier).where(
+            ProcurementSupplier.id == payload.supplier_id,
+            ProcurementSupplier.company_id == company_id,
+            ProcurementSupplier.is_active.is_(True),
+        )
+    )
+
+    if supplier is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Active supplier not found in this company",
+        )
+
+    subtotal = sum(
+        (
+            money(item.quantity * item.unit_price)
+            for item in payload.items
+        ),
+        Decimal("0"),
+    )
+
+    tax = money(payload.tax_amount)
+    discount = money(payload.discount_amount)
+
+    if discount > subtotal + tax:
+        raise HTTPException(
+            status_code=422,
+            detail="Discount cannot exceed subtotal plus tax",
+        )
+
+    total = money(subtotal + tax - discount)
+
+    if total < 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Purchase order total cannot be negative",
+        )
+
+    reason = payload.reason.strip()
+
+    if len(reason) < 3:
+        raise HTTPException(
+            status_code=422,
+            detail="A change reason of at least 3 characters is required",
+        )
+
+    before = _manual_full_state(db, order)
+
+    order.supplier_id = supplier.id
+    order.currency = payload.currency
+    order.project_name = payload.project_name
+    order.cost_center = payload.cost_center
+
+    order.subtotal = subtotal
+    order.tax_amount = tax
+    order.discount_amount = discount
+    order.total_amount = total
+
+    order.supplier_name_snapshot = supplier.name
+    order.supplier_email_snapshot = supplier.email
+    order.supplier_phone_snapshot = supplier.phone
+
+    order.payment_terms_snapshot = payload.payment_terms
+    order.delivery_terms_snapshot = payload.delivery_terms
+    order.delivery_days_snapshot = payload.delivery_days
+    order.delivery_location_snapshot = payload.delivery_location
+
+    db.execute(
+        delete(ManualPurchaseOrderItem).where(
+            ManualPurchaseOrderItem.purchase_order_id == order.id
+        )
+    )
+
+    for item in payload.items:
+        db.add(
+            ManualPurchaseOrderItem(
+                purchase_order_id=order.id,
+                item_description=item.item_description,
+                specification=item.specification,
+                category=item.category,
+                quantity=item.quantity,
+                unit=item.unit,
+                unit_price=item.unit_price,
+                line_total=money(item.quantity * item.unit_price),
+                currency=payload.currency,
+                notes=item.notes,
+            )
+        )
+
+    db.flush()
+
+    after = _manual_full_state(db, order)
+
+    db.add(
+        ManualPurchaseOrderAudit(
+            purchase_order_id=order.id,
+            company_id=company_id,
+            actor_id=user.id,
+            action="updated",
+            reason=reason,
+            before_state=before,
+            after_state=after,
+        )
+    )
+
+    db.commit()
+    db.refresh(order)
+
+    return order_response(db, order)
