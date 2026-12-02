@@ -69,6 +69,7 @@ def _ensure_columns(table_name, required_columns):
         )
 
     existing = _get_columns(inspector, table_name)
+
     missing = {
         name: column_type
         for name, column_type in required_columns.items()
@@ -119,6 +120,8 @@ def upgrade() -> None:
             + ", ".join(sorted(missing_tables))
         )
 
+    # Create manual PO tables if they do not exist.
+    # Existing tables and their data are preserved.
     manual_tables = [
         Base.metadata.tables[name]
         for name in MANUAL_PO_TABLES
@@ -130,6 +133,7 @@ def upgrade() -> None:
         checkfirst=True,
     )
 
+    # Add project and cancellation fields to both PO types.
     _ensure_columns(
         "procurement_purchase_orders",
         ORDER_COLUMNS,
@@ -140,6 +144,7 @@ def upgrade() -> None:
         ORDER_COLUMNS,
     )
 
+    # Add material category to each PO item.
     _ensure_columns(
         "procurement_purchase_order_items",
         ITEM_COLUMNS,
@@ -154,17 +159,13 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
 
+    # Only reverse changes on the original RFQ/award purchase orders.
+    # Manual PO tables are retained with their complete schema to avoid
+    # breaking application code or losing manual PO data.
+
     table_columns = {
         "procurement_purchase_order_items": ["category"],
-        "procurement_manual_purchase_order_items": ["category"],
         "procurement_purchase_orders": [
-            "project_name",
-            "cost_center",
-            "cancellation_reason",
-            "cancelled_at",
-            "cancelled_by",
-        ],
-        "procurement_manual_purchase_orders": [
             "project_name",
             "cost_center",
             "cancellation_reason",
@@ -180,6 +181,7 @@ def downgrade() -> None:
             continue
 
         existing = _get_columns(inspector, table_name)
+
         removable = [
             name for name in columns_to_remove
             if name in existing
@@ -192,6 +194,7 @@ def downgrade() -> None:
 
         if fk_name:
             foreign_keys = inspector.get_foreign_keys(table_name)
+
             if any(fk.get("name") == fk_name for fk in foreign_keys):
                 with op.batch_alter_table(table_name) as batch_op:
                     batch_op.drop_constraint(
@@ -203,6 +206,7 @@ def downgrade() -> None:
         existing = _get_columns(inspector, table_name)
 
         remaining_fks = inspector.get_foreign_keys(table_name)
+
         has_other_cancelled_by_fk = any(
             fk.get("constrained_columns") == ["cancelled_by"]
             and fk.get("referred_table") == "users"
