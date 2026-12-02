@@ -159,8 +159,17 @@ def test_create_manual_po_saves_project_categories_and_totals(
     assert Decimal(str(result["total_amount"])) == Decimal("405.0000")
 
     assert len(result["items"]) == 2
-    assert result["items"][0]["category"] == "Structural Steel"
-    assert result["items"][1]["category"] == "Steel Plates"
+
+    # Validate categories by item description, not database return order.
+    categories_by_description = {
+        item["item_description"]: item["category"]
+        for item in result["items"]
+    }
+
+    assert categories_by_description == {
+        "Steel Round Bar": "Structural Steel",
+        "Steel Plate": "Steel Plates",
+    }
 
     saved = db.get(ManualPurchaseOrder, result["id"])
     assert saved is not None
