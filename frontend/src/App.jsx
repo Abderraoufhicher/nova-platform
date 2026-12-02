@@ -1,16 +1,37 @@
-
 import { useEffect, useState } from "react";
 import {
-  ArrowRight, ArrowLeft, Eye, EyeOff, Globe, LockKeyhole, Mail,
-  Moon, Sun, UserRound, ShieldCheck, RefreshCw, LogOut,
-  Package, Building2, CheckCircle2, AlertCircle,
+  ArrowRight,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Globe,
+  LockKeyhole,
+  Mail,
+  Moon,
+  Sun,
+  UserRound,
+  ShieldCheck,
+  RefreshCw,
+  LogOut,
+  Package,
+  Building2,
+  CheckCircle2,
+  AlertCircle,
+  ChevronDown,
 } from "lucide-react";
 
 import CompanyWorkspace from "./CompanyWorkspace";
 
 import {
-  register, login, getCurrentUser, logout, getToken,
-  verifyEmail, resendVerification, forgotPassword, resetPassword,
+  register,
+  login,
+  getCurrentUser,
+  logout,
+  getToken,
+  verifyEmail,
+  resendVerification,
+  forgotPassword,
+  resetPassword,
 } from "./services/api";
 
 const translations = {
@@ -59,7 +80,7 @@ const translations = {
     confirmed: "مؤكد",
     pending: "بانتظار التفعيل",
     logout: "تسجيل الخروج",
-    dashboardSubtitle: "مرحباً بك في منصة NOVA لإدارة المشتريات.",
+    dashboardSubtitle: "إدارة المشتريات والموردين والمخزون وعمليات الشركة من مكان واحد.",
     errorGeneric: "حدث خطأ. يرجى المحاولة مرة أخرى.",
     passwordMismatch: "كلمتا المرور غير متطابقتين.",
     required: "يرجى ملء جميع الحقول المطلوبة.",
@@ -67,9 +88,14 @@ const translations = {
     back: "العودة إلى تسجيل الدخول",
     language: "اللغة",
     theme: "المظهر",
+    light: "الوضع الفاتح",
+    dark: "الوضع الداكن",
     footer: "NOVA Procurement Platform",
     rights: "جميع الحقوق محفوظة.",
+    account: "الحساب",
+    loginSuccess: "مرحباً بك، تم تسجيل الدخول بنجاح.",
   },
+
   fr: {
     tagline: "La plateforme intelligente des achats d'entreprise",
     welcome: "Bienvenue sur NOVA",
@@ -115,7 +141,7 @@ const translations = {
     confirmed: "Vérifié",
     pending: "En attente",
     logout: "Déconnexion",
-    dashboardSubtitle: "Bienvenue sur la plateforme de gestion des achats NOVA.",
+    dashboardSubtitle: "Gérez les achats, les fournisseurs et les stocks depuis un seul espace.",
     errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     passwordMismatch: "Les mots de passe ne correspondent pas.",
     required: "Veuillez remplir tous les champs obligatoires.",
@@ -123,9 +149,14 @@ const translations = {
     back: "Retour à la connexion",
     language: "Langue",
     theme: "Apparence",
+    light: "Mode clair",
+    dark: "Mode sombre",
     footer: "NOVA Procurement Platform",
     rights: "Tous droits réservés.",
+    account: "Compte",
+    loginSuccess: "Bienvenue, connexion réussie.",
   },
+
   en: {
     tagline: "The intelligent enterprise procurement platform",
     welcome: "Welcome to NOVA",
@@ -171,7 +202,7 @@ const translations = {
     confirmed: "Verified",
     pending: "Pending verification",
     logout: "Sign out",
-    dashboardSubtitle: "Welcome to the NOVA procurement platform.",
+    dashboardSubtitle: "Manage procurement, suppliers and inventory from one workspace.",
     errorGeneric: "Something went wrong. Please try again.",
     passwordMismatch: "The passwords do not match.",
     required: "Please complete all required fields.",
@@ -179,8 +210,12 @@ const translations = {
     back: "Back to sign in",
     language: "Language",
     theme: "Appearance",
+    light: "Light mode",
+    dark: "Dark mode",
     footer: "NOVA Procurement Platform",
     rights: "All rights reserved.",
+    account: "Account",
+    loginSuccess: "Welcome, you have successfully signed in.",
   },
 };
 
@@ -207,6 +242,7 @@ function App() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [actionToken, setActionToken] = useState("");
+  const [toast, setToast] = useState("");
 
   const t = translations[language];
   const isArabic = language === "ar";
@@ -220,6 +256,16 @@ function App() {
   useEffect(() => {
     localStorage.setItem("nova_theme", dark ? "dark" : "light");
   }, [dark]);
+
+  useEffect(() => {
+    if (!toast) return;
+
+    const timer = window.setTimeout(() => {
+      setToast("");
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -244,7 +290,6 @@ function App() {
     }
   }, []);
 
-  // Email verification: return to login on both success and failure.
   useEffect(() => {
     if (mode !== "verify" || !actionToken) return;
 
@@ -291,7 +336,11 @@ function App() {
     );
   }
 
-  const languageLabels = { ar: "عربي", fr: "FR", en: "EN" };
+  const languageLabels = {
+    ar: "العربية",
+    fr: "Français",
+    en: "English",
+  };
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -303,9 +352,11 @@ function App() {
     }
 
     setLoading(true);
+
     try {
       await login(email, password);
       setUser(await getCurrentUser());
+      setToast(t.loginSuccess);
     } catch (err) {
       setError(err.message || t.errorGeneric);
     } finally {
@@ -328,6 +379,7 @@ function App() {
     }
 
     setLoading(true);
+
     try {
       await register({ full_name: fullName, email, password, phone });
       setNotice(t.resendSent);
@@ -354,6 +406,7 @@ function App() {
     }
 
     setLoading(true);
+
     try {
       await forgotPassword(email);
       setNotice(t.emailSent);
@@ -374,6 +427,7 @@ function App() {
     }
 
     setLoading(true);
+
     try {
       await resendVerification(email);
       setNotice(t.resendSent);
@@ -399,6 +453,7 @@ function App() {
     }
 
     setLoading(true);
+
     try {
       const result = await resetPassword(actionToken, password);
       setNotice(result.message || t.resetSuccess);
@@ -416,6 +471,7 @@ function App() {
   async function handleLogout() {
     await logout();
     setUser(null);
+    setToast("");
     setEmail("");
     setPassword("");
     changeMode("login");
@@ -434,87 +490,306 @@ function App() {
 
   return (
     <div className={`app-shell ${dark ? "dark" : "light"}`}>
+      <style>{`
+        .nova-user-menu {
+          position: relative;
+          display: flex;
+          align-items: center;
+        }
+
+        .nova-user-trigger {
+          min-height: 44px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 5px 12px;
+          border: 1px solid var(--border);
+          border-radius: 13px;
+          color: var(--text);
+          background: var(--surface-2);
+          cursor: pointer;
+          list-style: none;
+        }
+
+        .nova-user-trigger::-webkit-details-marker {
+          display: none;
+        }
+
+        .nova-user-avatar {
+          width: 33px;
+          height: 33px;
+          display: grid;
+          place-items: center;
+          border-radius: 50%;
+          color: #08252c;
+          background: linear-gradient(135deg, #5be5cf, #75a9ff);
+          font-weight: 800;
+        }
+
+        .nova-user-name {
+          max-width: 150px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .nova-user-dropdown {
+          position: absolute;
+          top: calc(100% + 10px);
+          inset-inline-end: 0;
+          z-index: 30;
+          width: 250px;
+          padding: 10px;
+          border: 1px solid var(--border);
+          border-radius: 15px;
+          background: var(--surface);
+          box-shadow: var(--shadow);
+        }
+
+        .nova-user-details {
+          padding: 10px 9px 13px;
+          border-bottom: 1px solid var(--border);
+          margin-bottom: 7px;
+          overflow: hidden;
+        }
+
+        .nova-user-details strong,
+        .nova-user-details span {
+          display: block;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .nova-user-details strong {
+          font-size: 13px;
+          margin-bottom: 5px;
+        }
+
+        .nova-user-details span {
+          color: var(--muted);
+          font-size: 11px;
+        }
+
+        .nova-menu-action {
+          width: 100%;
+          min-height: 43px;
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          padding: 0 10px;
+          border: 0;
+          border-radius: 9px;
+          color: var(--text);
+          background: transparent;
+          text-align: start;
+          font-size: 12px;
+          font-weight: 650;
+          cursor: pointer;
+        }
+
+        .nova-menu-action:hover {
+          background: var(--surface-2);
+        }
+
+        .nova-menu-action svg {
+          color: var(--muted);
+          flex-shrink: 0;
+        }
+
+        .nova-menu-logout {
+          color: var(--danger);
+        }
+
+        .nova-menu-logout svg {
+          color: var(--danger);
+        }
+
+        .nova-dashboard-heading {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+
+        .nova-dashboard-heading h1 {
+          margin: 0;
+          font-size: clamp(23px, 3vw, 30px);
+          font-weight: 800;
+        }
+
+        .nova-dashboard-heading p {
+          margin: 0;
+          color: var(--muted);
+          font-size: 13px;
+          line-height: 1.8;
+        }
+
+        .nova-toast {
+          position: fixed;
+          top: 88px;
+          inset-inline-end: 22px;
+          z-index: 100;
+          max-width: min(420px, calc(100% - 32px));
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 13px 17px;
+          border: 1px solid rgba(42, 201, 154, .25);
+          border-radius: 12px;
+          color: var(--success);
+          background: var(--surface);
+          box-shadow: var(--shadow);
+          font-size: 13px;
+          font-weight: 650;
+          animation: nova-toast-in .2s ease-out;
+        }
+
+        @keyframes nova-toast-in {
+          from {
+            opacity: 0;
+            transform: translateY(-8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        .nova-auth-top-actions {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+        }
+
+        @media (max-width: 600px) {
+          .nova-user-name {
+            max-width: 95px;
+          }
+
+          .nova-user-dropdown {
+            width: min(250px, calc(100vw - 28px));
+          }
+
+          .nova-dashboard-heading h1 {
+            font-size: 23px;
+          }
+
+          .nova-toast {
+            top: 75px;
+            inset-inline-end: 12px;
+          }
+        }
+      `}</style>
+
       <header className="topbar">
         <a
           className="brand"
           href="/"
           onClick={(event) => {
             event.preventDefault();
-            setUser(null);
-            changeMode("login");
+
+            if (!user) {
+              changeMode("login");
+            }
           }}
         >
           <span className="brand-symbol">N</span>
           <span className="brand-name">NOVA</span>
         </a>
 
-        <div className="top-actions">
-          <button
-            className="icon-button"
-            type="button"
-            title={t.theme}
-            onClick={() => setDark((value) => !value)}
-          >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+        {user ? (
+          <details className="nova-user-menu">
+            <summary className="nova-user-trigger">
+              <span className="nova-user-avatar">
+                {(user.full_name || user.email || "N").charAt(0).toUpperCase()}
+              </span>
 
-          <button
-            className="language-button"
-            type="button"
-            onClick={changeLanguage}
-            title={t.language}
-            aria-label={t.language}
-          >
-            <Globe size={16} />
-            {languageLabels[language]}
-          </button>
-        </div>
+              <span className="nova-user-name">
+                {user.full_name || user.email}
+              </span>
+
+              <ChevronDown size={16} />
+            </summary>
+
+            <div className="nova-user-dropdown">
+              <div className="nova-user-details">
+                <strong>{user.full_name || t.account}</strong>
+                <span>{user.email}</span>
+              </div>
+
+              <button
+                className="nova-menu-action"
+                type="button"
+                onClick={changeLanguage}
+              >
+                <Globe size={17} />
+                <span>{t.language}: {languageLabels[language]}</span>
+              </button>
+
+              <button
+                className="nova-menu-action"
+                type="button"
+                onClick={() => setDark((value) => !value)}
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+                <span>{dark ? t.light : t.dark}</span>
+              </button>
+
+              <button
+                className="nova-menu-action nova-menu-logout"
+                type="button"
+                onClick={handleLogout}
+              >
+                <LogOut size={17} />
+                <span>{t.logout}</span>
+              </button>
+            </div>
+          </details>
+        ) : (
+          <div className="top-actions nova-auth-top-actions">
+            <button
+              className="icon-button"
+              type="button"
+              title={t.theme}
+              aria-label={t.theme}
+              onClick={() => setDark((value) => !value)}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            <button
+              className="language-button"
+              type="button"
+              onClick={changeLanguage}
+              title={t.language}
+              aria-label={t.language}
+            >
+              <Globe size={16} />
+              {languageLabels[language]}
+            </button>
+          </div>
+        )}
       </header>
+
+      {toast && (
+        <div className="nova-toast" role="status" aria-live="polite">
+          <CheckCircle2 size={18} />
+          <span>{toast}</span>
+        </div>
+      )}
 
       {user ? (
         <main className="dashboard-page">
           <section className="dashboard-welcome">
-            <div className="welcome-icon">
-              <CheckCircle2 size={28} />
-            </div>
-            <div>
-              <span className="eyebrow">{t.signedIn}</span>
+            <div className="nova-dashboard-heading">
               <h1>{t.dashboard}</h1>
               <p>{t.dashboardSubtitle}</p>
             </div>
-            <button
-              className="secondary-button logout-button"
-              onClick={handleLogout}
-            >
-              <LogOut size={17} />
-              {t.logout}
-            </button>
           </section>
 
           <CompanyWorkspace language={language} />
-
-          <section className="dashboard-grid">
-            <article className="dashboard-card profile-card">
-              <div className="card-icon">
-                <UserRound size={21} />
-              </div>
-              <h3>{t.accountInfo}</h3>
-              <div className="profile-row">
-                <span>{t.name}</span>
-                <strong>{user.full_name}</strong>
-              </div>
-              <div className="profile-row">
-                <span>{t.email}</span>
-                <strong>{user.email}</strong>
-              </div>
-              <div className="profile-row">
-                <span>{t.status}</span>
-                <strong className={user.email_verified ? "status-good" : "status-pending"}>
-                  {user.email_verified ? t.confirmed : t.pending}
-                </strong>
-              </div>
-            </article>
-          </section>
         </main>
       ) : (
         <main className="auth-layout">
@@ -534,10 +809,18 @@ function App() {
               <div className="intro-visual">
                 <div className="visual-orbit orbit-one"></div>
                 <div className="visual-orbit orbit-two"></div>
-                <div className="visual-core"><span>N</span></div>
-                <div className="floating-tile tile-one"><Building2 size={22} /></div>
-                <div className="floating-tile tile-two"><Package size={22} /></div>
-                <div className="floating-tile tile-three"><ShieldCheck size={22} /></div>
+                <div className="visual-core">
+                  <span>N</span>
+                </div>
+                <div className="floating-tile tile-one">
+                  <Building2 size={22} />
+                </div>
+                <div className="floating-tile tile-two">
+                  <Package size={22} />
+                </div>
+                <div className="floating-tile tile-three">
+                  <ShieldCheck size={22} />
+                </div>
               </div>
 
               <div className="intro-bottom">
@@ -558,6 +841,7 @@ function App() {
                   >
                     {t.login}
                   </button>
+
                   <button
                     type="button"
                     className={mode === "register" ? "active" : ""}
@@ -570,27 +854,45 @@ function App() {
 
               <div className="form-heading">
                 <span className="form-icon">
-                  {mode === "register" ? <UserRound size={21} /> :
-                   mode === "reset" ? <LockKeyhole size={21} /> :
-                   mode === "forgot" ? <Mail size={21} /> :
-                   mode === "resend" ? <RefreshCw size={21} /> :
-                   <ShieldCheck size={21} />}
+                  {mode === "register" ? (
+                    <UserRound size={21} />
+                  ) : mode === "reset" ? (
+                    <LockKeyhole size={21} />
+                  ) : mode === "forgot" ? (
+                    <Mail size={21} />
+                  ) : mode === "resend" ? (
+                    <RefreshCw size={21} />
+                  ) : (
+                    <ShieldCheck size={21} />
+                  )}
                 </span>
 
                 <h2>
-                  {mode === "register" ? t.createTitle :
-                   mode === "forgot" ? t.forgotTitle :
-                   mode === "resend" ? t.resendTitle :
-                   mode === "reset" ? t.resetTitle :
-                   mode === "verify" ? t.verifyTitle : t.loginTitle}
+                  {mode === "register"
+                    ? t.createTitle
+                    : mode === "forgot"
+                      ? t.forgotTitle
+                      : mode === "resend"
+                        ? t.resendTitle
+                        : mode === "reset"
+                          ? t.resetTitle
+                          : mode === "verify"
+                            ? t.verifyTitle
+                            : t.loginTitle}
                 </h2>
 
                 <p>
-                  {mode === "login" ? t.loginSubtitle :
-                   mode === "register" ? t.subtitle :
-                   mode === "forgot" ? t.forgotSubtitle :
-                   mode === "resend" ? t.resendSubtitle :
-                   mode === "verify" ? t.verifying : t.passwordHint}
+                  {mode === "login"
+                    ? t.loginSubtitle
+                    : mode === "register"
+                      ? t.subtitle
+                      : mode === "forgot"
+                        ? t.forgotSubtitle
+                        : mode === "resend"
+                          ? t.resendSubtitle
+                          : mode === "verify"
+                            ? t.verifying
+                            : t.passwordHint}
                 </p>
               </div>
 
@@ -617,16 +919,24 @@ function App() {
                 <form
                   className="auth-form"
                   onSubmit={
-                    mode === "login" ? handleLogin :
-                    mode === "register" ? handleRegister :
-                    mode === "forgot" ? handleForgot :
-                    mode === "resend" ? handleResend : handleReset
+                    mode === "login"
+                      ? handleLogin
+                      : mode === "register"
+                        ? handleRegister
+                        : mode === "forgot"
+                          ? handleForgot
+                          : mode === "resend"
+                            ? handleResend
+                            : handleReset
                   }
                 >
-                  {(mode === "login" || mode === "register" ||
-                    mode === "forgot" || mode === "resend") && (
+                  {(mode === "login" ||
+                    mode === "register" ||
+                    mode === "forgot" ||
+                    mode === "resend") && (
                     <div className="field-group">
                       <label htmlFor="email">{t.email}</label>
+
                       <div className="input-wrap">
                         <Mail size={18} />
                         <input
@@ -646,13 +956,16 @@ function App() {
                     <>
                       <div className="field-group">
                         <label htmlFor="fullName">{t.name}</label>
+
                         <div className="input-wrap">
                           <UserRound size={18} />
                           <input
                             id="fullName"
                             type="text"
                             value={fullName}
-                            onChange={(event) => setFullName(event.target.value)}
+                            onChange={(event) =>
+                              setFullName(event.target.value)
+                            }
                             placeholder={t.name}
                             autoComplete="name"
                             maxLength={120}
@@ -663,6 +976,7 @@ function App() {
 
                       <div className="field-group">
                         <label htmlFor="phone">{t.phone}</label>
+
                         <div className="input-wrap">
                           <UserRound size={18} />
                           <input
@@ -679,31 +993,48 @@ function App() {
                     </>
                   )}
 
-                  {(mode === "login" || mode === "register" || mode === "reset") && (
+                  {(mode === "login" ||
+                    mode === "register" ||
+                    mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="password">{t.password}</label>
+
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
                         <input
                           id="password"
                           type={showPassword ? "text" : "password"}
                           value={password}
-                          onChange={(event) => setPassword(event.target.value)}
+                          onChange={(event) =>
+                            setPassword(event.target.value)
+                          }
                           placeholder="••••••••"
-                          autoComplete={mode === "login" ? "current-password" : "new-password"}
+                          autoComplete={
+                            mode === "login"
+                              ? "current-password"
+                              : "new-password"
+                          }
                           minLength={8}
                           maxLength={72}
                           required
                         />
+
                         <button
                           className="password-toggle"
                           type="button"
-                          onClick={() => setShowPassword((value) => !value)}
+                          onClick={() =>
+                            setShowPassword((value) => !value)
+                          }
                           aria-label="Toggle password visibility"
                         >
-                          {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                          {showPassword ? (
+                            <EyeOff size={17} />
+                          ) : (
+                            <Eye size={17} />
+                          )}
                         </button>
                       </div>
+
                       {mode !== "login" && (
                         <span className="field-hint">{t.passwordHint}</span>
                       )}
@@ -713,13 +1044,16 @@ function App() {
                   {(mode === "register" || mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="confirm">{t.confirmPassword}</label>
+
                       <div className="input-wrap">
                         <LockKeyhole size={18} />
                         <input
                           id="confirm"
                           type="password"
                           value={confirm}
-                          onChange={(event) => setConfirm(event.target.value)}
+                          onChange={(event) =>
+                            setConfirm(event.target.value)
+                          }
                           placeholder="••••••••"
                           autoComplete="new-password"
                           minLength={8}
@@ -755,16 +1089,30 @@ function App() {
                     </div>
                   )}
 
-                  <button className="submit-button" type="submit" disabled={loading}>
+                  <button
+                    className="submit-button"
+                    type="submit"
+                    disabled={loading}
+                  >
                     {loading ? (
                       <span className="button-spinner"></span>
                     ) : (
                       <>
-                        {mode === "login" ? t.loginButton :
-                         mode === "register" ? t.registerButton :
-                         mode === "forgot" ? t.sendReset :
-                         mode === "resend" ? t.resend : t.resetButton}
-                        {isArabic ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}
+                        {mode === "login"
+                          ? t.loginButton
+                          : mode === "register"
+                            ? t.registerButton
+                            : mode === "forgot"
+                              ? t.sendReset
+                              : mode === "resend"
+                                ? t.resend
+                                : t.resetButton}
+
+                        {isArabic ? (
+                          <ArrowLeft size={18} />
+                        ) : (
+                          <ArrowRight size={18} />
+                        )}
                       </>
                     )}
                   </button>
@@ -774,7 +1122,10 @@ function App() {
               {mode === "login" && (
                 <p className="switch-prompt">
                   {t.noAccount}
-                  <button type="button" onClick={() => changeMode("register")}>
+                  <button
+                    type="button"
+                    onClick={() => changeMode("register")}
+                  >
                     {t.createNow}
                   </button>
                 </p>
@@ -783,20 +1134,29 @@ function App() {
               {mode === "register" && (
                 <p className="switch-prompt">
                   {t.haveAccount}
-                  <button type="button" onClick={() => changeMode("login")}>
+                  <button
+                    type="button"
+                    onClick={() => changeMode("login")}
+                  >
                     {t.loginNow}
                   </button>
                 </p>
               )}
 
-              {(mode === "forgot" || mode === "resend" ||
-                mode === "reset" || mode === "verify") && (
+              {(mode === "forgot" ||
+                mode === "resend" ||
+                mode === "reset" ||
+                mode === "verify") && (
                 <button
                   type="button"
                   className="back-link"
                   onClick={() => changeMode("login")}
                 >
-                  {isArabic ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
+                  {isArabic ? (
+                    <ArrowRight size={16} />
+                  ) : (
+                    <ArrowLeft size={16} />
+                  )}
                   {t.back}
                 </button>
               )}
@@ -811,7 +1171,9 @@ function App() {
       )}
 
       <footer className="site-footer">
-        <span>{t.footer} © {new Date().getFullYear()}</span>
+        <span>
+          {t.footer} © {new Date().getFullYear()}
+        </span>
         <span>{t.rights}</span>
       </footer>
     </div>
