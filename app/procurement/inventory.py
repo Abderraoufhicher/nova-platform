@@ -609,3 +609,4 @@ def receive_purchase_order(
     }
 # Register stock issue and warehouse transfer endpoints.
 from app.procurement import inventory_operations
+from app.procurement import inventory_adjustments
