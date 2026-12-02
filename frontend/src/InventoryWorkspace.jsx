@@ -21,6 +21,7 @@ import {
   getInventoryBalances,
   getInventoryMovements,
   receivePurchaseOrder,
+  getPurchaseOrderReceivedQuantities,
 } from "./services/inventory";
 
 import InventoryOperations from "./InventoryOperations";
@@ -78,6 +79,9 @@ const words = {
     notes: "ملاحظات",
     inventoryItem: "الصنف في المخزون",
     ordered: "الكمية المطلوبة",
+    receivedPreviously: "المستلم سابقاً",
+    remaining: "الكمية المتبقية",
+    fullyReceived: "اكتمل الاستلام",
     receiveNow: "الكمية المستلمة الآن",
     submitReceipt: "تأكيد الاستلام",
     noOrders: "لا توجد أوامر شراء صادرة.",
@@ -92,6 +96,7 @@ const words = {
     selectItem: "اختر الصنف",
     selectWarehouse: "اختر مستودعاً",
   },
+
   fr: {
     title: "Gestion des stocks",
     subtitle: "Entrepôts, articles, réceptions et mouvements",
@@ -142,6 +147,9 @@ const words = {
     notes: "Notes",
     inventoryItem: "Article en stock",
     ordered: "Quantité commandée",
+    receivedPreviously: "Déjà reçue",
+    remaining: "Quantité restante",
+    fullyReceived: "Réception complète",
     receiveNow: "Quantité reçue",
     submitReceipt: "Confirmer la réception",
     noOrders: "Aucun bon de commande émis.",
@@ -156,6 +164,7 @@ const words = {
     selectItem: "Choisir un article",
     selectWarehouse: "Choisir un entrepôt",
   },
+
   en: {
     title: "Inventory management",
     subtitle: "Warehouses, items, receipts and stock movements",
@@ -206,6 +215,9 @@ const words = {
     notes: "Notes",
     inventoryItem: "Inventory item",
     ordered: "Ordered quantity",
+    receivedPreviously: "Previously received",
+    remaining: "Remaining quantity",
+    fullyReceived: "Fully received",
     receiveNow: "Quantity received now",
     submitReceipt: "Confirm the receipt",
     noOrders: "No issued purchase orders.",
@@ -341,6 +353,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [deliveryNote, setDeliveryNote] = useState("");
   const [receiptNotes, setReceiptNotes] = useState("");
   const [receiptLines, setReceiptLines] = useState({});
+  const [receiptProgress, setReceiptProgress] = useState({});
+  const [receiptProgressLoading, setReceiptProgressLoading] = useState(false);
   const [warehouseForm, setWarehouseForm] = useState(emptyWarehouse);
   const [itemForm, setItemForm] = useState(emptyItem);
   const [showWarehouseForm, setShowWarehouseForm] = useState(false);
@@ -408,10 +422,13 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
 
     const next = {};
+
     (currentOrder.items || []).forEach((line) => {
       const match = items.find((item) =>
         line.item_description?.toLowerCase().includes(item.name.toLowerCase()) ||
-        item.name.toLowerCase().includes(line.item_description?.toLowerCase() || "###")
+        item.name.toLowerCase().includes(
+          line.item_description?.toLowerCase() || "###"
+        )
       );
 
       next[line.id] = {
@@ -421,26 +438,73 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         notes: "",
       };
     });
+
     setReceiptLines(next);
   }, [selectedOrder, items, orders]);
+
+  async function loadReceiptProgress(orderId = selectedOrder) {
+    if (!orderId) {
+      setReceiptProgress({});
+      return;
+    }
+
+    setReceiptProgressLoading(true);
+
+    try {
+      const result = await getPurchaseOrderReceivedQuantities(
+        company.id,
+        orderId
+      );
+
+      const next = {};
+
+      (result?.lines || []).forEach((line) => {
+        next[String(line.purchase_order_item_id)] = {
+          ordered_quantity: Number(line.ordered_quantity || 0),
+          received_quantity: Number(line.received_quantity || 0),
+          remaining_quantity: Number(line.remaining_quantity || 0),
+        };
+      });
+
+      setReceiptProgress(next);
+    } catch (err) {
+      setError(err.message || t.error);
+      setReceiptProgress({});
+    } finally {
+      setReceiptProgressLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setReceiptProgress({});
+
+    if (selectedOrder) {
+      loadReceiptProgress(selectedOrder);
+    }
+  }, [company.id, selectedOrder]);
 
   async function handleCreateWarehouse(event) {
     event.preventDefault();
     setError("");
     setNotice("");
 
-    if (!warehouseForm.warehouse_code.trim() || warehouseForm.name.trim().length < 2) {
+    if (
+      !warehouseForm.warehouse_code.trim() ||
+      warehouseForm.name.trim().length < 2
+    ) {
       setError(t.required);
       return;
     }
 
     setSaving(true);
+
     try {
       await createWarehouse(company.id, {
         ...warehouseForm,
         warehouse_code: warehouseForm.warehouse_code.trim(),
         name: warehouseForm.name.trim(),
       });
+
       setWarehouseForm(emptyWarehouse);
       setShowWarehouseForm(false);
       setNotice(t.successWarehouse);
@@ -467,6 +531,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
 
     setSaving(true);
+
     try {
       await createInventoryItem(company.id, {
         ...itemForm,
@@ -475,6 +540,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         unit: itemForm.unit.trim(),
         minimum_stock: Number(itemForm.minimum_stock || 0),
       });
+
       setItemForm(emptyItem);
       setShowItemForm(false);
       setNotice(t.successItem);
@@ -521,6 +587,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
 
     setSaving(true);
+
     try {
       await receivePurchaseOrder(company.id, {
         warehouse_id: receiptWarehouse,
@@ -530,6 +597,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         notes: receiptNotes.trim() || null,
         lines,
       });
+
+      await loadReceiptProgress(selectedOrder);
 
       setReceiptNumber("");
       setDeliveryNote("");
@@ -547,40 +616,78 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   return (
     <>
       <style>{css}</style>
+
       <section className="nova-inventory" dir={rtl ? "rtl" : "ltr"}>
         <header className="inv-head">
           <div>
             <h2>{t.title}</h2>
             <p>{t.subtitle}</p>
           </div>
+
           <button className="inv-btn" onClick={loadData} disabled={loading}>
             <RefreshCw size={16} /> {t.refresh}
           </button>
         </header>
 
-        {error && <div className="inv-alert"><AlertCircle size={16} /> {error}</div>}
-        {notice && <div className="inv-alert inv-success"><CheckCircle2 size={16} /> {notice}</div>}
+        {error && (
+          <div className="inv-alert">
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="inv-alert inv-success">
+            <CheckCircle2 size={16} /> {notice}
+          </div>
+        )}
 
         <nav className="inv-tabs">
-          <button className={`inv-tab ${section === "overview" ? "active" : ""}`} onClick={() => setSection("overview")}>
+          <button
+            className={`inv-tab ${section === "overview" ? "active" : ""}`}
+            onClick={() => setSection("overview")}
+          >
             <Boxes size={16} /> {t.overview}
           </button>
-          <button className={`inv-tab ${section === "warehouses" ? "active" : ""}`} onClick={() => setSection("warehouses")}>
+
+          <button
+            className={`inv-tab ${section === "warehouses" ? "active" : ""}`}
+            onClick={() => setSection("warehouses")}
+          >
             <Warehouse size={16} /> {t.warehouses}
           </button>
-          <button className={`inv-tab ${section === "items" ? "active" : ""}`} onClick={() => setSection("items")}>
+
+          <button
+            className={`inv-tab ${section === "items" ? "active" : ""}`}
+            onClick={() => setSection("items")}
+          >
             <Package size={16} /> {t.items}
           </button>
-          <button className={`inv-tab ${section === "receiving" ? "active" : ""}`} onClick={() => setSection("receiving")}>
+
+          <button
+            className={`inv-tab ${section === "receiving" ? "active" : ""}`}
+            onClick={() => setSection("receiving")}
+          >
             <ArrowDownToLine size={16} /> {t.receiving}
           </button>
-          <button className={`inv-tab ${section === "movements" ? "active" : ""}`} onClick={() => setSection("movements")}>
+
+          <button
+            className={`inv-tab ${section === "movements" ? "active" : ""}`}
+            onClick={() => setSection("movements")}
+          >
             <History size={16} /> {t.movements}
           </button>
-          <button className={`inv-tab ${section === "operations" ? "active" : ""}`} onClick={() => setSection("operations")}>
+
+          <button
+            className={`inv-tab ${section === "operations" ? "active" : ""}`}
+            onClick={() => setSection("operations")}
+          >
             <ArrowLeftRight size={16} /> {t.operations}
           </button>
-          <button className={`inv-tab ${section === "adjustments" ? "active" : ""}`} onClick={() => setSection("adjustments")}>
+
+          <button
+            className={`inv-tab ${section === "adjustments" ? "active" : ""}`}
+            onClick={() => setSection("adjustments")}
+          >
             <ClipboardCheck size={16} /> {t.adjustments}
           </button>
         </nav>
@@ -596,13 +703,17 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <span>{t.totalItems}</span>
                     <strong>{items.length}</strong>
                   </div>
+
                   <div className="inv-stat">
                     <span>{t.totalWarehouses}</span>
                     <strong>{warehouses.length}</strong>
                   </div>
+
                   <div className="inv-stat">
                     <span>{t.stockStatus}</span>
-                    <strong>{balances.filter((row) => row.below_minimum).length}</strong>
+                    <strong>
+                      {balances.filter((row) => row.below_minimum).length}
+                    </strong>
                     <span className="inv-muted">{t.below}</span>
                   </div>
                 </div>
@@ -610,11 +721,13 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 <div className="inv-panel">
                   <div className="inv-head">
                     <h2>{t.overview}</h2>
+
                     <select
                       value={warehouseFilter}
                       onChange={(e) => setWarehouseFilter(e.target.value)}
                     >
                       <option value="">{t.allWarehouses}</option>
+
                       {warehouses.map((warehouse) => (
                         <option key={warehouse.id} value={warehouse.id}>
                           {warehouse.name}
@@ -638,6 +751,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             <th>{t.stockStatus}</th>
                           </tr>
                         </thead>
+
                         <tbody>
                           {balances.map((row) => (
                             <tr key={`${row.warehouse_id}-${row.item_id}`}>
@@ -646,9 +760,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>{row.warehouse_name}</td>
                               <td>{Number(row.quantity).toLocaleString()}</td>
                               <td>
-                                {Number(row.minimum_stock).toLocaleString()} {row.unit}
+                                {Number(row.minimum_stock).toLocaleString()}{" "}
+                                {row.unit}
                               </td>
-                              <td className={row.below_minimum ? "inv-low" : "inv-ok"}>
+                              <td
+                                className={
+                                  row.below_minimum ? "inv-low" : "inv-ok"
+                                }
+                              >
                                 {row.below_minimum ? t.below : t.normal}
                               </td>
                             </tr>
@@ -665,6 +784,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.warehouses}</h2>
+
                   <button
                     className="inv-btn inv-primary"
                     onClick={() => setShowWarehouseForm((v) => !v)}
@@ -690,6 +810,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.warehouseName}</label>
                         <input
@@ -705,6 +826,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.location}</label>
                         <input
@@ -717,6 +839,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.description}</label>
                         <input
@@ -730,10 +853,15 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         />
                       </div>
                     </div>
+
                     <div className="inv-actions">
-                      <button className="inv-btn inv-primary" disabled={saving}>
+                      <button
+                        className="inv-btn inv-primary"
+                        disabled={saving}
+                      >
                         {saving ? t.saving : t.save}
                       </button>
+
                       <button
                         type="button"
                         className="inv-btn"
@@ -757,6 +885,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <th>{t.location}</th>
                         </tr>
                       </thead>
+
                       <tbody>
                         {warehouses.map((w) => (
                           <tr key={w.id}>
@@ -776,6 +905,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.items}</h2>
+
                   <button
                     className="inv-btn inv-primary"
                     onClick={() => setShowItemForm((v) => !v)}
@@ -794,10 +924,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           maxLength={80}
                           value={itemForm.sku}
                           onChange={(e) =>
-                            setItemForm({ ...itemForm, sku: e.target.value })
+                            setItemForm({
+                              ...itemForm,
+                              sku: e.target.value,
+                            })
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.itemName}</label>
                         <input
@@ -806,19 +940,27 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           maxLength={250}
                           value={itemForm.name}
                           onChange={(e) =>
-                            setItemForm({ ...itemForm, name: e.target.value })
+                            setItemForm({
+                              ...itemForm,
+                              name: e.target.value,
+                            })
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.category}</label>
                         <input
                           value={itemForm.category}
                           onChange={(e) =>
-                            setItemForm({ ...itemForm, category: e.target.value })
+                            setItemForm({
+                              ...itemForm,
+                              category: e.target.value,
+                            })
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.unit}</label>
                         <input
@@ -827,10 +969,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           placeholder="pcs, kg, m, ton..."
                           value={itemForm.unit}
                           onChange={(e) =>
-                            setItemForm({ ...itemForm, unit: e.target.value })
+                            setItemForm({
+                              ...itemForm,
+                              unit: e.target.value,
+                            })
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.minimum}</label>
                         <input
@@ -846,6 +992,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           }
                         />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.specification}</label>
                         <input
@@ -858,6 +1005,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           }
                         />
                       </div>
+
                       <div className="inv-field full">
                         <label>{t.description}</label>
                         <textarea
@@ -871,10 +1019,15 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         />
                       </div>
                     </div>
+
                     <div className="inv-actions">
-                      <button className="inv-btn inv-primary" disabled={saving}>
+                      <button
+                        className="inv-btn inv-primary"
+                        disabled={saving}
+                      >
                         {saving ? t.saving : t.save}
                       </button>
+
                       <button
                         type="button"
                         className="inv-btn"
@@ -900,6 +1053,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <th>{t.minimum}</th>
                         </tr>
                       </thead>
+
                       <tbody>
                         {items.map((item) => (
                           <tr key={item.id}>
@@ -907,7 +1061,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             <td>{item.name}</td>
                             <td>{item.category || "—"}</td>
                             <td>{item.unit}</td>
-                            <td>{Number(item.minimum_stock).toLocaleString()}</td>
+                            <td>
+                              {Number(item.minimum_stock).toLocaleString()}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -941,6 +1097,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           onChange={(e) => setSelectedOrder(e.target.value)}
                         >
                           <option value="">{t.selectOrder}</option>
+
                           {issuedOrders.map((order) => (
                             <option key={order.id} value={order.id}>
                               {order.po_number} — {order.supplier_name_snapshot}
@@ -956,6 +1113,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           onChange={(e) => setReceiptWarehouse(e.target.value)}
                         >
                           <option value="">{t.selectWarehouse}</option>
+
                           {warehouses.map((w) => (
                             <option key={w.id} value={w.id}>
                               {w.name}
@@ -993,24 +1151,70 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     {currentOrder?.items?.map((line) => {
                       const state = receiptLines[line.id] || {};
 
+                      const progress = receiptProgress[String(line.id)];
+
+                      const orderedQuantity = Number(
+                        progress?.ordered_quantity ?? line.quantity ?? 0
+                      );
+
+                      const receivedQuantity = Number(
+                        progress?.received_quantity ?? 0
+                      );
+
+                      const remainingQuantity = Math.max(
+                        0,
+                        Number(
+                          progress?.remaining_quantity ??
+                            orderedQuantity - receivedQuantity
+                        )
+                      );
+
+                      const isFullyReceived = remainingQuantity <= 0;
+
                       return (
                         <div className="inv-line" key={line.id}>
                           <strong>{line.item_description}</strong>
+
                           <p>
-                            {t.ordered}: {Number(line.quantity).toLocaleString()} {line.unit}
+                            {t.ordered}:{" "}
+                            {orderedQuantity.toLocaleString()} {line.unit}
                           </p>
 
-                          <div className="inv-form" style={{ marginTop: 10 }}>
+                          <p>
+                            {t.receivedPreviously}:{" "}
+                            {receivedQuantity.toLocaleString()} {line.unit}
+                          </p>
+
+                          <p>
+                            {t.remaining}:{" "}
+                            {remainingQuantity.toLocaleString()} {line.unit}
+                          </p>
+
+                          {isFullyReceived && (
+                            <p className="inv-ok">{t.fullyReceived}</p>
+                          )}
+
+                          <div
+                            className="inv-form"
+                            style={{ marginTop: 10 }}
+                          >
                             <div className="inv-field">
                               <label>{t.inventoryItem}</label>
+
                               <select
                                 required={Number(state.quantity) > 0}
                                 value={state.item_id || ""}
+                                disabled={isFullyReceived}
                                 onChange={(e) =>
-                                  updateReceiptLine(line.id, "item_id", e.target.value)
+                                  updateReceiptLine(
+                                    line.id,
+                                    "item_id",
+                                    e.target.value
+                                  )
                                 }
                               >
                                 <option value="">{t.selectItem}</option>
+
                                 {items
                                   .filter(
                                     (item) =>
@@ -1027,24 +1231,58 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                             <div className="inv-field">
                               <label>{t.receiveNow}</label>
+
                               <input
                                 type="number"
                                 min="0"
-                                max={Number(line.quantity)}
+                                max={remainingQuantity}
                                 step="0.0001"
                                 value={state.quantity || ""}
-                                onChange={(e) =>
-                                  updateReceiptLine(line.id, "quantity", e.target.value)
+                                disabled={
+                                  saving ||
+                                  receiptProgressLoading ||
+                                  isFullyReceived
                                 }
+                                onChange={(e) => {
+                                  const entered = e.target.value;
+
+                                  if (entered === "") {
+                                    updateReceiptLine(
+                                      line.id,
+                                      "quantity",
+                                      ""
+                                    );
+                                    return;
+                                  }
+
+                                  const numericValue = Number(entered);
+
+                                  if (
+                                    Number.isFinite(numericValue) &&
+                                    numericValue >= 0 &&
+                                    numericValue <= remainingQuantity
+                                  ) {
+                                    updateReceiptLine(
+                                      line.id,
+                                      "quantity",
+                                      entered
+                                    );
+                                  }
+                                }}
                               />
                             </div>
 
                             <div className="inv-field full">
                               <label>{t.notes}</label>
+
                               <input
                                 value={state.notes || ""}
                                 onChange={(e) =>
-                                  updateReceiptLine(line.id, "notes", e.target.value)
+                                  updateReceiptLine(
+                                    line.id,
+                                    "notes",
+                                    e.target.value
+                                  )
                                 }
                               />
                             </div>
@@ -1056,7 +1294,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <div className="inv-actions">
                       <button
                         className="inv-btn inv-primary"
-                        disabled={saving || !currentOrder}
+                        disabled={
+                          saving ||
+                          receiptProgressLoading ||
+                          !currentOrder ||
+                          !Object.values(receiptLines).some(
+                            (line) => Number(line.quantity) > 0
+                          )
+                        }
                       >
                         {saving ? t.saving : t.submitReceipt}
                       </button>
@@ -1091,11 +1336,13 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.movements}</h2>
+
                   <select
                     value={warehouseFilter}
                     onChange={(e) => setWarehouseFilter(e.target.value)}
                   >
                     <option value="">{t.allWarehouses}</option>
+
                     {warehouses.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name}
@@ -1118,9 +1365,11 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <th>{t.movementDate}</th>
                         </tr>
                       </thead>
+
                       <tbody>
                         {movements.map((m) => {
                           const item = items.find((x) => x.id === m.item_id);
+
                           const warehouse = warehouses.find(
                             (x) => x.id === m.warehouse_id
                           );
