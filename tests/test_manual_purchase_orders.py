@@ -21,12 +21,13 @@ from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderAudit,
     ManualPurchaseOrderCreate,
-    ManualPurchaseOrderItem,
+    ManualPurchaseOrderUpdate,
     IssueManualPurchaseOrderRequest,
     CancelManualPurchaseOrderRequest,
     create_manual_purchase_order,
     issue_manual_purchase_order,
     cancel_manual_purchase_order,
+    update_manual_purchase_order_draft,
 )
 
 
@@ -160,7 +161,6 @@ def test_create_manual_po_saves_project_categories_and_totals(
 
     assert len(result["items"]) == 2
 
-    # Validate categories by item description, not database return order.
     categories_by_description = {
         item["item_description"]: item["category"]
         for item in result["items"]
@@ -183,6 +183,118 @@ def test_create_manual_po_saves_project_categories_and_totals(
     assert audit is not None
     assert audit.action == "created"
     assert audit.actor_id == context["manager"].id
+
+
+def test_update_manual_draft_changes_items_totals_and_audit(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+
+    created = create_order(context)
+
+    update_payload = ManualPurchaseOrderUpdate(
+        supplier_id=context["supplier"].id,
+        currency="AED",
+        project_name="Updated Construction Project",
+        cost_center="CC-200",
+        tax_amount=Decimal("20"),
+        discount_amount=Decimal("5"),
+        payment_terms="45 days",
+        delivery_terms="Delivered to revised site",
+        delivery_days=10,
+        delivery_location="Abu Dhabi, UAE",
+        reason="Updated quantities and project details",
+        items=[
+            {
+                "item_description": "Updated Steel Round Bar",
+                "specification": "Grade S355",
+                "category": "Structural Steel",
+                "quantity": Decimal("4"),
+                "unit": "TON",
+                "unit_price": Decimal("120"),
+                "notes": "Revised quantity",
+            },
+        ],
+    )
+
+    updated = update_manual_purchase_order_draft(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=update_payload,
+        user=context["manager"],
+        db=db,
+    )
+
+    assert updated["status"] == "draft"
+    assert updated["project_name"] == "Updated Construction Project"
+    assert updated["cost_center"] == "CC-200"
+    assert updated["payment_terms_snapshot"] == "45 days"
+    assert updated["delivery_days_snapshot"] == 10
+
+    # 4 * 120 = 480; 480 + 20 tax - 5 discount = 495
+    assert Decimal(str(updated["subtotal"])) == Decimal("480.0000")
+    assert Decimal(str(updated["tax_amount"])) == Decimal("20.0000")
+    assert Decimal(str(updated["discount_amount"])) == Decimal("5.0000")
+    assert Decimal(str(updated["total_amount"])) == Decimal("495.0000")
+
+    assert len(updated["items"]) == 1
+    assert updated["items"][0]["item_description"] == (
+        "Updated Steel Round Bar"
+    )
+    assert updated["items"][0]["category"] == "Structural Steel"
+    assert Decimal(str(updated["items"][0]["line_total"])) == (
+        Decimal("480.0000")
+    )
+
+    audit = db.scalar(
+        select(ManualPurchaseOrderAudit).where(
+            ManualPurchaseOrderAudit.purchase_order_id == created["id"],
+            ManualPurchaseOrderAudit.action == "updated",
+        )
+    )
+
+    assert audit is not None
+    assert audit.actor_id == context["manager"].id
+    assert audit.reason == "Updated quantities and project details"
+    assert audit.before_state["project_name"] == "Test Construction Project"
+    assert audit.after_state["project_name"] == "Updated Construction Project"
+    assert len(audit.before_state["items"]) == 2
+    assert len(audit.after_state["items"]) == 1
+
+
+def test_issued_manual_po_cannot_be_updated(procurement_db):
+    context = procurement_db
+    created = create_order(context)
+
+    issue_manual_purchase_order(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=IssueManualPurchaseOrderRequest(
+            comment="Approved for supplier issuance"
+        ),
+        user=context["manager"],
+        db=context["db"],
+    )
+
+    update_payload = ManualPurchaseOrderUpdate(
+        **create_payload(context["supplier"].id).model_dump(),
+        reason="Attempt to modify an issued order",
+    )
+
+    with pytest.raises(HTTPException) as error:
+        update_manual_purchase_order_draft(
+            company_id=context["company"].id,
+            order_id=created["id"],
+            payload=update_payload,
+            user=context["manager"],
+            db=context["db"],
+        )
+
+    assert error.value.status_code == 409
+
+    saved = context["db"].get(ManualPurchaseOrder, created["id"])
+    assert saved.status == "issued"
 
 
 def test_issue_manual_po_records_user_date_and_audit(procurement_db):
