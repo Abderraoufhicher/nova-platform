@@ -607,3 +607,5 @@ def receive_purchase_order(
         "received_at": receipt.received_at,
         "lines": response_lines,
     }
+# Register stock issue and warehouse transfer endpoints.
+from app.procurement import inventory_operations
