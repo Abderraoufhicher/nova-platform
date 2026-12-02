@@ -11,6 +11,14 @@ import {
   FileText,
   Users,
   Boxes,
+  Home,
+  ClipboardList,
+  Package,
+  MoreHorizontal,
+  X,
+  ChevronDown,
+  Warehouse,
+  FileCheck,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -23,7 +31,7 @@ import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 const translations = {
   ar: {
     title: "مساحة الشركة",
-    subtitle: "مساحة موحدة لإدارة عمليات شركتك.",
+    subtitle: "إدارة عمليات شركتك من مكان واحد.",
     create: "إنشاء شركة جديدة",
     companyName: "اسم الشركة",
     legalName: "الاسم القانوني (اختياري)",
@@ -42,11 +50,14 @@ const translations = {
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
     welcome: "مرحباً بك في مساحة شركتك",
     workspaceHint: "أدر عمليات المشتريات والموردين وعروض الأسعار من مكان واحد.",
-    procurement: "إدارة المشتريات",
-    rfq: "طلبات عروض الأسعار RFQ",
+    procurement: "المشتريات",
+    rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
-    employees: "إدارة الموظفين",
-    inventory: "إدارة المخزون",
+    employees: "الموظفون",
+    inventory: "المخزون",
+    home: "الرئيسية",
+    more: "المزيد",
+    close: "إغلاق",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -65,7 +76,7 @@ const translations = {
 
   fr: {
     title: "Espace entreprise",
-    subtitle: "Un espace unique pour gérer votre entreprise.",
+    subtitle: "Gérez votre entreprise depuis un seul espace.",
     create: "Créer une entreprise",
     companyName: "Nom de l'entreprise",
     legalName: "Raison sociale (facultatif)",
@@ -84,11 +95,14 @@ const translations = {
     error: "Impossible de terminer l'opération. Réessayez.",
     welcome: "Bienvenue dans votre espace entreprise",
     workspaceHint: "Gérez les achats, les fournisseurs et les demandes de prix.",
-    procurement: "Gestion des achats",
-    rfq: "Demandes de prix RFQ",
+    procurement: "Achats",
+    rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
-    employees: "Gestion des employés",
-    inventory: "Gestion des stocks",
+    employees: "Employés",
+    inventory: "Stocks",
+    home: "Accueil",
+    more: "Plus",
+    close: "Fermer",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -107,7 +121,7 @@ const translations = {
 
   en: {
     title: "Company workspace",
-    subtitle: "One workspace to manage your company operations.",
+    subtitle: "Manage your company operations in one place.",
     create: "Create a new company",
     companyName: "Company name",
     legalName: "Legal name (optional)",
@@ -127,10 +141,13 @@ const translations = {
     welcome: "Welcome to your company workspace",
     workspaceHint: "Manage procurement, suppliers and quotation requests in one place.",
     procurement: "Procurement",
-    rfq: "Requests for Quotation (RFQ)",
+    rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
     employees: "Employees",
     inventory: "Inventory",
+    home: "Home",
+    more: "More",
+    close: "Close",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -162,6 +179,39 @@ const currencies = [
   ["USD", "USD — US Dollar"],
 ];
 
+const sections = [
+  {
+    id: "procurement",
+    icon: ShoppingCart,
+    label: "procurement",
+    mobile: true,
+  },
+  {
+    id: "inventory",
+    icon: Boxes,
+    label: "inventory",
+    mobile: true,
+  },
+  {
+    id: "employees",
+    icon: Users,
+    label: "employees",
+    mobile: true,
+  },
+  {
+    id: "rfq",
+    icon: FileText,
+    label: "rfq",
+    mobile: false,
+  },
+  {
+    id: "purchaseOrders",
+    icon: FileCheck,
+    label: "purchaseOrders",
+    mobile: false,
+  },
+];
+
 export default function CompanyWorkspace({ language = "ar" }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
@@ -169,6 +219,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [activeSection, setActiveSection] = useState("procurement");
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [legalName, setLegalName] = useState("");
@@ -264,108 +315,98 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
   }
 
+  function selectSection(section) {
+    setActiveSection(section);
+    setMoreOpen(false);
+  }
+
   const styles = `
     .nova-company {
-      width: min(1160px, calc(100% - 36px));
-      margin: 35px auto;
-      color: var(--text-primary, inherit);
+      width: min(1440px, calc(100% - 40px));
+      margin: 25px auto 45px;
+      color: var(--text-primary, var(--text, inherit));
     }
 
     .nova-company-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 14px;
       flex-wrap: wrap;
-      margin-bottom: 25px;
+      margin-bottom: 22px;
     }
 
-    .nova-company-heading,
-    .nova-company-current {
+    .nova-company-heading {
       display: flex;
       align-items: center;
-      gap: 14px;
-    }
-
-    .nova-company-icon {
-      width: 52px;
-      height: 52px;
-      border-radius: 16px;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(135deg, #7558df, #3b82c4);
-      color: white;
-      flex-shrink: 0;
-    }
-
-    .nova-company h1 {
-      font-size: clamp(24px, 4vw, 32px);
-      margin: 0 0 7px;
-    }
-
-    .nova-company p {
-      line-height: 1.7;
-      opacity: .75;
-      margin: 0 0 5px;
-    }
-
-    .nova-company-panel {
-      border: 1px solid var(--border-color, rgba(130,130,150,.22));
-      background: var(--card-bg, rgba(120,120,140,.06));
-      border-radius: 20px;
-      padding: 23px;
-      margin-bottom: 20px;
-    }
-
-    .nova-company-panel h2 {
-      font-size: 19px;
-      margin: 0 0 18px;
-    }
-
-    .nova-company-form {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
-
-    .nova-company-field {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+      gap: 13px;
       min-width: 0;
     }
 
-    .nova-company-field label {
-      font-size: 13px;
-      font-weight: 650;
+    .nova-company-icon {
+      width: 43px;
+      height: 43px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: rgba(103,82,213,.12);
+      color: #8977ed;
+      flex-shrink: 0;
     }
 
-    .nova-company-field input,
-    .nova-company-field select {
-      width: 100%;
-      min-height: 47px;
+    .nova-company-heading h1 {
+      font-size: 21px;
+      margin: 0 0 4px;
+    }
+
+    .nova-company-heading p {
+      color: var(--muted, #888);
+      font-size: 12px;
+      margin: 0;
+    }
+
+    .nova-company-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nova-company-picker {
+      position: relative;
+    }
+
+    .nova-company-picker select {
+      min-height: 43px;
+      max-width: 260px;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.25)));
       border-radius: 11px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      background: var(--input-bg, transparent);
+      background: var(--card-bg, var(--surface, transparent));
       color: inherit;
-      padding: 0 13px;
+      padding: 0 12px;
       font: inherit;
-      box-sizing: border-box;
+      font-size: 12px;
     }
 
-    .nova-company-primary,
     .nova-company-secondary,
-    .nova-company-tab {
-      border-radius: 11px;
-      padding: 12px 17px;
+    .nova-company-primary {
+      min-height: 43px;
+      border-radius: 10px;
+      padding: 0 14px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
+      gap: 8px;
       font: inherit;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       transition: .2s ease;
+    }
+
+    .nova-company-secondary {
+      background: var(--card-bg, var(--surface, rgba(120,120,140,.06)));
+      color: inherit;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.25)));
     }
 
     .nova-company-primary {
@@ -374,77 +415,20 @@ export default function CompanyWorkspace({ language = "ar" }) {
       border: 1px solid #6752d5;
     }
 
-    .nova-company-secondary,
-    .nova-company-tab {
-      background: var(--card-bg, rgba(120,120,140,.1));
-      color: inherit;
-      border: 1px solid var(--border-color, rgba(130,130,150,.25));
-    }
-
-    .nova-company-tab.active {
-      background: #6752d5;
-      color: white;
-      border-color: #6752d5;
-      box-shadow: 0 5px 18px rgba(103,82,213,.2);
-    }
-
     .nova-company-primary:disabled,
     .nova-company-secondary:disabled {
       opacity: .6;
       cursor: wait;
     }
 
-    .nova-company-actions {
-      display: flex;
-      justify-content: flex-start;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 19px;
-    }
-
-    .nova-company-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-    }
-
-    .nova-company-choice {
-      text-align: start;
-      padding: 16px;
-      border-radius: 15px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.25));
-      background: var(--card-bg, rgba(120,120,140,.06));
-      color: inherit;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 13px;
-      min-height: 75px;
-      font: inherit;
-    }
-
-    .nova-company-choice.active {
-      border-color: #7965df;
-      box-shadow: 0 0 0 2px rgba(121,101,223,.14);
-    }
-
-    .nova-company-choice strong {
-      display: block;
-      margin-bottom: 5px;
-    }
-
-    .nova-company-choice small {
-      opacity: .7;
-    }
-
     .nova-company-alert {
-      padding: 13px 15px;
-      border-radius: 12px;
-      margin: 15px 0;
+      padding: 12px 15px;
+      border-radius: 11px;
+      margin: 14px 0;
       display: flex;
       gap: 10px;
       align-items: flex-start;
-      font-size: 14px;
+      font-size: 13px;
     }
 
     .nova-company-alert.error {
@@ -457,61 +441,392 @@ export default function CompanyWorkspace({ language = "ar" }) {
       color: #31ae7b;
     }
 
-    .nova-company-current {
-      margin-bottom: 10px;
+    .nova-company-layout {
+      display: grid;
+      grid-template-columns: 225px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
     }
 
-    .nova-company-current h2 {
-      margin: 0 0 5px;
-      font-size: 22px;
+    .nova-company-sidebar {
+      position: sticky;
+      top: 20px;
+      padding: 9px;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+      border-radius: 14px;
+      background: var(--card-bg, var(--surface, rgba(120,120,140,.04)));
+    }
+
+    .nova-sidebar-caption {
+      padding: 10px 11px 12px;
+      color: var(--muted, #888);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .04em;
+    }
+
+    .nova-sidebar-item {
+      width: 100%;
+      min-height: 45px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 12px;
+      margin-bottom: 4px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+      text-align: start;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      transition: .18s ease;
+    }
+
+    .nova-sidebar-item svg {
+      flex-shrink: 0;
+      color: var(--muted, #888);
+    }
+
+    .nova-sidebar-item:hover {
+      background: var(--surface-2, rgba(120,120,140,.08));
+    }
+
+    .nova-sidebar-item.active {
+      color: #8a78ed;
+      background: rgba(103,82,213,.12);
+      font-weight: 750;
+    }
+
+    .nova-sidebar-item.active svg {
+      color: #8a78ed;
+    }
+
+    .nova-company-content {
+      min-width: 0;
+    }
+
+    .nova-company-content-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 17px;
+    }
+
+    .nova-company-content-heading h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .nova-company-current-name {
+      color: var(--muted, #888);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nova-company-panel {
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.22)));
+      background: var(--card-bg, var(--surface, rgba(120,120,140,.04)));
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+
+    .nova-company-panel h2 {
+      font-size: 18px;
+      margin: 0 0 17px;
+    }
+
+    .nova-company-form {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px;
+    }
+
+    .nova-company-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .nova-company-field label {
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .nova-company-field input,
+    .nova-company-field select {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.3)));
+      background: var(--input-bg, transparent);
+      color: inherit;
+      padding: 0 12px;
+      font: inherit;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+
+    .nova-company-actions {
+      display: flex;
+      justify-content: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 18px;
     }
 
     .nova-company-empty {
       text-align: center;
-      padding: 24px 10px;
+      padding: 28px 14px;
     }
 
     .nova-company-empty-icon {
       margin: 0 auto 12px;
-      width: 54px;
-      height: 54px;
-      border-radius: 16px;
+      width: 55px;
+      height: 55px;
+      border-radius: 15px;
       display: grid;
       place-items: center;
       background: rgba(110,90,210,.12);
       color: #8b79ed;
     }
 
-    .nova-company-tabs {
+    .nova-company-empty h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    .nova-company-empty p {
+      color: var(--muted, #888);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .nova-mobile-nav {
+      display: none;
+    }
+
+    .nova-more-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0,0,0,.42);
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin: 22px 0;
-      padding: 8px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.2));
-      border-radius: 15px;
-      background: var(--card-bg, rgba(120,120,140,.04));
+      align-items: flex-end;
+    }
+
+    .nova-more-sheet {
+      width: 100%;
+      padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
+      border-radius: 20px 20px 0 0;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+      background: var(--card-bg, var(--surface, #fff));
+      color: inherit;
+      box-shadow: 0 -10px 40px rgba(0,0,0,.16);
+      animation: nova-sheet-in .2s ease-out;
+    }
+
+    @keyframes nova-sheet-in {
+      from { transform: translateY(25px); opacity: .5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .nova-more-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .nova-more-heading h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .nova-more-close {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+      border-radius: 10px;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .nova-more-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    .nova-more-option {
+      min-height: 65px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px;
+      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+      border-radius: 11px;
+      background: var(--surface-2, rgba(120,120,140,.05));
+      color: inherit;
+      text-align: start;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .nova-more-option.active {
+      border-color: #7965df;
+      color: #8a78ed;
+      background: rgba(103,82,213,.1);
+    }
+
+    .nova-more-option svg {
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 900px) {
+      .nova-company-layout {
+        grid-template-columns: 190px minmax(0, 1fr);
+        gap: 15px;
+      }
     }
 
     @media (max-width: 700px) {
       .nova-company {
         width: calc(100% - 24px);
-        margin: 24px auto;
+        margin: 20px auto 105px;
+      }
+
+      .nova-company-header {
+        align-items: flex-start;
+      }
+
+      .nova-company-heading {
+        gap: 10px;
+      }
+
+      .nova-company-heading h1 {
+        font-size: 18px;
+      }
+
+      .nova-company-heading p {
+        font-size: 11px;
+      }
+
+      .nova-company-icon {
+        width: 39px;
+        height: 39px;
+      }
+
+      .nova-company-header-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .nova-company-picker {
+        flex: 1;
+      }
+
+      .nova-company-picker select {
+        width: 100%;
+        max-width: none;
+      }
+
+      .nova-company-layout {
+        display: block;
+      }
+
+      .nova-company-sidebar {
+        display: none;
+      }
+
+      .nova-company-content-heading {
+        margin-bottom: 13px;
       }
 
       .nova-company-panel {
-        padding: 17px;
+        padding: 16px;
       }
 
       .nova-company-form {
         grid-template-columns: 1fr;
       }
 
-      .nova-company-tab {
-        flex: 1 1 100%;
+      .nova-mobile-nav {
+        position: fixed;
+        z-index: 80;
+        inset-inline: 0;
+        bottom: 0;
+        min-height: 66px;
+        padding: 5px 7px calc(5px + env(safe-area-inset-bottom));
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        border-top: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+        background: var(--card-bg, var(--surface, #fff));
+        box-shadow: 0 -5px 20px rgba(0,0,0,.07);
+      }
+
+      .nova-mobile-item {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        border: 0;
+        border-radius: 9px;
+        color: var(--muted, #888);
+        background: transparent;
+        font: inherit;
+        font-size: 10px;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      .nova-mobile-item.active {
+        color: #8a78ed;
+        background: rgba(103,82,213,.09);
+      }
+
+      .nova-mobile-item svg {
+        flex-shrink: 0;
+      }
+
+      .nova-company-content-heading h2 {
+        font-size: 16px;
+      }
+    }
+
+    @media (min-width: 701px) {
+      .nova-more-overlay {
+        display: none;
       }
     }
   `;
+
+  const currentSection = sections.find(
+    (section) => section.id === activeSection
+  );
+
+  const mobileItems = [
+    { id: "home", label: t.home, icon: Home },
+    { id: "procurement", label: t.procurement, icon: ShoppingCart },
+    { id: "inventory", label: t.inventory, icon: Boxes },
+    { id: "employees", label: t.employees, icon: Users },
+    { id: "more", label: t.more, icon: MoreHorizontal },
+  ];
 
   return (
     <>
@@ -521,7 +836,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
         <header className="nova-company-header">
           <div className="nova-company-heading">
             <div className="nova-company-icon">
-              <Building2 size={25} />
+              <Building2 size={22} />
             </div>
 
             <div>
@@ -530,26 +845,49 @@ export default function CompanyWorkspace({ language = "ar" }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="nova-company-secondary"
-            onClick={loadCompanies}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-            {t.refresh}
-          </button>
+          <div className="nova-company-header-actions">
+            {companies.length > 1 && (
+              <div className="nova-company-picker">
+                <select
+                  aria-label={t.choose}
+                  value={selectedId}
+                  onChange={(event) => {
+                    setSelectedId(event.target.value);
+                    setActiveSection("procurement");
+                  }}
+                >
+                  {companies.map((company) => (
+                    <option key={company.id} value={String(company.id)}>
+                      {company.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="nova-company-secondary"
+              onClick={loadCompanies}
+              disabled={loading}
+              aria-label={t.refresh}
+              title={t.refresh}
+            >
+              <RefreshCw size={16} />
+              {t.refresh}
+            </button>
+          </div>
         </header>
 
         {error && (
-          <div className="nova-company-alert error">
+          <div className="nova-company-alert error" role="alert">
             <AlertCircle size={18} />
             <span>{error}</span>
           </div>
         )}
 
         {notice && (
-          <div className="nova-company-alert success">
+          <div className="nova-company-alert success" role="status">
             <CheckCircle2 size={18} />
             <span>{notice}</span>
           </div>
@@ -559,144 +897,126 @@ export default function CompanyWorkspace({ language = "ar" }) {
           <section className="nova-company-panel">
             <p>{t.loading}</p>
           </section>
+        ) : !selectedCompany ? (
+          <section className="nova-company-panel">
+            <div className="nova-company-empty">
+              <div className="nova-company-empty-icon">
+                <Building2 size={27} />
+              </div>
+
+              <h2>{t.empty}</h2>
+              <p>{t.emptyHint}</p>
+            </div>
+
+            <h2>{t.create}</h2>
+
+            <form onSubmit={handleCreate}>
+              <div className="nova-company-form">
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-name">
+                    {t.companyName}
+                  </label>
+                  <input
+                    id="nova-company-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    minLength={2}
+                    maxLength={200}
+                    required
+                  />
+                </div>
+
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-legal">
+                    {t.legalName}
+                  </label>
+                  <input
+                    id="nova-company-legal"
+                    value={legalName}
+                    onChange={(event) => setLegalName(event.target.value)}
+                    maxLength={250}
+                  />
+                </div>
+
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-country">{t.country}</label>
+                  <select
+                    id="nova-company-country"
+                    value={country}
+                    onChange={(event) => setCountry(event.target.value)}
+                  >
+                    {t.countries.map(([code, label]) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-currency">{t.currency}</label>
+                  <select
+                    id="nova-company-currency"
+                    value={currency}
+                    onChange={(event) => setCurrency(event.target.value)}
+                  >
+                    {currencies.map(([code, label]) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="nova-company-actions">
+                <button
+                  className="nova-company-primary"
+                  type="submit"
+                  disabled={saving}
+                >
+                  <Plus size={18} />
+                  {saving ? t.saving : t.createButton}
+                </button>
+              </div>
+            </form>
+          </section>
         ) : (
           <>
-            {companies.length > 0 && (
-              <section className="nova-company-panel">
-                <h2>{t.choose}</h2>
+            <div className="nova-company-layout">
+              <aside className="nova-company-sidebar">
+                <div className="nova-sidebar-caption">
+                  {selectedCompany.name}
+                </div>
 
-                <div className="nova-company-list">
-                  {companies.map((company) => (
+                {sections.map((section) => {
+                  const Icon = section.icon;
+
+                  return (
                     <button
                       type="button"
-                      key={company.id}
+                      key={section.id}
                       className={
-                        String(selectedId) === String(company.id)
-                          ? "nova-company-choice active"
-                          : "nova-company-choice"
+                        activeSection === section.id
+                          ? "nova-sidebar-item active"
+                          : "nova-sidebar-item"
                       }
-                      onClick={() => {
-                        setSelectedId(String(company.id));
-                        setActiveSection("procurement");
-                      }}
+                      onClick={() => selectSection(section.id)}
                     >
-                      <Building2 size={23} />
-
-                      <span>
-                        <strong>{company.name}</strong>
-                        <small>
-                          {company.country} · {company.currency}
-                        </small>
-                      </span>
+                      <Icon size={18} />
+                      <span>{t[section.label]}</span>
                     </button>
-                  ))}
+                  );
+                })}
+              </aside>
+
+              <section className="nova-company-content">
+                <div className="nova-company-content-heading">
+                  <h2>{t[currentSection?.label || "procurement"]}</h2>
+                  <span className="nova-company-current-name">
+                    {selectedCompany.name}
+                  </span>
                 </div>
-              </section>
-            )}
-
-            {!selectedCompany && (
-              <section className="nova-company-panel">
-                <div className="nova-company-empty">
-                  <div className="nova-company-empty-icon">
-                    <Building2 size={27} />
-                  </div>
-
-                  <h2>{t.empty}</h2>
-                  <p>{t.emptyHint}</p>
-                </div>
-              </section>
-            )}
-
-            {selectedCompany && (
-              <>
-                <section className="nova-company-panel">
-                  <div className="nova-company-current">
-                    <div className="nova-company-icon">
-                      <BriefcaseBusiness size={24} />
-                    </div>
-
-                    <div>
-                      <p>{t.selected}</p>
-                      <h2>{selectedCompany.name}</h2>
-                      <small>
-                        {selectedCompany.country} · {selectedCompany.currency}
-                      </small>
-                    </div>
-                  </div>
-
-                  <p>{t.welcome}</p>
-                  <p>{t.workspaceHint}</p>
-                </section>
-
-                <nav
-                  className="nova-company-tabs"
-                  aria-label="Company sections"
-                >
-                  <button
-                    type="button"
-                    className={
-                      activeSection === "procurement"
-                        ? "nova-company-tab active"
-                        : "nova-company-tab"
-                    }
-                    onClick={() => setActiveSection("procurement")}
-                  >
-                    <ShoppingCart size={18} />
-                    {t.procurement}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={
-                      activeSection === "rfq"
-                        ? "nova-company-tab active"
-                        : "nova-company-tab"
-                    }
-                    onClick={() => setActiveSection("rfq")}
-                  >
-                    <FileText size={18} />
-                    {t.rfq}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={
-                      activeSection === "purchaseOrders"
-                        ? "nova-company-tab active"
-                        : "nova-company-tab"
-                    }
-                    onClick={() => setActiveSection("purchaseOrders")}
-                  >
-                    <ShoppingCart size={18} />
-                    {t.purchaseOrders}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={
-                      activeSection === "employees"
-                        ? "nova-company-tab active"
-                        : "nova-company-tab"
-                    }
-                    onClick={() => setActiveSection("employees")}
-                  >
-                    <Users size={18} />
-                    {t.employees}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={
-                      activeSection === "inventory"
-                        ? "nova-company-tab active"
-                        : "nova-company-tab"
-                    }
-                    onClick={() => setActiveSection("inventory")}
-                  >
-                    <Boxes size={18} />
-                    {t.inventory}
-                  </button>
-                </nav>
 
                 {activeSection === "procurement" && (
                   <ProcurementWorkspace
@@ -732,91 +1052,93 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     language={language}
                   />
                 )}
-              </>
-            )}
+              </section>
+            </div>
 
-            <section className="nova-company-panel">
-              <h2>{t.create}</h2>
+            <nav className="nova-mobile-nav" aria-label="Main navigation">
+              {mobileItems.map((item) => {
+                const Icon = item.icon;
+                const isMore = item.id === "more";
+                const active = isMore
+                  ? moreOpen || ["rfq", "purchaseOrders"].includes(activeSection)
+                  : item.id === "home"
+                    ? false
+                    : activeSection === item.id;
 
-              <form onSubmit={handleCreate}>
-                <div className="nova-company-form">
-                  <div className="nova-company-field">
-                    <label htmlFor="nova-company-name">
-                      {t.companyName}
-                    </label>
-
-                    <input
-                      id="nova-company-name"
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      minLength={2}
-                      maxLength={200}
-                      required
-                    />
-                  </div>
-
-                  <div className="nova-company-field">
-                    <label htmlFor="nova-company-legal">
-                      {t.legalName}
-                    </label>
-
-                    <input
-                      id="nova-company-legal"
-                      value={legalName}
-                      onChange={(event) => setLegalName(event.target.value)}
-                      maxLength={250}
-                    />
-                  </div>
-
-                  <div className="nova-company-field">
-                    <label htmlFor="nova-company-country">
-                      {t.country}
-                    </label>
-
-                    <select
-                      id="nova-company-country"
-                      value={country}
-                      onChange={(event) => setCountry(event.target.value)}
-                    >
-                      {t.countries.map(([code, label]) => (
-                        <option key={code} value={code}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="nova-company-field">
-                    <label htmlFor="nova-company-currency">
-                      {t.currency}
-                    </label>
-
-                    <select
-                      id="nova-company-currency"
-                      value={currency}
-                      onChange={(event) => setCurrency(event.target.value)}
-                    >
-                      {currencies.map(([code, label]) => (
-                        <option key={code} value={code}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="nova-company-actions">
+                return (
                   <button
-                    className="nova-company-primary"
-                    type="submit"
-                    disabled={saving}
+                    type="button"
+                    key={item.id}
+                    className={
+                      active ? "nova-mobile-item active" : "nova-mobile-item"
+                    }
+                    onClick={() => {
+                      if (isMore) {
+                        setMoreOpen(true);
+                      } else if (item.id === "home") {
+                        selectSection("procurement");
+                      } else {
+                        selectSection(item.id);
+                      }
+                    }}
                   >
-                    <Plus size={18} />
-                    {saving ? t.saving : t.createButton}
+                    <Icon size={20} />
+                    <span>{item.label}</span>
                   </button>
-                </div>
-              </form>
-            </section>
+                );
+              })}
+            </nav>
+
+            {moreOpen && (
+              <div
+                className="nova-more-overlay"
+                onClick={() => setMoreOpen(false)}
+              >
+                <section
+                  className="nova-more-sheet"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t.more}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="nova-more-heading">
+                    <h3>{t.more}</h3>
+                    <button
+                      type="button"
+                      className="nova-more-close"
+                      onClick={() => setMoreOpen(false)}
+                      aria-label={t.close}
+                    >
+                      <X size={19} />
+                    </button>
+                  </div>
+
+                  <div className="nova-more-grid">
+                    {sections
+                      .filter((section) => !section.mobile)
+                      .map((section) => {
+                        const Icon = section.icon;
+
+                        return (
+                          <button
+                            type="button"
+                            key={section.id}
+                            className={
+                              activeSection === section.id
+                                ? "nova-more-option active"
+                                : "nova-more-option"
+                            }
+                            onClick={() => selectSection(section.id)}
+                          >
+                            <Icon size={20} />
+                            <span>{t[section.label]}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </section>
+              </div>
+            )}
           </>
         )}
       </main>
