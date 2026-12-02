@@ -130,8 +130,6 @@ def clear_primary_contact(
 ) -> None:
     """Lock the supplier and clear its current primary contact."""
 
-    # Lock the parent supplier row first.
-    # Concurrent requests for the same supplier must wait here.
     supplier = db.scalar(
         select(ProcurementSupplier)
         .where(ProcurementSupplier.id == supplier_id)
@@ -567,6 +565,7 @@ def create_purchase_request(
                 purchase_request_id=request.id,
                 item_description=item.item_description,
                 specification=item.specification,
+                category=item.category,
                 quantity=item.quantity,
                 unit=item.unit,
                 estimated_unit_price=item.estimated_unit_price,
