@@ -3,6 +3,7 @@
 
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -16,6 +17,7 @@ from app.procurement.purchase_orders import PurchaseOrderAudit
 from app.security import get_current_user
 
 
+@pytest.fixture
 def purchase_order_client():
     engine = create_engine(
         "sqlite://",
