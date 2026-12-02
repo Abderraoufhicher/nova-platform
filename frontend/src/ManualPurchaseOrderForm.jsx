@@ -1,0 +1,776 @@
+
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Trash2, Save, X } from "lucide-react";
+import { getSuppliers } from "./services/api";
+import { createManualPurchaseOrder } from "./services/manualPurchaseOrders";
+
+const messages = {
+  ar: {
+    title: "إنشاء أمر شراء يدوي",
+    supplier: "المورد",
+    selectSupplier: "اختر المورد",
+    noSuppliers: "لا يوجد موردون نشطون. أضف مورداً أولاً من إدارة المشتريات.",
+    currency: "العملة",
+    paymentTerms: "شروط الدفع",
+    paymentPlaceholder: "مثال: 50% دفعة مقدمة والباقي بعد التسليم",
+    deliveryTerms: "شروط التسليم",
+    deliveryPlaceholder: "مثال: التسليم إلى مستودع الشركة",
+    deliveryDays: "مدة التوريد بالأيام",
+    deliveryLocation: "موقع التسليم",
+    items: "الأصناف والمواد",
+    description: "وصف الصنف",
+    specification: "المواصفات",
+    quantity: "الكمية",
+    unit: "الوحدة",
+    unitPrice: "سعر الوحدة",
+    notes: "ملاحظات",
+    addItem: "إضافة صنف",
+    remove: "حذف",
+    subtotal: "المجموع قبل الضريبة",
+    tax: "الضريبة",
+    discount: "الخصم",
+    total: "الإجمالي النهائي",
+    save: "حفظ كمسودة",
+    cancel: "إلغاء",
+    saving: "جارٍ الحفظ...",
+    required: "يرجى اختيار المورد وإكمال وصف وكمية ووحدة كل صنف.",
+    saved: "تم إنشاء أمر الشراء كمسودة بنجاح.",
+    error: "تعذر إنشاء أمر الشراء.",
+    currencyHint: "تُستخدم هذه العملة لجميع أصناف الأمر.",
+  },
+  fr: {
+    title: "Créer un bon de commande manuel",
+    supplier: "Fournisseur",
+    selectSupplier: "Sélectionner un fournisseur",
+    noSuppliers: "Aucun fournisseur actif. Ajoutez d'abord un fournisseur.",
+    currency: "Devise",
+    paymentTerms: "Conditions de paiement",
+    paymentPlaceholder: "Exemple : 50 % d'avance, solde à la livraison",
+    deliveryTerms: "Conditions de livraison",
+    deliveryPlaceholder: "Exemple : livraison à l'entrepôt",
+    deliveryDays: "Délai de livraison en jours",
+    deliveryLocation: "Lieu de livraison",
+    items: "Articles et matériaux",
+    description: "Description",
+    specification: "Spécifications",
+    quantity: "Quantité",
+    unit: "Unité",
+    unitPrice: "Prix unitaire",
+    notes: "Notes",
+    addItem: "Ajouter un article",
+    remove: "Supprimer",
+    subtotal: "Sous-total",
+    tax: "Taxe",
+    discount: "Remise",
+    total: "Total final",
+    save: "Enregistrer comme brouillon",
+    cancel: "Annuler",
+    saving: "Enregistrement...",
+    required: "Sélectionnez un fournisseur et complétez chaque article.",
+    saved: "Bon de commande créé comme brouillon.",
+    error: "Impossible de créer le bon de commande.",
+    currencyHint: "Cette devise sera utilisée pour tous les articles.",
+  },
+  en: {
+    title: "Create Manual Purchase Order",
+    supplier: "Supplier",
+    selectSupplier: "Select supplier",
+    noSuppliers: "No active suppliers. Add a supplier first.",
+    currency: "Currency",
+    paymentTerms: "Payment terms",
+    paymentPlaceholder: "Example: 50% advance and balance upon delivery",
+    deliveryTerms: "Delivery terms",
+    deliveryPlaceholder: "Example: Deliver to company warehouse",
+    deliveryDays: "Delivery lead time in days",
+    deliveryLocation: "Delivery location",
+    items: "Items and materials",
+    description: "Item description",
+    specification: "Specification",
+    quantity: "Quantity",
+    unit: "Unit",
+    unitPrice: "Unit price",
+    notes: "Notes",
+    addItem: "Add item",
+    remove: "Remove",
+    subtotal: "Subtotal",
+    tax: "Tax",
+    discount: "Discount",
+    total: "Grand total",
+    save: "Save as draft",
+    cancel: "Cancel",
+    saving: "Saving...",
+    required: "Select a supplier and complete each item description, quantity and unit.",
+    saved: "Purchase order created successfully as a draft.",
+    error: "Could not create the purchase order.",
+    currencyHint: "This currency will be used for all order items.",
+  },
+};
+
+const blankItem = () => ({
+  item_description: "",
+  specification: "",
+  quantity: "1",
+  unit: "pcs",
+  unit_price: "0",
+  notes: "",
+});
+
+const currencies = [
+  "AED", "DZD", "SAR", "QAR", "OMR", "KWD",
+  "BHD", "EGP", "EUR", "GBP", "USD",
+];
+
+function formatMoney(value, currency) {
+  const amount = Number(value || 0);
+
+  return `${amount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${currency}`;
+}
+
+export default function ManualPurchaseOrderForm({
+  company,
+  language = "ar",
+  onCreated,
+  onCancel,
+}) {
+  const t = messages[language] || messages.ar;
+  const rtl = language === "ar";
+
+  const [suppliers, setSuppliers] = useState([]);
+  const [supplierId, setSupplierId] = useState("");
+  const [currency, setCurrency] = useState(
+    company?.currency || "AED"
+  );
+  const [paymentTerms, setPaymentTerms] = useState("");
+  const [deliveryTerms, setDeliveryTerms] = useState("");
+  const [deliveryDays, setDeliveryDays] = useState("");
+  const [deliveryLocation, setDeliveryLocation] = useState("");
+  const [items, setItems] = useState([blankItem()]);
+  const [taxAmount, setTaxAmount] = useState("0");
+  const [discountAmount, setDiscountAmount] = useState("0");
+  const [loadingSuppliers, setLoadingSuppliers] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSuppliers() {
+      setLoadingSuppliers(true);
+
+      try {
+        const result = await getSuppliers(company.id);
+
+        if (active) {
+          const activeSuppliers = Array.isArray(result)
+            ? result.filter((supplier) => supplier.is_active !== false)
+            : [];
+
+          setSuppliers(activeSuppliers);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || t.error);
+        }
+      } finally {
+        if (active) setLoadingSuppliers(false);
+      }
+    }
+
+    if (company?.id) loadSuppliers();
+
+    return () => {
+      active = false;
+    };
+  }, [company?.id]);
+
+  const subtotal = useMemo(
+    () =>
+      items.reduce(
+        (sum, item) =>
+          sum +
+          (Number(item.quantity) || 0) *
+            (Number(item.unit_price) || 0),
+        0
+      ),
+    [items]
+  );
+
+  const tax = Math.max(0, Number(taxAmount) || 0);
+  const discount = Math.max(0, Number(discountAmount) || 0);
+  const total = subtotal + tax - discount;
+
+  function updateItem(index, field, value) {
+    setItems((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? { ...item, [field]: value }
+          : item
+      )
+    );
+  }
+
+  function addItem() {
+    setItems((current) => [...current, blankItem()]);
+  }
+
+  function removeItem(index) {
+    setItems((current) =>
+      current.length === 1
+        ? current
+        : current.filter((_, itemIndex) => itemIndex !== index)
+    );
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    const validItems =
+      items.length > 0 &&
+      items.every(
+        (item) =>
+          item.item_description.trim().length >= 2 &&
+          item.unit.trim().length >= 1 &&
+          Number(item.quantity) > 0 &&
+          Number(item.unit_price) >= 0
+      );
+
+    if (!supplierId || !validItems) {
+      setError(t.required);
+      return;
+    }
+
+    if (discount > subtotal + tax) {
+      setError(
+        language === "ar"
+          ? "لا يمكن أن يتجاوز الخصم مجموع الأصناف والضريبة."
+          : language === "fr"
+            ? "La remise ne peut pas dépasser le sous-total et la taxe."
+            : "Discount cannot exceed subtotal plus tax."
+      );
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const created = await createManualPurchaseOrder(
+        company.id,
+        {
+          supplier_id: supplierId,
+          currency,
+          tax_amount: tax,
+          discount_amount: discount,
+          payment_terms: paymentTerms,
+          delivery_terms: deliveryTerms,
+          delivery_days: deliveryDays,
+          delivery_location: deliveryLocation,
+          items: items.map((item) => ({
+            ...item,
+            quantity: Number(item.quantity),
+            unit_price: Number(item.unit_price),
+          })),
+        }
+      );
+
+      setNotice(t.saved);
+
+      if (onCreated) {
+        await onCreated(created);
+      }
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const styles = `
+    .nova-manual-po {
+      margin: 18px 0;
+      padding: 20px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.25));
+      border-radius: 16px;
+      background: var(--card-bg, rgba(120,120,140,.05));
+      color: var(--text-primary, inherit);
+    }
+
+    .nova-manual-po h2 {
+      margin: 0 0 18px;
+      font-size: 20px;
+    }
+
+    .nova-manual-po h3 {
+      margin: 20px 0 12px;
+      font-size: 16px;
+    }
+
+    .nova-manual-po-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px;
+    }
+
+    .nova-manual-po-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .nova-manual-po-field.full {
+      grid-column: 1 / -1;
+    }
+
+    .nova-manual-po label {
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .nova-manual-po input,
+    .nova-manual-po select,
+    .nova-manual-po textarea {
+      width: 100%;
+      min-height: 42px;
+      box-sizing: border-box;
+      padding: 9px 11px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.3));
+      border-radius: 9px;
+      background: var(--input-bg, transparent);
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .nova-manual-po textarea {
+      min-height: 65px;
+      resize: vertical;
+    }
+
+    .nova-manual-po-item {
+      margin: 13px 0;
+      padding: 14px;
+      border: 1px dashed var(--border-color, rgba(130,130,150,.35));
+      border-radius: 12px;
+    }
+
+    .nova-manual-po-item-head,
+    .nova-manual-po-actions,
+    .nova-manual-po-total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nova-manual-po-item-head {
+      margin-bottom: 12px;
+      font-weight: 750;
+    }
+
+    .nova-manual-po-item-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    .nova-manual-po-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 14px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.3));
+      border-radius: 9px;
+      background: var(--card-bg, rgba(120,120,140,.08));
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .nova-manual-po-btn.primary {
+      background: #6752d5;
+      color: white;
+      border-color: #6752d5;
+    }
+
+    .nova-manual-po-btn.danger {
+      color: #df6b6b;
+    }
+
+    .nova-manual-po-btn:disabled {
+      opacity: .55;
+      cursor: wait;
+    }
+
+    .nova-manual-po-totals {
+      max-width: 420px;
+      margin: 20px 0 0 auto;
+      padding: 14px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.2));
+      border-radius: 12px;
+    }
+
+    .nova-manual-po-total-row {
+      padding: 7px 0;
+      font-size: 13px;
+    }
+
+    .nova-manual-po-total-row.final {
+      margin-top: 7px;
+      padding-top: 13px;
+      border-top: 1px solid var(--border-color, rgba(130,130,150,.3));
+      font-size: 18px;
+      font-weight: 850;
+    }
+
+    .nova-manual-po-alert {
+      margin: 12px 0;
+      padding: 11px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .nova-manual-po-alert.error {
+      color: #df6b6b;
+      background: rgba(220,65,65,.1);
+    }
+
+    .nova-manual-po-alert.success {
+      color: #31ae7b;
+      background: rgba(35,165,110,.1);
+    }
+
+    .nova-manual-po-hint {
+      font-size: 11px;
+      opacity: .7;
+      line-height: 1.5;
+    }
+
+    @media(max-width:720px) {
+      .nova-manual-po-grid,
+      .nova-manual-po-item-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .nova-manual-po-field.full {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media(max-width:460px) {
+      .nova-manual-po-grid,
+      .nova-manual-po-item-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .nova-manual-po-field.full {
+        grid-column: auto;
+      }
+    }
+  `;
+
+  return (
+    <>
+      <style>{styles}</style>
+
+      <form
+        className="nova-manual-po"
+        dir={rtl ? "rtl" : "ltr"}
+        onSubmit={submit}
+      >
+        <h2>{t.title}</h2>
+
+        {error && (
+          <div className="nova-manual-po-alert error">
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="nova-manual-po-alert success">
+            {notice}
+          </div>
+        )}
+
+        <div className="nova-manual-po-grid">
+          <div className="nova-manual-po-field">
+            <label>{t.supplier} *</label>
+            <select
+              value={supplierId}
+              onChange={(event) => setSupplierId(event.target.value)}
+              required
+              disabled={loadingSuppliers}
+            >
+              <option value="">
+                {loadingSuppliers ? "..." : t.selectSupplier}
+              </option>
+
+              {suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
+            </select>
+
+            {!loadingSuppliers && suppliers.length === 0 && (
+              <span className="nova-manual-po-hint">
+                {t.noSuppliers}
+              </span>
+            )}
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.currency}</label>
+            <select
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+            >
+              {currencies.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <span className="nova-manual-po-hint">
+              {t.currencyHint}
+            </span>
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.paymentTerms}</label>
+            <textarea
+              value={paymentTerms}
+              onChange={(event) => setPaymentTerms(event.target.value)}
+              placeholder={t.paymentPlaceholder}
+              maxLength={4000}
+            />
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.deliveryTerms}</label>
+            <textarea
+              value={deliveryTerms}
+              onChange={(event) => setDeliveryTerms(event.target.value)}
+              placeholder={t.deliveryPlaceholder}
+              maxLength={4000}
+            />
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.deliveryDays}</label>
+            <input
+              type="number"
+              min="0"
+              max="36500"
+              step="1"
+              value={deliveryDays}
+              onChange={(event) => setDeliveryDays(event.target.value)}
+            />
+          </div>
+
+          <div className="nova-manual-po-field">
+            <label>{t.deliveryLocation}</label>
+            <input
+              value={deliveryLocation}
+              onChange={(event) => setDeliveryLocation(event.target.value)}
+              maxLength={2000}
+            />
+          </div>
+        </div>
+
+        <h3>{t.items}</h3>
+
+        {items.map((item, index) => (
+          <section className="nova-manual-po-item" key={index}>
+            <div className="nova-manual-po-item-head">
+              <span>
+                {t.items} #{index + 1}
+              </span>
+
+              <button
+                type="button"
+                className="nova-manual-po-btn danger"
+                onClick={() => removeItem(index)}
+                disabled={items.length === 1}
+              >
+                <Trash2 size={14} />
+                {t.remove}
+              </button>
+            </div>
+
+            <div className="nova-manual-po-item-grid">
+              <div className="nova-manual-po-field">
+                <label>{t.description} *</label>
+                <input
+                  value={item.item_description}
+                  onChange={(event) =>
+                    updateItem(index, "item_description", event.target.value)
+                  }
+                  minLength={2}
+                  maxLength={2000}
+                  required
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.specification}</label>
+                <input
+                  value={item.specification}
+                  onChange={(event) =>
+                    updateItem(index, "specification", event.target.value)
+                  }
+                  maxLength={2000}
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.quantity} *</label>
+                <input
+                  type="number"
+                  min="0.0001"
+                  step="0.0001"
+                  value={item.quantity}
+                  onChange={(event) =>
+                    updateItem(index, "quantity", event.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.unit} *</label>
+                <input
+                  value={item.unit}
+                  onChange={(event) =>
+                    updateItem(index, "unit", event.target.value)
+                  }
+                  maxLength={30}
+                  required
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.unitPrice} *</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.0001"
+                  value={item.unit_price}
+                  onChange={(event) =>
+                    updateItem(index, "unit_price", event.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="nova-manual-po-field">
+                <label>{t.notes}</label>
+                <input
+                  value={item.notes}
+                  onChange={(event) =>
+                    updateItem(index, "notes", event.target.value)
+                  }
+                  maxLength={2000}
+                />
+              </div>
+            </div>
+
+            <div className="nova-manual-po-total-row">
+              <span>{t.unitPrice}</span>
+              <strong>
+                {formatMoney(
+                  Number(item.quantity || 0) *
+                    Number(item.unit_price || 0),
+                  currency
+                )}
+              </strong>
+            </div>
+          </section>
+        ))}
+
+        <button
+          type="button"
+          className="nova-manual-po-btn"
+          onClick={addItem}
+        >
+          <Plus size={15} />
+          {t.addItem}
+        </button>
+
+        <div className="nova-manual-po-totals">
+          <div className="nova-manual-po-total-row">
+            <span>{t.subtotal}</span>
+            <strong>{formatMoney(subtotal, currency)}</strong>
+          </div>
+
+          <div className="nova-manual-po-total-row">
+            <label htmlFor="manual-po-tax">{t.tax}</label>
+            <input
+              id="manual-po-tax"
+              type="number"
+              min="0"
+              step="0.0001"
+              value={taxAmount}
+              onChange={(event) => setTaxAmount(event.target.value)}
+            />
+          </div>
+
+          <div className="nova-manual-po-total-row">
+            <label htmlFor="manual-po-discount">{t.discount}</label>
+            <input
+              id="manual-po-discount"
+              type="number"
+              min="0"
+              step="0.0001"
+              value={discountAmount}
+              onChange={(event) => setDiscountAmount(event.target.value)}
+            />
+          </div>
+
+          <div className="nova-manual-po-total-row final">
+            <span>{t.total}</span>
+            <strong>{formatMoney(total, currency)}</strong>
+          </div>
+        </div>
+
+        <div className="nova-manual-po-actions" style={{ marginTop: 20 }}>
+          {onCancel && (
+            <button
+              type="button"
+              className="nova-manual-po-btn"
+              onClick={onCancel}
+              disabled={saving}
+            >
+              <X size={15} />
+              {t.cancel}
+            </button>
+          )}
+
+          <button
+            type="submit"
+            className="nova-manual-po-btn primary"
+            disabled={
+              saving ||
+              loadingSuppliers ||
+              suppliers.length === 0 ||
+              total < 0
+            }
+          >
+            <Save size={15} />
+            {saving ? t.saving : t.save}
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
