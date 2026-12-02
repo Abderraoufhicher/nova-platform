@@ -11,6 +11,9 @@ from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
 from app.procurement.awards import router as awards_router
 from app.procurement.purchase_orders import router as purchase_orders_router
+from app.procurement.manual_purchase_orders import (
+    router as manual_purchase_orders_router,
+)
 from app.procurement.inventory import router as inventory_router
 
 from app.config import settings
@@ -49,11 +52,13 @@ app.include_router(quotations_router)
 app.include_router(inventory_router)
 
 # Supplier award decisions and approval workflow
-# The awards router has no internal prefix, so /procurement is added here.
 app.include_router(awards_router, prefix="/procurement")
 
-# Purchase orders
+# Purchase orders generated from approved awards
 app.include_router(purchase_orders_router)
+
+# Manual purchase orders independent from RFQ and awards
+app.include_router(manual_purchase_orders_router)
 
 
 app.add_middleware(
