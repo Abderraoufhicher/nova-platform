@@ -72,6 +72,9 @@ class CompanyMembership(Base):
     role: Mapped[str] = mapped_column(
         String(40), default="procurement_user", nullable=False
     )
+    can_approve_awards: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
