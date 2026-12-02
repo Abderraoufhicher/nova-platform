@@ -731,8 +731,25 @@ function App() {
                   )}
 
                   {mode === "login" && (
-                    <div className="forgot-row">
-                      <button type="button" onClick={() => changeMode("forgot")}>
+                    <div
+                      className="forgot-row"
+                      style={{
+                        justifyContent: "space-between",
+                        gap: "12px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => changeMode("resend")}
+                      >
+                        {t.resend}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => changeMode("forgot")}
+                      >
                         {t.forgot}
                       </button>
                     </div>
