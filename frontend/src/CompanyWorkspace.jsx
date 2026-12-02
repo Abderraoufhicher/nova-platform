@@ -12,11 +12,12 @@ import {
 
 import { getCompanies, createCompany } from "./services/api";
 import ProcurementWorkspace from "./ProcurementWorkspace";
+import RFQWorkspace from "./RFQWorkspace";
 
 const translations = {
   ar: {
     title: "مساحة الشركة",
-    subtitle: "مساحة عمل موحدة لإدارة عمليات شركتك.",
+    subtitle: "مساحة موحدة لإدارة عمليات شركتك.",
     create: "إنشاء شركة جديدة",
     companyName: "اسم الشركة",
     legalName: "الاسم القانوني (اختياري)",
@@ -34,7 +35,7 @@ const translations = {
     success: "تم إنشاء الشركة بنجاح.",
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
     welcome: "مرحباً بك في مساحة شركتك",
-    workspaceHint: "أدر الموردين وطلبات الشراء من مكان واحد.",
+    workspaceHint: "أدر الموردين وطلبات الشراء وعروض الأسعار من مكان واحد.",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -52,7 +53,7 @@ const translations = {
   },
   fr: {
     title: "Espace entreprise",
-    subtitle: "Un espace de travail unique pour gérer votre entreprise.",
+    subtitle: "Un espace unique pour gérer votre entreprise.",
     create: "Créer une entreprise",
     companyName: "Nom de l'entreprise",
     legalName: "Raison sociale (facultatif)",
@@ -70,7 +71,7 @@ const translations = {
     success: "Entreprise créée avec succès.",
     error: "Impossible de terminer l'opération. Réessayez.",
     welcome: "Bienvenue dans votre espace entreprise",
-    workspaceHint: "Gérez les fournisseurs et les demandes d'achat au même endroit.",
+    workspaceHint: "Gérez les fournisseurs, les achats et les demandes de prix.",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -98,7 +99,7 @@ const translations = {
     loading: "Loading companies...",
     saving: "Creating company...",
     empty: "No company is linked to your account yet.",
-    emptyHint: "Create your workspace to start managing procurement and suppliers.",
+    emptyHint: "Create your workspace to manage procurement and suppliers.",
     choose: "Select company",
     selected: "Current company",
     refresh: "Refresh",
@@ -106,7 +107,7 @@ const translations = {
     success: "Company created successfully.",
     error: "The operation could not be completed. Please try again.",
     welcome: "Welcome to your company workspace",
-    workspaceHint: "Manage suppliers and purchase requests in one place.",
+    workspaceHint: "Manage suppliers, purchase requests and RFQs in one place.",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -278,7 +279,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
     .nova-company p {
       line-height: 1.7;
       opacity: .75;
-      margin: 0;
+      margin: 0 0 5px;
     }
 
     .nova-company-panel {
@@ -573,6 +574,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 </section>
 
                 <ProcurementWorkspace
+                  company={selectedCompany}
+                  language={language}
+                />
+
+                <RFQWorkspace
                   company={selectedCompany}
                   language={language}
                 />
