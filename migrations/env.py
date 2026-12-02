@@ -1,3 +1,4 @@
+
 """Alembic environment for NOVA database migrations."""
 
 from logging.config import fileConfig
@@ -6,7 +7,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from app.config import settings
-from app.db import Base
+from app.db import Base, database_url
 
 # Import all models so SQLAlchemy registers every table.
 from app import models as legacy_models  # noqa: F401
@@ -27,7 +28,7 @@ def run_migrations_offline() -> None:
     """Run migrations without creating a database connection."""
 
     context.configure(
-        url=settings.database_url,
+        url=database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -42,7 +43,7 @@ def run_migrations_online() -> None:
     """Run migrations using a live database connection."""
 
     connectable = create_engine(
-        settings.database_url,
+        database_url,
         poolclass=pool.NullPool,
     )
 
