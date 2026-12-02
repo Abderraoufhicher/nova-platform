@@ -23,6 +23,7 @@ import {
 
 import QuotationsWorkspace from "./QuotationsWorkspace";
 import AwardWorkspace from "./AwardWorkspace";
+import PurchaseOrdersWorkspace from "./PurchaseOrdersWorkspace";
 
 const translations = {
   ar: {
@@ -903,6 +904,12 @@ export default function RFQWorkspace({
                   company={company}
                   rfq={rfq}
                   suppliers={suppliers}
+                  language={language}
+                />
+
+                <PurchaseOrdersWorkspace
+                  company={company}
+                  rfq={rfq}
                   language={language}
                 />
               </>
