@@ -108,3 +108,17 @@ export function getInventoryMovements(
 export function receivePurchaseOrder(companyId, payload) {
   return post(`${base(companyId)}/receipts`, payload);
 }
+
+export function issueInventoryStock(companyId, payload) {
+  return post(
+    `${base(companyId)}/issues`,
+    payload
+  );
+}
+
+export function transferInventoryStock(companyId, payload) {
+  return post(
+    `${base(companyId)}/transfers`,
+    payload
+  );
+}
