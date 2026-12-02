@@ -54,8 +54,8 @@ def test_email_auth_migration_preserves_existing_users(
         # Mark the existing database as being at the known baseline.
         command.stamp(config, BASE_REVISION)
 
-        # Apply the email authentication migration.
-        command.upgrade(config, "head")
+        # Apply only the email authentication migration.
+        command.upgrade(config, EMAIL_AUTH_REVISION)
 
         inspector = inspect(engine)
 
