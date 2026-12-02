@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
@@ -195,7 +194,7 @@ const words = {
     loading: "Loading data...",
     saving: "Saving...",
     successWarehouse: "Warehouse created successfully.",
-    successItem: "Item created successfully.",
+    successItem: "Inventory item created successfully.",
     successReceipt: "Receipt posted and stock updated.",
     error: "The operation could not be completed.",
     required: "Please complete the required fields.",
@@ -593,8 +592,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {section === "overview" && (
               <>
                 <div className="inv-stats">
-                  <div className="inv-stat"><span>{t.totalItems}</span><strong>{items.length}</strong></div>
-                  <div className="inv-stat"><span>{t.totalWarehouses}</span><strong>{warehouses.length}</strong></div>
+                  <div className="inv-stat">
+                    <span>{t.totalItems}</span>
+                    <strong>{items.length}</strong>
+                  </div>
+                  <div className="inv-stat">
+                    <span>{t.totalWarehouses}</span>
+                    <strong>{warehouses.length}</strong>
+                  </div>
                   <div className="inv-stat">
                     <span>{t.stockStatus}</span>
                     <strong>{balances.filter((row) => row.below_minimum).length}</strong>
@@ -605,10 +610,15 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 <div className="inv-panel">
                   <div className="inv-head">
                     <h2>{t.overview}</h2>
-                    <select value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
+                    <select
+                      value={warehouseFilter}
+                      onChange={(e) => setWarehouseFilter(e.target.value)}
+                    >
                       <option value="">{t.allWarehouses}</option>
                       {warehouses.map((warehouse) => (
-                        <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.name}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -618,10 +628,16 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                   ) : (
                     <div className="inv-table-wrap">
                       <table>
-                        <thead><tr>
-                          <th>{t.sku}</th><th>{t.itemName}</th><th>{t.warehouse}</th>
-                          <th>{t.available}</th><th>{t.minimum}</th><th>{t.stockStatus}</th>
-                        </tr></thead>
+                        <thead>
+                          <tr>
+                            <th>{t.sku}</th>
+                            <th>{t.itemName}</th>
+                            <th>{t.warehouse}</th>
+                            <th>{t.available}</th>
+                            <th>{t.minimum}</th>
+                            <th>{t.stockStatus}</th>
+                          </tr>
+                        </thead>
                         <tbody>
                           {balances.map((row) => (
                             <tr key={`${row.warehouse_id}-${row.item_id}`}>
@@ -629,7 +645,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>{row.item_name}</td>
                               <td>{row.warehouse_name}</td>
                               <td>{Number(row.quantity).toLocaleString()}</td>
-                              <td>{Number(row.minimum_stock).toLocaleString()} {row.unit}</td>
+                              <td>
+                                {Number(row.minimum_stock).toLocaleString()} {row.unit}
+                              </td>
                               <td className={row.below_minimum ? "inv-low" : "inv-ok"}>
                                 {row.below_minimum ? t.below : t.normal}
                               </td>
@@ -647,7 +665,10 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.warehouses}</h2>
-                  <button className="inv-btn inv-primary" onClick={() => setShowWarehouseForm((v) => !v)}>
+                  <button
+                    className="inv-btn inv-primary"
+                    onClick={() => setShowWarehouseForm((v) => !v)}
+                  >
                     <Plus size={16} /> {t.addWarehouse}
                   </button>
                 </div>
@@ -657,39 +678,92 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <div className="inv-form">
                       <div className="inv-field">
                         <label>{t.warehouseCode}</label>
-                        <input required maxLength={60} value={warehouseForm.warehouse_code}
-                          onChange={(e) => setWarehouseForm({ ...warehouseForm, warehouse_code: e.target.value })} />
+                        <input
+                          required
+                          maxLength={60}
+                          value={warehouseForm.warehouse_code}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              warehouse_code: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.warehouseName}</label>
-                        <input required minLength={2} maxLength={200} value={warehouseForm.name}
-                          onChange={(e) => setWarehouseForm({ ...warehouseForm, name: e.target.value })} />
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={200}
+                          value={warehouseForm.name}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              name: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.location}</label>
-                        <input value={warehouseForm.location}
-                          onChange={(e) => setWarehouseForm({ ...warehouseForm, location: e.target.value })} />
+                        <input
+                          value={warehouseForm.location}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              location: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.description}</label>
-                        <input value={warehouseForm.description}
-                          onChange={(e) => setWarehouseForm({ ...warehouseForm, description: e.target.value })} />
+                        <input
+                          value={warehouseForm.description}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              description: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                     </div>
                     <div className="inv-actions">
-                      <button className="inv-btn inv-primary" disabled={saving}>{saving ? t.saving : t.save}</button>
-                      <button type="button" className="inv-btn" onClick={() => setShowWarehouseForm(false)}>{t.cancel}</button>
+                      <button className="inv-btn inv-primary" disabled={saving}>
+                        {saving ? t.saving : t.save}
+                      </button>
+                      <button
+                        type="button"
+                        className="inv-btn"
+                        onClick={() => setShowWarehouseForm(false)}
+                      >
+                        {t.cancel}
+                      </button>
                     </div>
                   </form>
                 )}
 
-                {warehouses.length === 0 ? <div className="inv-empty">{t.noWarehouses}</div> : (
+                {warehouses.length === 0 ? (
+                  <div className="inv-empty">{t.noWarehouses}</div>
+                ) : (
                   <div className="inv-table-wrap">
                     <table>
-                      <thead><tr><th>{t.warehouseCode}</th><th>{t.warehouseName}</th><th>{t.location}</th></tr></thead>
+                      <thead>
+                        <tr>
+                          <th>{t.warehouseCode}</th>
+                          <th>{t.warehouseName}</th>
+                          <th>{t.location}</th>
+                        </tr>
+                      </thead>
                       <tbody>
                         {warehouses.map((w) => (
-                          <tr key={w.id}><td>{w.warehouse_code}</td><td>{w.name}</td><td>{w.location || "—"}</td></tr>
+                          <tr key={w.id}>
+                            <td>{w.warehouse_code}</td>
+                            <td>{w.name}</td>
+                            <td>{w.location || "—"}</td>
+                          </tr>
                         ))}
                       </tbody>
                     </table>
@@ -702,7 +776,10 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.items}</h2>
-                  <button className="inv-btn inv-primary" onClick={() => setShowItemForm((v) => !v)}>
+                  <button
+                    className="inv-btn inv-primary"
+                    onClick={() => setShowItemForm((v) => !v)}
+                  >
                     <Plus size={16} /> {t.addItem}
                   </button>
                 </div>
@@ -712,56 +789,125 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <div className="inv-form">
                       <div className="inv-field">
                         <label>{t.sku}</label>
-                        <input required maxLength={80} value={itemForm.sku}
-                          onChange={(e) => setItemForm({ ...itemForm, sku: e.target.value })} />
+                        <input
+                          required
+                          maxLength={80}
+                          value={itemForm.sku}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, sku: e.target.value })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.itemName}</label>
-                        <input required minLength={2} maxLength={250} value={itemForm.name}
-                          onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} />
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={250}
+                          value={itemForm.name}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, name: e.target.value })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.category}</label>
-                        <input value={itemForm.category}
-                          onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })} />
+                        <input
+                          value={itemForm.category}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, category: e.target.value })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.unit}</label>
-                        <input required maxLength={30} placeholder="pcs, kg, m, ton..." value={itemForm.unit}
-                          onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })} />
+                        <input
+                          required
+                          maxLength={30}
+                          placeholder="pcs, kg, m, ton..."
+                          value={itemForm.unit}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, unit: e.target.value })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.minimum}</label>
-                        <input type="number" min="0" step="0.0001" value={itemForm.minimum_stock}
-                          onChange={(e) => setItemForm({ ...itemForm, minimum_stock: e.target.value })} />
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.0001"
+                          value={itemForm.minimum_stock}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              minimum_stock: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                       <div className="inv-field">
                         <label>{t.specification}</label>
-                        <input value={itemForm.specification}
-                          onChange={(e) => setItemForm({ ...itemForm, specification: e.target.value })} />
+                        <input
+                          value={itemForm.specification}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              specification: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                       <div className="inv-field full">
                         <label>{t.description}</label>
-                        <textarea value={itemForm.description}
-                          onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })} />
+                        <textarea
+                          value={itemForm.description}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              description: e.target.value,
+                            })
+                          }
+                        />
                       </div>
                     </div>
                     <div className="inv-actions">
-                      <button className="inv-btn inv-primary" disabled={saving}>{saving ? t.saving : t.save}</button>
-                      <button type="button" className="inv-btn" onClick={() => setShowItemForm(false)}>{t.cancel}</button>
+                      <button className="inv-btn inv-primary" disabled={saving}>
+                        {saving ? t.saving : t.save}
+                      </button>
+                      <button
+                        type="button"
+                        className="inv-btn"
+                        onClick={() => setShowItemForm(false)}
+                      >
+                        {t.cancel}
+                      </button>
                     </div>
                   </form>
                 )}
 
-                {items.length === 0 ? <div className="inv-empty">{t.noItems}</div> : (
+                {items.length === 0 ? (
+                  <div className="inv-empty">{t.noItems}</div>
+                ) : (
                   <div className="inv-table-wrap">
                     <table>
-                      <thead><tr><th>{t.sku}</th><th>{t.itemName}</th><th>{t.category}</th><th>{t.unit}</th><th>{t.minimum}</th></tr></thead>
+                      <thead>
+                        <tr>
+                          <th>{t.sku}</th>
+                          <th>{t.itemName}</th>
+                          <th>{t.category}</th>
+                          <th>{t.unit}</th>
+                          <th>{t.minimum}</th>
+                        </tr>
+                      </thead>
                       <tbody>
                         {items.map((item) => (
                           <tr key={item.id}>
-                            <td>{item.sku}</td><td>{item.name}</td><td>{item.category || "—"}</td>
-                            <td>{item.unit}</td><td>{Number(item.minimum_stock).toLocaleString()}</td>
+                            <td>{item.sku}</td>
+                            <td>{item.name}</td>
+                            <td>{item.category || "—"}</td>
+                            <td>{item.unit}</td>
+                            <td>{Number(item.minimum_stock).toLocaleString()}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -773,18 +919,27 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
             {section === "receiving" && (
               <div className="inv-panel">
-                <div className="inv-head"><h2>{t.receipt}</h2></div>
+                <div className="inv-head">
+                  <h2>{t.receipt}</h2>
+                </div>
+
                 {warehouses.length === 0 || items.length === 0 ? (
-                  <div className="inv-empty">{warehouses.length === 0 ? t.noWarehouses : t.noItems}</div>
+                  <div className="inv-empty">
+                    {warehouses.length === 0 ? t.noWarehouses : t.noItems}
+                  </div>
                 ) : issuedOrders.length === 0 ? (
                   <div className="inv-empty">{t.noOrders}</div>
                 ) : (
                   <form onSubmit={handleReceipt}>
                     <p>{t.receiptHelp}</p>
+
                     <div className="inv-form" style={{ marginTop: 14 }}>
                       <div className="inv-field">
                         <label>{t.purchaseOrder}</label>
-                        <select value={selectedOrder} onChange={(e) => setSelectedOrder(e.target.value)}>
+                        <select
+                          value={selectedOrder}
+                          onChange={(e) => setSelectedOrder(e.target.value)}
+                        >
                           <option value="">{t.selectOrder}</option>
                           {issuedOrders.map((order) => (
                             <option key={order.id} value={order.id}>
@@ -793,56 +948,105 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           ))}
                         </select>
                       </div>
+
                       <div className="inv-field">
                         <label>{t.warehouse}</label>
-                        <select value={receiptWarehouse} onChange={(e) => setReceiptWarehouse(e.target.value)}>
+                        <select
+                          value={receiptWarehouse}
+                          onChange={(e) => setReceiptWarehouse(e.target.value)}
+                        >
                           <option value="">{t.selectWarehouse}</option>
-                          {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                          {warehouses.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
+
                       <div className="inv-field">
                         <label>{t.receiptNumber}</label>
-                        <input required value={receiptNumber} onChange={(e) => setReceiptNumber(e.target.value)} />
+                        <input
+                          required
+                          value={receiptNumber}
+                          onChange={(e) => setReceiptNumber(e.target.value)}
+                        />
                       </div>
+
                       <div className="inv-field">
                         <label>{t.deliveryNote}</label>
-                        <input value={deliveryNote} onChange={(e) => setDeliveryNote(e.target.value)} />
+                        <input
+                          value={deliveryNote}
+                          onChange={(e) => setDeliveryNote(e.target.value)}
+                        />
                       </div>
+
                       <div className="inv-field full">
                         <label>{t.notes}</label>
-                        <textarea value={receiptNotes} onChange={(e) => setReceiptNotes(e.target.value)} />
+                        <textarea
+                          value={receiptNotes}
+                          onChange={(e) => setReceiptNotes(e.target.value)}
+                        />
                       </div>
                     </div>
 
                     {currentOrder?.items?.map((line) => {
                       const state = receiptLines[line.id] || {};
+
                       return (
                         <div className="inv-line" key={line.id}>
                           <strong>{line.item_description}</strong>
-                          <p>{t.ordered}: {Number(line.quantity).toLocaleString()} {line.unit}</p>
+                          <p>
+                            {t.ordered}: {Number(line.quantity).toLocaleString()} {line.unit}
+                          </p>
+
                           <div className="inv-form" style={{ marginTop: 10 }}>
                             <div className="inv-field">
                               <label>{t.inventoryItem}</label>
-                              <select required={Number(state.quantity) > 0} value={state.item_id || ""}
-                                onChange={(e) => updateReceiptLine(line.id, "item_id", e.target.value)}>
+                              <select
+                                required={Number(state.quantity) > 0}
+                                value={state.item_id || ""}
+                                onChange={(e) =>
+                                  updateReceiptLine(line.id, "item_id", e.target.value)
+                                }
+                              >
                                 <option value="">{t.selectItem}</option>
-                                {items.filter((item) =>
-                                  item.unit.trim().toLowerCase() === line.unit.trim().toLowerCase()
-                                ).map((item) => (
-                                  <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>
-                                ))}
+                                {items
+                                  .filter(
+                                    (item) =>
+                                      item.unit.trim().toLowerCase() ===
+                                      line.unit.trim().toLowerCase()
+                                  )
+                                  .map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                      {item.sku} — {item.name}
+                                    </option>
+                                  ))}
                               </select>
                             </div>
+
                             <div className="inv-field">
                               <label>{t.receiveNow}</label>
-                              <input type="number" min="0" max={Number(line.quantity)} step="0.0001"
+                              <input
+                                type="number"
+                                min="0"
+                                max={Number(line.quantity)}
+                                step="0.0001"
                                 value={state.quantity || ""}
-                                onChange={(e) => updateReceiptLine(line.id, "quantity", e.target.value)} />
+                                onChange={(e) =>
+                                  updateReceiptLine(line.id, "quantity", e.target.value)
+                                }
+                              />
                             </div>
+
                             <div className="inv-field full">
                               <label>{t.notes}</label>
-                              <input value={state.notes || ""}
-                                onChange={(e) => updateReceiptLine(line.id, "notes", e.target.value)} />
+                              <input
+                                value={state.notes || ""}
+                                onChange={(e) =>
+                                  updateReceiptLine(line.id, "notes", e.target.value)
+                                }
+                              />
                             </div>
                           </div>
                         </div>
@@ -850,7 +1054,10 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     })}
 
                     <div className="inv-actions">
-                      <button className="inv-btn inv-primary" disabled={saving || !currentOrder}>
+                      <button
+                        className="inv-btn inv-primary"
+                        disabled={saving || !currentOrder}
+                      >
                         {saving ? t.saving : t.submitReceipt}
                       </button>
                     </div>
@@ -884,29 +1091,51 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.movements}</h2>
-                  <select value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
+                  <select
+                    value={warehouseFilter}
+                    onChange={(e) => setWarehouseFilter(e.target.value)}
+                  >
                     <option value="">{t.allWarehouses}</option>
-                    {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                {movements.length === 0 ? <div className="inv-empty">{t.noMovements}</div> : (
+
+                {movements.length === 0 ? (
+                  <div className="inv-empty">{t.noMovements}</div>
+                ) : (
                   <div className="inv-table-wrap">
                     <table>
-                      <thead><tr>
-                        <th>{t.itemName}</th><th>{t.warehouse}</th><th>{t.movementType}</th>
-                        <th>{t.movementQuantity}</th><th>{t.movementDate}</th>
-                      </tr></thead>
+                      <thead>
+                        <tr>
+                          <th>{t.itemName}</th>
+                          <th>{t.warehouse}</th>
+                          <th>{t.movementType}</th>
+                          <th>{t.movementQuantity}</th>
+                          <th>{t.movementDate}</th>
+                        </tr>
+                      </thead>
                       <tbody>
                         {movements.map((m) => {
                           const item = items.find((x) => x.id === m.item_id);
-                          const warehouse = warehouses.find((x) => x.id === m.warehouse_id);
+                          const warehouse = warehouses.find(
+                            (x) => x.id === m.warehouse_id
+                          );
+
                           return (
                             <tr key={m.id}>
                               <td>{item?.name || m.item_id}</td>
                               <td>{warehouse?.name || m.warehouse_id}</td>
                               <td>{m.movement_type}</td>
                               <td>{Number(m.quantity).toLocaleString()}</td>
-                              <td>{m.created_at ? new Date(m.created_at).toLocaleString() : "—"}</td>
+                              <td>
+                                {m.created_at
+                                  ? new Date(m.created_at).toLocaleString()
+                                  : "—"}
+                              </td>
                             </tr>
                           );
                         })}
