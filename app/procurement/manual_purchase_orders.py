@@ -6,43 +6,24 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import (
-    DateTime,
-    ForeignKey,
-    JSON,
-    Numeric,
-    String,
-    Text,
-    select,
+    DateTime, ForeignKey, JSON, Numeric, String, Text, select,
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
 from app.models import User
-from app.procurement.models import (
-    CompanyMembership,
-    ProcurementSupplier,
-)
+from app.procurement.models import CompanyMembership, ProcurementSupplier
 from app.procurement.quotations import require_company_access
 from app.security import get_current_user
 
 
-router = APIRouter(
-    prefix="/procurement",
-    tags=["Manual Purchase Orders"],
-)
+router = APIRouter(prefix="/procurement", tags=["Manual Purchase Orders"])
 
-CREATE_ROLES = (
-    "company_admin",
-    "procurement_manager",
-    "procurement_user",
-)
-
-ISSUE_ROLES = (
-    "company_admin",
-    "procurement_manager",
-)
+CREATE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
+ISSUE_ROLES = ("company_admin", "procurement_manager")
+CANCEL_ROLES = ("company_admin", "procurement_manager")
 
 
 def new_id() -> str:
@@ -55,110 +36,83 @@ def utc_now() -> datetime:
 
 def money(value) -> Decimal:
     return Decimal(str(value)).quantize(
-        Decimal("0.0001"),
-        rounding=ROUND_HALF_UP,
+        Decimal("0.0001"), rounding=ROUND_HALF_UP
     )
 
 
 class ManualPurchaseOrder(Base):
     __tablename__ = "procurement_manual_purchase_orders"
 
-    id: Mapped[str] = mapped_column(
-        String(36), primary_key=True, default=new_id
-    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     company_id: Mapped[str] = mapped_column(
         ForeignKey("companies.id"), nullable=False, index=True
     )
     supplier_id: Mapped[str] = mapped_column(
         ForeignKey("procurement_suppliers.id"), nullable=False, index=True
     )
-    po_number: Mapped[str] = mapped_column(
-        String(80), nullable=False, index=True
-    )
+    po_number: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     status: Mapped[str] = mapped_column(
         String(20), default="draft", nullable=False, index=True
     )
-    currency: Mapped[str] = mapped_column(
-        String(3), nullable=False
-    )
-    subtotal: Mapped[Decimal] = mapped_column(
-        Numeric(18, 4), nullable=False
-    )
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+
+    project_name: Mapped[str | None] = mapped_column(String(250))
+    cost_center: Mapped[str | None] = mapped_column(String(120))
+
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), default=Decimal("0"), nullable=False
     )
     discount_amount: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), default=Decimal("0"), nullable=False
     )
-    total_amount: Mapped[Decimal] = mapped_column(
-        Numeric(18, 4), nullable=False
-    )
-    supplier_name_snapshot: Mapped[str] = mapped_column(
-        String(200), nullable=False
-    )
-    supplier_email_snapshot: Mapped[str | None] = mapped_column(
-        String(254)
-    )
-    supplier_phone_snapshot: Mapped[str | None] = mapped_column(
-        String(40)
-    )
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+
+    supplier_name_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
+    supplier_email_snapshot: Mapped[str | None] = mapped_column(String(254))
+    supplier_phone_snapshot: Mapped[str | None] = mapped_column(String(40))
+
     payment_terms_snapshot: Mapped[str | None] = mapped_column(Text)
     delivery_terms_snapshot: Mapped[str | None] = mapped_column(Text)
     delivery_days_snapshot: Mapped[int | None] = mapped_column()
     delivery_location_snapshot: Mapped[str | None] = mapped_column(Text)
-    created_by: Mapped[int] = mapped_column(
-        ForeignKey("users.id"), nullable=False
-    )
+
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
-    issued_by: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id")
-    )
-    issued_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
+    issued_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ManualPurchaseOrderItem(Base):
     __tablename__ = "procurement_manual_purchase_order_items"
 
-    id: Mapped[str] = mapped_column(
-        String(36), primary_key=True, default=new_id
-    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     purchase_order_id: Mapped[str] = mapped_column(
         ForeignKey("procurement_manual_purchase_orders.id"),
         nullable=False,
         index=True,
     )
-    item_description: Mapped[str] = mapped_column(
-        Text, nullable=False
-    )
+    item_description: Mapped[str] = mapped_column(Text, nullable=False)
     specification: Mapped[str | None] = mapped_column(Text)
-    quantity: Mapped[Decimal] = mapped_column(
-        Numeric(18, 4), nullable=False
-    )
-    unit: Mapped[str] = mapped_column(
-        String(30), nullable=False
-    )
-    unit_price: Mapped[Decimal] = mapped_column(
-        Numeric(18, 4), nullable=False
-    )
-    line_total: Mapped[Decimal] = mapped_column(
-        Numeric(18, 4), nullable=False
-    )
-    currency: Mapped[str] = mapped_column(
-        String(3), nullable=False
-    )
+    category: Mapped[str | None] = mapped_column(String(120))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    line_total: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
 
 
 class ManualPurchaseOrderAudit(Base):
     __tablename__ = "procurement_manual_purchase_order_audits"
 
-    id: Mapped[str] = mapped_column(
-        String(36), primary_key=True, default=new_id
-    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     purchase_order_id: Mapped[str] = mapped_column(
         ForeignKey("procurement_manual_purchase_orders.id"),
         nullable=False,
@@ -167,12 +121,8 @@ class ManualPurchaseOrderAudit(Base):
     company_id: Mapped[str] = mapped_column(
         ForeignKey("companies.id"), nullable=False, index=True
     )
-    actor_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"), nullable=False
-    )
-    action: Mapped[str] = mapped_column(
-        String(30), nullable=False
-    )
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     before_state: Mapped[dict | None] = mapped_column(JSON)
     after_state: Mapped[dict] = mapped_column(JSON, nullable=False)
@@ -184,13 +134,10 @@ class ManualPurchaseOrderAudit(Base):
 class ManualPurchaseOrderItemCreate(BaseModel):
     item_description: str = Field(min_length=2, max_length=2000)
     specification: str | None = Field(default=None, max_length=2000)
-    quantity: Decimal = Field(
-        gt=0, max_digits=18, decimal_places=4
-    )
+    category: str | None = Field(default=None, max_length=120)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     unit: str = Field(min_length=1, max_length=30)
-    unit_price: Decimal = Field(
-        ge=0, max_digits=18, decimal_places=4
-    )
+    unit_price: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
     notes: str | None = Field(default=None, max_length=2000)
 
     @field_validator("item_description", "unit")
@@ -201,7 +148,7 @@ class ManualPurchaseOrderItemCreate(BaseModel):
             raise ValueError("This field cannot be empty")
         return value
 
-    @field_validator("specification", "notes")
+    @field_validator("specification", "category", "notes")
     @classmethod
     def clean_optional_text(cls, value):
         value = value.strip() if value else None
@@ -211,6 +158,9 @@ class ManualPurchaseOrderItemCreate(BaseModel):
 class ManualPurchaseOrderCreate(BaseModel):
     supplier_id: str = Field(min_length=1, max_length=36)
     currency: str = Field(default="AED", min_length=3, max_length=3)
+    project_name: str | None = Field(default=None, max_length=250)
+    cost_center: str | None = Field(default=None, max_length=120)
+
     tax_amount: Decimal = Field(
         default=Decimal("0"), ge=0, max_digits=18, decimal_places=4
     )
@@ -221,9 +171,7 @@ class ManualPurchaseOrderCreate(BaseModel):
     delivery_terms: str | None = Field(default=None, max_length=4000)
     delivery_days: int | None = Field(default=None, ge=0, le=36500)
     delivery_location: str | None = Field(default=None, max_length=2000)
-    items: list[ManualPurchaseOrderItemCreate] = Field(
-        min_length=1, max_length=200
-    )
+    items: list[ManualPurchaseOrderItemCreate] = Field(min_length=1, max_length=200)
 
     @field_validator("supplier_id")
     @classmethod
@@ -242,9 +190,8 @@ class ManualPurchaseOrderCreate(BaseModel):
         return value
 
     @field_validator(
-        "payment_terms",
-        "delivery_terms",
-        "delivery_location",
+        "project_name", "cost_center", "payment_terms",
+        "delivery_terms", "delivery_location",
     )
     @classmethod
     def clean_optional_fields(cls, value):
@@ -264,44 +211,45 @@ class IssueManualPurchaseOrderRequest(BaseModel):
         return value
 
 
+class CancelManualPurchaseOrderRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Cancellation reason is required")
+        return value
+
+
 def require_po_role(
     db: Session,
     company_id: str,
     user: User,
     allowed_roles: tuple[str, ...],
 ) -> CompanyMembership:
-    member = require_company_access(
-        db, company_id, user, write=False
-    )
-
+    member = require_company_access(db, company_id, user, write=False)
     if member.role not in allowed_roles:
         raise HTTPException(
             status_code=403,
             detail="You do not have permission to perform this purchase order action",
         )
-
     return member
 
 
 def get_order_or_404(
-    db: Session,
-    company_id: str,
-    order_id: str,
-    lock: bool = False,
+    db: Session, company_id: str, order_id: str, lock: bool = False
 ):
     statement = select(ManualPurchaseOrder).where(
         ManualPurchaseOrder.id == order_id,
         ManualPurchaseOrder.company_id == company_id,
     )
-
     if lock:
         statement = statement.with_for_update()
-
     order = db.scalar(statement)
-
     if order is None:
         raise HTTPException(404, "Manual purchase order not found")
-
     return order
 
 
@@ -309,9 +257,7 @@ def get_items(db: Session, order_id: str):
     return list(
         db.scalars(
             select(ManualPurchaseOrderItem)
-            .where(
-                ManualPurchaseOrderItem.purchase_order_id == order_id
-            )
+            .where(ManualPurchaseOrderItem.purchase_order_id == order_id)
             .order_by(ManualPurchaseOrderItem.id)
         ).all()
     )
@@ -324,6 +270,9 @@ def order_state(order: ManualPurchaseOrder) -> dict:
         "status": order.status,
         "total_amount": str(order.total_amount),
         "currency": order.currency,
+        "project_name": order.project_name,
+        "cost_center": order.cost_center,
+        "cancellation_reason": order.cancellation_reason,
     }
 
 
@@ -350,6 +299,11 @@ def order_response(db: Session, order: ManualPurchaseOrder) -> dict:
         "delivery_terms_snapshot": order.delivery_terms_snapshot,
         "delivery_days_snapshot": order.delivery_days_snapshot,
         "delivery_location_snapshot": order.delivery_location_snapshot,
+        "project_name": order.project_name,
+        "cost_center": order.cost_center,
+        "cancellation_reason": order.cancellation_reason,
+        "cancelled_by": order.cancelled_by,
+        "cancelled_at": order.cancelled_at,
         "award_snapshot": {"source": "manual"},
         "created_by": order.created_by,
         "created_at": order.created_at,
@@ -361,6 +315,7 @@ def order_response(db: Session, order: ManualPurchaseOrder) -> dict:
                 "id": item.id,
                 "item_description": item.item_description,
                 "specification": item.specification,
+                "category": item.category,
                 "quantity": item.quantity,
                 "unit": item.unit,
                 "unit_price": item.unit_price,
@@ -393,7 +348,6 @@ def create_manual_purchase_order(
             ProcurementSupplier.is_active.is_(True),
         )
     )
-
     if supplier is None:
         raise HTTPException(
             status_code=404,
@@ -401,13 +355,9 @@ def create_manual_purchase_order(
         )
 
     subtotal = sum(
-        (
-            money(item.quantity * item.unit_price)
-            for item in payload.items
-        ),
+        (money(item.quantity * item.unit_price) for item in payload.items),
         Decimal("0"),
     )
-
     tax = money(payload.tax_amount)
     discount = money(payload.discount_amount)
 
@@ -418,7 +368,6 @@ def create_manual_purchase_order(
         )
 
     total = money(subtotal + tax - discount)
-
     if total < 0:
         raise HTTPException(
             status_code=422,
@@ -426,7 +375,9 @@ def create_manual_purchase_order(
         )
 
     order_id = new_id()
-    po_number = f"MPO-{datetime.now(timezone.utc):%Y%m%d}-{order_id[:8].upper()}"
+    po_number = (
+        f"MPO-{datetime.now(timezone.utc):%Y%m%d}-{order_id[:8].upper()}"
+    )
 
     order = ManualPurchaseOrder(
         id=order_id,
@@ -435,6 +386,8 @@ def create_manual_purchase_order(
         po_number=po_number,
         status="draft",
         currency=payload.currency,
+        project_name=payload.project_name,
+        cost_center=payload.cost_center,
         subtotal=subtotal,
         tax_amount=tax,
         discount_amount=discount,
@@ -453,17 +406,16 @@ def create_manual_purchase_order(
     db.flush()
 
     for item in payload.items:
-        line_total = money(item.quantity * item.unit_price)
-
         db.add(
             ManualPurchaseOrderItem(
                 purchase_order_id=order.id,
                 item_description=item.item_description,
                 specification=item.specification,
+                category=item.category,
                 quantity=item.quantity,
                 unit=item.unit,
                 unit_price=item.unit_price,
-                line_total=line_total,
+                line_total=money(item.quantity * item.unit_price),
                 currency=payload.currency,
                 notes=item.notes,
             )
@@ -483,30 +435,22 @@ def create_manual_purchase_order(
 
     db.commit()
     db.refresh(order)
-
     return order_response(db, order)
 
 
-@router.get(
-    "/companies/{company_id}/manual-purchase-orders"
-)
+@router.get("/companies/{company_id}/manual-purchase-orders")
 def list_manual_purchase_orders(
     company_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     require_company_access(db, company_id, user, write=False)
-
     orders = db.scalars(
         select(ManualPurchaseOrder)
         .where(ManualPurchaseOrder.company_id == company_id)
         .order_by(ManualPurchaseOrder.created_at.desc())
     ).all()
-
-    return [
-        order_response(db, order)
-        for order in orders
-    ]
+    return [order_response(db, order) for order in orders]
 
 
 @router.post(
@@ -520,17 +464,13 @@ def issue_manual_purchase_order(
     db: Session = Depends(get_db),
 ):
     require_po_role(db, company_id, user, ISSUE_ROLES)
-
-    order = get_order_or_404(
-        db, company_id, order_id, lock=True
-    )
+    order = get_order_or_404(db, company_id, order_id, lock=True)
 
     if order.status != "draft":
         raise HTTPException(
             status_code=409,
             detail="Only draft purchase orders can be issued",
         )
-
     if not get_items(db, order.id):
         raise HTTPException(
             status_code=409,
@@ -538,7 +478,6 @@ def issue_manual_purchase_order(
         )
 
     before = order_state(order)
-
     order.status = "issued"
     order.issued_by = user.id
     order.issued_at = utc_now()
@@ -554,8 +493,48 @@ def issue_manual_purchase_order(
             after_state=order_state(order),
         )
     )
+    db.commit()
+    db.refresh(order)
+    return order_response(db, order)
+
+
+@router.post(
+    "/companies/{company_id}/manual-purchase-orders/{order_id}/cancel"
+)
+def cancel_manual_purchase_order(
+    company_id: str,
+    order_id: str,
+    payload: CancelManualPurchaseOrderRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_po_role(db, company_id, user, CANCEL_ROLES)
+    order = get_order_or_404(db, company_id, order_id, lock=True)
+
+    if order.status not in ("draft", "issued"):
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft or issued purchase orders can be cancelled",
+        )
+
+    before = order_state(order)
+    order.status = "cancelled"
+    order.cancellation_reason = payload.reason
+    order.cancelled_by = user.id
+    order.cancelled_at = utc_now()
+
+    db.add(
+        ManualPurchaseOrderAudit(
+            purchase_order_id=order.id,
+            company_id=company_id,
+            actor_id=user.id,
+            action="cancelled",
+            reason=payload.reason,
+            before_state=before,
+            after_state=order_state(order),
+        )
+    )
 
     db.commit()
     db.refresh(order)
-
     return order_response(db, order)
