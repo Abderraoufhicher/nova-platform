@@ -18,6 +18,7 @@ import ProcurementWorkspace from "./ProcurementWorkspace";
 import RFQWorkspace from "./RFQWorkspace";
 import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
+import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 
 const translations = {
   ar: {
@@ -43,6 +44,7 @@ const translations = {
     workspaceHint: "أدر عمليات المشتريات والموردين وعروض الأسعار من مكان واحد.",
     procurement: "إدارة المشتريات",
     rfq: "طلبات عروض الأسعار RFQ",
+    purchaseOrders: "أوامر الشراء",
     employees: "إدارة الموظفين",
     inventory: "إدارة المخزون",
     countries: [
@@ -84,6 +86,7 @@ const translations = {
     workspaceHint: "Gérez les achats, les fournisseurs et les demandes de prix.",
     procurement: "Gestion des achats",
     rfq: "Demandes de prix RFQ",
+    purchaseOrders: "Bons de commande",
     employees: "Gestion des employés",
     inventory: "Gestion des stocks",
     countries: [
@@ -125,6 +128,7 @@ const translations = {
     workspaceHint: "Manage procurement, suppliers and quotation requests in one place.",
     procurement: "Procurement",
     rfq: "Requests for Quotation (RFQ)",
+    purchaseOrders: "Purchase Orders",
     employees: "Employees",
     inventory: "Inventory",
     countries: [
@@ -657,6 +661,19 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <button
                     type="button"
                     className={
+                      activeSection === "purchaseOrders"
+                        ? "nova-company-tab active"
+                        : "nova-company-tab"
+                    }
+                    onClick={() => setActiveSection("purchaseOrders")}
+                  >
+                    <ShoppingCart size={18} />
+                    {t.purchaseOrders}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={
                       activeSection === "employees"
                         ? "nova-company-tab active"
                         : "nova-company-tab"
@@ -690,6 +707,13 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
                 {activeSection === "rfq" && (
                   <RFQWorkspace
+                    company={selectedCompany}
+                    language={language}
+                  />
+                )}
+
+                {activeSection === "purchaseOrders" && (
+                  <PurchaseOrdersDirectory
                     company={selectedCompany}
                     language={language}
                   />
