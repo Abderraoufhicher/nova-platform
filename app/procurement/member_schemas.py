@@ -51,11 +51,6 @@ class MembershipInvite(BaseModel):
 
         return value
 
-    @field_validator("can_approve_awards")
-    @classmethod
-    def validate_award_permission(cls, value: bool, info):
-        return value
-
 
 class MembershipOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -63,6 +58,8 @@ class MembershipOut(BaseModel):
     id: str
     company_id: str
     user_id: int
+    email: str | None = None
+    full_name: str | None = None
     role: MembershipRole
     can_approve_awards: bool = False
     is_active: bool
