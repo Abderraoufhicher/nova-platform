@@ -22,6 +22,7 @@ import {
 } from "./services/manualPurchaseOrders";
 
 import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
+import PurchaseOrderAuditPanel from "./PurchaseOrderAuditPanel";
 
 const translations = {
   ar: {
@@ -1195,6 +1196,13 @@ export default function PurchaseOrdersDirectory({
                 {t.downloadPdf}
               </button>
             </div>
+
+            <PurchaseOrderAuditPanel
+              companyId={company?.id}
+              orderId={order.id}
+              source={order.source}
+              language={language}
+            />
 
             {order.status === "draft" && (
               <div className="nova-po-directory-issue">
