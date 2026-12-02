@@ -1,0 +1,117 @@
+
+/* NOVA workspace typography and section-title cleanup */
+
+/* Remove the duplicated section heading rendered by CompanyWorkspace.
+   Each module already provides its own heading. */
+.nova-company-content-heading {
+  display: none !important;
+}
+
+/* Consistent typography across all workspace modules */
+.nova-company-content {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.nova-company-content h1 {
+  font-size: clamp(19px, 2vw, 22px) !important;
+  line-height: 1.35 !important;
+  font-weight: 800;
+  margin-top: 0;
+}
+
+.nova-company-content h2 {
+  font-size: 17px !important;
+  line-height: 1.4 !important;
+  font-weight: 750;
+}
+
+.nova-company-content h3 {
+  font-size: 15px !important;
+  line-height: 1.45 !important;
+  font-weight: 700;
+}
+
+.nova-company-content h4,
+.nova-company-content h5 {
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+
+.nova-company-content p {
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.nova-company-content label,
+.nova-company-content th {
+  font-size: 11.5px !important;
+}
+
+.nova-company-content td,
+.nova-company-content li {
+  font-size: 12px;
+}
+
+.nova-company-content input,
+.nova-company-content select,
+.nova-company-content textarea {
+  font-size: 12px !important;
+}
+
+.nova-company-content button {
+  font-size: 12px;
+}
+
+.nova-company-content small {
+  font-size: 10.5px;
+}
+
+/* Keep module headings visually distinct without becoming oversized */
+.nova-company-content .nova-proc-head h2,
+.nova-company-content .inv-head h2 {
+  font-size: 17px !important;
+}
+
+.nova-company-content .nova-proc-panel h3 {
+  font-size: 14px !important;
+}
+
+/* Tables remain compact and readable */
+.nova-company-content table {
+  font-size: 12px;
+}
+
+.nova-company-content th,
+.nova-company-content td {
+  padding: 9px 10px;
+}
+
+/* Mobile sizing */
+@media (max-width: 700px) {
+  .nova-company-content {
+    font-size: 12px;
+  }
+
+  .nova-company-content h1 {
+    font-size: 19px !important;
+  }
+
+  .nova-company-content h2 {
+    font-size: 16px !important;
+  }
+
+  .nova-company-content h3 {
+    font-size: 14px !important;
+  }
+
+  .nova-company-content p {
+    font-size: 11.5px;
+  }
+
+  .nova-company-content th,
+  .nova-company-content td {
+    padding: 8px;
+  }
+}
