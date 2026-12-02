@@ -1,3 +1,4 @@
+
 """Purchase orders generated only from approved procurement award decisions."""
 
 from datetime import datetime, timezone
@@ -38,6 +39,7 @@ def _now() -> datetime:
 
 
 router = APIRouter(prefix="/procurement", tags=["Purchase Orders"])
+
 CREATE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
 ISSUE_ROLES = ("company_admin", "procurement_manager")
 
@@ -57,13 +59,19 @@ class PurchaseOrder(Base):
     rfq_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfqs.id"), nullable=False, index=True)
     quotation_id: Mapped[str] = mapped_column(ForeignKey("procurement_quotations.id"), nullable=False)
     supplier_id: Mapped[str] = mapped_column(ForeignKey("procurement_suppliers.id"), nullable=False, index=True)
+
     po_number: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False, index=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+
+    project_name: Mapped[str | None] = mapped_column(String(250))
+    cost_center: Mapped[str | None] = mapped_column(String(120))
+
     subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+
     supplier_name_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
     supplier_email_snapshot: Mapped[str | None] = mapped_column(String(254))
     supplier_phone_snapshot: Mapped[str | None] = mapped_column(String(40))
@@ -72,7 +80,13 @@ class PurchaseOrder(Base):
     delivery_terms_snapshot: Mapped[str | None] = mapped_column(Text)
     delivery_days_snapshot: Mapped[int | None] = mapped_column()
     delivery_location_snapshot: Mapped[str | None] = mapped_column(Text)
+
     award_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     issued_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -91,6 +105,7 @@ class PurchaseOrderItem(Base):
     )
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
     specification: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(120))
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     unit: Mapped[str] = mapped_column(String(30), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
@@ -120,11 +135,17 @@ class IssuePurchaseOrderRequest(BaseModel):
     comment: str = Field(min_length=3, max_length=2000)
 
 
+class CancelPurchaseOrderRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
 class PurchaseOrderItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: str
     item_description: str
     specification: str | None
+    category: str | None
     quantity: Decimal
     unit: str
     unit_price: Decimal
@@ -144,10 +165,15 @@ class PurchaseOrderOut(BaseModel):
     po_number: str
     status: str
     currency: str
+
+    project_name: str | None
+    cost_center: str | None
+
     subtotal: Decimal
     tax_amount: Decimal
     discount_amount: Decimal
     total_amount: Decimal
+
     supplier_name_snapshot: str
     supplier_email_snapshot: str | None
     supplier_phone_snapshot: str | None
@@ -156,11 +182,18 @@ class PurchaseOrderOut(BaseModel):
     delivery_terms_snapshot: str | None
     delivery_days_snapshot: int | None
     delivery_location_snapshot: str | None
+
     award_snapshot: dict
+
+    cancellation_reason: str | None
+    cancelled_by: int | None
+    cancelled_at: datetime | None
+
     created_by: int
     created_at: datetime
     issued_by: int | None
     issued_at: datetime | None
+
     items: list[PurchaseOrderItemOut]
 
 
@@ -178,22 +211,30 @@ def _order_or_404(db: Session, company_id: str, order_id: str, lock: bool = Fals
     )
     if lock:
         stmt = stmt.with_for_update()
+
     order = db.scalar(stmt)
+
     if order is None:
         raise HTTPException(404, "Purchase order not found")
+
     return order
 
 
 def _items(db: Session, order_id: str):
-    return list(db.scalars(
-        select(PurchaseOrderItem)
-        .where(PurchaseOrderItem.purchase_order_id == order_id)
-        .order_by(PurchaseOrderItem.id)
-    ).all())
+    return list(
+        db.scalars(
+            select(PurchaseOrderItem)
+            .where(PurchaseOrderItem.purchase_order_id == order_id)
+            .order_by(PurchaseOrderItem.id)
+        ).all()
+    )
 
 
 def _response(db: Session, order: PurchaseOrder) -> PurchaseOrderOut:
-    data = {column.name: getattr(order, column.name) for column in PurchaseOrder.__table__.columns}
+    data = {
+        column.name: getattr(order, column.name)
+        for column in PurchaseOrder.__table__.columns
+    }
     data["items"] = _items(db, order.id)
     return PurchaseOrderOut(**data)
 
@@ -205,6 +246,9 @@ def _state(order: PurchaseOrder) -> dict:
         "status": order.status,
         "total_amount": str(order.total_amount),
         "currency": order.currency,
+        "project_name": order.project_name,
+        "cost_center": order.cost_center,
+        "cancellation_reason": order.cancellation_reason,
     }
 
 
@@ -221,6 +265,7 @@ def create_purchase_order(
     db: Session = Depends(get_db),
 ):
     _membership(db, company_id, user, CREATE_ROLES)
+
     decision = db.scalar(
         select(ProcurementAwardDecision)
         .where(
@@ -230,28 +275,40 @@ def create_purchase_order(
         )
         .with_for_update()
     )
+
     if decision is None:
         raise HTTPException(404, "Award decision not found")
+
     if decision.status != "approved":
         raise HTTPException(409, "A purchase order can only be created from an approved award decision")
 
-    existing = db.scalar(select(PurchaseOrder).where(
-        PurchaseOrder.award_decision_id == decision.id
-    ))
+    existing = db.scalar(
+        select(PurchaseOrder).where(
+            PurchaseOrder.award_decision_id == decision.id
+        )
+    )
+
     if existing is not None:
         raise HTTPException(409, "A purchase order already exists for this award decision")
 
-    rfq = db.scalar(select(ProcurementRFQ).where(
-        ProcurementRFQ.id == rfq_id,
-        ProcurementRFQ.company_id == company_id,
-    ))
+    rfq = db.scalar(
+        select(ProcurementRFQ).where(
+            ProcurementRFQ.id == rfq_id,
+            ProcurementRFQ.company_id == company_id,
+        )
+    )
+
     quotation = db.get(ProcurementQuotation, decision.quotation_id)
     supplier = db.get(ProcurementSupplier, decision.supplier_id)
     invitation = db.get(ProcurementRFQSupplier, quotation.rfq_supplier_id) if quotation else None
 
     if (
-        rfq is None or quotation is None or supplier is None or invitation is None
-        or invitation.rfq_id != rfq_id or invitation.supplier_id != supplier.id
+        rfq is None
+        or quotation is None
+        or supplier is None
+        or invitation is None
+        or invitation.rfq_id != rfq_id
+        or invitation.supplier_id != supplier.id
         or supplier.company_id != company_id
     ):
         raise HTTPException(409, "Award source records are inconsistent; purchase order was not created")
@@ -261,7 +318,14 @@ def create_purchase_order(
 
     po_id = _id()
     po_number = f"PO-{rfq.rfq_number}-{po_id[:8].upper()}"
-    subtotal = Decimal(str(quotation.subtotal if quotation.subtotal is not None else decision.awarded_amount))
+
+    subtotal = Decimal(
+        str(
+            quotation.subtotal
+            if quotation.subtotal is not None
+            else decision.awarded_amount
+        )
+    )
     tax = Decimal(str(quotation.tax_amount or 0))
     discount = Decimal(str(quotation.discount_amount or 0))
     total = Decimal(str(decision.awarded_amount))
@@ -276,6 +340,8 @@ def create_purchase_order(
         po_number=po_number,
         status="draft",
         currency=decision.currency,
+        project_name=None,
+        cost_center=None,
         subtotal=subtotal,
         tax_amount=tax,
         discount_amount=discount,
@@ -300,6 +366,7 @@ def create_purchase_order(
         },
         created_by=user.id,
     )
+
     db.add(order)
     db.flush()
 
@@ -308,52 +375,71 @@ def create_purchase_order(
         .where(ProcurementQuotationItem.quotation_id == quotation.id)
         .order_by(ProcurementQuotationItem.id)
     ).all()
+
     if not quotation_items:
-        raise HTTPException(409, "The awarded quotation has no line items; purchase order was not created")
+        raise HTTPException(
+            409,
+            "The awarded quotation has no line items; purchase order was not created",
+        )
 
     rfq_items = {
         item.id: item
         for item in db.scalars(
-            select(ProcurementRFQItem).where(ProcurementRFQItem.rfq_id == rfq_id)
+            select(ProcurementRFQItem).where(
+                ProcurementRFQItem.rfq_id == rfq_id
+            )
         ).all()
     }
+
     for quoted_item in quotation_items:
         rfq_item = rfq_items.get(quoted_item.rfq_item_id)
+
         if rfq_item is None:
             raise HTTPException(409, "Quotation contains an item outside this RFQ")
-        db.add(PurchaseOrderItem(
-            purchase_order_id=order.id,
-            source_quotation_item_id=quoted_item.id,
-            item_description=quoted_item.quoted_description or rfq_item.item_description,
-            specification=quoted_item.quoted_specification or rfq_item.specification,
-            quantity=quoted_item.quantity,
-            unit=quoted_item.unit,
-            unit_price=quoted_item.unit_price,
-            line_total=quoted_item.line_total,
-            currency=quoted_item.currency,
-            lead_time_days=quoted_item.lead_time_days,
-            notes=quoted_item.notes or rfq_item.notes,
-        ))
 
-    db.add(PurchaseOrderAudit(
-        purchase_order_id=order.id,
-        company_id=company_id,
-        actor_id=user.id,
-        action="created",
-        reason="Created from approved supplier award decision",
-        before_state=None,
-        after_state=_state(order),
-    ))
+        db.add(
+            PurchaseOrderItem(
+                purchase_order_id=order.id,
+                source_quotation_item_id=quoted_item.id,
+                item_description=quoted_item.quoted_description or rfq_item.item_description,
+                specification=quoted_item.quoted_specification or rfq_item.specification,
+                category=None,
+                quantity=quoted_item.quantity,
+                unit=quoted_item.unit,
+                unit_price=quoted_item.unit_price,
+                line_total=quoted_item.line_total,
+                currency=quoted_item.currency,
+                lead_time_days=quoted_item.lead_time_days,
+                notes=quoted_item.notes or rfq_item.notes,
+            )
+        )
+
+    db.add(
+        PurchaseOrderAudit(
+            purchase_order_id=order.id,
+            company_id=company_id,
+            actor_id=user.id,
+            action="created",
+            reason="Created from approved supplier award decision",
+            before_state=None,
+            after_state=_state(order),
+        )
+    )
+
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "A purchase order already exists for this award decision")
+
     db.refresh(order)
     return _response(db, order)
 
 
-@router.get("/companies/{company_id}/purchase-orders", response_model=list[PurchaseOrderOut])
+@router.get(
+    "/companies/{company_id}/purchase-orders",
+    response_model=list[PurchaseOrderOut],
+)
 def list_purchase_orders(
     company_id: str,
     status: str | None = None,
@@ -361,16 +447,30 @@ def list_purchase_orders(
     db: Session = Depends(get_db),
 ):
     require_company_access(db, company_id, user, write=False)
-    stmt = select(PurchaseOrder).where(PurchaseOrder.company_id == company_id)
+
+    stmt = select(PurchaseOrder).where(
+        PurchaseOrder.company_id == company_id
+    )
+
     if status:
-        if status not in ("draft", "issued"):
-            raise HTTPException(422, "Status must be draft or issued")
+        if status not in ("draft", "issued", "cancelled"):
+            raise HTTPException(
+                422,
+                "Status must be draft, issued or cancelled",
+            )
         stmt = stmt.where(PurchaseOrder.status == status)
-    orders = db.scalars(stmt.order_by(PurchaseOrder.created_at.desc())).all()
+
+    orders = db.scalars(
+        stmt.order_by(PurchaseOrder.created_at.desc())
+    ).all()
+
     return [_response(db, order) for order in orders]
 
 
-@router.get("/companies/{company_id}/purchase-orders/{order_id}", response_model=PurchaseOrderOut)
+@router.get(
+    "/companies/{company_id}/purchase-orders/{order_id}",
+    response_model=PurchaseOrderOut,
+)
 def get_purchase_order(
     company_id: str,
     order_id: str,
@@ -381,7 +481,10 @@ def get_purchase_order(
     return _response(db, _order_or_404(db, company_id, order_id))
 
 
-@router.post("/companies/{company_id}/purchase-orders/{order_id}/issue", response_model=PurchaseOrderOut)
+@router.post(
+    "/companies/{company_id}/purchase-orders/{order_id}/issue",
+    response_model=PurchaseOrderOut,
+)
 def issue_purchase_order(
     company_id: str,
     order_id: str,
@@ -390,25 +493,85 @@ def issue_purchase_order(
     db: Session = Depends(get_db),
 ):
     _membership(db, company_id, user, ISSUE_ROLES)
+
     order = _order_or_404(db, company_id, order_id, lock=True)
+
     if order.status != "draft":
         raise HTTPException(409, "Only draft purchase orders can be issued")
+
     if not _items(db, order.id):
         raise HTTPException(409, "A purchase order without line items cannot be issued")
 
     before = _state(order)
+
     order.status = "issued"
     order.issued_by = user.id
     order.issued_at = _now()
-    db.add(PurchaseOrderAudit(
-        purchase_order_id=order.id,
-        company_id=company_id,
-        actor_id=user.id,
-        action="issued",
-        reason=data.comment.strip(),
-        before_state=before,
-        after_state=_state(order),
-    ))
+
+    db.add(
+        PurchaseOrderAudit(
+            purchase_order_id=order.id,
+            company_id=company_id,
+            actor_id=user.id,
+            action="issued",
+            reason=data.comment.strip(),
+            before_state=before,
+            after_state=_state(order),
+        )
+    )
+
     db.commit()
     db.refresh(order)
+
+    return _response(db, order)
+
+
+@router.post(
+    "/companies/{company_id}/purchase-orders/{order_id}/cancel",
+    response_model=PurchaseOrderOut,
+)
+def cancel_purchase_order(
+    company_id: str,
+    order_id: str,
+    data: CancelPurchaseOrderRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _membership(db, company_id, user, ISSUE_ROLES)
+
+    order = _order_or_404(db, company_id, order_id, lock=True)
+
+    if order.status not in ("draft", "issued"):
+        raise HTTPException(
+            409,
+            "Only draft or issued purchase orders can be cancelled",
+        )
+
+    reason = data.reason.strip()
+
+    if len(reason) < 3:
+        raise HTTPException(422, "A cancellation reason is required")
+
+    before = _state(order)
+
+    order.status = "cancelled"
+    order.cancellation_reason = reason
+    order.cancelled_by = user.id
+    order.cancelled_at = _now()
+
+    db.add(
+        PurchaseOrderAudit(
+            purchase_order_id=order.id,
+            company_id=company_id,
+            actor_id=user.id,
+            action="cancelled",
+            reason=reason,
+            before_state=before,
+            after_state=_state(order),
+        )
+    )
+
+    db.commit()
+    db.refresh(order)
+
     return _response(db, order)
