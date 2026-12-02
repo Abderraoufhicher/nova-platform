@@ -1,0 +1,110 @@
+
+import { getToken } from "./api";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://nova-api-xpv0.onrender.com"
+).replace(/\/+$/, "");
+
+async function inventoryRequest(path, options = {}) {
+  const headers = {
+    Accept: "application/json",
+    ...(options.headers || {}),
+  };
+
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("تعذر الاتصال بخادم NOVA.");
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  let data = null;
+
+  try {
+    data = contentType.includes("application/json")
+      ? await response.json()
+      : await response.text();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      data && typeof data === "object"
+        ? data.detail || data.message
+        : data;
+
+    const message = Array.isArray(detail)
+      ? detail.map((item) => item.msg || String(item)).join(" | ")
+      : typeof detail === "string"
+        ? detail
+        : "تعذر تنفيذ العملية.";
+
+    throw new Error(`${message} (HTTP ${response.status})`);
+  }
+
+  return data;
+}
+
+const base = (companyId) =>
+  `/procurement/companies/${encodeURIComponent(companyId)}/inventory`;
+
+function post(path, payload) {
+  return inventoryRequest(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getWarehouses(companyId) {
+  return inventoryRequest(`${base(companyId)}/warehouses`);
+}
+
+export function createWarehouse(companyId, payload) {
+  return post(`${base(companyId)}/warehouses`, payload);
+}
+
+export function getInventoryItems(companyId) {
+  return inventoryRequest(`${base(companyId)}/items`);
+}
+
+export function createInventoryItem(companyId, payload) {
+  return post(`${base(companyId)}/items`, payload);
+}
+
+export function getInventoryBalances(companyId, warehouseId = "") {
+  const query = warehouseId
+    ? `?warehouse_id=${encodeURIComponent(warehouseId)}`
+    : "";
+
+  return inventoryRequest(`${base(companyId)}/balances${query}`);
+}
+
+export function getInventoryMovements(
+  companyId,
+  warehouseId = "",
+  itemId = ""
+) {
+  const params = new URLSearchParams();
+
+  if (warehouseId) params.set("warehouse_id", warehouseId);
+  if (itemId) params.set("item_id", itemId);
+  params.set("limit", "200");
+
+  return inventoryRequest(
+    `${base(companyId)}/movements?${params.toString()}`
+  );
+}
+
+export function receivePurchaseOrder(companyId, payload) {
+  return post(`${base(companyId)}/receipts`, payload);
+}
