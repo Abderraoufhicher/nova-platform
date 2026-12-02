@@ -14,7 +14,7 @@ from app import models as legacy_models  # noqa: F401
 from app.procurement import models as procurement_models  # noqa: F401
 from app.procurement import award_models  # noqa: F401
 from app.procurement import purchase_orders as purchase_order_models  # noqa: F401
-
+from app.procurement import inventory_models  # noqa: F401
 
 config = context.config
 
