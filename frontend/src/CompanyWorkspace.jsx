@@ -6,8 +6,9 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  ArrowRight,
   BriefcaseBusiness,
+  ShoppingCart,
+  FileText,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -27,7 +28,7 @@ const translations = {
     loading: "جارٍ تحميل الشركات...",
     saving: "جارٍ إنشاء الشركة...",
     empty: "لا توجد شركة مرتبطة بحسابك حتى الآن.",
-    emptyHint: "أنشئ مساحة شركتك للبدء في إدارة المشتريات والموردين.",
+    emptyHint: "أنشئ مساحة شركتك للبدء في إدارة المشتريات.",
     choose: "اختيار الشركة",
     selected: "الشركة الحالية",
     refresh: "تحديث",
@@ -35,7 +36,9 @@ const translations = {
     success: "تم إنشاء الشركة بنجاح.",
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
     welcome: "مرحباً بك في مساحة شركتك",
-    workspaceHint: "أدر الموردين وطلبات الشراء وعروض الأسعار من مكان واحد.",
+    workspaceHint: "أدر عمليات المشتريات والموردين وعروض الأسعار من مكان واحد.",
+    procurement: "إدارة المشتريات",
+    rfq: "طلبات عروض الأسعار RFQ",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -48,7 +51,7 @@ const translations = {
       ["FR", "فرنسا"],
       ["GB", "المملكة المتحدة"],
       ["US", "الولايات المتحدة"],
-      ["OTHER", "دولة أخرى"],
+      ["OT", "دولة أخرى"],
     ],
   },
   fr: {
@@ -63,7 +66,7 @@ const translations = {
     loading: "Chargement des entreprises...",
     saving: "Création en cours...",
     empty: "Aucune entreprise n'est associée à votre compte.",
-    emptyHint: "Créez votre espace pour gérer les achats et les fournisseurs.",
+    emptyHint: "Créez votre espace pour gérer les achats.",
     choose: "Sélectionner une entreprise",
     selected: "Entreprise actuelle",
     refresh: "Actualiser",
@@ -71,7 +74,9 @@ const translations = {
     success: "Entreprise créée avec succès.",
     error: "Impossible de terminer l'opération. Réessayez.",
     welcome: "Bienvenue dans votre espace entreprise",
-    workspaceHint: "Gérez les fournisseurs, les achats et les demandes de prix.",
+    workspaceHint: "Gérez les achats, les fournisseurs et les demandes de prix.",
+    procurement: "Gestion des achats",
+    rfq: "Demandes de prix RFQ",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -84,7 +89,7 @@ const translations = {
       ["FR", "France"],
       ["GB", "Royaume-Uni"],
       ["US", "États-Unis"],
-      ["OTHER", "Autre pays"],
+      ["OT", "Autre pays"],
     ],
   },
   en: {
@@ -99,7 +104,7 @@ const translations = {
     loading: "Loading companies...",
     saving: "Creating company...",
     empty: "No company is linked to your account yet.",
-    emptyHint: "Create your workspace to manage procurement and suppliers.",
+    emptyHint: "Create your workspace to manage procurement.",
     choose: "Select company",
     selected: "Current company",
     refresh: "Refresh",
@@ -107,7 +112,9 @@ const translations = {
     success: "Company created successfully.",
     error: "The operation could not be completed. Please try again.",
     welcome: "Welcome to your company workspace",
-    workspaceHint: "Manage suppliers, purchase requests and RFQs in one place.",
+    workspaceHint: "Manage procurement, suppliers and quotation requests in one place.",
+    procurement: "Procurement",
+    rfq: "Requests for Quotation (RFQ)",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -120,7 +127,7 @@ const translations = {
       ["FR", "France"],
       ["GB", "United Kingdom"],
       ["US", "United States"],
-      ["OTHER", "Other country"],
+      ["OT", "Other country"],
     ],
   },
 };
@@ -145,10 +152,13 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState("");
+  const [activeSection, setActiveSection] = useState("procurement");
+
   const [name, setName] = useState("");
   const [legalName, setLegalName] = useState("");
   const [country, setCountry] = useState("AE");
   const [currency, setCurrency] = useState("AED");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -227,6 +237,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             : ""
       );
 
+      setActiveSection("procurement");
       setName("");
       setLegalName("");
       setNotice(t.success);
@@ -327,7 +338,8 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-company-primary,
-    .nova-company-secondary {
+    .nova-company-secondary,
+    .nova-company-tab {
       border-radius: 11px;
       padding: 12px 17px;
       display: inline-flex;
@@ -337,6 +349,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font: inherit;
       font-weight: 700;
       cursor: pointer;
+      transition: .2s ease;
     }
 
     .nova-company-primary {
@@ -345,10 +358,18 @@ export default function CompanyWorkspace({ language = "ar" }) {
       border: 1px solid #6752d5;
     }
 
-    .nova-company-secondary {
+    .nova-company-secondary,
+    .nova-company-tab {
       background: var(--card-bg, rgba(120,120,140,.1));
       color: inherit;
       border: 1px solid var(--border-color, rgba(130,130,150,.25));
+    }
+
+    .nova-company-tab.active {
+      background: #6752d5;
+      color: white;
+      border-color: #6752d5;
+      box-shadow: 0 5px 18px rgba(103,82,213,.2);
     }
 
     .nova-company-primary:disabled,
@@ -445,6 +466,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
       color: #8b79ed;
     }
 
+    .nova-company-tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 22px 0;
+      padding: 8px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.2));
+      border-radius: 15px;
+      background: var(--card-bg, rgba(120,120,140,.04));
+    }
+
     @media (max-width: 700px) {
       .nova-company {
         width: calc(100% - 24px);
@@ -457,6 +489,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
       .nova-company-form {
         grid-template-columns: 1fr;
+      }
+
+      .nova-company-tab {
+        flex: 1 1 100%;
       }
     }
   `;
@@ -523,7 +559,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                           ? "nova-company-choice active"
                           : "nova-company-choice"
                       }
-                      onClick={() => setSelectedId(String(company.id))}
+                      onClick={() => {
+                        setSelectedId(String(company.id));
+                        setActiveSection("procurement");
+                      }}
                     >
                       <Building2 size={23} />
 
@@ -573,15 +612,47 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <p>{t.workspaceHint}</p>
                 </section>
 
-                <ProcurementWorkspace
-                  company={selectedCompany}
-                  language={language}
-                />
+                <nav className="nova-company-tabs" aria-label="Company sections">
+                  <button
+                    type="button"
+                    className={
+                      activeSection === "procurement"
+                        ? "nova-company-tab active"
+                        : "nova-company-tab"
+                    }
+                    onClick={() => setActiveSection("procurement")}
+                  >
+                    <ShoppingCart size={18} />
+                    {t.procurement}
+                  </button>
 
-                <RFQWorkspace
-                  company={selectedCompany}
-                  language={language}
-                />
+                  <button
+                    type="button"
+                    className={
+                      activeSection === "rfq"
+                        ? "nova-company-tab active"
+                        : "nova-company-tab"
+                    }
+                    onClick={() => setActiveSection("rfq")}
+                  >
+                    <FileText size={18} />
+                    {t.rfq}
+                  </button>
+                </nav>
+
+                {activeSection === "procurement" && (
+                  <ProcurementWorkspace
+                    company={selectedCompany}
+                    language={language}
+                  />
+                )}
+
+                {activeSection === "rfq" && (
+                  <RFQWorkspace
+                    company={selectedCompany}
+                    language={language}
+                  />
+                )}
               </>
             )}
 
@@ -663,7 +734,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   >
                     <Plus size={18} />
                     {saving ? t.saving : t.createButton}
-                    <ArrowRight size={17} />
                   </button>
                 </div>
               </form>
