@@ -1,3 +1,4 @@
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   "https://nova-api-xpv0.onrender.com"
@@ -176,5 +177,12 @@ export async function issuePurchaseOrder(companyId, orderId, comment) {
   return postJson(
     `${companyPath(companyId)}/purchase-orders/${encodeURIComponent(orderId)}/issue`,
     { comment }
+  );
+}
+
+export async function cancelPurchaseOrder(companyId, orderId, reason) {
+  return postJson(
+    `${companyPath(companyId)}/purchase-orders/${encodeURIComponent(orderId)}/cancel`,
+    { reason: reason.trim() }
   );
 }
