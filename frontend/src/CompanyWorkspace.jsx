@@ -6,19 +6,16 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  BriefcaseBusiness,
   ShoppingCart,
   FileText,
   Users,
   Boxes,
   Home,
-  ClipboardList,
-  Package,
   MoreHorizontal,
   X,
   ChevronDown,
-  Warehouse,
   FileCheck,
+  Warehouse,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -30,8 +27,8 @@ import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 
 const translations = {
   ar: {
-    title: "مساحة الشركة",
-    subtitle: "إدارة عمليات شركتك من مكان واحد.",
+    title: "مساحة العمل",
+    subtitle: "إدارة عمليات الشركة من مكان واحد",
     create: "إنشاء شركة جديدة",
     companyName: "اسم الشركة",
     legalName: "الاسم القانوني (اختياري)",
@@ -40,16 +37,13 @@ const translations = {
     createButton: "إنشاء مساحة الشركة",
     loading: "جارٍ تحميل الشركات...",
     saving: "جارٍ إنشاء الشركة...",
-    empty: "لا توجد شركة مرتبطة بحسابك حتى الآن.",
-    emptyHint: "أنشئ مساحة شركتك للبدء في إدارة المشتريات.",
+    empty: "لا توجد شركة مرتبطة بحسابك حتى الآن",
+    emptyHint: "أنشئ مساحة شركتك للبدء في إدارة المشتريات والمخزون.",
     choose: "اختيار الشركة",
-    selected: "الشركة الحالية",
-    refresh: "تحديث",
+    refresh: "تحديث البيانات",
     required: "يرجى إدخال اسم الشركة.",
     success: "تم إنشاء الشركة بنجاح.",
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
-    welcome: "مرحباً بك في مساحة شركتك",
-    workspaceHint: "أدر عمليات المشتريات والموردين وعروض الأسعار من مكان واحد.",
     procurement: "المشتريات",
     rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
@@ -58,6 +52,8 @@ const translations = {
     home: "الرئيسية",
     more: "المزيد",
     close: "إغلاق",
+    modules: "وحدات النظام",
+    company: "الشركة الحالية",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -75,8 +71,8 @@ const translations = {
   },
 
   fr: {
-    title: "Espace entreprise",
-    subtitle: "Gérez votre entreprise depuis un seul espace.",
+    title: "Espace de travail",
+    subtitle: "Gérez les opérations de votre entreprise au même endroit",
     create: "Créer une entreprise",
     companyName: "Nom de l'entreprise",
     legalName: "Raison sociale (facultatif)",
@@ -85,16 +81,13 @@ const translations = {
     createButton: "Créer l'espace entreprise",
     loading: "Chargement des entreprises...",
     saving: "Création en cours...",
-    empty: "Aucune entreprise n'est associée à votre compte.",
-    emptyHint: "Créez votre espace pour gérer les achats.",
+    empty: "Aucune entreprise n'est associée à votre compte",
+    emptyHint: "Créez votre espace pour commencer à gérer les achats et les stocks.",
     choose: "Sélectionner une entreprise",
-    selected: "Entreprise actuelle",
-    refresh: "Actualiser",
+    refresh: "Actualiser les données",
     required: "Veuillez saisir le nom de l'entreprise.",
     success: "Entreprise créée avec succès.",
     error: "Impossible de terminer l'opération. Réessayez.",
-    welcome: "Bienvenue dans votre espace entreprise",
-    workspaceHint: "Gérez les achats, les fournisseurs et les demandes de prix.",
     procurement: "Achats",
     rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
@@ -103,6 +96,8 @@ const translations = {
     home: "Accueil",
     more: "Plus",
     close: "Fermer",
+    modules: "Modules",
+    company: "Entreprise actuelle",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -120,8 +115,8 @@ const translations = {
   },
 
   en: {
-    title: "Company workspace",
-    subtitle: "Manage your company operations in one place.",
+    title: "Workspace",
+    subtitle: "Manage your company operations in one place",
     create: "Create a new company",
     companyName: "Company name",
     legalName: "Legal name (optional)",
@@ -130,16 +125,13 @@ const translations = {
     createButton: "Create company workspace",
     loading: "Loading companies...",
     saving: "Creating company...",
-    empty: "No company is linked to your account yet.",
-    emptyHint: "Create your workspace to manage procurement.",
+    empty: "No company is linked to your account yet",
+    emptyHint: "Create your workspace to start managing procurement and inventory.",
     choose: "Select company",
-    selected: "Current company",
-    refresh: "Refresh",
+    refresh: "Refresh data",
     required: "Please enter the company name.",
     success: "Company created successfully.",
     error: "The operation could not be completed. Please try again.",
-    welcome: "Welcome to your company workspace",
-    workspaceHint: "Manage procurement, suppliers and quotation requests in one place.",
     procurement: "Procurement",
     rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
@@ -148,6 +140,8 @@ const translations = {
     home: "Home",
     more: "More",
     close: "Close",
+    modules: "Modules",
+    company: "Current company",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -320,18 +314,31 @@ export default function CompanyWorkspace({ language = "ar" }) {
     setMoreOpen(false);
   }
 
+  const currentSection = sections.find(
+    (section) => section.id === activeSection
+  );
+
+  const mobileItems = [
+    { id: "home", label: t.home, icon: Home },
+    { id: "procurement", label: t.procurement, icon: ShoppingCart },
+    { id: "inventory", label: t.inventory, icon: Boxes },
+    { id: "employees", label: t.employees, icon: Users },
+    { id: "more", label: t.more, icon: MoreHorizontal },
+  ];
+
   const styles = `
     .nova-company {
-      width: min(1440px, calc(100% - 40px));
-      margin: 25px auto 45px;
+      width: min(1500px, calc(100% - 48px));
+      margin: 22px auto 48px;
       color: var(--text-primary, var(--text, inherit));
+      min-width: 0;
     }
 
     .nova-company-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 16px;
       flex-wrap: wrap;
       margin-bottom: 22px;
     }
@@ -339,30 +346,32 @@ export default function CompanyWorkspace({ language = "ar" }) {
     .nova-company-heading {
       display: flex;
       align-items: center;
-      gap: 13px;
+      gap: 12px;
       min-width: 0;
     }
 
     .nova-company-icon {
-      width: 43px;
-      height: 43px;
-      border-radius: 12px;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
       display: grid;
       place-items: center;
-      background: rgba(103,82,213,.12);
-      color: #8977ed;
-      flex-shrink: 0;
+      border-radius: 13px;
+      color: var(--accent, #7865dc);
+      background: var(--accent-soft, rgba(103,82,213,.12));
     }
 
-    .nova-company-heading h1 {
-      font-size: 21px;
+    .nova-company-heading h2 {
       margin: 0 0 4px;
+      font-size: 17px;
+      font-weight: 800;
     }
 
     .nova-company-heading p {
+      margin: 0;
       color: var(--muted, #888);
       font-size: 12px;
-      margin: 0;
+      line-height: 1.6;
     }
 
     .nova-company-header-actions {
@@ -371,79 +380,64 @@ export default function CompanyWorkspace({ language = "ar" }) {
       gap: 10px;
     }
 
-    .nova-company-picker {
-      position: relative;
-    }
-
     .nova-company-picker select {
-      min-height: 43px;
-      max-width: 260px;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.25)));
-      border-radius: 11px;
-      background: var(--card-bg, var(--surface, transparent));
-      color: inherit;
+      min-height: 42px;
+      max-width: 250px;
       padding: 0 12px;
-      font: inherit;
-      font-size: 12px;
-    }
-
-    .nova-company-secondary,
-    .nova-company-primary {
-      min-height: 43px;
+      border: 1px solid var(--border, rgba(130,130,150,.25));
       border-radius: 10px;
-      padding: 0 14px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
+      color: inherit;
+      background: var(--surface, transparent);
       font: inherit;
       font-size: 12px;
-      font-weight: 700;
+    }
+
+    .nova-company-refresh {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border, rgba(130,130,150,.25));
+      border-radius: 10px;
+      color: var(--muted, #888);
+      background: var(--surface, transparent);
       cursor: pointer;
-      transition: .2s ease;
     }
 
-    .nova-company-secondary {
-      background: var(--card-bg, var(--surface, rgba(120,120,140,.06)));
-      color: inherit;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.25)));
+    .nova-company-refresh:hover {
+      color: var(--accent, #7865dc);
+      background: var(--accent-soft, rgba(103,82,213,.08));
     }
 
-    .nova-company-primary {
-      background: #6752d5;
-      color: white;
-      border: 1px solid #6752d5;
-    }
-
-    .nova-company-primary:disabled,
-    .nova-company-secondary:disabled {
-      opacity: .6;
+    .nova-company-refresh:disabled {
+      opacity: .55;
       cursor: wait;
     }
 
     .nova-company-alert {
-      padding: 12px 15px;
-      border-radius: 11px;
-      margin: 14px 0;
       display: flex;
-      gap: 10px;
       align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      margin: 14px 0;
+      border-radius: 10px;
       font-size: 13px;
+      line-height: 1.6;
     }
 
     .nova-company-alert.error {
-      background: rgba(220,65,65,.1);
-      color: #e36b6b;
+      color: var(--danger, #d84b4b);
+      background: rgba(220,65,65,.09);
     }
 
     .nova-company-alert.success {
-      background: rgba(35,165,110,.1);
-      color: #31ae7b;
+      color: var(--success, #239c70);
+      background: rgba(35,165,110,.09);
     }
 
     .nova-company-layout {
       display: grid;
-      grid-template-columns: 225px minmax(0, 1fr);
+      grid-template-columns: 230px minmax(0, 1fr);
       gap: 22px;
       align-items: start;
     }
@@ -451,38 +445,39 @@ export default function CompanyWorkspace({ language = "ar" }) {
     .nova-company-sidebar {
       position: sticky;
       top: 20px;
-      padding: 9px;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
-      border-radius: 14px;
-      background: var(--card-bg, var(--surface, rgba(120,120,140,.04)));
+      padding: 8px;
+      border: 1px solid var(--border, rgba(130,130,150,.2));
+      border-radius: 13px;
+      background: var(--surface, transparent);
     }
 
     .nova-sidebar-caption {
-      padding: 10px 11px 12px;
+      padding: 12px 11px;
       color: var(--muted, #888);
       font-size: 10px;
       font-weight: 750;
+      text-transform: uppercase;
       letter-spacing: .04em;
     }
 
     .nova-sidebar-item {
       width: 100%;
-      min-height: 45px;
+      min-height: 46px;
       display: flex;
       align-items: center;
       gap: 11px;
       padding: 0 12px;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       border: 0;
       border-radius: 9px;
+      color: var(--text, inherit);
       background: transparent;
-      color: inherit;
       text-align: start;
       font: inherit;
       font-size: 12px;
       font-weight: 650;
       cursor: pointer;
-      transition: .18s ease;
+      transition: background .15s ease, color .15s ease;
     }
 
     .nova-sidebar-item svg {
@@ -491,17 +486,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-sidebar-item:hover {
-      background: var(--surface-2, rgba(120,120,140,.08));
+      background: var(--surface-2, rgba(120,120,140,.07));
     }
 
     .nova-sidebar-item.active {
-      color: #8a78ed;
-      background: rgba(103,82,213,.12);
+      color: var(--accent, #7865dc);
+      background: var(--accent-soft, rgba(103,82,213,.12));
       font-weight: 750;
     }
 
     .nova-sidebar-item.active svg {
-      color: #8a78ed;
+      color: var(--accent, #7865dc);
     }
 
     .nova-company-content {
@@ -510,10 +505,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
     .nova-company-content-heading {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      margin: 0 0 17px;
+      margin: 0 0 16px;
     }
 
     .nova-company-content-heading h2 {
@@ -522,31 +517,59 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font-weight: 800;
     }
 
-    .nova-company-current-name {
-      color: var(--muted, #888);
-      font-size: 11px;
+    .nova-company-current-chip {
+      max-width: 45%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: var(--muted, #888);
+      background: var(--surface-2, rgba(120,120,140,.06));
+      font-size: 11px;
     }
 
     .nova-company-panel {
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.22)));
-      background: var(--card-bg, var(--surface, rgba(120,120,140,.04)));
-      border-radius: 14px;
       padding: 22px;
-      margin-bottom: 18px;
+      border: 1px solid var(--border, rgba(130,130,150,.2));
+      border-radius: 13px;
+      background: var(--surface, transparent);
     }
 
-    .nova-company-panel h2 {
+    .nova-company-form-heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .nova-company-form-heading h2 {
+      margin: 0 0 5px;
       font-size: 18px;
-      margin: 0 0 17px;
+    }
+
+    .nova-company-form-heading p {
+      margin: 0;
+      color: var(--muted, #888);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .nova-company-empty-icon {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border-radius: 13px;
+      color: var(--accent, #7865dc);
+      background: var(--accent-soft, rgba(103,82,213,.12));
     }
 
     .nova-company-form {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 15px;
+      gap: 16px;
     }
 
     .nova-company-field {
@@ -558,56 +581,64 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
     .nova-company-field label {
       font-size: 12px;
-      font-weight: 650;
+      font-weight: 700;
     }
 
     .nova-company-field input,
     .nova-company-field select {
       width: 100%;
-      min-height: 46px;
-      border-radius: 10px;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.3)));
-      background: var(--input-bg, transparent);
-      color: inherit;
+      min-height: 45px;
+      box-sizing: border-box;
       padding: 0 12px;
+      border: 1px solid var(--border, rgba(130,130,150,.3));
+      border-radius: 9px;
+      color: inherit;
+      background: var(--input-bg, transparent);
       font: inherit;
       font-size: 13px;
-      box-sizing: border-box;
+    }
+
+    .nova-company-field input:focus,
+    .nova-company-field select:focus {
+      outline: 2px solid var(--accent, #7865dc);
+      outline-offset: 1px;
     }
 
     .nova-company-actions {
       display: flex;
-      justify-content: flex-start;
       gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 18px;
+      margin-top: 20px;
     }
 
-    .nova-company-empty {
-      text-align: center;
-      padding: 28px 14px;
+    .nova-company-primary {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 17px;
+      border: 0;
+      border-radius: 9px;
+      color: white;
+      background: var(--accent, #6752d5);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 750;
+      cursor: pointer;
     }
 
-    .nova-company-empty-icon {
-      margin: 0 auto 12px;
-      width: 55px;
-      height: 55px;
-      border-radius: 15px;
-      display: grid;
-      place-items: center;
-      background: rgba(110,90,210,.12);
-      color: #8b79ed;
+    .nova-company-primary:disabled {
+      opacity: .6;
+      cursor: wait;
     }
 
-    .nova-company-empty h2 {
-      margin: 0 0 8px;
-      font-size: 18px;
-    }
-
-    .nova-company-empty p {
+    .nova-company-loading {
+      padding: 26px 20px;
+      border: 1px solid var(--border, rgba(130,130,150,.2));
+      border-radius: 12px;
       color: var(--muted, #888);
+      background: var(--surface, transparent);
       font-size: 13px;
-      line-height: 1.7;
     }
 
     .nova-mobile-nav {
@@ -617,33 +648,34 @@ export default function CompanyWorkspace({ language = "ar" }) {
     .nova-more-overlay {
       position: fixed;
       inset: 0;
-      z-index: 90;
-      background: rgba(0,0,0,.42);
+      z-index: 100;
       display: flex;
       align-items: flex-end;
+      background: rgba(0,0,0,.42);
     }
 
     .nova-more-sheet {
       width: 100%;
-      padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
+      box-sizing: border-box;
+      padding: 19px 18px calc(22px + env(safe-area-inset-bottom));
+      border: 1px solid var(--border, rgba(130,130,150,.2));
       border-radius: 20px 20px 0 0;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
-      background: var(--card-bg, var(--surface, #fff));
-      color: inherit;
+      color: var(--text, inherit);
+      background: var(--surface, #fff);
       box-shadow: 0 -10px 40px rgba(0,0,0,.16);
       animation: nova-sheet-in .2s ease-out;
     }
 
     @keyframes nova-sheet-in {
-      from { transform: translateY(25px); opacity: .5; }
+      from { transform: translateY(22px); opacity: .5; }
       to { transform: translateY(0); opacity: 1; }
     }
 
     .nova-more-heading {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      justify-content: space-between;
+      margin-bottom: 15px;
     }
 
     .nova-more-heading h3 {
@@ -652,11 +684,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-more-close {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
       display: grid;
       place-items: center;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
+      border: 1px solid var(--border, rgba(130,130,150,.2));
       border-radius: 10px;
       color: inherit;
       background: transparent;
@@ -670,15 +702,15 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-more-option {
-      min-height: 65px;
+      min-height: 64px;
       display: flex;
       align-items: center;
       gap: 11px;
       padding: 12px;
-      border: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
-      border-radius: 11px;
-      background: var(--surface-2, rgba(120,120,140,.05));
+      border: 1px solid var(--border, rgba(130,130,150,.2));
+      border-radius: 10px;
       color: inherit;
+      background: var(--surface-2, rgba(120,120,140,.05));
       text-align: start;
       font: inherit;
       font-size: 12px;
@@ -687,18 +719,14 @@ export default function CompanyWorkspace({ language = "ar" }) {
     }
 
     .nova-more-option.active {
-      border-color: #7965df;
-      color: #8a78ed;
-      background: rgba(103,82,213,.1);
-    }
-
-    .nova-more-option svg {
-      flex-shrink: 0;
+      border-color: var(--accent, #7865dc);
+      color: var(--accent, #7865dc);
+      background: var(--accent-soft, rgba(103,82,213,.1));
     }
 
     @media (max-width: 900px) {
       .nova-company-layout {
-        grid-template-columns: 190px minmax(0, 1fr);
+        grid-template-columns: 195px minmax(0, 1fr);
         gap: 15px;
       }
     }
@@ -706,19 +734,15 @@ export default function CompanyWorkspace({ language = "ar" }) {
     @media (max-width: 700px) {
       .nova-company {
         width: calc(100% - 24px);
-        margin: 20px auto 105px;
+        margin: 16px auto 105px;
       }
 
       .nova-company-header {
         align-items: flex-start;
       }
 
-      .nova-company-heading {
-        gap: 10px;
-      }
-
-      .nova-company-heading h1 {
-        font-size: 18px;
+      .nova-company-heading h2 {
+        font-size: 16px;
       }
 
       .nova-company-heading p {
@@ -726,17 +750,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
       }
 
       .nova-company-icon {
-        width: 39px;
-        height: 39px;
+        width: 40px;
+        height: 40px;
       }
 
       .nova-company-header-actions {
         width: 100%;
-        justify-content: space-between;
       }
 
       .nova-company-picker {
         flex: 1;
+        min-width: 0;
       }
 
       .nova-company-picker select {
@@ -756,12 +780,29 @@ export default function CompanyWorkspace({ language = "ar" }) {
         margin-bottom: 13px;
       }
 
+      .nova-company-content-heading h2 {
+        font-size: 16px;
+      }
+
       .nova-company-panel {
-        padding: 16px;
+        padding: 17px;
       }
 
       .nova-company-form {
         grid-template-columns: 1fr;
+        gap: 14px;
+      }
+
+      .nova-company-actions {
+        position: sticky;
+        bottom: 75px;
+        padding: 10px 0;
+        background: var(--surface, transparent);
+      }
+
+      .nova-company-primary {
+        width: 100%;
+        min-height: 46px;
       }
 
       .nova-mobile-nav {
@@ -773,13 +814,14 @@ export default function CompanyWorkspace({ language = "ar" }) {
         padding: 5px 7px calc(5px + env(safe-area-inset-bottom));
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
-        border-top: 1px solid var(--border-color, var(--border, rgba(130,130,150,.2)));
-        background: var(--card-bg, var(--surface, #fff));
+        border-top: 1px solid var(--border, rgba(130,130,150,.2));
+        background: var(--surface, #fff);
         box-shadow: 0 -5px 20px rgba(0,0,0,.07);
       }
 
       .nova-mobile-item {
         min-width: 0;
+        min-height: 52px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -796,16 +838,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
       }
 
       .nova-mobile-item.active {
-        color: #8a78ed;
-        background: rgba(103,82,213,.09);
+        color: var(--accent, #7865dc);
+        background: var(--accent-soft, rgba(103,82,213,.09));
       }
 
       .nova-mobile-item svg {
         flex-shrink: 0;
       }
 
-      .nova-company-content-heading h2 {
-        font-size: 16px;
+      .nova-company-current-chip {
+        max-width: 48%;
+        font-size: 10px;
       }
     }
 
@@ -814,19 +857,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
         display: none;
       }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      .nova-more-sheet {
+        animation: none;
+      }
+
+      .nova-sidebar-item {
+        transition: none;
+      }
+    }
   `;
-
-  const currentSection = sections.find(
-    (section) => section.id === activeSection
-  );
-
-  const mobileItems = [
-    { id: "home", label: t.home, icon: Home },
-    { id: "procurement", label: t.procurement, icon: ShoppingCart },
-    { id: "inventory", label: t.inventory, icon: Boxes },
-    { id: "employees", label: t.employees, icon: Users },
-    { id: "more", label: t.more, icon: MoreHorizontal },
-  ];
 
   return (
     <>
@@ -840,7 +881,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             </div>
 
             <div>
-              <h1>{t.title}</h1>
+              <h2>{selectedCompany?.name || t.title}</h2>
               <p>{t.subtitle}</p>
             </div>
           </div>
@@ -867,14 +908,13 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
             <button
               type="button"
-              className="nova-company-secondary"
+              className="nova-company-refresh"
               onClick={loadCompanies}
               disabled={loading}
               aria-label={t.refresh}
               title={t.refresh}
             >
-              <RefreshCw size={16} />
-              {t.refresh}
+              <RefreshCw size={17} />
             </button>
           </div>
         </header>
@@ -894,21 +934,21 @@ export default function CompanyWorkspace({ language = "ar" }) {
         )}
 
         {loading ? (
-          <section className="nova-company-panel">
-            <p>{t.loading}</p>
+          <section className="nova-company-loading" aria-live="polite">
+            {t.loading}
           </section>
         ) : !selectedCompany ? (
           <section className="nova-company-panel">
-            <div className="nova-company-empty">
+            <div className="nova-company-form-heading">
               <div className="nova-company-empty-icon">
-                <Building2 size={27} />
+                <Building2 size={25} />
               </div>
 
-              <h2>{t.empty}</h2>
-              <p>{t.emptyHint}</p>
+              <div>
+                <h2>{t.empty}</h2>
+                <p>{t.emptyHint}</p>
+              </div>
             </div>
-
-            <h2>{t.create}</h2>
 
             <form onSubmit={handleCreate}>
               <div className="nova-company-form">
@@ -986,7 +1026,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             <div className="nova-company-layout">
               <aside className="nova-company-sidebar">
                 <div className="nova-sidebar-caption">
-                  {selectedCompany.name}
+                  {t.modules}
                 </div>
 
                 {sections.map((section) => {
@@ -1012,10 +1052,15 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
               <section className="nova-company-content">
                 <div className="nova-company-content-heading">
-                  <h2>{t[currentSection?.label || "procurement"]}</h2>
-                  <span className="nova-company-current-name">
-                    {selectedCompany.name}
-                  </span>
+                  <h2>
+                    {t[currentSection?.label || "procurement"]}
+                  </h2>
+
+                  {companies.length > 1 && (
+                    <span className="nova-company-current-chip">
+                      {selectedCompany.name}
+                    </span>
+                  )}
                 </div>
 
                 {activeSection === "procurement" && (
@@ -1055,10 +1100,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
               </section>
             </div>
 
-            <nav className="nova-mobile-nav" aria-label="Main navigation">
+            <nav className="nova-mobile-nav" aria-label={t.modules}>
               {mobileItems.map((item) => {
                 const Icon = item.icon;
                 const isMore = item.id === "more";
+
                 const active = isMore
                   ? moreOpen || ["rfq", "purchaseOrders"].includes(activeSection)
                   : item.id === "home"
@@ -1103,6 +1149,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 >
                   <div className="nova-more-heading">
                     <h3>{t.more}</h3>
+
                     <button
                       type="button"
                       className="nova-more-close"
