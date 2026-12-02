@@ -8,7 +8,12 @@ from alembic import op
 
 
 revision: str = "a7c9e2b4d610"
-down_revision: Union[str, Sequence[str], None] = "f5a8c2d91e40"
+
+# This migration follows the first project/category migration.
+# The database inspection confirms that this revision is already
+# recorded in the current database.
+down_revision: Union[str, Sequence[str], None] = "a7c9e2d4b610"
+
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -30,8 +35,8 @@ NEW_COLUMNS = {
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
-    existing_tables = set(inspector.get_table_names())
 
+    existing_tables = set(inspector.get_table_names())
     required_tables = set(NEW_COLUMNS)
     missing_tables = required_tables - existing_tables
 
@@ -43,6 +48,7 @@ def upgrade() -> None:
 
     for table_name, columns in NEW_COLUMNS.items():
         inspector = sa.inspect(bind)
+
         existing_columns = {
             column["name"]
             for column in inspector.get_columns(table_name)
