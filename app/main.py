@@ -11,6 +11,7 @@ from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
 from app.procurement.awards import router as awards_router
 from app.procurement.purchase_orders import router as purchase_orders_router
+from app.procurement.inventory import router as inventory_router
 
 from app.config import settings
 from app.db import Base, engine, get_db
