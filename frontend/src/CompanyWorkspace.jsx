@@ -10,12 +10,14 @@ import {
   ShoppingCart,
   FileText,
   Users,
+  Boxes,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
 import ProcurementWorkspace from "./ProcurementWorkspace";
 import RFQWorkspace from "./RFQWorkspace";
 import EmployeeManagement from "./EmployeeManagement";
+import InventoryWorkspace from "./InventoryWorkspace";
 
 const translations = {
   ar: {
@@ -42,6 +44,7 @@ const translations = {
     procurement: "إدارة المشتريات",
     rfq: "طلبات عروض الأسعار RFQ",
     employees: "إدارة الموظفين",
+    inventory: "إدارة المخزون",
     countries: [
       ["AE", "الإمارات العربية المتحدة"],
       ["DZ", "الجزائر"],
@@ -82,6 +85,7 @@ const translations = {
     procurement: "Gestion des achats",
     rfq: "Demandes de prix RFQ",
     employees: "Gestion des employés",
+    inventory: "Gestion des stocks",
     countries: [
       ["AE", "Émirats arabes unis"],
       ["DZ", "Algérie"],
@@ -122,6 +126,7 @@ const translations = {
     procurement: "Procurement",
     rfq: "Requests for Quotation (RFQ)",
     employees: "Employees",
+    inventory: "Inventory",
     countries: [
       ["AE", "United Arab Emirates"],
       ["DZ", "Algeria"],
@@ -661,6 +666,19 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     <Users size={18} />
                     {t.employees}
                   </button>
+
+                  <button
+                    type="button"
+                    className={
+                      activeSection === "inventory"
+                        ? "nova-company-tab active"
+                        : "nova-company-tab"
+                    }
+                    onClick={() => setActiveSection("inventory")}
+                  >
+                    <Boxes size={18} />
+                    {t.inventory}
+                  </button>
                 </nav>
 
                 {activeSection === "procurement" && (
@@ -679,6 +697,13 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
                 {activeSection === "employees" && (
                   <EmployeeManagement
+                    company={selectedCompany}
+                    language={language}
+                  />
+                )}
+
+                {activeSection === "inventory" && (
+                  <InventoryWorkspace
                     company={selectedCompany}
                     language={language}
                   />
