@@ -14,6 +14,9 @@ from app.procurement.purchase_orders import router as purchase_orders_router
 from app.procurement.manual_purchase_orders import (
     router as manual_purchase_orders_router,
 )
+from app.procurement.purchase_order_audit import (
+    router as purchase_order_audit_router,
+)
 from app.procurement.inventory import router as inventory_router
 
 from app.config import settings
@@ -59,6 +62,9 @@ app.include_router(purchase_orders_router)
 
 # Manual purchase orders independent from RFQ and awards
 app.include_router(manual_purchase_orders_router)
+
+# Purchase order audit history
+app.include_router(purchase_order_audit_router)
 
 
 app.add_middleware(
