@@ -148,6 +148,7 @@ def prepare_closed_rfq_with_quotation(client):
                 {
                     "item_description": "Steel round bar",
                     "specification": "ASTM A36",
+                    "category": "Structural Steel",
                     "quantity": 10,
                     "unit": "pcs",
                     "estimated_unit_price": 25,
@@ -165,6 +166,8 @@ def prepare_closed_rfq_with_quotation(client):
             "purchase_request_id": purchase_request["id"],
             "title": "Purchase Order Steel RFQ",
             "description": "RFQ for purchase order tests",
+            "project_name": "NOVA Tower Project",
+            "cost_center": "CC-2026-001",
             "currency": "AED",
             "supplier_ids": [supplier["id"]],
         },
@@ -243,6 +246,7 @@ def prepare_closed_rfq_with_quotation(client):
     return {
         "company_id": company_id,
         "supplier": supplier,
+        "purchase_request": purchase_request,
         "rfq": rfq,
         "quotation": quotation,
         "award": award,
@@ -328,11 +332,16 @@ def test_create_purchase_order_from_approved_award(
     assert result["supplier_id"] == data["supplier"]["id"]
     assert result["status"] == "draft"
     assert result["currency"] == "AED"
+
+    assert result["project_name"] == "NOVA Tower Project"
+    assert result["cost_center"] == "CC-2026-001"
+
     assert result["supplier_name_snapshot"] == "PO Steel Supplier"
     assert result["supplier_email_snapshot"] == (
         "po-supplier@example.com"
     )
     assert result["quotation_number_snapshot"] == "PO-QUOT-001"
+
     assert Decimal(str(result["subtotal"])) == Decimal("250")
     assert Decimal(str(result["tax_amount"])) == Decimal("5")
     assert Decimal(str(result["discount_amount"])) == Decimal("2")
@@ -340,8 +349,10 @@ def test_create_purchase_order_from_approved_award(
 
     assert len(result["items"]) == 1
     item = result["items"][0]
+
     assert item["item_description"] == "Steel round bar"
     assert item["specification"] == "ASTM A36"
+    assert item["category"] == "Structural Steel"
     assert Decimal(str(item["quantity"])) == Decimal("10")
     assert Decimal(str(item["unit_price"])) == Decimal("25")
     assert Decimal(str(item["line_total"])) == Decimal("250")
@@ -350,6 +361,23 @@ def test_create_purchase_order_from_approved_award(
         data["award"]["id"]
     )
     assert result["award_snapshot"]["currency"] == "AED"
+
+
+def test_project_and_category_are_preserved_in_rfq(
+    purchase_order_client,
+):
+    client, active_user, user_one, user_two, user_three, user_four = (
+        purchase_order_client
+    )
+    data = prepare_closed_rfq_with_quotation(client)
+
+    rfq = data["rfq"]
+
+    assert rfq["project_name"] == "NOVA Tower Project"
+    assert rfq["cost_center"] == "CC-2026-001"
+
+    assert len(rfq["items"]) == 1
+    assert rfq["items"][0]["category"] == "Structural Steel"
 
 
 def test_duplicate_purchase_order_for_same_award_is_rejected(
