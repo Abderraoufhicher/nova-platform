@@ -3,7 +3,6 @@
 
 from decimal import Decimal
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -12,16 +11,11 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.main import app
 from app.models import User
-from app.procurement.award_models import ProcurementAwardAudit
 from app.procurement.models import CompanyMembership
-from app.procurement.purchase_orders import (
-    PurchaseOrder,
-    PurchaseOrderAudit,
-)
+from app.procurement.purchase_orders import PurchaseOrderAudit
 from app.security import get_current_user
 
 
-@pytest.fixture
 def purchase_order_client():
     engine = create_engine(
         "sqlite://",
@@ -543,7 +537,7 @@ def test_invalid_purchase_order_status_filter_is_rejected(
 
     response = client.get(
         purchase_orders_list_url(data),
-        params={"status": "cancelled"},
+        params={"status": "pending"},
     )
 
     assert response.status_code == 422
