@@ -1,3 +1,4 @@
+
 """Inventory API for NOVA ERP."""
 
 from decimal import Decimal
@@ -132,7 +133,7 @@ class InventoryItemOut(BaseModel):
 
 class ReceiptLineCreate(BaseModel):
     purchase_order_item_id: str
-    item_id: str
+    item_id: str | None = None
     quantity: Decimal = Field(gt=0)
     notes: str | None = None
 
@@ -552,27 +553,74 @@ def receive_purchase_order(
                 404, "Purchase order line not found"
             )
 
-        item = db.scalar(
-            select(InventoryItem)
-            .where(
-                InventoryItem.id == line.item_id,
-                InventoryItem.company_id == company_id,
-                InventoryItem.is_active.is_(True),
-            )
-        )
+        item = None
 
-        if item is None:
-            raise HTTPException(
-                404, "Inventory item not found or inactive"
+        if line.item_id:
+            item = db.scalar(
+                select(InventoryItem)
+                .where(
+                    InventoryItem.id == line.item_id,
+                    InventoryItem.company_id == company_id,
+                    InventoryItem.is_active.is_(True),
+                )
             )
 
-        if item.unit.strip().lower() != po_item.unit.strip().lower():
-            raise HTTPException(
-                409,
-                f"Unit mismatch for item {item.sku}: "
-                f"inventory unit is {item.unit}, "
-                f"purchase order unit is {po_item.unit}",
+            if item is None:
+                raise HTTPException(
+                    404, "Inventory item not found or inactive"
+                )
+
+            if item.unit.strip().lower() != po_item.unit.strip().lower():
+                raise HTTPException(
+                    409,
+                    f"Unit mismatch for item {item.sku}: "
+                    f"inventory unit is {item.unit}, "
+                    f"purchase order unit is {po_item.unit}",
+                )
+        else:
+            normalized_name = " ".join(
+                (po_item.item_description or "").strip().casefold().split()
             )
+            normalized_unit = (po_item.unit or "").strip().casefold()
+
+            if len(normalized_name) < 2:
+                raise HTTPException(
+                    422,
+                    "Purchase order item description is required to create an inventory item",
+                )
+
+            active_items = db.scalars(
+                select(InventoryItem).where(
+                    InventoryItem.company_id == company_id,
+                    InventoryItem.is_active.is_(True),
+                    func.lower(InventoryItem.unit) == normalized_unit,
+                )
+            ).all()
+
+            item = next(
+                (
+                    candidate
+                    for candidate in active_items
+                    if " ".join(
+                        (candidate.name or "").strip().casefold().split()
+                    ) == normalized_name
+                ),
+                None,
+            )
+
+            if item is None:
+                item = InventoryItem(
+                    company_id=company_id,
+                    sku=f"PO-{po_item.id[:16].upper()}",
+                    name=po_item.item_description.strip()[:250],
+                    description=po_item.item_description.strip(),
+                    specification=po_item.specification,
+                    unit=po_item.unit.strip(),
+                    minimum_stock=Decimal("0"),
+                    created_by=user.id,
+                )
+                db.add(item)
+                db.flush()
 
         received_before = db.scalar(
             select(
