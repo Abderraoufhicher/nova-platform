@@ -1,0 +1,521 @@
+
+import { useEffect, useState } from "react";
+import {
+  FileText,
+  Plus,
+  RefreshCw,
+  Send,
+  Lock,
+  AlertCircle,
+  CheckCircle2,
+  Users,
+} from "lucide-react";
+
+import {
+  getSuppliers,
+  getPurchaseRequests,
+  getRFQs,
+  createRFQ,
+  issueRFQ,
+  closeRFQ,
+} from "./services/api";
+
+const translations = {
+  ar: {
+    title: "طلبات عروض الأسعار",
+    subtitle: "إنشاء وإدارة طلبات عروض الأسعار للموردين",
+    new: "إنشاء RFQ",
+    requests: "طلب الشراء",
+    suppliers: "الموردون المدعوون",
+    rfqTitle: "عنوان طلب عرض السعر",
+    description: "الوصف",
+    location: "موقع التسليم",
+    delivery: "شروط التسليم",
+    payment: "شروط الدفع",
+    deadline: "آخر موعد لاستلام العروض",
+    create: "إنشاء طلب عروض الأسعار",
+    issue: "إصدار وإرسال",
+    close: "إغلاق RFQ",
+    refresh: "تحديث",
+    empty: "لا توجد طلبات عروض أسعار حتى الآن.",
+    noRequests: "لا توجد طلبات شراء متاحة.",
+    noSuppliers: "أضف الموردين أولاً قبل إنشاء RFQ.",
+    selectRequest: "اختر طلب شراء",
+    selectSuppliers: "اختر الموردين",
+    status: "الحالة",
+    number: "رقم RFQ",
+    date: "تاريخ الإنشاء",
+    draft: "مسودة",
+    issued: "صادر",
+    closed: "مغلق",
+    loading: "جارٍ تحميل البيانات...",
+    saving: "جارٍ الحفظ...",
+    success: "تم تنفيذ العملية بنجاح.",
+    error: "تعذر تنفيذ العملية.",
+    required: "يرجى اختيار طلب شراء ومورد واحد على الأقل وإدخال عنوان صحيح.",
+    currency: "العملة",
+    items: "الأصناف",
+    invited: "الموردون",
+    confirmIssue: "هل تريد إصدار طلب عروض الأسعار؟",
+    confirmClose: "هل تريد إغلاق طلب عروض الأسعار؟",
+  },
+  fr: {
+    title: "Demandes de prix",
+    subtitle: "Créer et gérer les demandes de prix fournisseurs",
+    new: "Nouvelle demande",
+    requests: "Demande d'achat",
+    suppliers: "Fournisseurs invités",
+    rfqTitle: "Titre de la demande",
+    description: "Description",
+    location: "Lieu de livraison",
+    delivery: "Conditions de livraison",
+    payment: "Conditions de paiement",
+    deadline: "Date limite des offres",
+    create: "Créer la demande de prix",
+    issue: "Émettre",
+    close: "Clôturer",
+    refresh: "Actualiser",
+    empty: "Aucune demande de prix.",
+    noRequests: "Aucune demande d'achat disponible.",
+    noSuppliers: "Ajoutez d'abord des fournisseurs.",
+    selectRequest: "Choisir une demande d'achat",
+    selectSuppliers: "Choisir les fournisseurs",
+    status: "Statut",
+    number: "Numéro RFQ",
+    date: "Date de création",
+    draft: "Brouillon",
+    issued: "Émise",
+    closed: "Clôturée",
+    loading: "Chargement...",
+    saving: "Enregistrement...",
+    success: "Opération effectuée avec succès.",
+    error: "Impossible d'effectuer l'opération.",
+    required: "Choisissez une demande, au moins un fournisseur et un titre valide.",
+    currency: "Devise",
+    items: "Articles",
+    invited: "Fournisseurs",
+    confirmIssue: "Émettre cette demande de prix ?",
+    confirmClose: "Clôturer cette demande de prix ?",
+  },
+  en: {
+    title: "Requests for Quotation",
+    subtitle: "Create and manage supplier quotation requests",
+    new: "New RFQ",
+    requests: "Purchase request",
+    suppliers: "Invited suppliers",
+    rfqTitle: "RFQ title",
+    description: "Description",
+    location: "Delivery location",
+    delivery: "Delivery terms",
+    payment: "Payment terms",
+    deadline: "Quotation deadline",
+    create: "Create RFQ",
+    issue: "Issue RFQ",
+    close: "Close RFQ",
+    refresh: "Refresh",
+    empty: "No RFQs available yet.",
+    noRequests: "No purchase requests available.",
+    noSuppliers: "Add suppliers before creating an RFQ.",
+    selectRequest: "Select a purchase request",
+    selectSuppliers: "Select suppliers",
+    status: "Status",
+    number: "RFQ number",
+    date: "Created",
+    draft: "Draft",
+    issued: "Issued",
+    closed: "Closed",
+    loading: "Loading...",
+    saving: "Saving...",
+    success: "Operation completed successfully.",
+    error: "The operation could not be completed.",
+    required: "Select a purchase request, at least one supplier and a valid title.",
+    currency: "Currency",
+    items: "Items",
+    invited: "Suppliers",
+    confirmIssue: "Issue this RFQ?",
+    confirmClose: "Close this RFQ?",
+  },
+};
+
+const statusLabel = (status, t) => {
+  if (status === "issued") return t.issued;
+  if (status === "closed") return t.closed;
+  return t.draft;
+};
+
+export default function RFQWorkspace({ company, language = "ar" }) {
+  const t = translations[language] || translations.ar;
+  const rtl = language === "ar";
+
+  const [requests, setRequests] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [rfqs, setRfqs] = useState([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [form, setForm] = useState({
+    purchase_request_id: "",
+    title: "",
+    description: "",
+    delivery_location: "",
+    delivery_terms: "",
+    payment_terms: "",
+    closing_at: "",
+    supplier_ids: [],
+  });
+
+  async function loadData() {
+    if (!company?.id) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const [requestData, supplierData, rfqData] = await Promise.all([
+        getPurchaseRequests(company.id),
+        getSuppliers(company.id),
+        getRFQs(company.id),
+      ]);
+
+      setRequests(Array.isArray(requestData) ? requestData : []);
+      setSuppliers(Array.isArray(supplierData) ? supplierData : []);
+      setRfqs(Array.isArray(rfqData) ? rfqData : []);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [company?.id]);
+
+  function updateField(field, value) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function toggleSupplier(id) {
+    setForm((current) => {
+      const exists = current.supplier_ids.includes(id);
+
+      return {
+        ...current,
+        supplier_ids: exists
+          ? current.supplier_ids.filter((item) => item !== id)
+          : [...current.supplier_ids, id],
+      };
+    });
+  }
+
+  function resetForm() {
+    setForm({
+      purchase_request_id: "",
+      title: "",
+      description: "",
+      delivery_location: "",
+      delivery_terms: "",
+      payment_terms: "",
+      closing_at: "",
+      supplier_ids: [],
+    });
+    setFormOpen(false);
+  }
+
+  async function submitRFQ(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (
+      !form.purchase_request_id ||
+      form.title.trim().length < 2 ||
+      form.supplier_ids.length === 0
+    ) {
+      setError(t.required);
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await createRFQ(company.id, {
+        ...form,
+        currency: company.currency || "AED",
+        closing_at: form.closing_at
+          ? new Date(form.closing_at).toISOString()
+          : null,
+      });
+
+      resetForm();
+      await loadData();
+      setNotice(t.success);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleIssue(rfqId) {
+    if (!window.confirm(t.confirmIssue)) return;
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      await issueRFQ(company.id, rfqId);
+      await loadData();
+      setNotice(t.success);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleClose(rfqId) {
+    if (!window.confirm(t.confirmClose)) return;
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      await closeRFQ(company.id, rfqId);
+      await loadData();
+      setNotice(t.success);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const styles = `
+    .nova-rfq{margin:28px 0;padding:20px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:17px;background:var(--card-bg,rgba(120,120,140,.04))}
+    .nova-rfq-head,.nova-rfq-actions,.nova-rfq-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .nova-rfq h2{font-size:20px;margin:0 0 6px}
+    .nova-rfq h3{font-size:15px;margin:0 0 14px}
+    .nova-rfq p{font-size:13px;line-height:1.7;opacity:.75}
+    .nova-rfq-btn{border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:10px;padding:10px 14px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+    .nova-rfq-btn.primary{background:#6752d5;border-color:#6752d5;color:white}
+    .nova-rfq-btn:disabled{opacity:.55;cursor:wait}
+    .nova-rfq-form,.nova-rfq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .nova-rfq-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .nova-rfq-field.full{grid-column:1/-1}
+    .nova-rfq-field label{font-size:12px;font-weight:700}
+    .nova-rfq-field input,.nova-rfq-field select,.nova-rfq-field textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px}
+    .nova-rfq-field textarea{min-height:65px}
+    .nova-rfq-panel{border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:13px;padding:16px;margin:15px 0}
+    .nova-rfq-suppliers{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+    .nova-rfq-supplier{display:flex;align-items:center;gap:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:9px;padding:10px;font-size:13px}
+    .nova-rfq-card{border:1px solid var(--border-color,rgba(130,130,150,.23));border-radius:13px;padding:15px;margin:12px 0}
+    .nova-rfq-tag{font-size:11px;padding:5px 9px;border-radius:20px;background:rgba(103,82,213,.13);color:#a99bf4;font-weight:700}
+    .nova-rfq-meta{display:flex;gap:13px;flex-wrap:wrap;font-size:12px;opacity:.75;margin:10px 0}
+    .nova-rfq-alert{padding:11px 13px;border-radius:9px;margin:12px 0;font-size:13px;display:flex;gap:8px}
+    .nova-rfq-alert.error{background:rgba(220,65,65,.1);color:#e36b6b}
+    .nova-rfq-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
+    @media(max-width:650px){.nova-rfq-form,.nova-rfq-grid{grid-template-columns:1fr}.nova-rfq-field.full{grid-column:auto}}
+  `;
+
+  return (
+    <>
+      <style>{styles}</style>
+
+      <section className="nova-rfq" dir={rtl ? "rtl" : "ltr"}>
+        <div className="nova-rfq-head">
+          <div>
+            <h2><FileText size={19} style={{ verticalAlign: "middle" }} /> {t.title}</h2>
+            <p>{t.subtitle} · {company.name}</p>
+          </div>
+
+          <div className="nova-rfq-actions">
+            <button className="nova-rfq-btn" onClick={loadData} disabled={loading}>
+              <RefreshCw size={15} /> {t.refresh}
+            </button>
+
+            <button
+              className="nova-rfq-btn primary"
+              onClick={() => setFormOpen((value) => !value)}
+            >
+              <Plus size={15} /> {t.new}
+            </button>
+          </div>
+        </div>
+
+        {error && <div className="nova-rfq-alert error"><AlertCircle size={16}/>{error}</div>}
+        {notice && <div className="nova-rfq-alert success"><CheckCircle2 size={16}/>{notice}</div>}
+
+        {formOpen && (
+          <form className="nova-rfq-panel" onSubmit={submitRFQ}>
+            <h3>{t.new}</h3>
+
+            {requests.length === 0 && <p>{t.noRequests}</p>}
+            {suppliers.length === 0 && <p>{t.noSuppliers}</p>}
+
+            <div className="nova-rfq-form">
+              <div className="nova-rfq-field full">
+                <label>{t.requests} *</label>
+                <select
+                  value={form.purchase_request_id}
+                  onChange={(event) => updateField("purchase_request_id", event.target.value)}
+                  required
+                >
+                  <option value="">{t.selectRequest}</option>
+                  {requests.map((request) => (
+                    <option key={request.id} value={request.id}>
+                      {(request.request_number || request.id)} — {request.description || request.department || ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="nova-rfq-field full">
+                <label>{t.rfqTitle} *</label>
+                <input
+                  value={form.title}
+                  onChange={(event) => updateField("title", event.target.value)}
+                  minLength={2}
+                  maxLength={250}
+                  required
+                />
+              </div>
+
+              <div className="nova-rfq-field full">
+                <label>{t.description}</label>
+                <textarea
+                  value={form.description}
+                  onChange={(event) => updateField("description", event.target.value)}
+                />
+              </div>
+
+              <div className="nova-rfq-field">
+                <label>{t.location}</label>
+                <input
+                  value={form.delivery_location}
+                  onChange={(event) => updateField("delivery_location", event.target.value)}
+                />
+              </div>
+
+              <div className="nova-rfq-field">
+                <label>{t.deadline}</label>
+                <input
+                  type="datetime-local"
+                  value={form.closing_at}
+                  onChange={(event) => updateField("closing_at", event.target.value)}
+                />
+              </div>
+
+              <div className="nova-rfq-field">
+                <label>{t.delivery}</label>
+                <textarea
+                  value={form.delivery_terms}
+                  onChange={(event) => updateField("delivery_terms", event.target.value)}
+                />
+              </div>
+
+              <div className="nova-rfq-field">
+                <label>{t.payment}</label>
+                <textarea
+                  value={form.payment_terms}
+                  onChange={(event) => updateField("payment_terms", event.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="nova-rfq-panel">
+              <h3><Users size={16} style={{verticalAlign:"middle"}}/> {t.selectSuppliers} *</h3>
+
+              <div className="nova-rfq-suppliers">
+                {suppliers.map((supplier) => (
+                  <label className="nova-rfq-supplier" key={supplier.id}>
+                    <input
+                      type="checkbox"
+                      checked={form.supplier_ids.includes(supplier.id)}
+                      onChange={() => toggleSupplier(supplier.id)}
+                    />
+                    <span>{supplier.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="nova-rfq-actions">
+              <button type="button" className="nova-rfq-btn" onClick={resetForm}>
+                {t.close}
+              </button>
+
+              <button
+                type="submit"
+                className="nova-rfq-btn primary"
+                disabled={saving || requests.length === 0 || suppliers.length === 0}
+              >
+                <Plus size={15}/> {saving ? t.saving : t.create}
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="nova-rfq-meta">
+          <span>{rfqs.length} RFQ</span>
+          <span>{suppliers.length} {t.suppliers}</span>
+          <span>{requests.length} {t.requests}</span>
+        </div>
+
+        {loading && <p>{t.loading}</p>}
+
+        {!loading && rfqs.length === 0 && (
+          <div className="nova-rfq-card">
+            <p>{t.empty}</p>
+          </div>
+        )}
+
+        {rfqs.map((rfq) => (
+          <article className="nova-rfq-card" key={rfq.id}>
+            <div className="nova-rfq-top">
+              <div>
+                <strong>{rfq.rfq_number}</strong>
+                <p>{rfq.title}</p>
+              </div>
+              <span className="nova-rfq-tag">{statusLabel(rfq.status, t)}</span>
+            </div>
+
+            <div className="nova-rfq-meta">
+              <span>{t.currency}: {rfq.currency}</span>
+              <span>{t.items}: {rfq.items?.length || 0}</span>
+              <span>{t.invited}: {rfq.suppliers?.length || 0}</span>
+              <span>{t.date}: {rfq.created_at ? new Date(rfq.created_at).toLocaleDateString() : "—"}</span>
+            </div>
+
+            <div className="nova-rfq-actions">
+              {rfq.status === "draft" && (
+                <button
+                  className="nova-rfq-btn primary"
+                  onClick={() => handleIssue(rfq.id)}
+                  disabled={saving}
+                >
+                  <Send size={14}/> {t.issue}
+                </button>
+              )}
+
+              {rfq.status === "issued" && (
+                <button
+                  className="nova-rfq-btn"
+                  onClick={() => handleClose(rfq.id)}
+                  disabled={saving}
+                >
+                  <Lock size={14}/> {t.close}
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
