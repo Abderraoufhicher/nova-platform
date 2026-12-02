@@ -67,9 +67,9 @@ async function request(path, options = {}) {
   return data;
 }
 
-function postJson(path, payload = {}) {
+function jsonRequest(method, path, payload = {}) {
   return request(path, {
-    method: "POST",
+    method,
     headers: {
       "Content-Type": "application/json",
     },
@@ -77,12 +77,8 @@ function postJson(path, payload = {}) {
   });
 }
 
-export function getManualPurchaseOrders(companyId) {
-  return request(companyPath(companyId));
-}
-
-export function createManualPurchaseOrder(companyId, payload) {
-  return postJson(companyPath(companyId), {
+function normalizePayload(payload) {
+  return {
     supplier_id: payload.supplier_id,
     currency: (payload.currency || "AED").toUpperCase(),
 
@@ -113,7 +109,35 @@ export function createManualPurchaseOrder(companyId, payload) {
       unit_price: Number(item.unit_price),
       notes: item.notes?.trim() || null,
     })),
-  });
+  };
+}
+
+export function getManualPurchaseOrders(companyId) {
+  return request(companyPath(companyId));
+}
+
+export function createManualPurchaseOrder(companyId, payload) {
+  return jsonRequest(
+    "POST",
+    companyPath(companyId),
+    normalizePayload(payload)
+  );
+}
+
+export function updateManualPurchaseOrder(
+  companyId,
+  orderId,
+  payload,
+  reason
+) {
+  return jsonRequest(
+    "PUT",
+    `${companyPath(companyId)}/${encodeURIComponent(orderId)}`,
+    {
+      ...normalizePayload(payload),
+      reason: reason.trim(),
+    }
+  );
 }
 
 export function issueManualPurchaseOrder(
@@ -121,7 +145,8 @@ export function issueManualPurchaseOrder(
   orderId,
   comment
 ) {
-  return postJson(
+  return jsonRequest(
+    "POST",
     `${companyPath(companyId)}/${encodeURIComponent(orderId)}/issue`,
     { comment: comment.trim() }
   );
@@ -132,7 +157,8 @@ export function cancelManualPurchaseOrder(
   orderId,
   reason
 ) {
-  return postJson(
+  return jsonRequest(
+    "POST",
     `${companyPath(companyId)}/${encodeURIComponent(orderId)}/cancel`,
     { reason: reason.trim() }
   );
