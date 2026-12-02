@@ -928,8 +928,7 @@ export default function PurchaseOrdersDirectory({
         {!loading && filteredOrders.map((order) => (
           <article
             className="nova-po-directory-card"
-            key={\`\${order.source}-\${order.id}\`}
-          >
+key={`${order.source}-${order.id}`}          >
             <div className="nova-po-directory-head">
               <div>
                 <strong>
