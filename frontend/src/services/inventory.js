@@ -1,4 +1,3 @@
-
 import { getToken } from "./api";
 
 const API_BASE_URL = (
@@ -110,18 +109,13 @@ export function receivePurchaseOrder(companyId, payload) {
 }
 
 export function issueInventoryStock(companyId, payload) {
-  return post(
-    `${base(companyId)}/issues`,
-    payload
-  );
+  return post(`${base(companyId)}/issues`, payload);
 }
 
 export function transferInventoryStock(companyId, payload) {
-  return post(
-    `${base(companyId)}/transfers`,
-    payload
-  );
+  return post(`${base(companyId)}/transfers`, payload);
 }
+
 export function createInventoryAdjustment(companyId, payload) {
   return post(`${base(companyId)}/adjustments`, payload);
 }
