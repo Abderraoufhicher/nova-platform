@@ -20,6 +20,8 @@ import {
   closeRFQ,
 } from "./services/api";
 
+import QuotationsWorkspace from "./QuotationsWorkspace";
+
 const translations = {
   ar: {
     title: "طلبات عروض الأسعار",
@@ -34,7 +36,7 @@ const translations = {
     payment: "شروط الدفع",
     deadline: "آخر موعد لاستلام العروض",
     create: "إنشاء طلب عروض الأسعار",
-    issue: "إصدار وإرسال",
+    issue: "إصدار RFQ",
     close: "إغلاق RFQ",
     refresh: "تحديث",
     empty: "لا توجد طلبات عروض أسعار حتى الآن.",
@@ -58,6 +60,7 @@ const translations = {
     invited: "الموردون",
     confirmIssue: "هل تريد إصدار طلب عروض الأسعار؟",
     confirmClose: "هل تريد إغلاق طلب عروض الأسعار؟",
+    emailNotice: "الإصدار الحالي يغيّر حالة الطلب إلى صادر فقط. لا يتم إرسال بريد إلكتروني للموردين تلقائياً بعد.",
   },
   fr: {
     title: "Demandes de prix",
@@ -72,8 +75,8 @@ const translations = {
     payment: "Conditions de paiement",
     deadline: "Date limite des offres",
     create: "Créer la demande de prix",
-    issue: "Émettre",
-    close: "Clôturer",
+    issue: "Émettre RFQ",
+    close: "Clôturer RFQ",
     refresh: "Actualiser",
     empty: "Aucune demande de prix.",
     noRequests: "Aucune demande d'achat disponible.",
@@ -96,6 +99,7 @@ const translations = {
     invited: "Fournisseurs",
     confirmIssue: "Émettre cette demande de prix ?",
     confirmClose: "Clôturer cette demande de prix ?",
+    emailNotice: "L'émission change uniquement le statut. Aucun e-mail automatique n'est encore envoyé aux fournisseurs.",
   },
   en: {
     title: "Requests for Quotation",
@@ -134,6 +138,7 @@ const translations = {
     invited: "Suppliers",
     confirmIssue: "Issue this RFQ?",
     confirmClose: "Close this RFQ?",
+    emailNotice: "Issuing currently changes the RFQ status only. Supplier emails are not sent automatically yet.",
   },
 };
 
@@ -320,6 +325,7 @@ export default function RFQWorkspace({ company, language = "ar" }) {
     .nova-rfq-alert{padding:11px 13px;border-radius:9px;margin:12px 0;font-size:13px;display:flex;gap:8px}
     .nova-rfq-alert.error{background:rgba(220,65,65,.1);color:#e36b6b}
     .nova-rfq-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
+    .nova-rfq-email-note{padding:10px 12px;border-radius:9px;background:rgba(220,160,40,.1);font-size:12px;line-height:1.7;margin:12px 0}
     @media(max-width:650px){.nova-rfq-form,.nova-rfq-grid{grid-template-columns:1fr}.nova-rfq-field.full{grid-column:auto}}
   `;
 
@@ -330,16 +336,25 @@ export default function RFQWorkspace({ company, language = "ar" }) {
       <section className="nova-rfq" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-rfq-head">
           <div>
-            <h2><FileText size={19} style={{ verticalAlign: "middle" }} /> {t.title}</h2>
+            <h2>
+              <FileText size={19} style={{ verticalAlign: "middle" }} />{" "}
+              {t.title}
+            </h2>
             <p>{t.subtitle} · {company.name}</p>
           </div>
 
           <div className="nova-rfq-actions">
-            <button className="nova-rfq-btn" onClick={loadData} disabled={loading}>
+            <button
+              className="nova-rfq-btn"
+              onClick={loadData}
+              disabled={loading}
+              type="button"
+            >
               <RefreshCw size={15} /> {t.refresh}
             </button>
 
             <button
+              type="button"
               className="nova-rfq-btn primary"
               onClick={() => setFormOpen((value) => !value)}
             >
@@ -348,8 +363,17 @@ export default function RFQWorkspace({ company, language = "ar" }) {
           </div>
         </div>
 
-        {error && <div className="nova-rfq-alert error"><AlertCircle size={16}/>{error}</div>}
-        {notice && <div className="nova-rfq-alert success"><CheckCircle2 size={16}/>{notice}</div>}
+        {error && (
+          <div className="nova-rfq-alert error">
+            <AlertCircle size={16} /> {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="nova-rfq-alert success">
+            <CheckCircle2 size={16} /> {notice}
+          </div>
+        )}
 
         {formOpen && (
           <form className="nova-rfq-panel" onSubmit={submitRFQ}>
@@ -363,13 +387,16 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <label>{t.requests} *</label>
                 <select
                   value={form.purchase_request_id}
-                  onChange={(event) => updateField("purchase_request_id", event.target.value)}
+                  onChange={(event) =>
+                    updateField("purchase_request_id", event.target.value)
+                  }
                   required
                 >
                   <option value="">{t.selectRequest}</option>
                   {requests.map((request) => (
                     <option key={request.id} value={request.id}>
-                      {(request.request_number || request.id)} — {request.description || request.department || ""}
+                      {request.request_number || request.id} —{" "}
+                      {request.description || request.department || ""}
                     </option>
                   ))}
                 </select>
@@ -390,7 +417,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <label>{t.description}</label>
                 <textarea
                   value={form.description}
-                  onChange={(event) => updateField("description", event.target.value)}
+                  onChange={(event) =>
+                    updateField("description", event.target.value)
+                  }
                 />
               </div>
 
@@ -398,7 +427,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <label>{t.location}</label>
                 <input
                   value={form.delivery_location}
-                  onChange={(event) => updateField("delivery_location", event.target.value)}
+                  onChange={(event) =>
+                    updateField("delivery_location", event.target.value)
+                  }
                 />
               </div>
 
@@ -407,7 +438,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <input
                   type="datetime-local"
                   value={form.closing_at}
-                  onChange={(event) => updateField("closing_at", event.target.value)}
+                  onChange={(event) =>
+                    updateField("closing_at", event.target.value)
+                  }
                 />
               </div>
 
@@ -415,7 +448,9 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <label>{t.delivery}</label>
                 <textarea
                   value={form.delivery_terms}
-                  onChange={(event) => updateField("delivery_terms", event.target.value)}
+                  onChange={(event) =>
+                    updateField("delivery_terms", event.target.value)
+                  }
                 />
               </div>
 
@@ -423,13 +458,18 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <label>{t.payment}</label>
                 <textarea
                   value={form.payment_terms}
-                  onChange={(event) => updateField("payment_terms", event.target.value)}
+                  onChange={(event) =>
+                    updateField("payment_terms", event.target.value)
+                  }
                 />
               </div>
             </div>
 
             <div className="nova-rfq-panel">
-              <h3><Users size={16} style={{verticalAlign:"middle"}}/> {t.selectSuppliers} *</h3>
+              <h3>
+                <Users size={16} style={{ verticalAlign: "middle" }} />{" "}
+                {t.selectSuppliers} *
+              </h3>
 
               <div className="nova-rfq-suppliers">
                 {suppliers.map((supplier) => (
@@ -446,7 +486,11 @@ export default function RFQWorkspace({ company, language = "ar" }) {
             </div>
 
             <div className="nova-rfq-actions">
-              <button type="button" className="nova-rfq-btn" onClick={resetForm}>
+              <button
+                type="button"
+                className="nova-rfq-btn"
+                onClick={resetForm}
+              >
                 {t.close}
               </button>
 
@@ -455,7 +499,7 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 className="nova-rfq-btn primary"
                 disabled={saving || requests.length === 0 || suppliers.length === 0}
               >
-                <Plus size={15}/> {saving ? t.saving : t.create}
+                <Plus size={15} /> {saving ? t.saving : t.create}
               </button>
             </div>
           </form>
@@ -482,37 +526,60 @@ export default function RFQWorkspace({ company, language = "ar" }) {
                 <strong>{rfq.rfq_number}</strong>
                 <p>{rfq.title}</p>
               </div>
-              <span className="nova-rfq-tag">{statusLabel(rfq.status, t)}</span>
+              <span className="nova-rfq-tag">
+                {statusLabel(rfq.status, t)}
+              </span>
             </div>
 
             <div className="nova-rfq-meta">
               <span>{t.currency}: {rfq.currency}</span>
               <span>{t.items}: {rfq.items?.length || 0}</span>
               <span>{t.invited}: {rfq.suppliers?.length || 0}</span>
-              <span>{t.date}: {rfq.created_at ? new Date(rfq.created_at).toLocaleDateString() : "—"}</span>
+              <span>
+                {t.date}:{" "}
+                {rfq.created_at
+                  ? new Date(rfq.created_at).toLocaleDateString()
+                  : "—"}
+              </span>
             </div>
 
-            <div className="nova-rfq-actions">
-              {rfq.status === "draft" && (
+            {rfq.status === "draft" && (
+              <div className="nova-rfq-actions">
                 <button
+                  type="button"
                   className="nova-rfq-btn primary"
                   onClick={() => handleIssue(rfq.id)}
                   disabled={saving}
                 >
-                  <Send size={14}/> {t.issue}
+                  <Send size={14} /> {t.issue}
                 </button>
-              )}
+              </div>
+            )}
 
-              {rfq.status === "issued" && (
-                <button
-                  className="nova-rfq-btn"
-                  onClick={() => handleClose(rfq.id)}
-                  disabled={saving}
-                >
-                  <Lock size={14}/> {t.close}
-                </button>
-              )}
-            </div>
+            {rfq.status === "issued" && (
+              <>
+                <div className="nova-rfq-email-note">{t.emailNotice}</div>
+                <div className="nova-rfq-actions">
+                  <button
+                    type="button"
+                    className="nova-rfq-btn"
+                    onClick={() => handleClose(rfq.id)}
+                    disabled={saving}
+                  >
+                    <Lock size={14} /> {t.close}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {(rfq.status === "issued" || rfq.status === "closed") && (
+              <QuotationsWorkspace
+                company={company}
+                rfq={rfq}
+                suppliers={suppliers}
+                language={language}
+              />
+            )}
           </article>
         ))}
       </section>
