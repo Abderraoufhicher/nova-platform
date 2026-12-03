@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier } from "./services/api";
+import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 
 const copy = {
@@ -87,6 +87,21 @@ export default function VendorsDirectory({ company, language = "en" }) {
     }
   }
 
+  async function reactivateVendor(supplier) {
+    if (!company?.id || !supplier?.id || savingOrg) return;
+    setSavingOrg(true);
+    setError("");
+    try {
+      const updated = await reactivateSupplier(company.id, supplier.id);
+      setRows((current) => current.map((row) => row.id === supplier.id ? { ...row, ...updated } : row));
+      setDetail(updated);
+    } catch (err) {
+      setError(err.message || t.notReady);
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
   async function deactivateSelectedSuppliers() {
     if (!company?.id || !selected.length || savingOrg) return;
     const confirmed = window.confirm(rtl ? "سيتم إيقاف الموردين المحددين دون حذف سجلاتهم. هل تريد المتابعة؟" : language === "fr" ? "Les fournisseurs sélectionnés seront bloqués sans supprimer leurs dossiers. Continuer ?" : "Selected vendors will be put on hold without deleting their records. Continue?");
@@ -152,6 +167,6 @@ export default function VendorsDirectory({ company, language = "en" }) {
       <td>{x.phone || t.noCode}</td><td>{x.email || t.noCode}</td><td>{x.country || t.noCode}</td><td>{x.address || t.noCode}</td><td>{t.noCode}</td>
     </tr>)}</tbody></table></div>}
     {!loading && !filtered.length && <p>{t.empty}</p>}
-    {detail && <div className="nv-detail"><button className="nv-link" type="button" onClick={() => setDetail(null)}>{rtl ? "إغلاق" : language === "fr" ? "Fermer" : "Close"}</button><h3>{detail.name || detail.action || (rtl ? "تفاصيل المورد" : language === "fr" ? "Détails fournisseur" : "Vendor details")}</h3>{detail.id && <p>{detail.supplier_code || t.noCode} · {detail.name} · {detail.email || t.noCode} · {detail.phone || t.noCode}</p>}<p className="nv-note">{t.note}</p></div>}
+    {detail && <div className="nv-detail"><button className="nv-link" type="button" onClick={() => setDetail(null)}>{rtl ? "إغلاق" : language === "fr" ? "Fermer" : "Close"}</button><h3>{detail.name || detail.action || (rtl ? "تفاصيل المورد" : language === "fr" ? "Détails fournisseur" : "Vendor details")}</h3>{detail.id && <p>{detail.supplier_code || t.noCode} · {detail.name} · {detail.email || t.noCode} · {detail.phone || t.noCode}</p>}<p className="nv-note">{t.note}</p>{detail.id && detail.is_active === false && <button type="button" disabled={savingOrg} onClick={()=>reactivateVendor(detail)}>{rtl ? "إلغاء الإيقاف وإعادة التفعيل" : language === "fr" ? "Réactiver le fournisseur" : "Reactivate vendor"}</button>}</div>}
   </section>;
 }
