@@ -31,6 +31,19 @@ from app.procurement.purchase_order_audit import (
     ManualPurchaseOrderUpdate,
     update_manual_purchase_order_draft,
 )
+from app.procurement.manual_purchase_orders import (
+    issue_manual_purchase_order,
+)
+from app.procurement.inventory import (
+    ReceiptCreate,
+    get_purchase_order_received_quantities,
+    receive_purchase_order,
+)
+from app.procurement.inventory_models import (
+    InventoryWarehouse,
+    ManualInventoryReceipt,
+    ManualInventoryReceiptLine,
+)
 
 
 @pytest.fixture
@@ -453,3 +466,82 @@ def test_cancelled_order_cannot_be_cancelled_again(procurement_db):
         )
 
     assert error.value.status_code == 409
+
+
+
+def test_issued_manual_purchase_order_can_be_received_and_tracked(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+
+    created = create_order(context)
+    issued = issue_manual_purchase_order(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=IssueManualPurchaseOrderRequest(
+            comment="Approved for material delivery"
+        ),
+        user=context["manager"],
+        db=db,
+    )
+
+    assert issued["status"] == "issued"
+    po_line = issued["items"][0]
+
+    warehouse = InventoryWarehouse(
+        company_id=context["company"].id,
+        warehouse_code="MAIN",
+        name="Main warehouse",
+        created_by=context["manager"].id,
+        is_active=True,
+    )
+    db.add(warehouse)
+    db.commit()
+
+    receipt = receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-MANUAL-001",
+            lines=[
+                {
+                    "purchase_order_item_id": po_line["id"],
+                    "quantity": "1.25",
+                }
+            ],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+
+    assert receipt["purchase_order_id"] == issued["id"]
+    assert receipt["purchase_order_number"] == issued["po_number"]
+    assert receipt["purchase_order_type"] == "manual"
+    assert receipt["lines"][0]["quantity_received"] == "1.25"
+
+    saved_receipt = db.get(ManualInventoryReceipt, receipt["receipt_id"])
+    assert saved_receipt is not None
+    assert saved_receipt.purchase_order_id == issued["id"]
+
+    saved_lines = db.query(ManualInventoryReceiptLine).filter_by(
+        receipt_id=receipt["receipt_id"]
+    ).all()
+    assert len(saved_lines) == 1
+    assert saved_lines[0].purchase_order_item_id == po_line["id"]
+
+    progress = get_purchase_order_received_quantities(
+        company_id=context["company"].id,
+        purchase_order_id=issued["id"],
+        purchase_order_type="manual",
+        user=context["manager"],
+        db=db,
+    )
+    tracked = next(
+        line for line in progress["lines"]
+        if line["purchase_order_item_id"] == po_line["id"]
+    )
+    assert Decimal(tracked["received_quantity"]) == Decimal("1.25")
+    assert Decimal(tracked["remaining_quantity"]) == Decimal("1.75")
