@@ -1,3 +1,5 @@
+import json
+
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
@@ -5,13 +7,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import Base, engine, get_db
-from app.models import Order, Product, Store, User
+from app.models import (
+    AgentEvent,
+    Order,
+    Product,
+    ProcurementCompany,
+    Store,
+    User,
+)
 from app.schemas import (
+    AgentEventCreate,
+    AgentEventOut,
     OrderCreate,
     OrderOut,
     OrderStatusUpdate,
     ProductCreate,
     ProductOut,
+    ProcurementCompanyCreate,
+    ProcurementCompanyOut,
     StoreCreate,
     StoreOut,
     Token,
@@ -211,6 +224,84 @@ def update_status(
     return order
 
 
+# ---------- Procurement companies (agents integration) ----------
+
+@app.post("/procurement/companies", response_model=ProcurementCompanyOut)
+def create_procurement_company(
+    data: ProcurementCompanyCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    company = ProcurementCompany(**data.model_dump(), owner_id=user.id)
+    db.add(company)
+    db.commit()
+    db.refresh(company)
+    return company
+
+
+@app.get("/procurement/companies", response_model=list[ProcurementCompanyOut])
+def list_procurement_companies(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = select(ProcurementCompany)
+    if user.role != "admin":
+        q = q.where(ProcurementCompany.owner_id == user.id)
+    return list(db.scalars(q))
+
+
+# ---------- Agent events (uAgents -> platform) ----------
+
+@app.post("/agents/events", response_model=AgentEventOut)
+def receive_agent_event(
+    data: AgentEventCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    company = db.get(ProcurementCompany, data.company_id)
+    if not company:
+        raise HTTPException(404, "Procurement company not found")
+    if user.role != "admin" and company.owner_id != user.id:
+        raise HTTPException(403, "Not your company")
+    existing = db.scalar(select(AgentEvent).where(AgentEvent.event_key == data.event_key))
+    if existing:
+        return existing  # idempotent replay
+    event = AgentEvent(
+        event_key=data.event_key,
+        company_id=data.company_id,
+        event_type=data.event_type,
+        request_id=data.request_id,
+        rfq_id=data.rfq_id,
+        source_agent=data.source_agent,
+        payload_json=json.dumps(data.payload, default=str),
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@app.get("/agents/events", response_model=list[AgentEventOut])
+def list_agent_events(
+    company_id: int | None = None,
+    event_type: str | None = None,
+    request_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = select(AgentEvent)
+    if user.role != "admin":
+        allowed = select(ProcurementCompany.id).where(ProcurementCompany.owner_id == user.id)
+        q = q.where(AgentEvent.company_id.in_(allowed))
+    if company_id:
+        q = q.where(AgentEvent.company_id == company_id)
+    if event_type:
+        q = q.where(AgentEvent.event_type == event_type)
+    if request_id:
+        q = q.where(AgentEvent.request_id == request_id)
+    return list(db.scalars(q.order_by(AgentEvent.id.desc())))
+
+
 # ---------- Admin ----------
 
 @app.get("/admin/stores", response_model=list[StoreOut])
@@ -234,4 +325,3 @@ def admin_approve_store(
     db.commit()
     db.refresh(store)
     return store
-
