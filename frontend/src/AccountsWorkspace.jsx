@@ -48,7 +48,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setForm(v => ({...v, currency: company?.currency || "AED"})); }, [company?.id, company?.currency]);
 
-  const availableOrders = (poType === "manual" ? manualOrders : orders).filter(o => !form.supplier_id || String(o.supplier_id) === String(form.supplier_id));
+  const availableOrders = (poType === "manual" ? manualOrders : orders).filter(o => o.status === "issued" && (!form.supplier_id || String(o.supplier_id) === String(form.supplier_id)));
   const selectedPO = availableOrders.find(o => String(o.id) === String(form.purchase_order_id));
   const update = (key, value) => setForm(v => ({...v, [key]:value}));
 
@@ -141,7 +141,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
           <label className="nova-accounts-field">{t.invoiceNo}<input value={form.invoice_number} onChange={e=>update("invoice_number",e.target.value)} maxLength={100} required/></label>
           <label className="nova-accounts-field">{t.supplier}<select value={form.supplier_id} onChange={e=>setForm(v=>({...v,supplier_id:e.target.value,purchase_order_id:""}))} required><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
-          <label className="nova-accounts-field">{t.po}<select value={form.purchase_order_id} onChange={e=>update("purchase_order_id",e.target.value)} required><option value="">—</option>{availableOrders.map(o=><option key={o.id} value={o.id}>{o.po_number} · {o.supplier_name_snapshot} · {o.total_amount} {o.currency}</option>)}</select></label>
+          <label className="nova-accounts-field">{t.po}<select value={form.purchase_order_id} onChange={e=>{const value=e.target.value;const order=availableOrders.find(o=>String(o.id)===String(value));setForm(v=>({...v,purchase_order_id:value,currency:order?.currency || v.currency}));}} required><option value="">—</option>{availableOrders.map(o=><option key={o.id} value={o.id}>{o.po_number} · {o.supplier_name_snapshot} · {o.total_amount} {o.currency}</option>)}</select></label>
           <label className="nova-accounts-field">{t.currency}<input value={form.currency} onChange={e=>update("currency",e.target.value.toUpperCase())} maxLength={3} required/></label>
           <label className="nova-accounts-field">{t.subtotal}<input type="number" min="0.0001" step="0.0001" value={form.subtotal} onChange={e=>update("subtotal",e.target.value)} required/></label>
           <label className="nova-accounts-field">{t.tax}<input type="number" min="0" step="0.0001" value={form.tax_amount} onChange={e=>update("tax_amount",e.target.value)} required/></label>
