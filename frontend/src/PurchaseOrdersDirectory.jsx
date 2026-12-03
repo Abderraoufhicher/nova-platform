@@ -853,6 +853,44 @@ export default function PurchaseOrdersDirectory({
           />
         )}
 
+        {issueFormId && (() => {
+          const issueOrder = allOrders.find((order) => order.id === issueFormId);
+          if (!issueOrder) return null;
+          return (
+            <div className="nova-po-preview-backdrop" dir={rtl ? "rtl" : "ltr"}>
+              <div className="nova-po-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="nova-po-issue-title">
+                <div className="nova-po-preview-header">
+                  <strong id="nova-po-issue-title">{t.issue}: {issueOrder.po_number}</strong>
+                  <button type="button" className="nova-po-directory-btn" disabled={saving} onClick={() => { setIssueFormId(""); setIssueFormSource(""); setIssueComment(""); }}>{t.close}</button>
+                </div>
+                <div className="nova-po-preview-body">
+                  <p>{t.confirm}</p>
+                  <label htmlFor="nova-po-issue-comment">{t.comment} *</label>
+                  <textarea
+                    id="nova-po-issue-comment"
+                    value={issueComment}
+                    onChange={(event) => setIssueComment(event.target.value)}
+                    placeholder={t.commentHint}
+                    minLength={3}
+                    maxLength={2000}
+                    required
+                    autoFocus
+                  />
+                  <div className="nova-po-directory-actions">
+                    <button type="button" className="nova-po-directory-btn" disabled={saving} onClick={() => { setIssueFormId(""); setIssueFormSource(""); setIssueComment(""); }}>{t.cancel}</button>
+                    <button
+                      type="button"
+                      className="nova-po-directory-btn primary"
+                      disabled={saving || issueComment.trim().length < 3}
+                      onClick={() => handleIssue(issueOrder)}
+                    >{saving ? t.saving : t.issue}</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         <div className="nova-po-directory-filters">
           {[
             ["all", t.all, allOrders.length],
