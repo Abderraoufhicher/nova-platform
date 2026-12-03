@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CompanyCreate(BaseModel):
@@ -324,7 +324,9 @@ class ProcurementRFQCreate(BaseModel):
     delivery_terms: str | None = None
     payment_terms: str | None = None
     closing_at: datetime | None = None
-    supplier_ids: list[str] = Field(min_length=1, max_length=500)
+    supplier_ids: list[str] = Field(default_factory=list)
+    supplier_category_id: str | None = None
+    excluded_supplier_ids: list[str] = Field(default_factory=list)
     workflow_mode: Literal['manual', 'ai_assisted'] = 'manual'
     channels: list[Literal['email', 'whatsapp']] = Field(default_factory=lambda: ['email'], min_length=1, max_length=2)
 
@@ -347,7 +349,7 @@ class ProcurementRFQCreate(BaseModel):
     def uppercase_rfq_currency(cls, value: str) -> str:
         return value.strip().upper()
 
-    @field_validator("supplier_ids")
+    @field_validator("supplier_ids", "excluded_supplier_ids")
     @classmethod
     def validate_supplier_ids(cls, value: list[str]) -> list[str]:
         cleaned = [item.strip() for item in value]
@@ -356,6 +358,22 @@ class ProcurementRFQCreate(BaseModel):
         if len(cleaned) != len(set(cleaned)):
             raise ValueError("Duplicate supplier IDs are not allowed")
         return cleaned
+
+    @field_validator("supplier_category_id")
+    @classmethod
+    def clean_supplier_category_id(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+    @model_validator(mode="after")
+    def validate_supplier_selection(self):
+        if not self.supplier_category_id and not self.supplier_ids:
+            raise ValueError("Select a supplier category or at least one supplier")
+        if self.supplier_category_id and self.supplier_ids:
+            raise ValueError("Use either supplier_category_id or supplier_ids, not both")
+        if self.excluded_supplier_ids and not self.supplier_category_id:
+            raise ValueError("excluded_supplier_ids can only be used with supplier_category_id")
+        return self
 
     @field_validator('channels')
     @classmethod
@@ -552,7 +570,7 @@ class SupplierCategoryOut(BaseModel):
 
 
 class SupplierCategoryAssignment(BaseModel):
-    category_ids: list[str] = Field(default_factory=list, max_length=100)
+    category_ids: list[str] = Field(default_factory=list)
 
 
 class PurchaseRequestDecision(BaseModel):
