@@ -110,6 +110,31 @@ def test_agent_event_rejects_reused_key_with_different_content(agent_event_clien
     assert response.status_code == 409
 
 
+
+def test_agent_event_accepts_all_supported_procurement_event_types(agent_event_client):
+    client, company_id = agent_event_client
+    event_sources = {
+        "request_status": "procurement_manager",
+        "agent_status": "procurement_manager",
+        "quotation_received": "quotation_analysis",
+        "quotation_analysis": "quotation_analysis",
+        "purchase_order": "purchase_orders",
+        "purchase_order_draft": "purchase_orders",
+        "negotiation_plan": "negotiation",
+        "follow_up_update": "supplier_follow_up",
+        "inventory_update": "inventory_demand_forecasting",
+        "demand_forecast": "inventory_demand_forecasting",
+    }
+    for index, (event_type, source_agent) in enumerate(event_sources.items()):
+        payload = event_payload(company_id)
+        payload["event_key"] = "supported-event-{}".format(index)
+        payload["event_type"] = event_type
+        payload["source_agent"] = source_agent
+        response = client.post("/agents/events", json=payload)
+        assert response.status_code == 201, (event_type, response.text)
+        assert response.json()["event_type"] == event_type
+
+
 def test_agent_event_rejects_oversized_payload(agent_event_client):
     client, company_id = agent_event_client
     payload = event_payload(company_id)
