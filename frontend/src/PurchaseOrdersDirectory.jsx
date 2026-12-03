@@ -245,7 +245,9 @@ function normalizeSearch(value) {
 function dateText(value) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 function safePrintText(value) {
@@ -627,8 +629,8 @@ export default function PurchaseOrdersDirectory({
       })
       .sort((a, b) => {
         if (sortColumn) {
-          const av = a[sortColumn] ?? "";
-          const bv = b[sortColumn] ?? "";
+          const av = sortColumn === "supplier_account" ? (supplierById.get(a.supplier_id)?.supplier_code || "") : (a[sortColumn] ?? "");
+          const bv = sortColumn === "supplier_account" ? (supplierById.get(b.supplier_id)?.supplier_code || "") : (b[sortColumn] ?? "");
           const cmp = String(av).localeCompare(String(bv), undefined, {numeric:true,sensitivity:"base"});
           if (cmp) return sortDirection === "asc" ? cmp : -cmp;
         }
@@ -843,7 +845,7 @@ export default function PurchaseOrdersDirectory({
         )}
 
         {!loading && filteredOrders.length>0 && <div className="nova-po-directory-table-wrap"><table>
-          <thead><tr>{["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"].map((h,i)=><th key={h||"select"} onClick={()=>{if(i>0){const k=["","po_number","supplier_id","supplier_id","supplier_name_snapshot","source","status","status","currency","created_at","delivery_terms_snapshot","delivery_terms_snapshot","","","","","created_by","created_at","project_name"][i];setSortDirection(sortColumn===k&&sortDirection==="asc"?"desc":"asc");setSortColumn(k);}}}>{i===0?<input type="checkbox" checked={selectedRows.length===filteredOrders.length&&filteredOrders.length>0} onChange={e=>setSelectedRows(e.target.checked?filteredOrders.map(o=>o.id):[])}/>:h}</th>)}</tr></thead>
+          <thead><tr>{["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"].map((h,i)=><th key={h||"select"} onClick={()=>{if(i>0){const k=["","po_number","supplier_account","supplier_account","supplier_name_snapshot","source","status","status","currency","created_at","delivery_terms_snapshot","delivery_terms_snapshot","","","","","created_by","created_at","project_name"][i];setSortDirection(sortColumn===k&&sortDirection==="asc"?"desc":"asc");setSortColumn(k);}}}>{i===0?<input type="checkbox" checked={selectedRows.length===filteredOrders.length&&filteredOrders.length>0} onChange={e=>setSelectedRows(e.target.checked?filteredOrders.map(o=>o.id):[])}/>:h}</th>)}</tr></thead>
           <tbody>{filteredOrders.map(order=><tr key={order.id} className={selectedRows.includes(order.id)?"selected":""}>
             <td><input type="checkbox" checked={selectedRows.includes(order.id)} onChange={e=>setSelectedRows(v=>e.target.checked?[...v,order.id]:v.filter(id=>id!==order.id))}/><button type="button" title="Refresh row" onClick={loadOrders}><RefreshIcon size={12}/></button></td>
             <td><button type="button" className="nova-po-link" onClick={()=>setPreviewOrder(order)}>{order.po_number||"—"}</button></td>
