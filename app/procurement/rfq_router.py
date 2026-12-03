@@ -157,6 +157,7 @@ def build_rfq_response(
         project_name=rfq.project_name,
         cost_center=rfq.cost_center,
         status=rfq.status,
+        workflow_mode=rfq.workflow_mode,
         currency=rfq.currency,
         delivery_location=rfq.delivery_location,
         delivery_terms=rfq.delivery_terms,
