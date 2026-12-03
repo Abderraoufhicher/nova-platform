@@ -100,7 +100,8 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
             row.match_status = "matched"
             row.match_notes = f"Supplier, PO, currency and invoice subtotal checked against posted GRN value ({received_value} {row.currency})"
     elif row.manual_purchase_order_id:
-        row.match_notes = "Supplier, manual PO, currency and invoice total checked; GRN matching is not yet supported for manual POs"
+        row.match_status = "po_only"
+        row.match_notes = "Supplier, manual PO, currency and invoice total checked; no linked GRN exists for manual POs, so manager review is required"
 
 
 class InvoiceReview(BaseModel):
@@ -319,8 +320,10 @@ def _review(company_id: str, invoice_id: str, payload: InvoiceReview, db: Sessio
         raise HTTPException(404, "Invoice not found")
     if row.status != "pending_review":
         raise HTTPException(409, "Only pending invoices can be reviewed")
-    if decision == "approved":\n        _refresh_match(db, row)\n    if decision == "approved" and row.match_status != "matched":
-        raise HTTPException(409, "Resolve purchase order matching exceptions before approval")
+    if decision == "approved":\n        _refresh_match(db, row)\n    if decision == "approved" and row.match_status not in ("matched", "po_only"):
+        raise HTTPException(409, "Resolve purchase order matching exceptions and wait for GRN before approval")
+    if decision == "approved" and row.match_status == "po_only" and not (payload.note and payload.note.strip()):
+        raise HTTPException(422, "A manager review note is required when approving an invoice without GRN matching")
     row.status = decision
     row.reviewed_by = user.id
     row.reviewed_at = datetime.now(timezone.utc)
