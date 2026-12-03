@@ -39,7 +39,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
   const [error, setError] = useState("");
   const [contacts, setContacts] = useState([]);
   const [contactsLoading, setContactsLoading] = useState(false);
-  const [contactDraft, setContactDraft] = useState({ name: "", job_title: "", email: "", phone: "", is_primary: false });
+  const [contactDraft, setContactDraft] = useState({ name: "", job_title: "", email: "", phone: "", whatsapp: "", is_primary: false });
   const [editingContactId, setEditingContactId] = useState("");
   const [savingContact, setSavingContact] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
@@ -263,17 +263,18 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
           <button type="button" onClick={() => openContacts(detail)} disabled={contactsLoading}>{rtl ? "تحديث" : language === "fr" ? "Actualiser" : "Refresh"}</button>
         </div>
         {contactsLoading ? <p>{t.loading}</p> : contacts.map(contact => <div key={contact.id} className="nv-command" style={{justifyContent:"space-between",marginTop:6}}>
-          <span>{contact.name} {contact.is_primary ? "★" : ""} · {contact.job_title || "—"} · {contact.email || "—"} · {contact.phone || "—"}</span>
-          <button type="button" onClick={() => {setEditingContactId(contact.id);setContactDraft({name:contact.name||"",job_title:contact.job_title||"",email:contact.email||"",phone:contact.phone||"",is_primary:Boolean(contact.is_primary)});}}>{rtl ? "تعديل" : language === "fr" ? "Modifier" : "Edit"}</button>
+          <span>{contact.name} {contact.is_primary ? "★" : ""} · {contact.job_title || "—"} · {contact.email || "—"} · {contact.phone || "—"} · {contact.whatsapp || "—"}</span>
+          <button type="button" onClick={() => {setEditingContactId(contact.id);setContactDraft({name:contact.name||"",job_title:contact.job_title||"",email:contact.email||"",phone:contact.phone||"",whatsapp:contact.whatsapp||"",is_primary:Boolean(contact.is_primary)});}}>{rtl ? "تعديل" : language === "fr" ? "Modifier" : "Edit"}</button>
         </div>)}
         {detail.is_active !== false && <div className="nv-command" style={{marginTop:8}}>
           <input placeholder={rtl ? "اسم جهة الاتصال *" : language === "fr" ? "Nom du contact *" : "Contact name *"} value={contactDraft.name} onChange={e=>setContactDraft(v=>({...v,name:e.target.value}))}/>
           <input placeholder={rtl ? "المسمى الوظيفي" : language === "fr" ? "Fonction" : "Job title"} value={contactDraft.job_title} onChange={e=>setContactDraft(v=>({...v,job_title:e.target.value}))}/>
           <input type="email" placeholder={t.email} value={contactDraft.email} onChange={e=>setContactDraft(v=>({...v,email:e.target.value}))}/>
           <input placeholder={t.phone} value={contactDraft.phone} onChange={e=>setContactDraft(v=>({...v,phone:e.target.value}))}/>
+          <input placeholder="WhatsApp (+971...)" value={contactDraft.whatsapp || ""} onChange={e=>setContactDraft(v=>({...v,whatsapp:e.target.value}))}/>
           <label><input type="checkbox" checked={contactDraft.is_primary} onChange={e=>setContactDraft(v=>({...v,is_primary:e.target.checked}))}/> {rtl ? "جهة الاتصال الرئيسية" : language === "fr" ? "Contact principal" : "Primary contact"}</label>
           <button type="button" disabled={savingContact || !contactDraft.name.trim()} onClick={saveContact}>{savingContact ? "…" : editingContactId ? (rtl ? "حفظ التعديل" : language === "fr" ? "Enregistrer" : "Save changes") : (rtl ? "إضافة جهة الاتصال" : language === "fr" ? "Ajouter le contact" : "Add contact")}</button>
-          {editingContactId && <button type="button" disabled={savingContact} onClick={()=>{setEditingContactId("");setContactDraft({name:"",job_title:"",email:"",phone:"",is_primary:false});}}>{rtl ? "إلغاء التعديل" : language === "fr" ? "Annuler" : "Cancel edit"}</button>}
+          {editingContactId && <button type="button" disabled={savingContact} onClick={()=>{setEditingContactId("");setContactDraft({name:"",job_title:"",email:"",phone:"",whatsapp:"",is_primary:false});}}>{rtl ? "إلغاء التعديل" : language === "fr" ? "Annuler" : "Cancel edit"}</button>}
         </div>}
       </>}
       {detail.id && detail.is_active === false && <button type="button" disabled={savingOrg} onClick={()=>reactivateVendor(detail)}>{rtl ? "إلغاء الإيقاف وإعادة التفعيل" : language === "fr" ? "Réactiver le fournisseur" : "Reactivate vendor"}</button>}
