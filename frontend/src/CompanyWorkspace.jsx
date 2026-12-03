@@ -47,6 +47,7 @@ const translations = {
     procurement: "المشتريات",
     rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
+    vendors: "الموردون",
     accounts: "الحسابات",
     employees: "الموظفون",
     inventory: "المخزون",
@@ -90,6 +91,7 @@ const translations = {
     procurement: "Achats",
     rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
+    vendors: "Fournisseurs",
     accounts: "Comptabilité",
     employees: "Employés",
     inventory: "Stocks",
@@ -195,6 +197,12 @@ const sections = [
     icon: Users,
     label: "employees",
     mobile: true,
+  },
+  {
+    id: "vendors",
+    icon: Users,
+    label: "vendors",
+    mobile: false,
   },
   {
     id: "purchaseOrders",
