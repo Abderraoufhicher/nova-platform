@@ -943,6 +943,88 @@ def test_inactive_supplier_can_be_reactivated(
     )
 
 
+
+
+def test_supplier_contact_whatsapp_can_be_updated(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    supplier = create_supplier(client, company["id"]).json()
+    contact = create_contact(client, company["id"], supplier["id"]).json()
+
+    response = client.patch(
+        contacts_url(company["id"], supplier["id"]) + "/" + contact["id"],
+        json={"whatsapp": "+971501234567"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["whatsapp"] == "+971501234567"
+
+
+def test_supplier_categories_are_unlimited_and_assignable(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+    supplier = create_supplier(client, company_id).json()
+
+    steel = client.post(
+        f"/procurement/companies/{company_id}/supplier-categories",
+        json={"name": "Steel", "description": "Steel and metal products"},
+    )
+    timber = client.post(
+        f"/procurement/companies/{company_id}/supplier-categories",
+        json={"name": "Timber"},
+    )
+    assert steel.status_code == 201
+    assert timber.status_code == 201
+
+    assigned = client.put(
+        f"/procurement/companies/{company_id}/suppliers/{supplier['id']}/categories",
+        json={"category_ids": [steel.json()["id"], timber.json()["id"]]},
+    )
+    assert assigned.status_code == 200
+    assert set(assigned.json()["category_ids"]) == {
+        steel.json()["id"], timber.json()["id"]
+    }
+
+    listed = client.get(
+        f"/procurement/companies/{company_id}/supplier-categories/{steel.json()['id']}/suppliers"
+    )
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [supplier["id"]]
+
+
+def test_purchase_request_requires_manager_approval_and_rejection_reason(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+    add_membership(active_user, company_id, user_two.id, "requester")
+
+    active_user["user"] = user_two
+    created = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests",
+        json=purchase_request_payload("Needs approval"),
+    )
+    assert created.status_code == 201
+    request_id = created.json()["id"]
+    assert created.json()["status"] == "submitted"
+
+    # Requesters cannot approve their own request.
+    denied = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests/{request_id}/approve",
+        json={},
+    )
+    assert denied.status_code == 403
+
+    active_user["user"] = user_one
+    rejected = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests/{request_id}/reject",
+        json={"reason": "Budget details are missing"},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["rejection_reason"] == "Budget details are missing"
+
+
 def test_inactive_supplier_rejects_new_contacts(
     procurement_client,
 ):
