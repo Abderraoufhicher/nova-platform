@@ -107,6 +107,19 @@ class InvoiceReview(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class InstallmentCreate(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    due_date: date
+
+
+class InstallmentSchedule(BaseModel):
+    installments: list[InstallmentCreate] = Field(min_length=1, max_length=60)
+
+
+class PaymentRecord(BaseModel):
+    external_payment_reference: str = Field(min_length=1, max_length=150)
+
+
 @router.get("")
 def list_invoices(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _member(db, company_id, user)
