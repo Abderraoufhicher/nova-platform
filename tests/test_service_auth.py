@@ -29,11 +29,11 @@ def db():
     engine.dispose()
 
 
-def make_request(path="/procurement/companies"):
+def make_request(path="/procurement/companies", method="GET"):
     return Request({
         "type": "http",
         "http_version": "1.1",
-        "method": "GET",
+        "method": method,
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
@@ -204,3 +204,28 @@ def test_rate_limit_returns_429_and_headers():
     assert response.status_code == 429
     assert response.headers["x-ratelimit-limit"] == "60"
     assert response.headers["x-ratelimit-remaining"] == "0"
+
+
+
+def test_service_account_cannot_create_companies(db):
+    user = User(
+        email="agents-service@nova.local",
+        email_verified=True,
+        full_name="Agent Service",
+        hashed_password="not-used",
+        role="service",
+    )
+    db.add(user)
+    db.commit()
+    token = create_access_token(str(user.id))
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        get_current_user(
+            request=make_request("/procurement/companies", method="POST"),
+            token=token,
+            api_key=None,
+            db=db,
+        )
+    assert error.value.status_code == 403
