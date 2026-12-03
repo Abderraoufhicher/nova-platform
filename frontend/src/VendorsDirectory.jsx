@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSuppliers } from "./services/api";
+import { getSuppliers, updateSupplier } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 
 const copy = {
@@ -30,6 +30,9 @@ export default function VendorsDirectory({ company, language = "en" }) {
   const [active, setActive] = useState(0);
   const [view, setView] = useState("all");
   const [detail, setDetail] = useState(null);
+  const [editingOrgId, setEditingOrgId] = useState("");
+  const [organizationDraft, setOrganizationDraft] = useState("");
+  const [savingOrg, setSavingOrg] = useState(false);
   const [error, setError] = useState("");
 
   async function load() {
@@ -47,6 +50,24 @@ export default function VendorsDirectory({ company, language = "en" }) {
   }
 
   useEffect(() => { load(); }, [company?.id, view]);
+
+  async function saveOrganizationNumber(supplier) {
+    if (!company?.id || !supplier?.id || savingOrg) return;
+    setSavingOrg(true);
+    setError("");
+    try {
+      const updated = await updateSupplier(company.id, supplier.id, {
+        organization_number: organizationDraft,
+      });
+      setRows((current) => current.map((row) => row.id === supplier.id ? { ...row, ...updated } : row));
+      setEditingOrgId("");
+      setOrganizationDraft("");
+    } catch (err) {
+      setError(err.message || t.notReady);
+    } finally {
+      setSavingOrg(false);
+    }
+  }
 
   const filtered = useMemo(() => rows.filter((x) => {
     const matches = [x.supplier_code, x.name, x.phone, x.email, x.country, x.address]
@@ -78,7 +99,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
     </tr></thead><tbody>{filtered.map(x => <tr key={x.id} className={selected.includes(x.id) ? "selected" : ""}>
       <td><input type="checkbox" checked={selected.includes(x.id)} onChange={e => setSelected(v => e.target.checked ? [...v,x.id] : v.filter(id => id !== x.id))}/></td>
       <td><button className="nv-link" type="button" onClick={() => setDetail(x)}>{x.supplier_code || t.noCode}</button></td>
-      <td>{x.name || t.noCode}</td><td>{x.organization_number || t.noCode}</td><td>{x.is_active === false ? (rtl ? "موقوف" : language === "fr" ? "Bloqué" : "On hold") : (rtl ? "لا" : language === "fr" ? "Non" : "No")}</td>
+      <td>{x.name || t.noCode}</td><td>{editingOrgId === x.id ? <span style={{display:"inline-flex",gap:4,alignItems:"center"}}><input aria-label={t.org} value={organizationDraft} onChange={e=>setOrganizationDraft(e.target.value)} maxLength={100} style={{width:130}} onKeyDown={e=>{if(e.key==="Enter")saveOrganizationNumber(x);if(e.key==="Escape")setEditingOrgId("");}}/><button type="button" disabled={savingOrg} onClick={()=>saveOrganizationNumber(x)}>{savingOrg?"…":t.save}</button><button type="button" disabled={savingOrg} onClick={()=>setEditingOrgId("")}>×</button></span> : <button type="button" className="nv-link" onClick={()=>{setEditingOrgId(x.id);setOrganizationDraft(x.organization_number||"");}} title={rtl?"انقر لتعديل رقم المؤسسة":language==="fr"?"Cliquer pour modifier":"Click to edit"}>{x.organization_number || t.noCode}</button>}</td><td>{x.is_active === false ? (rtl ? "موقوف" : language === "fr" ? "Bloqué" : "On hold") : (rtl ? "لا" : language === "fr" ? "Non" : "No")}</td>
       <td>{x.phone || t.noCode}</td><td>{x.email || t.noCode}</td><td>{x.country || t.noCode}</td><td>{x.address || t.noCode}</td><td>{t.noCode}</td>
     </tr>)}</tbody></table></div>}
     {!loading && !filtered.length && <p>{t.empty}</p>}
