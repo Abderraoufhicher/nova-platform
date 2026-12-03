@@ -92,7 +92,7 @@ def send_whatsapp_rfq(recipient: str, rfq_number: str, title: str, closing_date:
         return str(messages[0].get("id", "accepted")) if messages else "accepted"
 
 
-def start_agent_team(rfq_id: str, request_number: str, items: list[str], supplier_names: list[str]) -> dict:
+def start_agent_team(company_id: str, purchase_request_id: str, rfq_id: str, request_number: str, items: list[str], supplier_names: list[str]) -> dict:
     if not (settings.procurement_agent_gateway_url and settings.procurement_agent_gateway_token):
         raise DeliveryNotConfigured("NOVA agent gateway is not configured")
     url = settings.procurement_agent_gateway_url.rstrip("/") + "/api/rfq-team/start"
@@ -102,6 +102,8 @@ def start_agent_team(rfq_id: str, request_number: str, items: list[str], supplie
                 url,
                 headers={"Authorization": "Bearer " + settings.procurement_agent_gateway_token},
                 json={
+                    "company_id": company_id,
+                    "purchase_request_id": purchase_request_id,
                     "rfq_id": rfq_id,
                     "request_number": request_number,
                     "items": items,
