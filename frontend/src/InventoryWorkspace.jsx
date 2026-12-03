@@ -30,6 +30,7 @@ import {
 import InventoryOperations from "./InventoryOperations";
 import InventoryAdjustment from "./InventoryAdjustment";
 import { getPurchaseOrders } from "./services/awards";
+import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
 const words = {
   ar: {
@@ -643,19 +644,27 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         balanceData,
         movementData,
         orderData,
+        manualOrderData,
       ] = await Promise.all([
         getWarehouses(company.id),
         getInventoryItems(company.id),
         getInventoryBalances(company.id, warehouseFilter),
         getInventoryMovements(company.id, warehouseFilter),
         getPurchaseOrders(company.id),
+        getManualPurchaseOrders(company.id),
       ]);
 
       setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
       setItems(Array.isArray(itemData) ? itemData : []);
       setBalances(Array.isArray(balanceData) ? balanceData : []);
       setMovements(Array.isArray(movementData) ? movementData : []);
-      setOrders(Array.isArray(orderData) ? orderData : []);
+      const rfqOrders = (Array.isArray(orderData) ? orderData : []).map(
+        (order) => ({ ...order, source: "rfq" })
+      );
+      const manualOrders = (Array.isArray(manualOrderData) ? manualOrderData : []).map(
+        (order) => ({ ...order, source: "manual" })
+      );
+      setOrders([...rfqOrders, ...manualOrders]);
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -717,7 +726,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     try {
       const result = await getPurchaseOrderReceivedQuantities(
         company.id,
-        orderId
+        orderId,
+        currentOrder?.source || "rfq"
       );
 
       const next = {};
@@ -853,6 +863,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       await receivePurchaseOrder(company.id, {
         warehouse_id: receiptWarehouse,
         purchase_order_id: selectedOrder,
+        purchase_order_type: currentOrder?.source || "rfq",
         receipt_number: receiptNumber.trim(),
         supplier_delivery_note: deliveryNote.trim() || null,
         notes: receiptNotes.trim() || null,
