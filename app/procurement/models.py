@@ -169,12 +169,11 @@ class PurchaseRequest(Base):
     status: Mapped[str] = mapped_column(
         String(30), default="draft", nullable=False
     )
-    required_date: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now
-    )
+    required_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class PurchaseRequestItem(Base):
@@ -232,6 +231,7 @@ class ProcurementRFQ(Base):
     status: Mapped[str] = mapped_column(
         String(30), default="draft", nullable=False
     )
+    workflow_mode: Mapped[str] = mapped_column(String(20), default="manual", nullable=False)
     currency: Mapped[str] = mapped_column(
         String(3), default="AED", nullable=False
     )
@@ -396,3 +396,49 @@ class ProcurementQuotationItem(Base):
     )
     lead_time_days: Mapped[int | None] = mapped_column()
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class SupplierCategory(Base):
+    __tablename__ = "supplier_categories"
+    __table_args__ = (UniqueConstraint("company_id", "name", name="uq_supplier_category_company_name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class SupplierCategoryLink(Base):
+    __tablename__ = "supplier_category_links"
+    __table_args__ = (UniqueConstraint("supplier_id", "category_id", name="uq_supplier_category_link"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    supplier_id: Mapped[str] = mapped_column(ForeignKey("procurement_suppliers.id"), nullable=False, index=True)
+    category_id: Mapped[str] = mapped_column(ForeignKey("supplier_categories.id"), nullable=False, index=True)
+
+
+class RFQAgentRun(Base):
+    __tablename__ = "rfq_agent_runs"
+    __table_args__ = (UniqueConstraint("rfq_id", "agent_key", name="uq_rfq_agent_run"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    rfq_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfqs.id"), nullable=False, index=True)
+    agent_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="not_configured", nullable=False)
+    result_summary: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class RFQCommunicationLog(Base):
+    __tablename__ = "rfq_communication_logs"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_rfq_communication_idempotency"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    rfq_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfqs.id"), nullable=False, index=True)
+    rfq_supplier_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfq_suppliers.id"), nullable=False, index=True)
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    recipient: Mapped[str] = mapped_column(String(254), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="queued", nullable=False)
+    provider_message_id: Mapped[str | None] = mapped_column(String(200))
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    error_summary: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
