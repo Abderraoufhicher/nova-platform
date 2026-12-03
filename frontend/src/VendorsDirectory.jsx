@@ -37,7 +37,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
     setLoading(true);
     setError("");
     try {
-      const data = await getSuppliers(company.id);
+      const data = await getSuppliers(company.id, view !== "active");
       setRows(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []);
     } catch {
       setError(t.notReady);
@@ -46,7 +46,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
     }
   }
 
-  useEffect(() => { load(); }, [company?.id]);
+  useEffect(() => { load(); }, [company?.id, view]);
 
   const filtered = useMemo(() => rows.filter((x) => {
     const matches = [x.supplier_code, x.name, x.phone, x.email, x.country, x.address]
