@@ -532,7 +532,7 @@ export default function PurchaseOrdersDirectory({
       const results = await Promise.allSettled([
         getPurchaseOrders(company.id),
         getManualPurchaseOrders(company.id),
-        getSuppliers(company.id),
+        getSuppliers(company.id, true),
       ]);
 
       const legacyResult = results[0];
