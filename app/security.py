@@ -324,7 +324,10 @@ def create_access_token(
     return jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
 
 
-def _service_path_allowed(path: str) -> bool:
+def _service_path_allowed(path: str, method: str) -> bool:
+    # Service identities must never provision new companies or administer users.
+    if path == "/procurement/companies" and method.upper() == "POST":
+        return False
     return (
         path == "/agents/events"
         or path.startswith("/agents/events/")
@@ -385,7 +388,7 @@ def get_current_user(
     if user is None:
         raise credentials_error
 
-    if user.role == "service" and not _service_path_allowed(request.url.path):
+    if user.role == "service" and not _service_path_allowed(request.url.path, request.method):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Service accounts are restricted to procurement, agent events, and token management",
