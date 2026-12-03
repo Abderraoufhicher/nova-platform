@@ -29,11 +29,11 @@ def db():
     engine.dispose()
 
 
-def make_request(path="/procurement/companies"):
+def make_request(path="/procurement/companies", method="GET"):
     return Request({
         "type": "http",
         "http_version": "1.1",
-        "method": "GET",
+        "method": method,
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
@@ -223,7 +223,7 @@ def test_service_account_cannot_create_companies(db):
 
     with pytest.raises(HTTPException) as error:
         get_current_user(
-            request=make_request("/procurement/companies"),
+            request=make_request("/procurement/companies", method="POST"),
             token=token,
             api_key=None,
             db=db,
