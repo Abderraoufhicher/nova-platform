@@ -275,6 +275,9 @@ class PurchaseRequestOut(BaseModel):
     status: str
     required_date: datetime | None
     created_at: datetime
+    reviewed_by: int | None = None
+    reviewed_at: datetime | None = None
+    rejection_reason: str | None = None
     items: list[PurchaseRequestItemOut]
 
 
@@ -318,7 +321,8 @@ class ProcurementRFQCreate(BaseModel):
     delivery_terms: str | None = None
     payment_terms: str | None = None
     closing_at: datetime | None = None
-    supplier_ids: list[str] = Field(min_length=1, max_length=100)
+    supplier_ids: list[str] = Field(min_length=1, max_length=500)
+    workflow_mode: Literal['manual', 'ai_assisted'] = 'manual'
 
     @field_validator("title")
     @classmethod
@@ -509,3 +513,34 @@ class ProcurementQuotationOut(BaseModel):
     received_at: datetime
     created_at: datetime
     items: list[ProcurementQuotationItemOut] = Field(default_factory=list)
+
+
+class SupplierCategoryCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_category_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Category name must contain at least 2 characters")
+        return value
+
+
+class SupplierCategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    company_id: str
+    name: str
+    description: str | None
+    is_active: bool
+    created_at: datetime
+
+
+class SupplierCategoryAssignment(BaseModel):
+    category_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+class PurchaseRequestDecision(BaseModel):
+    reason: str | None = Field(default=None, max_length=2000)
