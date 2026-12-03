@@ -1,5 +1,10 @@
+
 import { useMemo, useState } from "react";
-import { ClipboardCheck, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  ClipboardCheck,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import { createInventoryAdjustment } from "./services/inventory";
 
 const copy = {
@@ -49,6 +54,72 @@ const copy = {
     noData: "Create a warehouse and an item first.",
   },
 };
+
+const adjustmentStyles = `
+.nova-inventory-adjustment .inv-head h2 {
+  font-size:14px;
+  font-weight:700;
+}
+.nova-inventory-adjustment .inv-head h2 svg {
+  width:15px;
+  height:15px;
+}
+.nova-inventory-adjustment .inv-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.nova-inventory-adjustment .inv-field {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
+.nova-inventory-adjustment .inv-field.full {
+  grid-column:1/-1;
+}
+.nova-inventory-adjustment .inv-field label {
+  font-size:11px;
+  font-weight:700;
+}
+.nova-inventory-adjustment .inv-field input,
+.nova-inventory-adjustment .inv-field select,
+.nova-inventory-adjustment .inv-field textarea {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
+  border:1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius:7px;
+  background:var(--input-bg, transparent);
+  color:inherit;
+  font:inherit;
+  font-size:11px;
+}
+.nova-inventory-adjustment .inv-field textarea {
+  min-height:65px;
+  resize:vertical;
+}
+.nova-inventory-adjustment .inv-field input[readonly] {
+  opacity:.8;
+  cursor:default;
+}
+.nova-inventory-adjustment .inv-actions {
+  margin-top:12px;
+}
+.nova-inventory-adjustment .inv-actions .inv-btn {
+  min-height:32px;
+  padding:6px 12px;
+  font-size:11px;
+}
+@media(max-width:650px) {
+  .nova-inventory-adjustment .inv-form {
+    grid-template-columns:1fr;
+  }
+  .nova-inventory-adjustment .inv-form .inv-field.full {
+    grid-column:auto;
+  }
+}
+`;
 
 export default function InventoryAdjustment({
   company,
@@ -128,14 +199,19 @@ export default function InventoryAdjustment({
   }
 
   return (
-    <section className="inv-panel" dir={rtl ? "rtl" : "ltr"}>
+    <section
+      className="inv-panel nova-inventory-adjustment"
+      dir={rtl ? "rtl" : "ltr"}
+    >
+      <style>{adjustmentStyles}</style>
+
       <div className="inv-head">
         <h2>
           <ClipboardCheck
-            size={19}
+            size={15}
             style={{
               verticalAlign: "middle",
-              marginInlineEnd: 8,
+              marginInlineEnd: 7,
             }}
           />
           {t.title}
@@ -148,13 +224,15 @@ export default function InventoryAdjustment({
         <form onSubmit={submit}>
           {error && (
             <div className="inv-alert">
-              <AlertCircle size={16} /> {error}
+              <AlertCircle size={14} />
+              {error}
             </div>
           )}
 
           {notice && (
             <div className="inv-alert inv-success">
-              <CheckCircle2 size={16} /> {notice}
+              <CheckCircle2 size={14} />
+              {notice}
             </div>
           )}
 
