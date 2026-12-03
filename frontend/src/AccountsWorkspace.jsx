@@ -44,7 +44,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setForm(v => ({...v, currency: company?.currency || "AED"})); }, [company?.id, company?.currency]);
 
-  const availableOrders = poType === "manual" ? manualOrders : orders;
+  const availableOrders = (poType === "manual" ? manualOrders : orders).filter(o => !form.supplier_id || String(o.supplier_id) === String(form.supplier_id));
   const selectedPO = availableOrders.find(o => String(o.id) === String(form.purchase_order_id));
   const update = (key, value) => setForm(v => ({...v, [key]:value}));
 
@@ -121,7 +121,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       <strong style={{fontSize:14}}>{t.title}</strong>
       {loading ? <p style={{padding:14}}>{t.loading}</p> : invoices.length === 0 ? <p style={{padding:14}}>{t.empty}</p> :
         <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
-          {invoices.map(inv=><tr key={inv.id}><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || inv.match_status!=="matched"} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}</div></td></tr>)}
+          {invoices.map(inv=><tr key={inv.id}><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || inv.match_status!=="matched"} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}</div></td></tr>)}
         </tbody></table></div>}
     </div>
   </section>;
