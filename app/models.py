@@ -1,7 +1,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -111,3 +111,26 @@ class OrderItem(Base):
     unit_price: Mapped[float] = mapped_column(Numeric(12, 2))
 
     order = relationship("Order", back_populates="items")
+
+
+class AgentEvent(Base):
+    """Idempotent, company-scoped inbox for events emitted by NOVA agents."""
+
+    __tablename__ = "agent_events"
+    __table_args__ = (
+        UniqueConstraint("company_id", "event_key", name="uq_agent_event_company_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    request_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    rfq_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    source_agent: Mapped[str] = mapped_column(String(60), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=datetime.utcnow, nullable=False, index=True
+    )
