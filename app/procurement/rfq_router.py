@@ -392,7 +392,9 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
         if channel == "email":
             contact = db.scalar(select(SupplierContact).where(SupplierContact.supplier_id == supplier.id, SupplierContact.email.is_not(None)).order_by(SupplierContact.is_primary.desc(), SupplierContact.created_at).limit(1))
             recipient = (contact.email if contact else None) or supplier.email
-        elif channel == "whatsapp": recipient = supplier.whatsapp or supplier.phone
+        elif channel == "whatsapp":
+            contact = db.scalar(select(SupplierContact).where(SupplierContact.supplier_id == supplier.id, SupplierContact.whatsapp.is_not(None)).order_by(SupplierContact.is_primary.desc(), SupplierContact.created_at).limit(1))
+            recipient = (contact.whatsapp if contact else None) or supplier.whatsapp or (contact.phone if contact else None) or supplier.phone
         else: recipient = None
         if log is None:
             log = RFQCommunicationLog(rfq_id=rfq.id, rfq_supplier_id=invitation.id, channel=channel, recipient=recipient or "missing-recipient", idempotency_key=key, status="queued")
