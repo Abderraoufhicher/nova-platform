@@ -7,8 +7,8 @@ import {
   Scale,
   CheckCircle2,
   AlertCircle,
-  ChevronDown,
-  ChevronUp,
+  Eye,
+  X,
 } from "lucide-react";
 
 import {
@@ -60,6 +60,16 @@ const translations = {
     comparisonNote: "الأوزان الحالية: السعر 50%، التوريد 25%، صلاحية العرض 15%، اكتمال الأصناف 10%. لا تدخل شروط الدفع والتسليم في التقييم الآلي الحالي.",
     currency: "العملة",
     received: "تاريخ الاستلام",
+    preview: "معاينة",
+    close: "إغلاق",
+    details: "تفاصيل العرض",
+    quotationDetails: "بيانات العرض",
+    financialDetails: "البيانات المالية",
+    supplierDetails: "بيانات المورد",
+    validityLabel: "تاريخ انتهاء الصلاحية",
+    subtotal: "المجموع قبل الضريبة والخصم",
+    notAvailable: "غير محدد",
+    quotationCount: "عدد العروض",
   },
   fr: {
     title: "Offres des fournisseurs",
@@ -103,6 +113,16 @@ const translations = {
     comparisonNote: "Pondération : prix 50 %, délai 25 %, validité 15 %, complétude 10 %. Les conditions commerciales ne sont pas incluses dans le score automatique actuel.",
     currency: "Devise",
     received: "Date de réception",
+    preview: "Aperçu",
+    close: "Fermer",
+    details: "Détails de l'offre",
+    quotationDetails: "Informations de l'offre",
+    financialDetails: "Informations financières",
+    supplierDetails: "Informations fournisseur",
+    validityLabel: "Date de validité",
+    subtotal: "Sous-total avant taxe et remise",
+    notAvailable: "Non précisé",
+    quotationCount: "Nombre d'offres",
   },
   en: {
     title: "Supplier Quotations",
@@ -146,6 +166,16 @@ const translations = {
     comparisonNote: "Current weights: price 50%, delivery 25%, validity 15%, completeness 10%. Payment and delivery terms are not included in the current automatic score.",
     currency: "Currency",
     received: "Received",
+    preview: "Preview",
+    close: "Close",
+    details: "Quotation details",
+    quotationDetails: "Quotation information",
+    financialDetails: "Financial information",
+    supplierDetails: "Supplier information",
+    validityLabel: "Validity date",
+    subtotal: "Subtotal before tax and discount",
+    notAvailable: "Not specified",
+    quotationCount: "Number of quotations",
   },
 };
 
@@ -153,6 +183,19 @@ const numberValue = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
 };
+
+const formatDate = (value, language) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(
+    language === "ar" ? "ar" : language === "fr" ? "fr-FR" : "en",
+    { year: "numeric", month: "short", day: "numeric" }
+  );
+};
+
+const displayValue = (value, fallback = "—") =>
+  value === null || value === undefined || value === "" ? fallback : value;
 
 export default function QuotationsWorkspace({
   company,
@@ -171,6 +214,7 @@ export default function QuotationsWorkspace({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [previewQuotation, setPreviewQuotation] = useState(null);
 
   const [form, setForm] = useState({
     quotation_number: "",
@@ -285,7 +329,10 @@ export default function QuotationsWorkspace({
       return;
     }
 
-    if (numberValue(form.discount_amount) > calculatedSubtotal + numberValue(form.tax_amount)) {
+    if (
+      numberValue(form.discount_amount) >
+      calculatedSubtotal + numberValue(form.tax_amount)
+    ) {
       setError(t.error);
       return;
     }
@@ -351,34 +398,79 @@ export default function QuotationsWorkspace({
     }
   }
 
+  function getQuotationSupplier(quotation) {
+    const invitation = invitations.find(
+      (item) => item.id === quotation.rfq_supplier_id
+    );
+    return invitation
+      ? supplierById.get(invitation.supplier_id)
+      : null;
+  }
+
+  function getQuotationSubtotal(quotation) {
+    if (Array.isArray(quotation.items) && quotation.items.length) {
+      return quotation.items.reduce(
+        (sum, item) =>
+          sum +
+          numberValue(item.quantity) * numberValue(item.unit_price),
+        0
+      );
+    }
+    return (
+      numberValue(quotation.total_amount) -
+      numberValue(quotation.tax_amount) +
+      numberValue(quotation.discount_amount)
+    );
+  }
+
   const styles = `
-    .nova-quotes{margin:14px 0 22px;padding:16px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:14px;background:var(--card-bg,rgba(120,120,140,.035))}
-    .nova-quotes-head,.nova-quotes-actions,.nova-quotes-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .nova-quotes h3{font-size:16px;margin:0 0 5px}
-    .nova-quotes p{font-size:12px;line-height:1.7;opacity:.75}
-    .nova-quotes-btn{border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;padding:9px 12px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+    .nova-quotes{margin:12px 0 20px;padding:13px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:12px;background:var(--card-bg,rgba(120,120,140,.035));font-size:12px}
+    .nova-quotes *{box-sizing:border-box}
+    .nova-quotes-head,.nova-quotes-actions,.nova-quotes-row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+    .nova-quotes h3{font-size:14px;margin:0 0 4px}
+    .nova-quotes h4{font-size:13px;margin:13px 0 8px}
+    .nova-quotes p{font-size:11px;line-height:1.65;opacity:.78;margin:5px 0}
+    .nova-quotes-btn{border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:8px;padding:7px 10px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:11px;font-weight:650;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
     .nova-quotes-btn.primary{background:#6752d5;border-color:#6752d5;color:#fff}
     .nova-quotes-btn:disabled{opacity:.55;cursor:wait}
-    .nova-quotes-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:15px}
-    .nova-quotes-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .nova-quotes-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+    .nova-quotes-field{display:flex;flex-direction:column;gap:5px;min-width:0}
     .nova-quotes-field.full{grid-column:1/-1}
-    .nova-quotes-field label{font-size:12px;font-weight:700}
-    .nova-quotes-field input,.nova-quotes-field select,.nova-quotes-field textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px}
-    .nova-quotes-field textarea{min-height:62px}
-    .nova-quotes-table-wrap{overflow-x:auto;margin:12px 0}
-    .nova-quotes-table{width:100%;border-collapse:collapse;min-width:570px;font-size:12px}
-    .nova-quotes-table th,.nova-quotes-table td{padding:10px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;vertical-align:middle}
+    .nova-quotes-field label{font-size:11px;font-weight:650}
+    .nova-quotes-field input,.nova-quotes-field select,.nova-quotes-field textarea{width:100%;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:12px}
+    .nova-quotes-field textarea{min-height:54px;resize:vertical}
+    .nova-quotes-table-wrap{overflow-x:auto;margin:10px 0}
+    .nova-quotes-table{width:100%;border-collapse:collapse;min-width:550px;font-size:11px}
+    .nova-quotes-table th,.nova-quotes-table td{padding:8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;vertical-align:middle}
     .nova-quotes-table th{opacity:.75}
-    .nova-quotes-table input{width:115px;max-width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:8px;background:var(--input-bg,transparent);color:inherit}
-    .nova-quotes-card{border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:10px;padding:12px;margin:10px 0}
-    .nova-quotes-tag{display:inline-block;padding:4px 8px;border-radius:20px;background:rgba(103,82,213,.13);color:#a99bf4;font-size:11px;font-weight:700}
-    .nova-quotes-alert{padding:10px 12px;border-radius:9px;margin:10px 0;font-size:12px;display:flex;gap:8px;align-items:flex-start}
+    .nova-quotes-table input{width:105px;max-width:100%;padding:7px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:var(--input-bg,transparent);color:inherit}
+    .nova-quotes-card{border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:9px;padding:10px;margin:8px 0;background:var(--card-bg,transparent)}
+    .nova-quotes-tag{display:inline-flex;align-items:center;padding:3px 7px;border-radius:20px;background:rgba(103,82,213,.13);color:#a99bf4;font-size:10px;font-weight:700}
+    .nova-quotes-alert{padding:8px 10px;border-radius:8px;margin:9px 0;font-size:11px;display:flex;gap:7px;align-items:flex-start}
     .nova-quotes-alert.error{background:rgba(220,65,65,.1);color:#e36b6b}
     .nova-quotes-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
-    .nova-quotes-result{border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:10px;padding:12px;margin:9px 0}
+    .nova-quotes-total{font-weight:750;font-size:13px}
+    .nova-quotes-card-title{font-size:12px;font-weight:700}
+    .nova-quotes-card-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin:7px 0;color:var(--text-secondary,inherit);font-size:10px}
+    .nova-quotes-preview-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;padding:16px}
+    .nova-quotes-preview-dialog{width:min(760px,100%);max-height:88vh;overflow:auto;background:var(--card-bg,#fff);color:var(--text-color,inherit);border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:13px;box-shadow:0 18px 60px rgba(0,0,0,.28)}
+    .nova-quotes-preview-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;background:var(--card-bg,#fff);border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}
+    .nova-quotes-preview-header strong{font-size:13px}
+    .nova-quotes-preview-close{border:0;background:transparent;color:inherit;cursor:pointer;padding:5px;display:flex}
+    .nova-quotes-preview-body{padding:14px}
+    .nova-quotes-preview-section{border:1px solid var(--border-color,rgba(130,130,150,.18));border-radius:9px;padding:10px;margin-bottom:10px}
+    .nova-quotes-preview-section h4{margin:0 0 9px;font-size:11px}
+    .nova-quotes-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .nova-quotes-preview-field{min-width:0}
+    .nova-quotes-preview-label{font-size:10px;opacity:.65;margin-bottom:3px}
+    .nova-quotes-preview-value{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .nova-quotes-preview-table{width:100%;border-collapse:collapse;font-size:10px;min-width:450px}
+    .nova-quotes-preview-table th,.nova-quotes-preview-table td{padding:7px;text-align:start;border-bottom:1px solid var(--border-color,rgba(130,130,150,.17))}
+    .nova-quotes-preview-table-wrap{overflow-x:auto}
+    .nova-quotes-preview-footer{display:flex;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--border-color,rgba(130,130,150,.2))}
+    .nova-quotes-result{border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:9px;padding:10px;margin:8px 0}
     .nova-quotes-result.best{border-color:#31ae7b}
-    .nova-quotes-total{font-weight:800;font-size:16px}
-    @media(max-width:650px){.nova-quotes-form{grid-template-columns:1fr}.nova-quotes-field.full{grid-column:auto}}
+    @media(max-width:600px){.nova-quotes-form,.nova-quotes-preview-grid{grid-template-columns:1fr}.nova-quotes-field.full{grid-column:auto}.nova-quotes-preview-backdrop{padding:7px}.nova-quotes-preview-dialog{max-height:94vh}}
   `;
 
   return (
@@ -389,7 +481,7 @@ export default function QuotationsWorkspace({
         <div className="nova-quotes-head">
           <div>
             <h3>
-              <FileSpreadsheet size={17} style={{ verticalAlign: "middle" }} />{" "}
+              <FileSpreadsheet size={15} style={{ verticalAlign: "middle" }} />{" "}
               {t.title}
             </h3>
             <p>{t.subtitle}</p>
@@ -402,16 +494,16 @@ export default function QuotationsWorkspace({
               onClick={loadQuotations}
               disabled={loading || saving}
             >
-              <RefreshCw size={14} /> {t.refresh}
+              <RefreshCw size={13} /> {t.refresh}
             </button>
 
-            {rfq.status === "issued" && availableInvitations.length > 0 && (
+            {rfq?.status === "issued" && availableInvitations.length > 0 && (
               <button
                 type="button"
                 className="nova-quotes-btn primary"
                 onClick={() => setFormOpen((value) => !value)}
               >
-                <Plus size={14} /> {t.add}
+                <Plus size={13} /> {t.add}
               </button>
             )}
           </div>
@@ -419,13 +511,13 @@ export default function QuotationsWorkspace({
 
         {error && (
           <div className="nova-quotes-alert error">
-            <AlertCircle size={15} /> {error}
+            <AlertCircle size={14} /> {error}
           </div>
         )}
 
         {notice && (
           <div className="nova-quotes-alert success">
-            <CheckCircle2 size={15} /> {notice}
+            <CheckCircle2 size={14} /> {notice}
           </div>
         )}
 
@@ -455,7 +547,9 @@ export default function QuotationsWorkspace({
                 <label>{t.quotationNo}</label>
                 <input
                   value={form.quotation_number}
-                  onChange={(event) => updateField("quotation_number", event.target.value)}
+                  onChange={(event) =>
+                    updateField("quotation_number", event.target.value)
+                  }
                   maxLength={100}
                 />
               </div>
@@ -467,7 +561,9 @@ export default function QuotationsWorkspace({
                   min="0"
                   step="1"
                   value={form.delivery_days}
-                  onChange={(event) => updateField("delivery_days", event.target.value)}
+                  onChange={(event) =>
+                    updateField("delivery_days", event.target.value)
+                  }
                 />
               </div>
 
@@ -475,7 +571,9 @@ export default function QuotationsWorkspace({
                 <label>{t.paymentTerms}</label>
                 <textarea
                   value={form.payment_terms}
-                  onChange={(event) => updateField("payment_terms", event.target.value)}
+                  onChange={(event) =>
+                    updateField("payment_terms", event.target.value)
+                  }
                 />
               </div>
 
@@ -483,7 +581,9 @@ export default function QuotationsWorkspace({
                 <label>{t.deliveryTerms}</label>
                 <textarea
                   value={form.delivery_terms}
-                  onChange={(event) => updateField("delivery_terms", event.target.value)}
+                  onChange={(event) =>
+                    updateField("delivery_terms", event.target.value)
+                  }
                 />
               </div>
 
@@ -492,7 +592,9 @@ export default function QuotationsWorkspace({
                 <input
                   type="datetime-local"
                   value={form.validity_until}
-                  onChange={(event) => updateField("validity_until", event.target.value)}
+                  onChange={(event) =>
+                    updateField("validity_until", event.target.value)
+                  }
                 />
               </div>
 
@@ -503,7 +605,9 @@ export default function QuotationsWorkspace({
                   min="0"
                   step="0.0001"
                   value={form.tax_amount}
-                  onChange={(event) => updateField("tax_amount", event.target.value)}
+                  onChange={(event) =>
+                    updateField("tax_amount", event.target.value)
+                  }
                 />
               </div>
 
@@ -514,7 +618,9 @@ export default function QuotationsWorkspace({
                   min="0"
                   step="0.0001"
                   value={form.discount_amount}
-                  onChange={(event) => updateField("discount_amount", event.target.value)}
+                  onChange={(event) =>
+                    updateField("discount_amount", event.target.value)
+                  }
                 />
               </div>
 
@@ -522,7 +628,9 @@ export default function QuotationsWorkspace({
                 <label>{t.notes}</label>
                 <textarea
                   value={form.supplier_notes}
-                  onChange={(event) => updateField("supplier_notes", event.target.value)}
+                  onChange={(event) =>
+                    updateField("supplier_notes", event.target.value)
+                  }
                 />
               </div>
             </div>
@@ -559,11 +667,16 @@ export default function QuotationsWorkspace({
                             step="0.0001"
                             required
                             value={form.prices[item.id] ?? ""}
-                            onChange={(event) => updatePrice(item.id, event.target.value)}
+                            onChange={(event) =>
+                              updatePrice(item.id, event.target.value)
+                            }
                           />
                         </td>
                         <td>
-                          {(numberValue(item.quantity) * numberValue(form.prices[item.id])).toFixed(2)}
+                          {(
+                            numberValue(item.quantity) *
+                            numberValue(form.prices[item.id])
+                          ).toFixed(2)}
                         </td>
                       </tr>
                     ))}
@@ -579,7 +692,7 @@ export default function QuotationsWorkspace({
               </strong>
             </div>
 
-            <div className="nova-quotes-actions" style={{ marginTop: 14 }}>
+            <div className="nova-quotes-actions" style={{ marginTop: 12 }}>
               <button
                 type="button"
                 className="nova-quotes-btn"
@@ -592,7 +705,7 @@ export default function QuotationsWorkspace({
                 className="nova-quotes-btn primary"
                 disabled={saving || rfqItems.length === 0}
               >
-                <Plus size={14} /> {saving ? t.saving : t.save}
+                <Plus size={13} /> {saving ? t.saving : t.save}
               </button>
             </div>
           </form>
@@ -606,52 +719,54 @@ export default function QuotationsWorkspace({
           </div>
         )}
 
+        {!loading && quotations.length > 0 && (
+          <div className="nova-quotes-card-meta">
+            <span>{t.quotationCount}: {quotations.length}</span>
+          </div>
+        )}
+
         {quotations.map((quotation) => {
-          const invitation = invitations.find(
-            (item) => item.id === quotation.rfq_supplier_id
-          );
-          const supplier = invitation
-            ? supplierById.get(invitation.supplier_id)
-            : null;
+          const supplier = getQuotationSupplier(quotation);
 
           return (
             <article className="nova-quotes-card" key={quotation.id}>
               <div className="nova-quotes-row">
-                <strong>{supplier?.name || t.supplier}</strong>
+                <div>
+                  <div className="nova-quotes-card-title">
+                    {supplier?.name || t.supplier}
+                  </div>
+                  <div className="nova-quotes-card-meta">
+                    <span>
+                      {t.quotationNo}:{" "}
+                      {displayValue(quotation.quotation_number)}
+                    </span>
+                    <span>
+                      {t.received}: {formatDate(quotation.received_at, language)}
+                    </span>
+                  </div>
+                </div>
                 <span className="nova-quotes-tag">{t.submitted}</span>
               </div>
 
               <div className="nova-quotes-row">
-                <span>{quotation.quotation_number || "—"}</span>
+                <span>
+                  {t.deliveryDays}: {displayValue(quotation.delivery_days)}
+                </span>
                 <strong className="nova-quotes-total">
-                  {numberValue(quotation.total_amount).toFixed(2)} {quotation.currency}
+                  {numberValue(quotation.total_amount).toFixed(2)}{" "}
+                  {quotation.currency || rfq.currency}
                 </strong>
               </div>
 
-              <div className="nova-quotes-row">
-                <span>{t.deliveryDays}: {quotation.delivery_days ?? "—"}</span>
-                <span>
-                  {t.received}:{" "}
-                  {quotation.received_at
-                    ? new Date(quotation.received_at).toLocaleDateString()
-                    : "—"}
-                </span>
+              <div className="nova-quotes-actions" style={{ marginTop: 9 }}>
+                <button
+                  type="button"
+                  className="nova-quotes-btn"
+                  onClick={() => setPreviewQuotation(quotation)}
+                >
+                  <Eye size={13} /> {t.preview}
+                </button>
               </div>
-
-              <details>
-                <summary style={{ cursor: "pointer", marginTop: 8 }}>
-                  {t.items}
-                </summary>
-                {(quotation.items || []).map((item) => (
-                  <div className="nova-quotes-row" key={item.id}>
-                    <span>{item.quoted_description || item.rfq_item_id}</span>
-                    <span>
-                      {item.quantity} × {numberValue(item.unit_price).toFixed(2)} ={" "}
-                      {numberValue(item.line_total).toFixed(2)} {item.currency}
-                    </span>
-                  </div>
-                ))}
-              </details>
             </article>
           );
         })}
@@ -665,20 +780,23 @@ export default function QuotationsWorkspace({
               onClick={handleCompare}
               disabled={saving || quotations.length === 0}
             >
-              <Scale size={14} /> {saving ? t.loading : t.compare}
+              <Scale size={13} /> {saving ? t.loading : t.compare}
             </button>
           </>
         )}
 
         {comparison && (
-          <div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: 14 }}>
             <h4>{t.recommendation}</h4>
 
             {comparison.recommendation && (
               <div className="nova-quotes-result best">
                 <strong>{comparison.recommendation.supplier_name}</strong>
                 <div>
-                  {t.score}: {numberValue(comparison.recommendation.weighted_score).toFixed(2)} / 100
+                  {t.score}:{" "}
+                  {numberValue(
+                    comparison.recommendation.weighted_score
+                  ).toFixed(2)} / 100
                 </div>
                 <p>{t.recommendedNote}</p>
               </div>
@@ -703,10 +821,11 @@ export default function QuotationsWorkspace({
                 </div>
                 <div className="nova-quotes-row">
                   <span>
-                    {numberValue(result.total_amount).toFixed(2)} {result.currency}
+                    {numberValue(result.total_amount).toFixed(2)}{" "}
+                    {result.currency}
                   </span>
                   <span>
-                    {t.deliveryDays}: {result.delivery_days ?? "—"}
+                    {t.deliveryDays}: {displayValue(result.delivery_days)}
                   </span>
                 </div>
               </div>
@@ -714,10 +833,252 @@ export default function QuotationsWorkspace({
           </div>
         )}
 
-        {rfq.status !== "issued" && quotations.length === 0 && (
+        {rfq?.status !== "issued" && quotations.length === 0 && (
           <p>{t.noInvitations}</p>
         )}
       </section>
+
+      {previewQuotation && (
+        <div
+          className="nova-quotes-preview-backdrop"
+          dir={rtl ? "rtl" : "ltr"}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setPreviewQuotation(null);
+            }
+          }}
+        >
+          <div
+            className="nova-quotes-preview-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.details}
+          >
+            <div className="nova-quotes-preview-header">
+              <strong>{t.details}</strong>
+              <button
+                type="button"
+                className="nova-quotes-preview-close"
+                onClick={() => setPreviewQuotation(null)}
+                aria-label={t.close}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="nova-quotes-preview-body">
+              {(() => {
+                const quotation = previewQuotation;
+                const supplier = getQuotationSupplier(quotation);
+                const items = Array.isArray(quotation.items)
+                  ? quotation.items
+                  : [];
+                const subtotal = getQuotationSubtotal(quotation);
+
+                return (
+                  <>
+                    <section className="nova-quotes-preview-section">
+                      <h4>{t.supplierDetails}</h4>
+                      <div className="nova-quotes-preview-grid">
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.supplier}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(supplier?.name, t.notAvailable)}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.quotationNo}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(quotation.quotation_number)}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="nova-quotes-preview-section">
+                      <h4>{t.quotationDetails}</h4>
+                      <div className="nova-quotes-preview-grid">
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.received}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {formatDate(quotation.received_at, language)}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.deliveryDays}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(quotation.delivery_days)}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.validityLabel}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {formatDate(quotation.validity_until, language)}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.currency}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(quotation.currency)}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.paymentTerms}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(
+                              quotation.payment_terms,
+                              t.notAvailable
+                            )}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.deliveryTerms}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(
+                              quotation.delivery_terms,
+                              t.notAvailable
+                            )}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field" style={{ gridColumn: "1 / -1" }}>
+                          <div className="nova-quotes-preview-label">
+                            {t.notes}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {displayValue(
+                              quotation.supplier_notes,
+                              t.notAvailable
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="nova-quotes-preview-section">
+                      <h4>{t.items}</h4>
+                      {items.length === 0 ? (
+                        <p>{t.noItems}</p>
+                      ) : (
+                        <div className="nova-quotes-preview-table-wrap">
+                          <table className="nova-quotes-preview-table">
+                            <thead>
+                              <tr>
+                                <th>{t.item}</th>
+                                <th>{t.quantity}</th>
+                                <th>{t.unit}</th>
+                                <th>{t.unitPrice}</th>
+                                <th>{t.lineTotal}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {items.map((item) => (
+                                <tr key={item.id}>
+                                  <td>
+                                    <strong>
+                                      {displayValue(
+                                        item.quoted_description ||
+                                          item.rfq_item_id
+                                      )}
+                                    </strong>
+                                    {item.quoted_specification && (
+                                      <p>{item.quoted_specification}</p>
+                                    )}
+                                  </td>
+                                  <td>{displayValue(item.quantity)}</td>
+                                  <td>{displayValue(item.unit)}</td>
+                                  <td>
+                                    {numberValue(item.unit_price).toFixed(2)}
+                                  </td>
+                                  <td>
+                                    {numberValue(
+                                      item.line_total ??
+                                        numberValue(item.quantity) *
+                                          numberValue(item.unit_price)
+                                    ).toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="nova-quotes-preview-section">
+                      <h4>{t.financialDetails}</h4>
+                      <div className="nova-quotes-preview-grid">
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.subtotal}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {subtotal.toFixed(2)} {quotation.currency}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.tax}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {numberValue(quotation.tax_amount).toFixed(2)}{" "}
+                            {quotation.currency}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.discount}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            {numberValue(quotation.discount_amount).toFixed(2)}{" "}
+                            {quotation.currency}
+                          </div>
+                        </div>
+                        <div className="nova-quotes-preview-field">
+                          <div className="nova-quotes-preview-label">
+                            {t.total}
+                          </div>
+                          <div className="nova-quotes-preview-value">
+                            <strong>
+                              {numberValue(quotation.total_amount).toFixed(2)}{" "}
+                              {quotation.currency}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="nova-quotes-preview-footer">
+              <button
+                type="button"
+                className="nova-quotes-btn"
+                onClick={() => setPreviewQuotation(null)}
+              >
+                {t.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
