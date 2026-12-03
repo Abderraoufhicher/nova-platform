@@ -1089,6 +1089,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     company={selectedCompany}
                     language={language}
                     onOpenAccounts={() => setActiveSection("accounts")}
+                    onOpenInventory={() => setActiveSection("inventory")}
                   />
                 )}
 

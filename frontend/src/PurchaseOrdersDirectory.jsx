@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
-  Search, ArrowUpDown, Eye, Paperclip, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
+  Search, ArrowUpDown, Eye, FileClock, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
 } from "lucide-react";
 
 import {
   getPurchaseOrders,
   issuePurchaseOrder,
+  cancelPurchaseOrder,
 } from "./services/awards";
 
 import {
   getManualPurchaseOrders,
   issueManualPurchaseOrder,
+  cancelManualPurchaseOrder,
 } from "./services/manualPurchaseOrders";
 
 import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
@@ -88,9 +90,9 @@ const translations = {
     project: "المشروع",
     erp: {
       save:"حفظ", new:"جديد", del:"حذف", purchase:"شراء", purchaseRfq:"شراء (RFQ)", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
-      search:"بحث", attachments:"المرفقات", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
+      search:"بحث", attachments:"سجل النشاط", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
       columns:["","أمر الشراء","حساب المورد","حساب الفاتورة","اسم المورد","نوع الشراء","حالة الموافقة","حالة أمر الشراء","العملة","تاريخ الاستلام المطلوب","طريقة التسليم","شروط التسليم","حالة فحص الجودة","تسليم مباشر","مقاولة المشروع","مرجع العميل","أنشئ بواسطة","تاريخ ووقت الإنشاء","معرّف المشروع"],
-      groups:[["إنشاء","إشعار دائن"],["الرسوم","إدارة الرسوم","توزيع الرسوم"],["الضريبة","ضريبة المبيعات"],["الحساب","خصم متعدد البنود","الخصم الإجمالي","رسوم متدرجة"],["الإجراءات","تأكيد","إنهاء"],["المورد","إرسال للتأكيد","أوامر الشراء المرسلة للتأكيد"]],
+      groups:[["إنشاء","أمر شراء جديد"],["الرسوم","تعديل الرسوم والضريبة","تطبيق الخصم"],["الضريبة","تعديل الضريبة"],["الحساب","إعادة حساب الإجماليات"],["الإجراءات","إصدار المحدد","إلغاء المحدد"],["المورد","إرسال للمورد بالبريد","الأوامر الصادرة"]],
       pending:"هذا الإجراء غير متاح بعد في النظام."
     },
   },
@@ -162,9 +164,9 @@ const translations = {
     project: "Projet",
     erp: {
       save:"Enregistrer", new:"Nouveau", del:"Supprimer", purchase:"Achat", purchaseRfq:"Achat (RFQ)", menu:["Bon de commande","Achat","Gérer","Réceptionner","Facture","Entrepôt","Général","Options"],
-      search:"Rechercher", attachments:"Pièces jointes", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
+      search:"Rechercher", attachments:"Historique", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
       columns:["","Bon de commande","Compte fournisseur","Compte facture","Nom du fournisseur","Type d'achat","Statut d'approbation","Statut du bon","Devise","Date de réception demandée","Mode de livraison","Conditions de livraison","Statut qualité","Livraison directe","Sous-traitance projet","Référence client","Créé par","Date et heure de création","ID du projet"],
-      groups:[["Créer","Avoir"],["Frais","Gérer les frais","Répartir les frais"],["Taxe","Taxe de vente"],["Calculer","Remise multilignes","Remise totale","Frais par paliers"],["Actions","Confirmer","Finaliser"],["Fournisseur","Envoyer pour confirmation","Bons envoyés pour confirmation"]],
+      groups:[["Créer","Nouveau bon de commande"],["Frais","Modifier frais et taxes","Appliquer une remise"],["Taxe","Modifier la taxe"],["Calculer","Recalculer les totaux"],["Actions","Émettre la sélection","Annuler la sélection"],["Fournisseur","Envoyer un e-mail au fournisseur","Bons émis"]],
       pending:"Cette action n'est pas encore disponible."
     },
   },
@@ -236,9 +238,9 @@ const translations = {
     project: "Project",
     erp: {
       save:"Save", new:"New", del:"Delete", purchase:"Purchase", purchaseRfq:"Purchase (RFQ)", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
-      search:"Search", attachments:"Attachments", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
+      search:"Search", attachments:"Activity history", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
       columns:["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"],
-      groups:[["Create","Credit note"],["Charges","Maintain charges","Allocate charges"],["Tax","Sales tax"],["Calculate","Multiline discount","Total discount","Tiered charges"],["Actions","Confirm","Finalize"],["Vendor","Send for confirmation","Purchase orders sent for confirmation"]],
+      groups:[["Create","New purchase order"],["Charges","Edit charges and tax","Apply discount"],["Tax","Edit tax"],["Calculate","Recalculate totals"],["Actions","Issue selected","Cancel selected"],["Vendor","Email supplier","Issued purchase orders"]],
       pending:"This action is not enabled yet."
     },
   },
@@ -496,6 +498,7 @@ export default function PurchaseOrdersDirectory({
   company,
   language = "ar",
   onOpenAccounts,
+  onOpenInventory,
 }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
@@ -512,6 +515,7 @@ export default function PurchaseOrdersDirectory({
   const [searchText, setSearchText] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
   const [showForm, setShowForm] = useState(false);
+  const [editingOrder, setEditingOrder] = useState(null);
   const [previewOrder, setPreviewOrder] = useState(null);
   const [selectedRows, setSelectedRows] = useState([]);
   const [activeCommandTab, setActiveCommandTab] = useState("Purchase");
@@ -715,8 +719,50 @@ export default function PurchaseOrdersDirectory({
     }
   }
 
+  function selectedOrders() { return allOrders.filter((order) => selectedRows.includes(order.id)); }
+
+  function handleEditSelected() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1) { setNotice(language === "ar" ? "حدد أمراً واحداً فقط للتعديل." : "Select exactly one purchase order to edit."); return; }
+    if (chosen[0].source !== "manual") { setNotice(language === "ar" ? "أوامر RFQ مرتبطة بالترسية المعتمدة؛ عدّل العرض من مسار طلب الأسعار." : "RFQ orders remain linked to the approved award. Edit the source quotation in the RFQ workflow."); return; }
+    if (chosen[0].status !== "draft") { setNotice(language === "ar" ? "يمكن تعديل المسودات فقط." : "Only draft purchase orders can be edited."); return; }
+    setEditingOrder(chosen[0]); setShowForm(true); setNotice("");
+  }
+
+  async function handleCancelSelected() {
+    const chosen = selectedOrders().filter((order) => ["draft", "issued"].includes(order.status));
+    if (!chosen.length) { setNotice(language === "ar" ? "حدد مسودة أو أمراً صادراً لإلغائه." : "Select a draft or issued purchase order to cancel."); return; }
+    const reason = window.prompt(language === "ar" ? "اكتب سبب الإلغاء (3 أحرف على الأقل):" : "Cancellation reason (at least 3 characters):");
+    if (!reason || reason.trim().length < 3) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      for (const order of chosen) {
+        if (order.source === "manual") await cancelManualPurchaseOrder(company.id, order.id, reason.trim());
+        else await cancelPurchaseOrder(company.id, order.id, reason.trim());
+      }
+      setSelectedRows([]); await loadOrders(); setNotice(language === "ar" ? "تم إلغاء الأوامر المحددة وتسجيل السبب." : "Selected orders cancelled and the reason was logged.");
+    } catch (err) { setError(err.message || t.error); await loadOrders(); } finally { setSaving(false); }
+  }
+
+  function handleIssueSelected() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1 || chosen[0].status !== "draft") { setNotice(language === "ar" ? "حدد مسودة واحدة لإصدارها." : "Select exactly one draft to issue."); return; }
+    setIssueFormId(chosen[0].id); setIssueFormSource(chosen[0].source); setIssueComment("");
+  }
+
+  function handleSendSupplierConfirmation() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1) { setNotice(language === "ar" ? "حدد أمراً واحداً لإرسال تفاصيله للمورد." : "Select exactly one order to email to its supplier."); return; }
+    const order = chosen[0]; const supplier = supplierById.get(order.supplier_id); const email = order.supplier_email_snapshot || supplier?.email;
+    if (!email) { setNotice(language === "ar" ? "لا يوجد بريد إلكتروني مسجل لهذا المورد." : "No email address is recorded for this supplier."); return; }
+    const subject = encodeURIComponent("Purchase Order " + order.po_number + " - Confirmation");
+    const body = encodeURIComponent("Dear " + (order.supplier_name_snapshot || supplier?.name || "Supplier") + ",\n\nPlease confirm receipt and acceptance of purchase order " + order.po_number + ".\nTotal: " + order.total_amount + " " + order.currency + ".\n\nRegards");
+    window.location.href = "mailto:" + encodeURIComponent(email) + "?subject=" + subject + "&body=" + body;
+  }
   async function handleCreated() {
     setShowForm(false);
+    setEditingOrder(null);
+    setSelectedRows([]);
     setFilter("all");
     setSearchText("");
     await loadOrders();
@@ -818,17 +864,19 @@ export default function PurchaseOrdersDirectory({
         </div>
         {workspaceView === "orders" ? <>
         <div className="nova-po-command" role="toolbar" aria-label={t.erp.menu[0]}>
-          <button type="button" disabled title={t.erp.pending}><Save size={13}/>{t.erp.save}</button>
-          <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>{t.erp.new}</button>
-          <button type="button" disabled title={t.erp.pending}><Trash2 size={13}/>{t.erp.del}</button>
-          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
+          <button type="button" onClick={handleEditSelected} title={t.erp.save}><Save size={13}/>{t.erp.save}</button>
+          <button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}><Plus size={13}/>{t.erp.new}</button>
+          <button type="button" onClick={handleCancelSelected} disabled={saving} title={t.erp.del}><Trash2 size={13}/>{t.erp.del}</button>
+          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}if((key==="Receive"||key==="Warehouse")&&onOpenInventory){onOpenInventory();return;}if(key==="General"){setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length);return;}if(key==="Options"){setSortOrder("newest");setSortColumn("po_number");setSortDirection("asc");setSearchText("");setFilter("all");}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
-          <button type="button" title={t.erp.attachments}><Paperclip size={14}/></button><button type="button" title={t.erp.counter}><Bell size={14}/></button>
+          <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(t.erp.pending);}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
         </div>
+        {activeCommandTab==="Purchase order" && <div className="nova-po-subcommand"><button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}>{t.erp.new}</button><button type="button" onClick={handleEditSelected}>{t.erp.save}</button><button type="button" onClick={handleIssueSelected}>{t.issue}</button><button type="button" onClick={handleCancelSelected}>{t.erp.del}</button></div>}
+        {activeCommandTab==="Manage" && <div className="nova-po-subcommand"><button type="button" onClick={()=>setFilter("all")}>{t.erp.allView}</button><button type="button" onClick={()=>setFilter("draft")}>{t.erp.draftView}</button><button type="button" onClick={()=>setFilter("issued")}>{t.erp.issuedView}</button><button type="button" onClick={()=>setFilter("cancelled")}>{t.cancelled}</button></div>}
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
-          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===5&&itemIndex===1)setFilter("issued");else setNotice(t.erp.pending);}}>{item}</button>)}</div>)}
+          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex>=1&&groupIndex<=3){handleEditSelected();}else if(groupIndex===4&&itemIndex===0){handleIssueSelected();}else if(groupIndex===4&&itemIndex===1){handleCancelSelected();}else if(groupIndex===5&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===5&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
         <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
         <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
@@ -849,7 +897,8 @@ export default function PurchaseOrdersDirectory({
             company={company}
             language={language}
             onCreated={handleCreated}
-            onCancel={() => setShowForm(false)}
+            onCancel={() => {setShowForm(false);setEditingOrder(null);}}
+            initialOrder={editingOrder}
           />
         )}
 
@@ -1007,6 +1056,8 @@ export default function PurchaseOrdersDirectory({
                   <p>{t.noItems}</p>
                 )}
               </section>
+
+              <PurchaseOrderAuditPanel companyId={company.id} orderId={previewOrder.id} source={previewOrder.source} language={language} />
 
               <section className="nova-po-preview-section">
                 <h4>{t.grandTotal}</h4>
