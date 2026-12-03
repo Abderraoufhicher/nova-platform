@@ -1,5 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Eye, X, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+
 import {
   getAwardQuotations,
   getAwardDecisions,
@@ -62,7 +64,23 @@ const translations = {
     payment: "شروط الدفع",
     deliveryTerms: "شروط التسليم",
     notAvailable: "غير محدد",
+    preview: "معاينة",
+    details: "التفاصيل",
+    close: "إغلاق",
+    quotationDetails: "تفاصيل عرض السعر",
+    decisionDetails: "تفاصيل قرار الترسية",
+    description: "الوصف",
+    reference: "المرجع",
+    total: "الإجمالي",
+    selection: "العرض المختار",
+    reviewDetails: "تفاصيل المراجعة",
+    date: "التاريخ",
+    resultCount: "عدد العروض",
+    decisionNotes: "ملاحظات القرار",
+    deliveryDays: "مدة التوريد",
+    noComment: "لا يوجد تعليق",
   },
+
   fr: {
     title: "Décision d'attribution",
     subtitle: "Sélectionner le fournisseur et soumettre la décision",
@@ -114,7 +132,23 @@ const translations = {
     payment: "Conditions de paiement",
     deliveryTerms: "Conditions de livraison",
     notAvailable: "Non spécifié",
+    preview: "Aperçu",
+    details: "Détails",
+    close: "Fermer",
+    quotationDetails: "Détails de l'offre",
+    decisionDetails: "Détails de la décision",
+    description: "Description",
+    reference: "Référence",
+    total: "Total",
+    selection: "Offre sélectionnée",
+    reviewDetails: "Détails de révision",
+    date: "Date",
+    resultCount: "Nombre d'offres",
+    decisionNotes: "Notes de décision",
+    deliveryDays: "Délai de livraison",
+    noComment: "Aucun commentaire",
   },
+
   en: {
     title: "Award Decision",
     subtitle: "Select a supplier and submit the award for approval",
@@ -166,6 +200,21 @@ const translations = {
     payment: "Payment terms",
     deliveryTerms: "Delivery terms",
     notAvailable: "Not specified",
+    preview: "Preview",
+    details: "Details",
+    close: "Close",
+    quotationDetails: "Quotation details",
+    decisionDetails: "Award decision details",
+    description: "Description",
+    reference: "Reference",
+    total: "Total",
+    selection: "Selected quotation",
+    reviewDetails: "Review details",
+    date: "Date",
+    resultCount: "Quotation count",
+    decisionNotes: "Decision notes",
+    deliveryDays: "Delivery time",
+    noComment: "No comment",
   },
 };
 
@@ -186,10 +235,30 @@ const auditText = (action, t) => {
 
 const money = (value) => {
   if (value === null || value === undefined) return "—";
+
   const number = Number(value);
+
   return Number.isFinite(number)
-    ? number.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    ? number.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
     : String(value);
+};
+
+const dateText = (value, language, includeTime = false) => {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  return date.toLocaleString(
+    language === "ar" ? "ar" : language === "fr" ? "fr-FR" : "en-GB",
+    includeTime
+      ? {}
+      : { year: "numeric", month: "short", day: "numeric" }
+  );
 };
 
 export default function AwardWorkspace({
@@ -213,6 +282,7 @@ export default function AwardWorkspace({
   const [showAudit, setShowAudit] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState(null);
 
   const supplierById = useMemo(
     () => new Map(suppliers.map((supplier) => [supplier.id, supplier])),
@@ -226,18 +296,20 @@ export default function AwardWorkspace({
 
   const currentDecision = decisions[0] || null;
 
-  const selectedQuotationData = quotations.find(
-    (item) => item.id === selectedQuotation
+  const getSupplierName = useCallback(
+    (quotation) => {
+      const invitation = invitationById.get(
+        quotation.rfq_supplier_id
+      );
+
+      const supplier = invitation
+        ? supplierById.get(invitation.supplier_id)
+        : null;
+
+      return supplier?.name || t.notAvailable;
+    },
+    [invitationById, supplierById, t.notAvailable]
   );
-
-  const getSupplierName = useCallback((quotation) => {
-    const invitation = invitationById.get(quotation.rfq_supplier_id);
-    const supplier = invitation
-      ? supplierById.get(invitation.supplier_id)
-      : null;
-
-    return supplier?.name || t.notAvailable;
-  }, [invitationById, supplierById, t.notAvailable]);
 
   const loadData = useCallback(async () => {
     if (!company?.id || !rfq?.id) return;
@@ -254,6 +326,7 @@ export default function AwardWorkspace({
       const quotationList = Array.isArray(quotationData)
         ? quotationData
         : [];
+
       const decisionList = Array.isArray(decisionData)
         ? decisionData
         : [];
@@ -262,7 +335,9 @@ export default function AwardWorkspace({
       setDecisions(decisionList);
 
       if (decisionList[0]) {
-        setSelectedQuotation(decisionList[0].quotation_id || "");
+        setSelectedQuotation(
+          decisionList[0].quotation_id || ""
+        );
       } else {
         setSelectedQuotation((current) =>
           quotationList.some((item) => item.id === current)
@@ -285,7 +360,12 @@ export default function AwardWorkspace({
     if (!decisionId) return;
 
     try {
-      const result = await getAwardAudit(company.id, rfq.id, decisionId);
+      const result = await getAwardAudit(
+        company.id,
+        rfq.id,
+        decisionId
+      );
+
       setAudit(Array.isArray(result) ? result : []);
       setShowAudit(true);
     } catch (err) {
@@ -295,6 +375,7 @@ export default function AwardWorkspace({
 
   async function submitDecision(event) {
     event.preventDefault();
+
     setError("");
     setNotice("");
 
@@ -326,11 +407,16 @@ export default function AwardWorkspace({
           payload
         );
       } else {
-        await createAwardDecision(company.id, rfq.id, payload);
+        await createAwardDecision(
+          company.id,
+          rfq.id,
+          payload
+        );
       }
 
       setReason("");
       setNotes("");
+
       await loadData();
       setNotice(t.success);
     } catch (err) {
@@ -371,6 +457,7 @@ export default function AwardWorkspace({
       }
 
       setReviewComment("");
+
       await loadData();
       setNotice(t.success);
     } catch (err) {
@@ -392,38 +479,476 @@ export default function AwardWorkspace({
     currentDecision?.status === "pending_approval";
 
   const styles = `
-    .nova-award{margin:18px 0;padding:17px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:14px;background:var(--card-bg,rgba(120,120,140,.035))}
-    .nova-award-head,.nova-award-actions,.nova-award-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .nova-award h3{font-size:16px;margin:0 0 7px}
-    .nova-award p{font-size:12px;line-height:1.7;opacity:.78}
-    .nova-award-card{padding:13px;margin:11px 0;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:11px}
-    .nova-award-card.selected{border:2px solid #6752d5;background:rgba(103,82,213,.055)}
-    .nova-award-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
-    .nova-award-field{display:flex;flex-direction:column;gap:6px;min-width:0}
-    .nova-award-field.full{grid-column:1/-1}
-    .nova-award-field label{font-size:12px;font-weight:700}
-    .nova-award-field input,.nova-award-field textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:13px}
-    .nova-award-field textarea{min-height:75px;resize:vertical}
-    .nova-award-btn{border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;padding:9px 12px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-    .nova-award-btn.primary{background:#6752d5;border-color:#6752d5;color:white}
-    .nova-award-btn.approve{background:#16845b;border-color:#16845b;color:white}
-    .nova-award-btn.reject{background:#b64242;border-color:#b64242;color:white}
-    .nova-award-btn:disabled{opacity:.5;cursor:not-allowed}
-    .nova-award-status{font-size:11px;font-weight:700;padding:5px 9px;border-radius:20px;background:rgba(103,82,213,.13)}
-    .nova-award-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;opacity:.8;margin:9px 0}
-    .nova-award-alert{padding:10px 12px;border-radius:9px;margin:11px 0;font-size:12px}
-    .nova-award-alert.error{background:rgba(220,65,65,.1);color:#dc6868}
-    .nova-award-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
-    .nova-award-section{margin-top:17px;padding-top:15px;border-top:1px solid var(--border-color,rgba(130,130,150,.2))}
-    .nova-award-audit{border-inline-start:2px solid rgba(103,82,213,.4);padding:4px 12px;margin:10px 0}
-    @media(max-width:600px){.nova-award-grid{grid-template-columns:1fr}.nova-award-field.full{grid-column:auto}}
+    .nova-award {
+      margin: 12px 0;
+      padding: 13px;
+      border: 1px solid var(--border-color,rgba(130,130,150,.22));
+      border-radius: 12px;
+      background: var(--card-bg,rgba(120,120,140,.035));
+      color: var(--text-primary,inherit);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .nova-award * { box-sizing: border-box; }
+    .nova-award-head,
+    .nova-award-actions,
+    .nova-award-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .nova-award h3 {
+      font-size: 14px;
+      margin: 0 0 5px;
+      font-weight: 700;
+    }
+    .nova-award p {
+      font-size: 11px;
+      line-height: 1.6;
+      opacity: .78;
+      margin: 5px 0;
+      overflow-wrap: anywhere;
+    }
+    .nova-award-muted {
+      font-size: 10px;
+      opacity: .65;
+    }
+    .nova-award-count {
+      font-size: 10px;
+      opacity: .65;
+      margin-top: 4px;
+    }
+    .nova-award-section {
+      margin-top: 13px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color,rgba(130,130,150,.16));
+    }
+    .nova-award-list {
+      margin-top: 9px;
+      border-top: 1px solid var(--border-color,rgba(130,130,150,.15));
+    }
+    .nova-award-card {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border-color,rgba(130,130,150,.14));
+    }
+    .nova-award-card.selected {
+      padding-inline: 9px;
+      border-inline-start: 3px solid #6752d5;
+      background: rgba(103,82,213,.045);
+      border-radius: 6px;
+    }
+    .nova-award-card strong {
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    .nova-award-meta {
+      display: flex;
+      gap: 7px 14px;
+      flex-wrap: wrap;
+      font-size: 10px;
+      opacity: .75;
+      margin: 5px 0;
+    }
+    .nova-award-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .nova-award-field label {
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .nova-award-field input,
+    .nova-award-field textarea {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 8px 9px;
+      border: 1px solid var(--border-color,rgba(130,130,150,.3));
+      border-radius: 7px;
+      background: var(--input-bg,transparent);
+      color: inherit;
+      font: inherit;
+      font-size: 11px;
+    }
+    .nova-award-field textarea {
+      min-height: 65px;
+      resize: vertical;
+    }
+    .nova-award-btn {
+      min-height: 29px;
+      border: 1px solid var(--border-color,rgba(130,130,150,.3));
+      border-radius: 7px;
+      padding: 5px 9px;
+      background: var(--input-bg,transparent);
+      color: inherit;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 650;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .nova-award-btn.primary {
+      background: #6752d5;
+      border-color: #6752d5;
+      color: white;
+    }
+    .nova-award-btn.approve {
+      background: #16845b;
+      border-color: #16845b;
+      color: white;
+    }
+    .nova-award-btn.reject {
+      background: #b64242;
+      border-color: #b64242;
+      color: white;
+    }
+    .nova-award-btn:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+    .nova-award-status {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+      background: rgba(103,82,213,.13);
+      display: inline-block;
+    }
+    .nova-award-status.approved {
+      color: #16845b;
+      background: rgba(22,132,91,.12);
+    }
+    .nova-award-status.rejected {
+      color: #c34b4b;
+      background: rgba(195,75,75,.12);
+    }
+    .nova-award-alert {
+      padding: 8px 10px;
+      border-radius: 8px;
+      margin: 9px 0;
+      font-size: 11px;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .nova-award-alert.error {
+      background: rgba(220,65,65,.1);
+      color: #dc6868;
+    }
+    .nova-award-alert.success {
+      background: rgba(35,165,110,.1);
+      color: #31ae7b;
+    }
+    .nova-award-audit {
+      border-inline-start: 2px solid rgba(103,82,213,.4);
+      padding: 5px 10px;
+      margin: 8px 0;
+    }
+    .nova-award-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(10,12,20,.68);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .nova-award-modal {
+      width: min(650px,100%);
+      max-height: 88vh;
+      overflow: auto;
+      border: 1px solid var(--border-color,rgba(140,140,160,.25));
+      border-radius: 12px;
+      background: var(--card-bg,#171923);
+      color: var(--text-primary,inherit);
+      box-shadow: 0 18px 60px rgba(0,0,0,.3);
+    }
+    .nova-award-modal-head {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--border-color,rgba(140,140,160,.2));
+      background: var(--card-bg,#171923);
+    }
+    .nova-award-modal-head h3 {
+      margin: 0;
+      font-size: 13px;
+    }
+    .nova-award-close {
+      width: 27px;
+      height: 27px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border-color,rgba(140,140,160,.25));
+      border-radius: 7px;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+    .nova-award-modal-body {
+      padding: 12px;
+    }
+    .nova-award-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: 7px;
+    }
+    .nova-award-preview-field {
+      min-width: 0;
+      padding: 8px;
+      border: 1px solid var(--border-color,rgba(140,140,160,.16));
+      border-radius: 7px;
+      background: rgba(130,130,150,.035);
+    }
+    .nova-award-preview-field.full {
+      grid-column: 1 / -1;
+    }
+    .nova-award-preview-label {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 10px;
+      opacity: .65;
+    }
+    .nova-award-preview-value {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .nova-award-modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      padding: 0 12px 12px;
+    }
+    @media(max-width:600px) {
+      .nova-award-preview-grid { grid-template-columns: 1fr; }
+      .nova-award-preview-field.full { grid-column: auto; }
+    }
   `;
+
+  function openQuotationPreview(quotation) {
+    setPreview({
+      type: "quotation",
+      data: quotation,
+    });
+  }
+
+  function openDecisionPreview() {
+    if (!currentDecision) return;
+
+    setPreview({
+      type: "decision",
+      data: currentDecision,
+    });
+  }
+
+  function closePreview() {
+    setPreview(null);
+  }
+
+  function renderPreview() {
+    if (!preview) return null;
+
+    const data = preview.data;
+    const isQuotation = preview.type === "quotation";
+
+    const fields = isQuotation
+      ? [
+          {
+            label: t.supplier,
+            value: getSupplierName(data),
+            full: true,
+          },
+          {
+            label: t.quotation,
+            value: data.quotation_number,
+          },
+          {
+            label: t.status,
+            value: data.status,
+          },
+          {
+            label: t.amount,
+            value: `${money(data.total_amount)} ${data.currency || ""}`.trim(),
+          },
+          {
+            label: t.currency,
+            value: data.currency,
+          },
+          {
+            label: t.deliveryDays,
+            value:
+              data.delivery_days != null
+                ? `${data.delivery_days} ${t.days}`
+                : "—",
+          },
+          {
+            label: t.payment,
+            value: data.payment_terms,
+            full: true,
+          },
+          {
+            label: t.deliveryTerms,
+            value: data.delivery_terms,
+            full: true,
+          },
+          {
+            label: t.validity,
+            value: dateText(data.validity_until, language),
+          },
+          {
+            label: t.received,
+            value: dateText(data.received_at, language, true),
+          },
+          {
+            label: t.description,
+            value: data.description || data.notes,
+            full: true,
+          },
+        ]
+      : [
+          {
+            label: t.status,
+            value: statusText(data.status, t),
+          },
+          {
+            label: t.amountAwarded,
+            value: `${money(data.awarded_amount)} ${data.currency || ""}`.trim(),
+          },
+          {
+            label: t.supplier,
+            value:
+              data.decision_snapshot?.supplier_name ||
+              t.notAvailable,
+            full: true,
+          },
+          {
+            label: t.quotation,
+            value:
+              data.decision_snapshot?.quotation_number ||
+              data.quotation_id ||
+              "—",
+          },
+          {
+            label: t.reasonLabel,
+            value: data.selection_reason,
+            full: true,
+          },
+          {
+            label: t.decisionNotes,
+            value: data.decision_notes,
+            full: true,
+          },
+          {
+            label: t.reviewerComment,
+            value: data.review_comment || t.noComment,
+            full: true,
+          },
+          {
+            label: t.date,
+            value: dateText(
+              data.created_at || data.updated_at,
+              language,
+              true
+            ),
+          },
+        ];
+
+    return (
+      <div
+        className="nova-award-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            closePreview();
+          }
+        }}
+      >
+        <div
+          className="nova-award-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isQuotation ? t.quotationDetails : t.decisionDetails}
+          dir={rtl ? "rtl" : "ltr"}
+        >
+          <div className="nova-award-modal-head">
+            <h3>
+              {isQuotation
+                ? t.quotationDetails
+                : t.decisionDetails}
+            </h3>
+
+            <button
+              type="button"
+              className="nova-award-close"
+              onClick={closePreview}
+              aria-label={t.close}
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="nova-award-modal-body">
+            <div className="nova-award-preview-grid">
+              {fields.map((field, index) => (
+                <div
+                  className={`nova-award-preview-field ${
+                    field.full ? "full" : ""
+                  }`}
+                  key={`${field.label}-${index}`}
+                >
+                  <span className="nova-award-preview-label">
+                    {field.label}
+                  </span>
+
+                  <span className="nova-award-preview-value">
+                    {field.value === null ||
+                    field.value === undefined ||
+                    field.value === ""
+                      ? "—"
+                      : String(field.value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="nova-award-modal-footer">
+            <button
+              type="button"
+              className="nova-award-btn"
+              onClick={closePreview}
+            >
+              {t.close}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       <style>{styles}</style>
 
-      <section className="nova-award" dir={rtl ? "rtl" : "ltr"}>
+      <section
+        className="nova-award"
+        dir={rtl ? "rtl" : "ltr"}
+      >
         <div className="nova-award-head">
           <div>
             <h3>{t.title}</h3>
@@ -436,16 +961,23 @@ export default function AwardWorkspace({
             onClick={loadData}
             disabled={loading || saving}
           >
+            <RefreshCw size={12} />
             {t.refresh}
           </button>
         </div>
 
         {error && (
-          <div className="nova-award-alert error">{error}</div>
+          <div className="nova-award-alert error">
+            <AlertCircle size={13} />
+            {error}
+          </div>
         )}
 
         {notice && (
-          <div className="nova-award-alert success">{notice}</div>
+          <div className="nova-award-alert success">
+            <CheckCircle2 size={13} />
+            {notice}
+          </div>
         )}
 
         {loading && <p>{t.loading}</p>}
@@ -453,102 +985,134 @@ export default function AwardWorkspace({
         {!loading && (
           <>
             <div className="nova-award-section">
-              <h3>{t.quotations}</h3>
+              <div className="nova-award-head">
+                <h3>{t.quotations}</h3>
+                <span className="nova-award-count">
+                  {submittedQuotations.length} · {t.resultCount}
+                </span>
+              </div>
 
               {submittedQuotations.length === 0 && (
                 <p>{t.noQuotations}</p>
               )}
 
-              {submittedQuotations.map((quotation) => {
-                const isSelected = selectedQuotation === quotation.id;
+              <div className="nova-award-list">
+                {submittedQuotations.map((quotation) => {
+                  const isSelected =
+                    selectedQuotation === quotation.id;
 
-                return (
-                  <article
-                    className={`nova-award-card ${isSelected ? "selected" : ""}`}
-                    key={quotation.id}
-                  >
-                    <div className="nova-award-row">
-                      <strong>{getSupplierName(quotation)}</strong>
-                      {isSelected && (
-                        <span className="nova-award-status">
-                          {t.selected}
+                  return (
+                    <article
+                      className={`nova-award-card ${
+                        isSelected ? "selected" : ""
+                      }`}
+                      key={quotation.id}
+                    >
+                      <div className="nova-award-row">
+                        <strong>
+                          {getSupplierName(quotation)}
+                        </strong>
+
+                        <div className="nova-award-actions">
+                          {isSelected && (
+                            <span className="nova-award-status">
+                              {t.selected}
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            className="nova-award-btn"
+                            onClick={() =>
+                              openQuotationPreview(quotation)
+                            }
+                          >
+                            <Eye size={12} />
+                            {t.preview}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="nova-award-meta">
+                        <span>
+                          {t.quotation}:{" "}
+                          {quotation.quotation_number || "—"}
                         </span>
+
+                        <span>
+                          {t.amount}: {money(quotation.total_amount)}{" "}
+                          {quotation.currency || ""}
+                        </span>
+
+                        <span>
+                          {t.delivery}:{" "}
+                          {quotation.delivery_days ?? "—"} {t.days}
+                        </span>
+                      </div>
+
+                      {canCreate && (
+                        <div style={{ marginTop: 7 }}>
+                          <button
+                            type="button"
+                            className={`nova-award-btn ${
+                              isSelected ? "primary" : ""
+                            }`}
+                            onClick={() =>
+                              setSelectedQuotation(quotation.id)
+                            }
+                          >
+                            {isSelected ? t.selected : t.select}
+                          </button>
+                        </div>
                       )}
-                    </div>
-
-                    <div className="nova-award-meta">
-                      <span>
-                        {t.quotation}: {quotation.quotation_number || "—"}
-                      </span>
-                      <span>
-                        {t.amount}: {money(quotation.total_amount)} {quotation.currency}
-                      </span>
-                      <span>
-                        {t.delivery}: {quotation.delivery_days ?? "—"} {t.days}
-                      </span>
-                    </div>
-
-                    <div className="nova-award-meta">
-                      <span>
-                        {t.payment}: {quotation.payment_terms || t.notAvailable}
-                      </span>
-                      <span>
-                        {t.deliveryTerms}: {quotation.delivery_terms || t.notAvailable}
-                      </span>
-                    </div>
-
-                    <div className="nova-award-meta">
-                      <span>
-                        {t.validity}:{" "}
-                        {quotation.validity_until
-                          ? new Date(quotation.validity_until).toLocaleDateString()
-                          : t.notAvailable}
-                      </span>
-                      <span>
-                        {t.received}:{" "}
-                        {quotation.received_at
-                          ? new Date(quotation.received_at).toLocaleDateString()
-                          : "—"}
-                      </span>
-                    </div>
-
-                    {canCreate && (
-                      <button
-                        type="button"
-                        className={`nova-award-btn ${isSelected ? "primary" : ""}`}
-                        onClick={() => setSelectedQuotation(quotation.id)}
-                      >
-                        {isSelected ? t.selected : t.select}
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
 
             {currentDecision && (
               <div className="nova-award-section">
                 <div className="nova-award-head">
                   <h3>{t.decision}</h3>
-                  <span className="nova-award-status">
-                    {statusText(currentDecision.status, t)}
-                  </span>
+
+                  <div className="nova-award-actions">
+                    <span
+                      className={`nova-award-status ${
+                        currentDecision.status || ""
+                      }`}
+                    >
+                      {statusText(currentDecision.status, t)}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="nova-award-btn"
+                      onClick={openDecisionPreview}
+                    >
+                      <Eye size={12} />
+                      {t.preview}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="nova-award-meta">
                   <span>
                     {t.amountAwarded}:{" "}
-                    {money(currentDecision.awarded_amount)} {currentDecision.currency}
+                    {money(currentDecision.awarded_amount)}{" "}
+                    {currentDecision.currency || ""}
                   </span>
+
                   <span>
                     {t.supplier}:{" "}
-                    {currentDecision.decision_snapshot?.supplier_name || "—"}
+                    {currentDecision.decision_snapshot?.supplier_name ||
+                      "—"}
                   </span>
                 </div>
 
                 <p>
                   <strong>{t.reasonLabel}: </strong>
-                  {currentDecision.selection_reason}
+                  {currentDecision.selection_reason || "—"}
                 </p>
 
                 {currentDecision.review_comment && (
@@ -561,7 +1125,9 @@ export default function AwardWorkspace({
                 <button
                   type="button"
                   className="nova-award-btn"
-                  onClick={() => loadAudit(currentDecision.id)}
+                  onClick={() =>
+                    loadAudit(currentDecision.id)
+                  }
                 >
                   {t.audit}
                 </button>
@@ -570,6 +1136,7 @@ export default function AwardWorkspace({
                   <div className="nova-award-section">
                     <div className="nova-award-head">
                       <strong>{t.audit}</strong>
+
                       <button
                         type="button"
                         className="nova-award-btn"
@@ -579,16 +1146,27 @@ export default function AwardWorkspace({
                       </button>
                     </div>
 
-                    {audit.length === 0 && <p>{t.noAudit}</p>}
+                    {audit.length === 0 && (
+                      <p>{t.noAudit}</p>
+                    )}
 
                     {audit.map((event) => (
-                      <div className="nova-award-audit" key={event.id}>
-                        <strong>{auditText(event.action, t)}</strong>
-                        <p>{event.reason}</p>
-                        <small>
-                          {event.created_at
-                            ? new Date(event.created_at).toLocaleString()
-                            : ""}
+                      <div
+                        className="nova-award-audit"
+                        key={event.id}
+                      >
+                        <strong>
+                          {auditText(event.action, t)}
+                        </strong>
+
+                        <p>{event.reason || "—"}</p>
+
+                        <small className="nova-award-muted">
+                          {dateText(
+                            event.created_at,
+                            language,
+                            true
+                          )}
                         </small>
                       </div>
                     ))}
@@ -608,9 +1186,12 @@ export default function AwardWorkspace({
 
                 <div className="nova-award-field">
                   <label>{t.reason} *</label>
+
                   <textarea
                     value={reason}
-                    onChange={(event) => setReason(event.target.value)}
+                    onChange={(event) =>
+                      setReason(event.target.value)
+                    }
                     placeholder={t.reasonHint}
                     minLength={10}
                     maxLength={5000}
@@ -618,22 +1199,39 @@ export default function AwardWorkspace({
                   />
                 </div>
 
-                <div className="nova-award-field" style={{ marginTop: 10 }}>
+                <div
+                  className="nova-award-field"
+                  style={{ marginTop: 9 }}
+                >
                   <label>{t.notes}</label>
+
                   <textarea
                     value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
+                    onChange={(event) =>
+                      setNotes(event.target.value)
+                    }
                     maxLength={5000}
                   />
                 </div>
 
-                <div className="nova-award-actions" style={{ marginTop: 12 }}>
+                <div
+                  className="nova-award-actions"
+                  style={{ marginTop: 10 }}
+                >
                   <button
                     type="submit"
                     className="nova-award-btn primary"
-                    disabled={saving || !selectedQuotation || submittedQuotations.length === 0}
+                    disabled={
+                      saving ||
+                      !selectedQuotation ||
+                      submittedQuotations.length === 0
+                    }
                   >
-                    {saving ? t.saving : currentDecision ? t.resubmit : t.create}
+                    {saving
+                      ? t.saving
+                      : currentDecision
+                        ? t.resubmit
+                        : t.create}
                   </button>
                 </div>
               </form>
@@ -646,18 +1244,25 @@ export default function AwardWorkspace({
                 <div className="nova-award-field">
                   <textarea
                     value={reviewComment}
-                    onChange={(event) => setReviewComment(event.target.value)}
+                    onChange={(event) =>
+                      setReviewComment(event.target.value)
+                    }
                     minLength={3}
                     maxLength={5000}
                     required
                   />
                 </div>
 
-                <div className="nova-award-actions" style={{ marginTop: 12 }}>
+                <div
+                  className="nova-award-actions"
+                  style={{ marginTop: 10 }}
+                >
                   <button
                     type="button"
                     className="nova-award-btn approve"
-                    onClick={() => reviewDecision("approve")}
+                    onClick={() =>
+                      reviewDecision("approve")
+                    }
                     disabled={saving}
                   >
                     {saving ? t.saving : t.approve}
@@ -666,7 +1271,9 @@ export default function AwardWorkspace({
                   <button
                     type="button"
                     className="nova-award-btn reject"
-                    onClick={() => reviewDecision("reject")}
+                    onClick={() =>
+                      reviewDecision("reject")
+                    }
                     disabled={saving}
                   >
                     {saving ? t.saving : t.reject}
@@ -683,6 +1290,8 @@ export default function AwardWorkspace({
           </>
         )}
       </section>
+
+      {renderPreview()}
     </>
   );
 }
