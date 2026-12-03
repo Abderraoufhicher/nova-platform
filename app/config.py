@@ -52,6 +52,23 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     smtp_timeout_seconds: int = Field(default=15, ge=5, le=60)
 
+    # Microsoft Graph (Outlook) supplier RFQ delivery
+    ms_graph_tenant_id: str | None = None
+    ms_graph_client_id: str | None = None
+    ms_graph_client_secret: str | None = None
+    ms_graph_sender_email: str | None = None
+
+    # WhatsApp Business Cloud API
+    whatsapp_cloud_api_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_api_version: str = "v23.0"
+    whatsapp_rfq_template_name: str | None = None
+    whatsapp_rfq_template_language: str = "en"
+
+    # Private procurement agent gateway
+    procurement_agent_gateway_url: str | None = None
+    procurement_agent_gateway_token: str | None = None
+
     # Frontend
     frontend_base_url: str = "http://localhost:3000"
 
