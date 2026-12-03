@@ -239,22 +239,19 @@ export async function getSuppliers(companyId, includeInactive = false) {
 }
 
 export async function updateSupplier(companyId, supplierId, data) {
+  const body = {};
+  const fields = ['organization_number', 'supplier_code', 'name', 'email', 'phone', 'whatsapp', 'country', 'address', 'notes'];
+  for (const field of fields) {
+    if (!Object.prototype.hasOwnProperty.call(data, field)) continue;
+    const value = data[field];
+    body[field] = typeof value === 'string' ? (value.trim() || null) : value;
+  }
+  if (typeof body.country === 'string') body.country = body.country.toUpperCase();
   return patchJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}`,
-    {
-      organization_number: data.organization_number?.trim() || null,
-      supplier_code: data.supplier_code?.trim() || null,
-      name: data.name?.trim(),
-      email: data.email?.trim() || null,
-      phone: data.phone?.trim() || null,
-      whatsapp: data.whatsapp?.trim() || null,
-      country: data.country?.trim().toUpperCase() || null,
-      address: data.address?.trim() || null,
-      notes: data.notes?.trim() || null,
-    }
+    body
   );
-}
-export async function createSupplier(companyId, data) {
+}export async function createSupplier(companyId, data) {
   return postJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
     {
