@@ -100,7 +100,7 @@ async def upload_invoice(
     user: User = Depends(get_current_user),
 ):
     _member(db, company_id, user)
-    name = (file.filename or "invoice").replace("\\", "/").split("/")[-1][:255]
+    name = (file.filename or "invoice").replace("\\", "/").split("/")[-1].replace(chr(34), "").replace("\r", "").replace("\n", "")[:255]
     content_type = (file.content_type or "").lower()
     if content_type not in ("application/pdf", "image/jpeg", "image/png", "image/webp"):
         raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP invoice")
