@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   getSupplierCategories, getSuppliersInCategory, createRFQ, issueRFQ,
-  getRFQAgentStatus, getRFQCommunications,
+  getRFQAgentStatus, getRFQCommunications, getIntegrationReadiness,
 } from "./services/api";
 
 export default function RFQComposer({ company, request, language = "en" }) {
@@ -33,13 +33,16 @@ export default function RFQComposer({ company, request, language = "en" }) {
   const [rfq, setRfq] = useState(null);
   const [logs, setLogs] = useState([]);
   const [agents, setAgents] = useState([]);
+  const [readiness, setReadiness] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (!open || !company?.id) return;
-    getSupplierCategories(company.id).then(data => setCategories(Array.isArray(data) ? data : [])).catch(e => setError(e.message || t.failed));
+    Promise.all([getSupplierCategories(company.id), getIntegrationReadiness(company.id)])
+      .then(([data, status]) => { setCategories(Array.isArray(data) ? data : []); setReadiness(status); })
+      .catch(e => setError(e.message || t.failed));
   }, [open, company?.id]);
   useEffect(() => {
     if (!categoryId || !company?.id) { setSuppliers([]); setSupplierIds([]); return; }
@@ -113,6 +116,9 @@ export default function RFQComposer({ company, request, language = "en" }) {
             <option value="ai_assisted">{t.ai}</option>
           </select>
         </div>
+        {readiness && <p className="nova-proc-muted" style={{ marginTop: 10 }}>
+          Outlook: {readiness.outlook?.configured ? "configured" : "not configured"} · WhatsApp: {readiness.whatsapp?.configured ? "configured" : "not configured"} · AI team: {readiness.agents?.configured ? "configured" : "not configured"}
+        </p>}
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
           <label><input type="checkbox" checked={channels.includes("email")} onChange={e => setChannels(v => e.target.checked ? [...v, "email"] : v.filter(x => x !== "email"))}/> {t.email}</label>
           <label><input type="checkbox" checked={channels.includes("whatsapp")} onChange={e => setChannels(v => e.target.checked ? [...v, "whatsapp"] : v.filter(x => x !== "whatsapp"))}/> {t.whatsapp}</label>
