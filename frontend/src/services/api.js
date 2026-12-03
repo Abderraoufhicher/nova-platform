@@ -238,6 +238,13 @@ export async function getSuppliers(companyId, includeInactive = false) {
   );
 }
 
+export async function updateSupplier(companyId, supplierId, data) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}`,
+    { organization_number: data.organization_number?.trim() || null }
+  );
+}
+
 export async function createSupplier(companyId, data) {
   return postJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
