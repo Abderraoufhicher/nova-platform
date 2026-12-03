@@ -1,6 +1,6 @@
 """Accounts invoice workflow integrated with NOVA company memberships and POs."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder
 from app.procurement.models import CompanyMembership, ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
@@ -199,6 +199,90 @@ async def upload_invoice(
     db.commit()
     db.refresh(row)
     return _out(row)
+
+
+@router.get("/{invoice_id}/installments")
+def list_installments(company_id: str, invoice_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    rows = db.scalars(select(AccountsInstallment).where(
+        AccountsInstallment.invoice_id == invoice_id
+    ).order_by(AccountsInstallment.due_date, AccountsInstallment.created_at)).all()
+    return [_installment_out(row) for row in rows]
+
+
+def _installment_out(row: AccountsInstallment):
+    return {
+        "id": row.id, "invoice_id": row.invoice_id,
+        "amount": row.amount, "due_date": row.due_date,
+        "status": row.status,
+        "external_payment_reference": row.external_payment_reference,
+        "paid_at": row.paid_at, "recorded_by": row.recorded_by,
+        "created_at": row.created_at,
+    }
+
+
+@router.post("/{invoice_id}/installments", status_code=201)
+def schedule_installments(company_id: str, invoice_id: str, payload: InstallmentSchedule, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved invoices can be scheduled for payment")
+    existing = db.scalars(select(AccountsInstallment).where(
+        AccountsInstallment.invoice_id == invoice_id
+    )).all()
+    if existing:
+        raise HTTPException(409, "A payment schedule already exists; existing installments cannot be overwritten")
+    total = sum((item.amount for item in payload.installments), Decimal("0"))
+    if total != Decimal(str(invoice.total_amount)):
+        raise HTTPException(422, "Installment amounts must add up exactly to the approved invoice total")
+    rows = []
+    for item in payload.installments:
+        row = AccountsInstallment(
+            id=str(uuid4()), invoice_id=invoice_id, amount=item.amount,
+            due_date=item.due_date, status="planned",
+        )
+        db.add(row)
+        rows.append(row)
+    db.commit()
+    for row in rows:
+        db.refresh(row)
+    return [_installment_out(row) for row in rows]
+
+
+@router.post("/{invoice_id}/installments/{installment_id}/record-payment")
+def record_installment_payment(company_id: str, invoice_id: str, installment_id: str, payload: PaymentRecord, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved invoices can have payments recorded")
+    row = db.scalar(select(AccountsInstallment).where(
+        AccountsInstallment.id == installment_id,
+        AccountsInstallment.invoice_id == invoice_id,
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Installment not found")
+    if row.status == "paid":
+        raise HTTPException(409, "This installment is already marked as paid")
+    row.status = "paid"
+    row.external_payment_reference = payload.external_payment_reference.strip()
+    row.paid_at = datetime.now(timezone.utc)
+    row.recorded_by = user.id
+    db.commit()
+    db.refresh(row)
+    return _installment_out(row)
 
 
 @router.get("/{invoice_id}/file")
