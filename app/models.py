@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
@@ -72,3 +73,28 @@ class OrderItem(Base):
     unit_price: Mapped[float] = mapped_column(Numeric(12, 2))
 
     order = relationship("Order", back_populates="items")
+
+
+class ProcurementCompany(Base):
+    __tablename__ = "procurement_companies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    country: Mapped[str] = mapped_column(String(80), default="")
+    currency: Mapped[str] = mapped_column(String(10), default="AED")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AgentEvent(Base):
+    __tablename__ = "agent_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_key: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    company_id: Mapped[int] = mapped_column(Integer, index=True)
+    event_type: Mapped[str] = mapped_column(String(80), index=True)
+    request_id: Mapped[str] = mapped_column(String(120), default="", index=True)
+    rfq_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    source_agent: Mapped[str] = mapped_column(String(80))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
