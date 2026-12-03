@@ -98,3 +98,10 @@ class AgentEvent(Base):
     source_agent: Mapped[str] = mapped_column(String(80))
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    @property
+    def payload(self) -> dict:
+        try:
+            return json.loads(self.payload_json or "{}")
+        except (ValueError, TypeError):
+            return {}
