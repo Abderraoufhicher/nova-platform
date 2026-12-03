@@ -285,9 +285,8 @@ class ProcurementRFQSupplier(Base):
 
     __table_args__ = (
         UniqueConstraint(
-            "rfq_id",
-            "supplier_id",
-            name="uq_procurement_rfq_supplier",
+            "rfq_id", "supplier_id", "communication_channel",
+            name="uq_procurement_rfq_supplier_channel",
         ),
     )
 
