@@ -308,34 +308,42 @@ export default function ManualPurchaseOrderForm({
 
   const styles = `
     .nova-manual-po {
-      margin: 18px 0;
-      padding: 20px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.25));
-      border-radius: 16px;
+      margin: 12px 0;
+      padding: 14px;
+      border: 1px solid var(--border-color, rgba(130,130,150,.22));
+      border-radius: 12px;
       background: var(--card-bg, rgba(120,120,140,.05));
       color: var(--text-primary, inherit);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .nova-manual-po * {
+      box-sizing: border-box;
     }
 
     .nova-manual-po h2 {
-      margin: 0 0 18px;
-      font-size: 20px;
+      margin: 0 0 13px;
+      font-size: 15px;
+      font-weight: 700;
     }
 
     .nova-manual-po h3 {
-      margin: 20px 0 12px;
-      font-size: 16px;
+      margin: 15px 0 9px;
+      font-size: 13px;
+      font-weight: 700;
     }
 
     .nova-manual-po-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 13px;
+      gap: 10px;
     }
 
     .nova-manual-po-field {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
       min-width: 0;
     }
 
@@ -344,35 +352,35 @@ export default function ManualPurchaseOrderForm({
     }
 
     .nova-manual-po label {
-      font-size: 12px;
-      font-weight: 750;
+      font-size: 11px;
+      font-weight: 650;
     }
 
     .nova-manual-po input,
     .nova-manual-po select,
     .nova-manual-po textarea {
       width: 100%;
-      min-height: 42px;
+      min-height: 34px;
       box-sizing: border-box;
-      padding: 9px 11px;
+      padding: 7px 9px;
       border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 9px;
+      border-radius: 7px;
       background: var(--input-bg, transparent);
       color: inherit;
       font: inherit;
-      font-size: 13px;
+      font-size: 11px;
     }
 
     .nova-manual-po textarea {
-      min-height: 65px;
+      min-height: 55px;
       resize: vertical;
     }
 
     .nova-manual-po-item {
-      margin: 13px 0;
-      padding: 14px;
-      border: 1px dashed var(--border-color, rgba(130,130,150,.35));
-      border-radius: 12px;
+      margin: 10px 0;
+      padding: 11px;
+      border: 1px dashed var(--border-color, rgba(130,130,150,.3));
+      border-radius: 9px;
     }
 
     .nova-manual-po-item-head,
@@ -381,35 +389,38 @@ export default function ManualPurchaseOrderForm({
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
     .nova-manual-po-item-head {
-      margin-bottom: 12px;
-      font-weight: 750;
+      margin-bottom: 9px;
+      font-size: 11px;
+      font-weight: 700;
     }
 
     .nova-manual-po-item-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 9px;
     }
 
     .nova-manual-po-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
-      padding: 10px 14px;
+      gap: 6px;
+      min-height: 30px;
+      padding: 6px 10px;
       border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 9px;
+      border-radius: 7px;
       background: var(--card-bg, rgba(120,120,140,.08));
       color: inherit;
       font: inherit;
-      font-size: 13px;
-      font-weight: 750;
+      font-size: 11px;
+      font-weight: 650;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .nova-manual-po-btn.primary {
@@ -428,32 +439,39 @@ export default function ManualPurchaseOrderForm({
     }
 
     .nova-manual-po-totals {
-      max-width: 420px;
-      margin: 20px 0 0 auto;
-      padding: 14px;
+      max-width: 390px;
+      margin: 14px 0 0 auto;
+      padding: 10px 12px;
       border: 1px solid var(--border-color, rgba(130,130,150,.2));
-      border-radius: 12px;
+      border-radius: 9px;
     }
 
     .nova-manual-po-total-row {
-      padding: 7px 0;
-      font-size: 13px;
+      padding: 5px 0;
+      font-size: 11px;
+    }
+
+    .nova-manual-po-total-row input {
+      width: 125px;
+      min-height: 30px;
+      padding: 5px 7px;
+      font-size: 11px;
     }
 
     .nova-manual-po-total-row.final {
-      margin-top: 7px;
-      padding-top: 13px;
+      margin-top: 6px;
+      padding-top: 10px;
       border-top: 1px solid var(--border-color, rgba(130,130,150,.3));
-      font-size: 18px;
-      font-weight: 850;
+      font-size: 14px;
+      font-weight: 800;
     }
 
     .nova-manual-po-alert {
-      margin: 12px 0;
-      padding: 11px 13px;
-      border-radius: 9px;
-      font-size: 13px;
-      line-height: 1.6;
+      margin: 9px 0;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 11px;
+      line-height: 1.5;
     }
 
     .nova-manual-po-alert.error {
@@ -467,15 +485,15 @@ export default function ManualPurchaseOrderForm({
     }
 
     .nova-manual-po-hint {
-      font-size: 11px;
+      font-size: 10px;
       opacity: .7;
-      line-height: 1.5;
+      line-height: 1.45;
     }
 
     @media(max-width:720px) {
       .nova-manual-po-grid,
       .nova-manual-po-item-grid {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
       .nova-manual-po-field.full {
@@ -484,6 +502,10 @@ export default function ManualPurchaseOrderForm({
     }
 
     @media(max-width:460px) {
+      .nova-manual-po {
+        padding: 11px;
+      }
+
       .nova-manual-po-grid,
       .nova-manual-po-item-grid {
         grid-template-columns: 1fr;
@@ -491,6 +513,10 @@ export default function ManualPurchaseOrderForm({
 
       .nova-manual-po-field.full {
         grid-column: auto;
+      }
+
+      .nova-manual-po-totals {
+        max-width: none;
       }
     }
   `;
@@ -637,7 +663,7 @@ export default function ManualPurchaseOrderForm({
                 onClick={() => removeItem(index)}
                 disabled={items.length === 1}
               >
-                <Trash2 size={14} />
+                <Trash2 size={13} />
                 {t.remove}
               </button>
             </div>
@@ -761,7 +787,7 @@ export default function ManualPurchaseOrderForm({
           className="nova-manual-po-btn"
           onClick={addItem}
         >
-          <Plus size={15} />
+          <Plus size={14} />
           {t.addItem}
         </button>
 
@@ -801,7 +827,7 @@ export default function ManualPurchaseOrderForm({
           </div>
         </div>
 
-        <div className="nova-manual-po-actions" style={{ marginTop: 20 }}>
+        <div className="nova-manual-po-actions" style={{ marginTop: 14 }}>
           {onCancel && (
             <button
               type="button"
@@ -809,7 +835,7 @@ export default function ManualPurchaseOrderForm({
               onClick={onCancel}
               disabled={saving}
             >
-              <X size={15} />
+              <X size={13} />
               {t.cancel}
             </button>
           )}
@@ -824,7 +850,7 @@ export default function ManualPurchaseOrderForm({
               total < 0
             }
           >
-            <Save size={15} />
+            <Save size={13} />
             {saving ? t.saving : t.save}
           </button>
         </div>
