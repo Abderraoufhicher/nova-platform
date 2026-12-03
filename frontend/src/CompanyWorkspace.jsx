@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   X,
   FileCheck,
+  Calculator,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -21,6 +22,7 @@ import RFQWorkspace from "./RFQWorkspace";
 import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
+import AccountsWorkspace from "./AccountsWorkspace";
 
 const translations = {
   ar: {
@@ -44,6 +46,7 @@ const translations = {
     procurement: "المشتريات",
     rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
+    accounts: "الحسابات",
     employees: "الموظفون",
     inventory: "المخزون",
     more: "المزيد",
@@ -86,6 +89,7 @@ const translations = {
     procurement: "Achats",
     rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
+    accounts: "Comptabilité",
     employees: "Employés",
     inventory: "Stocks",
     more: "Plus",
@@ -128,6 +132,7 @@ const translations = {
     procurement: "Procurement",
     rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
+    accounts: "Accounts",
     employees: "Employees",
     inventory: "Inventory",
     more: "More",
@@ -193,6 +198,12 @@ const sections = [
     id: "purchaseOrders",
     icon: FileCheck,
     label: "purchaseOrders",
+    mobile: false,
+  },
+  {
+    id: "accounts",
+    icon: Calculator,
+    label: "accounts",
     mobile: false,
   },
 ];
@@ -1080,6 +1091,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     company={selectedCompany}
                     language={language}
                   />
+                )}
+
+                {activeSection === "accounts" && (
+                  <AccountsWorkspace company={selectedCompany} language={language} />
                 )}
 
                 {activeSection === "employees" && (

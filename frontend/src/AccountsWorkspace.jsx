@@ -1,0 +1,164 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { FileUp, RefreshCw, Check, X, Download, AlertTriangle } from "lucide-react";
+import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile, getInvoiceInstallments, scheduleInvoiceInstallments, recordInvoiceInstallmentPayment } from "./services/api";
+import { getPurchaseOrders } from "./services/awards";
+import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
+
+const copy = {
+  ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", po:"أمر الشراء", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات.", awaiting_receipt:"بانتظار سند الاستلام", po_only:"مطابقة أمر شراء فقط - تتطلب ملاحظة المدير", schedule:"جدولة الدفعات", dueDate:"تاريخ الاستحقاق", amount:"المبلغ", addInstallment:"إضافة دفعة", saveSchedule:"حفظ الجدول", installments:"الدفعات", planned:"مجدولة", paid:"مدفوعة", paymentReference:"مرجع التحويل الخارجي", recordPayment:"تسجيل السداد", scheduleSaved:"تم حفظ جدول الدفعات" },
+  fr: { title:"Comptabilité et factures", subtitle:"Téléverser les factures fournisseurs, les lier aux bons et les contrôler", upload:"Téléverser une facture", invoiceNo:"N° de facture", supplier:"Fournisseur", po:"Bon de commande", poType:"Type de bon", manual:"Manuel", award:"Issu d'une RFQ", currency:"Devise", subtotal:"Sous-total", tax:"Taxe", total:"Total", file:"PDF ou image", submit:"Envoyer pour vérification", refresh:"Actualiser", loading:"Chargement...", empty:"Aucune facture", status:"Statut", pending:"À vérifier", approved:"Approuvée", rejected:"Rejetée", match:"Rapprochement", matched:"Conforme", exception:"À contrôler", approve:"Approuver", reject:"Rejeter", download:"Ouvrir le fichier", note:"Note de vérification", error:"Opération impossible", success:"Facture téléversée", required:"Veuillez remplir les champs et choisir un fichier", clerk:"Le comptable peut déposer les factures ; seul le responsable comptable peut les approuver.", awaiting_receipt:"En attente du bon de réception", po_only:"Bon uniquement - note du responsable requise", schedule:"Planifier les échéances", dueDate:"Date d’échéance", amount:"Montant", addInstallment:"Ajouter une échéance", saveSchedule:"Enregistrer l’échéancier", installments:"Échéances", planned:"Planifiée", paid:"Payée", paymentReference:"Référence de paiement externe", recordPayment:"Enregistrer le paiement", scheduleSaved:"Échéancier enregistré" },
+  en: { title:"Accounts & Invoices", subtitle:"Upload supplier invoices, link them to purchase orders and review them", upload:"Upload invoice", invoiceNo:"Invoice number", supplier:"Supplier", po:"Purchase order", poType:"PO type", manual:"Manual", award:"From RFQ", currency:"Currency", subtotal:"Subtotal", tax:"Tax", total:"Total", file:"PDF or image", submit:"Save for review", refresh:"Refresh", loading:"Loading...", empty:"No invoices yet", status:"Status", pending:"Pending review", approved:"Approved", rejected:"Rejected", match:"Matching", matched:"Matched", exception:"Needs review", approve:"Approve", reject:"Reject", download:"Open file", note:"Review note", error:"Could not complete the operation", success:"Invoice uploaded", required:"Complete all fields and select a file", clerk:"Accounts clerks can upload invoices; only accounts managers can approve them.", awaiting_receipt:"Awaiting goods receipt", po_only:"PO-only match - manager note required", schedule:"Schedule installments", dueDate:"Due date", amount:"Amount", addInstallment:"Add installment", saveSchedule:"Save schedule", installments:"Installments", planned:"Planned", paid:"Paid", paymentReference:"External payment reference", recordPayment:"Record payment", scheduleSaved:"Payment schedule saved" },
+};
+
+export default function AccountsWorkspace({ company, language = "ar" }) {
+  const t = copy[language] || copy.ar;
+  const [invoices, setInvoices] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [manualOrders, setManualOrders] = useState([]);
+  const [poType, setPoType] = useState("manual");
+  const [form, setForm] = useState({ invoice_number:"", supplier_id:"", purchase_order_id:"", currency:company?.currency || "AED", subtotal:"", tax_amount:"0", total_amount:"", invoice_date:"" });
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [activeInvoiceId, setActiveInvoiceId] = useState("");
+  const [installments, setInstallments] = useState([]);
+  const [draftInstallments, setDraftInstallments] = useState([{ amount:"", due_date:"" }]);
+  const [paymentReferences, setPaymentReferences] = useState({});
+
+  const load = useCallback(async () => {
+    if (!company?.id) return;
+    setLoading(true); setError("");
+    try {
+      const [inv, sup, awardPO, manualPO] = await Promise.all([
+        getAccountsInvoices(company.id), getSuppliers(company.id),
+        getPurchaseOrders(company.id), getManualPurchaseOrders(company.id),
+      ]);
+      setInvoices(Array.isArray(inv) ? inv : []);
+      setSuppliers(Array.isArray(sup) ? sup : []);
+      setOrders(Array.isArray(awardPO) ? awardPO : []);
+      setManualOrders(Array.isArray(manualPO) ? manualPO : []);
+    } catch (e) { setError(e.message || t.error); }
+    finally { setLoading(false); }
+  }, [company?.id, t.error]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setForm(v => ({...v, currency: company?.currency || "AED"})); }, [company?.id, company?.currency]);
+
+  const availableOrders = (poType === "manual" ? manualOrders : orders).filter(o => o.status === "issued" && (!form.supplier_id || String(o.supplier_id) === String(form.supplier_id)));
+  const selectedPO = availableOrders.find(o => String(o.id) === String(form.purchase_order_id));
+  const update = (key, value) => setForm(v => ({...v, [key]:value}));
+
+  async function submit(event) {
+    event.preventDefault(); setError(""); setNotice("");
+    if (!form.invoice_number || !form.supplier_id || !form.purchase_order_id || !form.subtotal || !form.total_amount || !file) {
+      setError(t.required); return;
+    }
+    setBusy(true);
+    try {
+      await uploadAccountsInvoice(company.id, {...form, purchase_order_type:poType, file});
+      setForm(v => ({...v, invoice_number:"", purchase_order_id:"", subtotal:"", tax_amount:"0", total_amount:""}));
+      setFile(null); event.target.reset(); setNotice(t.success); await load();
+    } catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function review(invoice, decision) {
+    setBusy(true); setError("");
+    try { await reviewAccountsInvoice(company.id, invoice.id, decision, note); setNote(""); await load(); }
+    catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleInstallments(invoice) {
+    setError(""); setActiveInvoiceId(invoice.id);
+    try {
+      const rows = await getInvoiceInstallments(company.id, invoice.id);
+      setInstallments(rows || []);
+      setDraftInstallments([{ amount:String(invoice.total_amount), due_date:"" }]);
+    } catch(e) { setError(e.message || t.error); }
+  }
+
+  async function saveSchedule(invoice) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const rows = await scheduleInvoiceInstallments(company.id, invoice.id, draftInstallments.map(x=>({amount:x.amount,due_date:x.due_date})));
+      setInstallments(rows || []); setNotice(t.scheduleSaved); await load();
+    } catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function recordPayment(invoice, installment) {
+    const reference = paymentReferences[installment.id]?.trim();
+    if (!reference) { setError(t.paymentReference); return; }
+    setBusy(true); setError("");
+    try {
+      await recordInvoiceInstallmentPayment(company.id, invoice.id, installment.id, reference);
+      setPaymentReferences(v=>({...v,[installment.id]:""}));
+      const rows = await getInvoiceInstallments(company.id, invoice.id);
+      setInstallments(rows || []);
+    } catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function openFile(invoice) {
+    try {
+      const blob = await getAccountsInvoiceFile(company.id, invoice.id);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch(e) { setError(e.message || t.error); }
+  }
+
+  return <section className="nova-accounts" dir={language === "ar" ? "rtl" : "ltr"}>
+    <style>{`
+      .nova-accounts{display:grid;gap:18px;color:var(--text-primary,var(--text,inherit));min-width:0}
+      .nova-accounts-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+      .nova-accounts h2{font-size:18px;margin:0 0 5px}.nova-accounts p{font-size:12px;color:var(--muted,#888);margin:0;line-height:1.7}
+      .nova-accounts-panel{border:1px solid var(--border,rgba(130,130,150,.22));border-radius:13px;padding:16px;background:var(--surface,transparent)}
+      .nova-accounts-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+      .nova-accounts-field{display:grid;gap:6px;font-size:12px}.nova-accounts-field input,.nova-accounts-field select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface-2,transparent);color:inherit;font:inherit;box-sizing:border-box}
+      .nova-accounts-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+      .nova-accounts button{border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;padding:9px 12px;background:var(--surface-2,transparent);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+      .nova-accounts button:disabled{opacity:.55;cursor:wait}.nova-accounts .primary{background:var(--accent,#7865dc);color:white;border-color:transparent}
+      .nova-accounts-table{width:100%;border-collapse:collapse;font-size:12px}.nova-accounts-table th,.nova-accounts-table td{padding:11px 8px;border-bottom:1px solid var(--border,rgba(130,130,150,.18));text-align:start;vertical-align:top}
+      .nova-accounts-table th{color:var(--muted,#888);font-weight:700}.nova-accounts-tag{display:inline-block;border-radius:20px;padding:4px 8px;background:var(--surface-2,rgba(120,120,140,.1));font-size:11px}
+      .nova-accounts-alert{padding:10px 12px;border-radius:8px;background:rgba(210,60,60,.09);color:var(--danger,#c44);font-size:12px}
+      @media(max-width:760px){.nova-accounts-form{grid-template-columns:1fr 1fr}.nova-accounts-table{min-width:720px}.nova-accounts-list{overflow-x:auto}}
+      @media(max-width:480px){.nova-accounts-form{grid-template-columns:1fr}}
+    `}</style>
+    <div className="nova-accounts-head"><div><h2>{t.title}</h2><p>{t.subtitle}</p></div><button onClick={load} disabled={loading}><RefreshCw size={14}/> {t.refresh}</button></div>
+    {error && <div className="nova-accounts-alert">{error}</div>}
+    {notice && <div className="nova-accounts-alert" style={{color:"var(--success,#239c70)",background:"rgba(35,165,110,.09)"}}>{notice}</div>}
+    <div className="nova-accounts-panel">
+      <strong style={{fontSize:14}}><FileUp size={15} style={{verticalAlign:"middle"}}/> {t.upload}</strong>
+      <p style={{marginTop:5}}>{t.clerk}</p>
+      <form onSubmit={submit}>
+        <div className="nova-accounts-form">
+          <label className="nova-accounts-field">{t.invoiceNo}<input value={form.invoice_number} onChange={e=>update("invoice_number",e.target.value)} maxLength={100} required/></label>
+          <label className="nova-accounts-field">{t.supplier}<select value={form.supplier_id} onChange={e=>setForm(v=>({...v,supplier_id:e.target.value,purchase_order_id:""}))} required><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
+          <label className="nova-accounts-field">{t.po}<select value={form.purchase_order_id} onChange={e=>{const value=e.target.value;const order=availableOrders.find(o=>String(o.id)===String(value));setForm(v=>({...v,purchase_order_id:value,currency:order?.currency || v.currency}));}} required><option value="">—</option>{availableOrders.map(o=><option key={o.id} value={o.id}>{o.po_number} · {o.supplier_name_snapshot} · {o.total_amount} {o.currency}</option>)}</select></label>
+          <label className="nova-accounts-field">{t.currency}<input value={form.currency} onChange={e=>update("currency",e.target.value.toUpperCase())} maxLength={3} required/></label>
+          <label className="nova-accounts-field">{t.subtotal}<input type="number" min="0.0001" step="0.0001" value={form.subtotal} onChange={e=>update("subtotal",e.target.value)} required/></label>
+          <label className="nova-accounts-field">{t.tax}<input type="number" min="0" step="0.0001" value={form.tax_amount} onChange={e=>update("tax_amount",e.target.value)} required/></label>
+          <label className="nova-accounts-field">{t.total}<input type="number" min="0.0001" step="0.0001" value={form.total_amount} onChange={e=>update("total_amount",e.target.value)} required/></label>
+          <label className="nova-accounts-field">{t.file}<input type="file" capture="environment" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] || null)} required/></label>
+        </div>
+        {selectedPO && <p style={{marginTop:10}}>{t.po}: {selectedPO.po_number} · {selectedPO.total_amount} {selectedPO.currency}</p>}
+        <div className="nova-accounts-actions"><button className="primary" type="submit" disabled={busy}><FileUp size={14}/> {busy ? t.loading : t.submit}</button></div>
+      </form>
+    </div>
+    <div className="nova-accounts-panel">
+      <strong style={{fontSize:14}}>{t.title}</strong>
+      <label className="nova-accounts-field" style={{maxWidth:420,marginTop:10}}>{t.note}<input value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} placeholder={t.note}/></label>
+      {loading ? <p style={{padding:14}}>{t.loading}</p> : invoices.length === 0 ? <p style={{padding:14}}>{t.empty}</p> :
+        <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
+          {invoices.map(inv=><React.Fragment key={inv.id}><tr><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || !["matched","po_only"].includes(inv.match_status)} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}{inv.status==="approved" && <button onClick={()=>toggleInstallments(inv)}>{t.schedule}</button>}</div></td></tr>{activeInvoiceId===inv.id && <tr><td colSpan="5"><div style={{display:"grid",gap:10,padding:8}}><strong>{t.installments}</strong>{installments.length>0 ? installments.map(item=><div key={item.id} className="nova-accounts-actions" style={{margin:0}}><span>{item.due_date} · {Number(item.amount).toLocaleString()} {inv.currency} · {t[item.status] || item.status}</span>{item.status!=="paid" && <><input style={{minWidth:180,padding:8,borderRadius:8,border:"1px solid var(--border, #888)",background:"transparent",color:"inherit"}} placeholder={t.paymentReference} value={paymentReferences[item.id] || ""} onChange={e=>setPaymentReferences(v=>({...v,[item.id]:e.target.value}))}/><button disabled={busy} onClick={()=>recordPayment(inv,item)}>{t.recordPayment}</button></>}{item.external_payment_reference && <small>{item.external_payment_reference}</small>}</div>) : <><div style={{display:"grid",gap:8}}>{draftInstallments.map((item,i)=><div key={i} className="nova-accounts-actions" style={{margin:0}}><input type="number" min="0.0001" step="0.0001" placeholder={t.amount} value={item.amount} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><input type="date" value={item.due_date} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,due_date:e.target.value}:x))}/>{draftInstallments.length>1 && <button onClick={()=>setDraftInstallments(v=>v.filter((_,j)=>j!==i))}><X size={13}/></button>}</div>)}</div><div className="nova-accounts-actions"><button onClick={()=>setDraftInstallments(v=>[...v,{amount:"",due_date:""}])}>{t.addInstallment}</button><button className="primary" disabled={busy || draftInstallments.some(x=>!x.amount || !x.due_date)} onClick={()=>saveSchedule(inv)}>{t.saveSchedule}</button></div></>}</div></td></tr>}</React.Fragment>)}
+        </tbody></table></div>}
+    </div>
+  </section>;
+}

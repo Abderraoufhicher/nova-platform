@@ -209,12 +209,17 @@ def add_registered_employee(
         user,
     )
 
+    if payload.role in ("accounts_manager", "accounts_clerk") and actor_membership.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign accounting roles")
+
     if (
         actor_membership.role == "procurement_manager"
         and payload.role not in (
             "procurement_user",
             "requester",
             "viewer",
+            "accounts_manager",
+            "accounts_clerk",
         )
     ):
         raise HTTPException(
@@ -341,11 +346,17 @@ def update_member_role(
         user,
     )
 
+    if payload.role in ("accounts_manager", "accounts_clerk") and actor.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign accounting roles")
+
     target = get_membership_or_404(
         db,
         company_id,
         membership_id,
     )
+
+    if target.role in ("accounts_manager", "accounts_clerk") and actor.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can modify accounting roles")
 
     if target.user_id == user.id:
         raise HTTPException(
@@ -364,6 +375,8 @@ def update_member_role(
             "procurement_user",
             "requester",
             "viewer",
+            "accounts_manager",
+            "accounts_clerk",
         ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

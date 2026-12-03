@@ -40,6 +40,8 @@ const translations = {
       procurement_user: "موظف مشتريات",
       requester: "مقدم طلبات",
       viewer: "مشاهد",
+      accounts_manager: "مدير الحسابات",
+      accounts_clerk: "موظف الحسابات",
     },
     active: "نشط",
     inactive: "غير نشط",
@@ -98,6 +100,8 @@ const translations = {
       procurement_user: "Agent des achats",
       requester: "Demandeur",
       viewer: "Lecteur",
+      accounts_manager: "Responsable comptable",
+      accounts_clerk: "Comptable",
     },
     active: "Actif",
     inactive: "Inactif",
@@ -156,6 +160,8 @@ const translations = {
       procurement_user: "Procurement User",
       requester: "Requester",
       viewer: "Viewer",
+      accounts_manager: "Accounts Manager",
+      accounts_clerk: "Accounts Clerk",
     },
     active: "Active",
     inactive: "Inactive",
@@ -204,6 +210,8 @@ const roleValues = [
   "procurement_user",
   "requester",
   "viewer",
+  "accounts_manager",
+  "accounts_clerk",
 ];
 
 const styles = `
