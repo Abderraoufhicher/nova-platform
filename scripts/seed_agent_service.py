@@ -62,6 +62,12 @@ def main() -> None:
             user.email_verified = True
             user.hashed_password = hash_password(password)
 
+        for old_membership in db.scalars(
+            select(CompanyMembership).where(CompanyMembership.user_id == user.id)
+        ).all():
+            if old_membership.company_id not in found_ids:
+                old_membership.is_active = False
+
         for company in companies:
             membership = db.scalar(select(CompanyMembership).where(
                 CompanyMembership.company_id == company.id,
