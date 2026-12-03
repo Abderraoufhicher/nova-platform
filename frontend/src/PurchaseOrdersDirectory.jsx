@@ -772,9 +772,9 @@ export default function PurchaseOrdersDirectory({
 
       <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-po-command" role="toolbar" aria-label="Purchase order command bar">
-          <button type="button" onClick={()=>setNotice("No unsaved changes.")}><Save size={13}/>Save</button>
+          <button type="button" disabled title="No editable header fields are available yet."><Save size={13}/>Save</button>
           <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>New</button>
-          <button type="button" disabled={!selectedRows.length} onClick={()=>setSelectedRows([])}><Trash2 size={13}/>Delete</button>
+          <button type="button" disabled title="Purchase order deletion is not enabled."><Trash2 size={13}/>Delete</button>
           {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map(x=><button type="button" key={x} onClick={()=>setActiveCommandTab(x)} aria-pressed={activeCommandTab===x}>{x}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label="Search"><Search size={15}/></button>
