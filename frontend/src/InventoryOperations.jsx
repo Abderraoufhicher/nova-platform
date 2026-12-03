@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   ArrowUpFromLine,
@@ -80,6 +81,99 @@ const initialForm = {
   reference: "",
   notes: "",
 };
+
+const operationStyles = `
+.nova-inventory .operation-switch {
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  margin:12px 0;
+}
+.nova-inventory .operation-switch button {
+  min-height:32px;
+  border:1px solid var(--border-color, rgba(130,130,150,.25));
+  border-radius:8px;
+  padding:6px 10px;
+  background:var(--card-bg, rgba(120,120,140,.08));
+  color:inherit;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+}
+.nova-inventory .operation-switch button.active {
+  background:#6752d5;
+  border-color:#6752d5;
+  color:white;
+}
+.nova-inventory .operation-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.nova-inventory .operation-field {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
+.nova-inventory .operation-field.full {
+  grid-column:1/-1;
+}
+.nova-inventory .operation-field label {
+  font-size:11px;
+  font-weight:700;
+}
+.nova-inventory .operation-field input,
+.nova-inventory .operation-field select,
+.nova-inventory .operation-field textarea {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
+  border:1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius:7px;
+  background:var(--input-bg, transparent);
+  color:inherit;
+  font:inherit;
+  font-size:11px;
+}
+.nova-inventory .operation-field textarea {
+  min-height:65px;
+  resize:vertical;
+}
+.nova-inventory .operation-submit {
+  min-height:32px;
+  margin-top:12px;
+  border:1px solid #6752d5;
+  border-radius:8px;
+  padding:6px 12px;
+  background:#6752d5;
+  color:white;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+}
+.nova-inventory .operation-submit:disabled {
+  opacity:.55;
+  cursor:not-allowed;
+}
+@media(max-width:650px) {
+  .nova-inventory .operation-form {
+    grid-template-columns:1fr;
+  }
+  .nova-inventory .operation-field.full {
+    grid-column:auto;
+  }
+  .nova-inventory .operation-switch button {
+    flex:1 1 42%;
+  }
+}
+`;
 
 export default function InventoryOperations({
   company,
@@ -182,95 +276,20 @@ export default function InventoryOperations({
     }
   }
 
-  const availableItems = items.filter((item) => item.is_active !== false);
+  const availableItems = items.filter(
+    (item) => item.is_active !== false
+  );
 
   return (
-    <section className="nova-inventory" dir={rtl ? "rtl" : "ltr"}>
-      <style>{`
-        .nova-inventory .operation-switch {
-          display:flex;
-          gap:10px;
-          flex-wrap:wrap;
-          margin:14px 0 20px;
-        }
-        .nova-inventory .operation-switch button {
-          border:1px solid var(--border-color, rgba(130,130,150,.25));
-          border-radius:10px;
-          padding:11px 15px;
-          background:var(--card-bg, rgba(120,120,140,.08));
-          color:inherit;
-          cursor:pointer;
-          display:inline-flex;
-          align-items:center;
-          gap:8px;
-          font:inherit;
-        }
-        .nova-inventory .operation-switch button.active {
-          background:#6752d5;
-          border-color:#6752d5;
-          color:white;
-        }
-        .nova-inventory .operation-form {
-          display:grid;
-          grid-template-columns:repeat(2,minmax(0,1fr));
-          gap:14px;
-        }
-        .nova-inventory .operation-field {
-          display:flex;
-          flex-direction:column;
-          gap:7px;
-        }
-        .nova-inventory .operation-field.full {
-          grid-column:1/-1;
-        }
-        .nova-inventory .operation-field label {
-          font-size:13px;
-          font-weight:700;
-        }
-        .nova-inventory .operation-field input,
-        .nova-inventory .operation-field select,
-        .nova-inventory .operation-field textarea {
-          width:100%;
-          min-height:43px;
-          padding:10px;
-          border:1px solid var(--border-color, rgba(130,130,150,.3));
-          border-radius:9px;
-          background:var(--input-bg, transparent);
-          color:inherit;
-          font:inherit;
-        }
-        .nova-inventory .operation-field textarea {
-          min-height:80px;
-        }
-        .nova-inventory .operation-submit {
-          margin-top:17px;
-          border:0;
-          border-radius:10px;
-          padding:12px 18px;
-          background:#6752d5;
-          color:white;
-          font:inherit;
-          cursor:pointer;
-        }
-        .nova-inventory .operation-submit:disabled {
-          opacity:.55;
-          cursor:not-allowed;
-        }
-        @media(max-width:650px) {
-          .nova-inventory .operation-form {
-            grid-template-columns:1fr;
-          }
-          .nova-inventory .operation-field.full {
-            grid-column:auto;
-          }
-        }
-      `}</style>
+    <section
+      className="nova-inventory"
+      dir={rtl ? "rtl" : "ltr"}
+    >
+      <style>{operationStyles}</style>
 
       <div className="inv-panel">
         <div className="inv-head">
-          <div>
-            <h2>{mode === "issue" ? t.issue : t.transfer}</h2>
-          </div>
+          <h2>{mode === "issue" ? t.issue : t.transfer}</h2>
         </div>
 
         <div className="operation-switch">
@@ -282,7 +301,7 @@ export default function InventoryOperations({
               resetMessages();
             }}
           >
-            <ArrowUpFromLine size={17} />
+            <ArrowUpFromLine size={14} />
             {t.issue}
           </button>
 
@@ -294,20 +313,22 @@ export default function InventoryOperations({
               resetMessages();
             }}
           >
-            <ArrowLeftRight size={17} />
+            <ArrowLeftRight size={14} />
             {t.transfer}
           </button>
         </div>
 
         {error && (
           <div className="inv-alert">
-            <AlertCircle size={16} /> {error}
+            <AlertCircle size={14} />
+            {error}
           </div>
         )}
 
         {notice && (
           <div className="inv-alert inv-success">
-            <CheckCircle2 size={16} /> {notice}
+            <CheckCircle2 size={14} />
+            {notice}
           </div>
         )}
 
@@ -319,11 +340,16 @@ export default function InventoryOperations({
                 <select
                   required
                   value={form.warehouse_id}
-                  onChange={(e) => update("warehouse_id", e.target.value)}
+                  onChange={(e) =>
+                    update("warehouse_id", e.target.value)
+                  }
                 >
                   <option value="">{t.select}</option>
                   {warehouses.map((warehouse) => (
-                    <option key={warehouse.id} value={warehouse.id}>
+                    <option
+                      key={warehouse.id}
+                      value={warehouse.id}
+                    >
                       {warehouse.name}
                     </option>
                   ))}
@@ -342,7 +368,10 @@ export default function InventoryOperations({
                   >
                     <option value="">{t.select}</option>
                     {warehouses.map((warehouse) => (
-                      <option key={warehouse.id} value={warehouse.id}>
+                      <option
+                        key={warehouse.id}
+                        value={warehouse.id}
+                      >
                         {warehouse.name}
                       </option>
                     ))}
@@ -360,7 +389,10 @@ export default function InventoryOperations({
                   >
                     <option value="">{t.select}</option>
                     {warehouses.map((warehouse) => (
-                      <option key={warehouse.id} value={warehouse.id}>
+                      <option
+                        key={warehouse.id}
+                        value={warehouse.id}
+                      >
                         {warehouse.name}
                       </option>
                     ))}
@@ -374,7 +406,9 @@ export default function InventoryOperations({
               <select
                 required
                 value={form.item_id}
-                onChange={(e) => update("item_id", e.target.value)}
+                onChange={(e) =>
+                  update("item_id", e.target.value)
+                }
               >
                 <option value="">{t.select}</option>
                 {availableItems.map((item) => (
@@ -393,7 +427,9 @@ export default function InventoryOperations({
                 min="0.0001"
                 step="0.0001"
                 value={form.quantity}
-                onChange={(e) => update("quantity", e.target.value)}
+                onChange={(e) =>
+                  update("quantity", e.target.value)
+                }
               />
             </div>
 
@@ -401,7 +437,9 @@ export default function InventoryOperations({
               <label>{t.reference}</label>
               <input
                 value={form.reference}
-                onChange={(e) => update("reference", e.target.value)}
+                onChange={(e) =>
+                  update("reference", e.target.value)
+                }
               />
             </div>
 
@@ -409,14 +447,20 @@ export default function InventoryOperations({
               <label>{t.notes}</label>
               <textarea
                 value={form.notes}
-                onChange={(e) => update("notes", e.target.value)}
+                onChange={(e) =>
+                  update("notes", e.target.value)
+                }
               />
             </div>
           </div>
 
           <button
             className="operation-submit"
-            disabled={saving || warehouses.length === 0 || items.length === 0}
+            disabled={
+              saving ||
+              warehouses.length === 0 ||
+              availableItems.length === 0
+            }
           >
             {saving
               ? t.saving
