@@ -5,7 +5,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "a8f3c1d9e620"
-down_revision: Union[str, Sequence[str], None] = ("d91e6a2b4f80", "f8c1d6a9b240")
+down_revision: Union[str, Sequence[str], None] = ("f8c1d6a9b240", "e42a7b9c1d30")
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -46,9 +46,26 @@ def upgrade() -> None:
         op.create_index("ix_accounts_invoices_manual_purchase_order_id", "accounts_invoices", ["manual_purchase_order_id"])
         op.create_index("ix_accounts_invoices_supplier_id", "accounts_invoices", ["supplier_id"])
         op.create_index("ix_accounts_invoices_status", "accounts_invoices", ["status"])
+    if "accounts_installments" not in inspector.get_table_names():
+        op.create_table(
+            "accounts_installments",
+            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("invoice_id", sa.String(36), sa.ForeignKey("accounts_invoices.id"), nullable=False),
+            sa.Column("amount", sa.Numeric(18, 4), nullable=False),
+            sa.Column("due_date", sa.Date(), nullable=False),
+            sa.Column("status", sa.String(20), nullable=False, server_default="planned"),
+            sa.Column("external_payment_reference", sa.String(150)),
+            sa.Column("paid_at", sa.DateTime(timezone=True)),
+            sa.Column("recorded_by", sa.Integer(), sa.ForeignKey("users.id")),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        )
+        op.create_index("ix_accounts_installments_invoice_id", "accounts_installments", ["invoice_id"])
 
 
 def downgrade() -> None:
     bind = op.get_bind()
-    if "accounts_invoices" in sa.inspect(bind).get_table_names():
+    tables = sa.inspect(bind).get_table_names()
+    if "accounts_installments" in tables:
+        op.drop_table("accounts_installments")
+    if "accounts_invoices" in tables:
         op.drop_table("accounts_invoices")
