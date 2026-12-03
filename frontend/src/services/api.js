@@ -241,10 +241,19 @@ export async function getSuppliers(companyId, includeInactive = false) {
 export async function updateSupplier(companyId, supplierId, data) {
   return patchJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}`,
-    { organization_number: data.organization_number?.trim() || null }
+    {
+      organization_number: data.organization_number?.trim() || null,
+      supplier_code: data.supplier_code?.trim() || null,
+      name: data.name?.trim(),
+      email: data.email?.trim() || null,
+      phone: data.phone?.trim() || null,
+      whatsapp: data.whatsapp?.trim() || null,
+      country: data.country?.trim().toUpperCase() || null,
+      address: data.address?.trim() || null,
+      notes: data.notes?.trim() || null,
+    }
   );
 }
-
 export async function createSupplier(companyId, data) {
   return postJson(
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
@@ -305,6 +314,14 @@ export async function updateSupplierContact(companyId, supplierId, contactId, da
     }
   );
 }
+
+// SUPPLIER CATEGORIES
+export async function getSupplierCategories(companyId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/supplier-categories`); }
+export async function createSupplierCategory(companyId, data) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/supplier-categories`, { name: data.name.trim(), description: data.description?.trim() || null }); }
+export async function assignSupplierCategories(companyId, supplierId, categoryIds) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/categories`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category_ids: categoryIds }) }); }
+export async function getSuppliersInCategory(companyId, categoryId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/supplier-categories/${encodeURIComponent(categoryId)}/suppliers`); }
+export async function approvePurchaseRequest(companyId, requestId) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests/${encodeURIComponent(requestId)}/approve`, {}); }
+export async function rejectPurchaseRequest(companyId, requestId, reason) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests/${encodeURIComponent(requestId)}/reject`, { reason }); }
 
 // PURCHASE REQUESTS
 
@@ -371,9 +388,15 @@ export async function createRFQ(companyId, data) {
       payment_terms: data.payment_terms?.trim() || null,
       closing_at: data.closing_at || null,
       supplier_ids: data.supplier_ids,
+      workflow_mode: data.workflow_mode || 'manual',
+      channels: data.channels || ['email'],
     }
   );
 }
+
+export async function getRFQAgentStatus(companyId, rfqId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/rfqs/${encodeURIComponent(rfqId)}/agent-status`); }
+export async function getRFQCommunications(companyId, rfqId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/rfqs/${encodeURIComponent(rfqId)}/communications`); }
+export async function getIntegrationReadiness(companyId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/integration-readiness`); }
 
 export async function issueRFQ(companyId, rfqId) {
   return postJson(
