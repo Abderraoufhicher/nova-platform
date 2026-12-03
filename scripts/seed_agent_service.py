@@ -45,6 +45,7 @@ def main() -> None:
         user = db.scalar(select(User).where(User.email == SERVICE_EMAIL))
         if user is None:
             user = User(
+                phone="NOVA-SVC-AGENT",
                 email=SERVICE_EMAIL,
                 email_verified=True,
                 full_name="NOVA Procurement Agents",
