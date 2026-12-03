@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
-import ProcurementWorkspace from "./ProcurementWorkspace";
 import RFQWorkspace from "./RFQWorkspace";
 import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
@@ -175,12 +174,6 @@ const currencies = [
 
 const sections = [
   {
-    id: "procurement",
-    icon: ShoppingCart,
-    label: "procurement",
-    mobile: true,
-  },
-  {
     id: "rfq",
     icon: FileText,
     label: "rfq",
@@ -224,7 +217,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [activeSection, setActiveSection] = useState("procurement");
+  const [activeSection, setActiveSection] = useState("purchaseOrders");
   const [moreOpen, setMoreOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -310,7 +303,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             : ""
       );
 
-      setActiveSection("procurement");
+      setActiveSection("purchaseOrders");
       setName("");
       setLegalName("");
       setNotice(t.success);
@@ -327,7 +320,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
   }
 
   const mobileItems = [
-    { id: "procurement", label: t.procurement, icon: ShoppingCart },
     { id: "rfq", label: t.rfq, icon: FileText },
     { id: "inventory", label: t.inventory, icon: Boxes },
     { id: "employees", label: t.employees, icon: Users },
@@ -925,7 +917,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   value={selectedId}
                   onChange={(event) => {
                     setSelectedId(event.target.value);
-                    setActiveSection("procurement");
+                    setActiveSection("purchaseOrders");
                   }}
                 >
                   {companies.map((company) => (
@@ -1082,13 +1074,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
               </aside>
 
               <section className="nova-company-content">
-                {activeSection === "procurement" && (
-                  <ProcurementWorkspace
-                    company={selectedCompany}
-                    language={language}
-                  />
-                )}
-
                 {activeSection === "rfq" && (
                   <RFQWorkspace
                     company={selectedCompany}
