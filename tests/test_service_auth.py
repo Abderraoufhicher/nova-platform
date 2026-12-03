@@ -184,3 +184,23 @@ def test_shared_pagination_middleware_applies_limit_offset_and_headers():
     assert response.headers["x-total-count"] == "3"
     assert "rel=self" in response.headers["link"]
     assert "rel=next" in response.headers["link"]
+
+
+
+def test_rate_limit_returns_429_and_headers():
+    from app.main import rate_limit_and_paginate
+
+    application = FastAPI()
+    application.middleware("http")(rate_limit_and_paginate)
+
+    @application.get("/health-test")
+    def health_test():
+        return {"status": "ok"}
+
+    client = TestClient(application)
+    for _ in range(60):
+        assert client.get("/health-test").status_code == 200
+    response = client.get("/health-test")
+    assert response.status_code == 429
+    assert response.headers["x-ratelimit-limit"] == "60"
+    assert response.headers["x-ratelimit-remaining"] == "0"
