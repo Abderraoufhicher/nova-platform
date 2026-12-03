@@ -165,6 +165,9 @@ async def rate_limit_and_paginate(request: Request, call_next):
         try:
             body = b"".join([chunk async for chunk in response.body_iterator])
             data = json.loads(body)
+            headers = dict(response.headers)
+            headers.pop("content-length", None)
+            headers.pop("content-type", None)
             if isinstance(data, list):
                 total = len(data)
                 try:
@@ -174,10 +177,7 @@ async def rate_limit_and_paginate(request: Request, call_next):
                     return JSONResponse(status_code=422, content={"detail": "limit and offset must be integers"})
                 limit = max(1, min(limit, 200))
                 offset = max(0, offset)
-                page = data[offset:offset + limit]
-                headers = dict(response.headers)
-                headers.pop("content-length", None)
-                headers.pop("content-type", None)
+                data = data[offset:offset + limit]
                 headers["X-Total-Count"] = str(total)
                 links = [f"<{request.url.include_query_params(limit=limit, offset=offset)}>; rel=self"]
                 if offset > 0:
@@ -186,11 +186,11 @@ async def rate_limit_and_paginate(request: Request, call_next):
                 if offset + limit < total:
                     links.append(f"<{request.url.include_query_params(limit=limit, offset=offset + limit)}>; rel=next")
                 headers["Link"] = ", ".join(links)
-                response = JSONResponse(
-                    content=page,
-                    status_code=response.status_code,
-                    headers=headers,
-                )
+            response = JSONResponse(
+                content=data,
+                status_code=response.status_code,
+                headers=headers,
+            )
         except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
             pass
     return response
