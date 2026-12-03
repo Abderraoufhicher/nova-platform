@@ -408,6 +408,7 @@ class ProcurementRFQOut(BaseModel):
     project_name: str | None = None
     cost_center: str | None = None
     status: str
+    workflow_mode: str = "manual"
     currency: str
     delivery_location: str | None
     delivery_terms: str | None
