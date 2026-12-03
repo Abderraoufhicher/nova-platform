@@ -101,6 +101,7 @@ class ProcurementSupplier(Base):
         ForeignKey("companies.id"), nullable=False, index=True
     )
     supplier_code: Mapped[str | None] = mapped_column(String(60))
+    organization_number: Mapped[str | None] = mapped_column(String(100))
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     country: Mapped[str | None] = mapped_column(String(2))
     email: Mapped[str | None] = mapped_column(String(254))
