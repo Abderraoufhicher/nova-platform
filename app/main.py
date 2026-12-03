@@ -170,18 +170,16 @@ async def rate_limit_and_paginate(request: Request, call_next):
                 offset = max(0, offset)
                 page = data[offset:offset + limit]
                 headers = dict(response.headers)
+                headers.pop("content-length", None)
+                headers.pop("content-type", None)
                 headers["X-Total-Count"] = str(total)
-                links = []
-                base = str(request.url)
+                links = [f"<{request.url.include_query_params(limit=limit, offset=offset)}>; rel=self"]
                 if offset > 0:
                     previous = max(0, offset - limit)
-                    links.append(f'<{request.url.include_query_params(limit=limit, offset=previous)}>; rel="prev"')
+                    links.append(f"<{request.url.include_query_params(limit=limit, offset=previous)}>; rel=prev")
                 if offset + limit < total:
-                    links.append(f'<{request.url.include_query_params(limit=limit, offset=offset + limit)}>; rel="next"')
-                if links:
-                    headers["Link"] = ", ".join(links)
-                else:
-                    headers.pop("Link", None)
+                    links.append(f"<{request.url.include_query_params(limit=limit, offset=offset + limit)}>; rel=next")
+                headers["Link"] = ", ".join(links)
                 response = JSONResponse(
                     content=page,
                     status_code=response.status_code,
