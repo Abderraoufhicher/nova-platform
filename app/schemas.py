@@ -1,7 +1,7 @@
 
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -168,3 +168,61 @@ class OrderOut(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: Literal["confirmed", "shipped", "delivered", "cancelled"]
+
+
+class AgentEventCreate(BaseModel):
+    """Validated event payload posted by the authenticated NOVA agent bridge."""
+
+    company_id: str = Field(min_length=1, max_length=36)
+    event_key: str = Field(min_length=8, max_length=200)
+    event_type: Literal[
+        "request_status",
+        "agent_status",
+        "quotation_received",
+        "quotation_analysis",
+        "purchase_order",
+        "purchase_order_draft",
+        "negotiation_plan",
+        "follow_up_update",
+        "inventory_update",
+        "demand_forecast",
+    ]
+    request_id: str = Field(min_length=1, max_length=100)
+    rfq_id: str | None = Field(default=None, max_length=36)
+    source_agent: Literal[
+        "procurement_manager",
+        "quotation_analysis",
+        "negotiation",
+        "purchase_orders",
+        "supplier_follow_up",
+        "inventory_demand_forecasting",
+    ]
+    payload: dict[str, Any]
+
+    @field_validator("company_id", "event_key", "request_id")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value cannot be blank")
+        return value
+
+    @field_validator("rfq_id")
+    @classmethod
+    def clean_rfq_id(cls, value: str | None) -> str | None:
+        value = value.strip() if value else None
+        return value or None
+
+
+class AgentEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    company_id: str
+    event_key: str
+    event_type: str
+    request_id: str
+    rfq_id: str | None
+    source_agent: str
+    payload: dict[str, Any]
+    created_at: datetime
