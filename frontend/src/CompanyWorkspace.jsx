@@ -23,6 +23,7 @@ import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
+import VendorsDirectory from "./VendorsDirectory";
 
 const translations = {
   ar: {
@@ -132,6 +133,7 @@ const translations = {
     procurement: "Procurement",
     rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
+    vendors: "Vendors",
     accounts: "Accounts",
     employees: "Employees",
     inventory: "Inventory",
@@ -1086,7 +1088,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   />
                 )}
 
-                {activeSection === "purchaseOrders" && (
+                {activeSection === "vendors" && <VendorsDirectory company={selectedCompany} language={language} />}\n\n                {activeSection === "purchaseOrders" && (
                   <PurchaseOrdersDirectory
                     company={selectedCompany}
                     language={language}
