@@ -5,7 +5,7 @@ from hashlib import sha256
 from threading import Lock
 from uuid import uuid4
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import User
+from app.models import APIKey, User
 
 
 pwd_context = CryptContext(
@@ -22,7 +22,7 @@ pwd_context = CryptContext(
 )
 
 oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/auth/login"
+    tokenUrl="/auth/login", auto_error=False
 )
 
 JWT_ALGORITHM = "HS256"
@@ -306,28 +306,39 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(sub: str) -> str:
+def create_access_token(
+    sub: str,
+    expires_minutes: int | None = None,
+    token_type: str = "access",
+) -> str:
     now = datetime.now(timezone.utc)
-
-    expire = now + timedelta(
-        minutes=settings.access_token_expire_minutes
-    )
-
+    lifetime = expires_minutes or settings.access_token_expire_minutes
+    expire = now + timedelta(minutes=lifetime)
     payload = {
         "sub": sub,
         "iat": now,
         "exp": expire,
+        "type": token_type,
     }
+    return jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
 
-    return jwt.encode(
-        payload,
-        settings.secret_key,
-        algorithm=JWT_ALGORITHM,
+
+def _service_path_allowed(path: str) -> bool:
+    return (
+        path == "/agents/events"
+        or path.startswith("/agents/events/")
+        or path == "/tokens"
+        or path.startswith("/tokens/")
+        or path == "/procurement"
+        or path.startswith("/procurement/")
+        or path in ("/auth/me", "/auth/service-token")
     )
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+    api_key: str | None = Header(default=None, alias="X-API-Key"),
     db: Session = Depends(get_db),
 ) -> User:
     credentials_error = HTTPException(
@@ -336,30 +347,48 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    try:
-        payload = jwt.decode(
-            token,
-            settings.secret_key,
-            algorithms=[JWT_ALGORITHM],
-        )
-
-        user_id = payload.get("sub")
-
-        if not isinstance(user_id, str) or not user_id.isdecimal():
+    user = None
+    if api_key:
+        key_hash = sha256(api_key.encode("utf-8")).hexdigest()
+        record = db.scalar(select(APIKey).where(APIKey.key_hash == key_hash))
+        now = datetime.now(timezone.utc)
+        if record is None or record.revoked_at is not None:
             raise credentials_error
-
-        user = db.get(User, int(user_id))
-
-    except (
-        JWTError,
-        ValueError,
-        TypeError,
-        OverflowError,
-    ):
+        expiry = record.expires_at
+        if expiry is not None:
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if expiry <= now:
+                raise credentials_error
+        user = db.get(User, record.user_id)
+        if user is None:
+            raise credentials_error
+        record.last_used_at = now
+        db.commit()
+    elif token:
+        try:
+            payload = jwt.decode(
+                token,
+                settings.secret_key,
+                algorithms=[JWT_ALGORITHM],
+            )
+            user_id = payload.get("sub")
+            if not isinstance(user_id, str) or not user_id.isdecimal():
+                raise credentials_error
+            user = db.get(User, int(user_id))
+        except (JWTError, ValueError, TypeError, OverflowError):
+            raise credentials_error
+    else:
         raise credentials_error
 
     if user is None:
         raise credentials_error
+
+    if user.role == "service" and not _service_path_allowed(request.url.path):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Service accounts are restricted to procurement, agent events, and token management",
+        )
 
     return user
 
