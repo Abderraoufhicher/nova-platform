@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
@@ -231,14 +230,15 @@ function money(value) {
 
 function normalizeSearch(value) {
   return String(value ?? "")
-    .toLocaleLowerCase()
+    .normalize("NFKC")
     .replace(/[٠-٩]/g, (digit) =>
       String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))
     )
     .replace(/[۰-۹]/g, (digit) =>
       String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))
     )
-    .replace(/[\s\-_/\\.,،؛:()[\]{}]/g, "");
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function dateText(value) {
@@ -587,8 +587,9 @@ export default function PurchaseOrdersDirectory({
 
         if (!query) return true;
 
+        const normalizedPoNumber = normalizeSearch(order.po_number);
+
         const searchableText = normalizeSearch([
-          order.po_number,
           order.supplier_name_snapshot,
           order.supplier_email_snapshot,
           order.supplier_phone_snapshot,
@@ -602,7 +603,10 @@ export default function PurchaseOrdersDirectory({
           ]),
         ].filter(Boolean).join(" "));
 
-        return searchableText.includes(query);
+        return (
+          normalizedPoNumber.includes(query) ||
+          searchableText.includes(query)
+        );
       })
       .sort((a, b) => {
         if (sortOrder === "oldest") {
