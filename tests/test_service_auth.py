@@ -2,7 +2,8 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
 import pytest
-from fastapi import Request
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
 from jose import jwt
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -145,3 +146,41 @@ def test_revoked_api_key_is_rejected(db):
             db=db,
         )
     assert error.value.status_code == 401
+
+
+
+def test_cors_preflight_allows_api_key_header():
+    from app.main import app
+
+    client = TestClient(app)
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-api-key",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "x-api-key" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_shared_pagination_middleware_applies_limit_offset_and_headers():
+    from app.main import rate_limit_and_paginate
+
+    application = FastAPI()
+    application.middleware("http")(rate_limit_and_paginate)
+
+    @application.get("/procurement/test-list")
+    def test_list():
+        return [{"id": 1}, {"id": 2}, {"id": 3}]
+
+    response = TestClient(application).get(
+        "/procurement/test-list?limit=1&offset=1"
+    )
+    assert response.status_code == 200
+    assert response.json() == [{"id": 2}]
+    assert response.headers["x-total-count"] == "3"
+    assert "rel=self" in response.headers["link"]
+    assert "rel=next" in response.headers["link"]
