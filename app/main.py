@@ -88,7 +88,6 @@ app.include_router(purchase_order_audit_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_credentials=True,
     allow_methods=[
         "GET",
         "POST",
