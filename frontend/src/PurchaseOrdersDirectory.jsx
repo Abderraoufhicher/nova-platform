@@ -498,6 +498,7 @@ export default function PurchaseOrdersDirectory({
   company,
   language = "ar",
   onOpenAccounts,
+  onOpenInventory,
 }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
@@ -760,6 +761,8 @@ export default function PurchaseOrdersDirectory({
   }
   async function handleCreated() {
     setShowForm(false);
+    setEditingOrder(null);
+    setSelectedRows([]);
     setFilter("all");
     setSearchText("");
     await loadOrders();
@@ -864,12 +867,14 @@ export default function PurchaseOrdersDirectory({
           <button type="button" onClick={handleEditSelected} title={t.erp.save}><Save size={13}/>{t.erp.save}</button>
           <button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}><Plus size={13}/>{t.erp.new}</button>
           <button type="button" onClick={handleCancelSelected} disabled={saving} title={t.erp.del}><Trash2 size={13}/>{t.erp.del}</button>
-          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
+          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}if((key==="Receive"||key==="Warehouse")&&onOpenInventory){onOpenInventory();return;}if(key==="General"){setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length);return;}if(key==="Options"){setSortOrder("newest");setSortColumn("po_number");setSortDirection("asc");setSearchText("");setFilter("all");}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
           <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(t.erp.pending);}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
         </div>
+        {activeCommandTab==="Purchase order" && <div className="nova-po-subcommand"><button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}>{t.erp.new}</button><button type="button" onClick={handleEditSelected}>{t.erp.save}</button><button type="button" onClick={handleIssueSelected}>{t.issue}</button><button type="button" onClick={handleCancelSelected}>{t.erp.del}</button></div>}
+        {activeCommandTab==="Manage" && <div className="nova-po-subcommand"><button type="button" onClick={()=>setFilter("all")}>{t.erp.allView}</button><button type="button" onClick={()=>setFilter("draft")}>{t.erp.draftView}</button><button type="button" onClick={()=>setFilter("issued")}>{t.erp.issuedView}</button><button type="button" onClick={()=>setFilter("cancelled")}>{t.cancelled}</button></div>}
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
           {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex>=1&&groupIndex<=3){handleEditSelected();}else if(groupIndex===4&&itemIndex===0){handleIssueSelected();}else if(groupIndex===4&&itemIndex===1){handleCancelSelected();}else if(groupIndex===5&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===5&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
