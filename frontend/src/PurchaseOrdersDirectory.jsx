@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
-  Search, ArrowUpDown, Eye,
+  Search, ArrowUpDown, Eye, Paperclip, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
 } from "lucide-react";
 
 import {
@@ -483,6 +483,11 @@ export default function PurchaseOrdersDirectory({
   const [sortOrder, setSortOrder] = useState("newest");
   const [showForm, setShowForm] = useState(false);
   const [previewOrder, setPreviewOrder] = useState(null);
+  const [selectedRows, setSelectedRows] = useState([]);
+  const [activeCommandTab, setActiveCommandTab] = useState("Purchase");
+  const [sortColumn, setSortColumn] = useState("po_number");
+  const [sortDirection, setSortDirection] = useState("asc");
+  const [viewName, setViewName] = useState("My view");
 
   const [issueFormId, setIssueFormId] = useState("");
   const [issueFormSource, setIssueFormSource] = useState("");
@@ -609,6 +614,12 @@ export default function PurchaseOrdersDirectory({
         );
       })
       .sort((a, b) => {
+        if (sortColumn) {
+          const av = a[sortColumn] ?? "";
+          const bv = b[sortColumn] ?? "";
+          const cmp = String(av).localeCompare(String(bv), undefined, {numeric:true,sensitivity:"base"});
+          if (cmp) return sortDirection === "asc" ? cmp : -cmp;
+        }
         if (sortOrder === "oldest") {
           return new Date(a.created_at || 0) - new Date(b.created_at || 0);
         }
@@ -620,7 +631,7 @@ export default function PurchaseOrdersDirectory({
         }
         return new Date(b.created_at || 0) - new Date(a.created_at || 0);
       });
-  }, [allOrders, filter, searchText, sortOrder]);
+  }, [allOrders, filter, searchText, sortOrder, sortColumn, sortDirection]);
 
   async function handleIssue(order) {
     setError("");
@@ -693,7 +704,21 @@ export default function PurchaseOrdersDirectory({
     .nova-po-directory-card .nova-po-directory-meta{justify-content:flex-start;gap:7px 12px;margin:7px 0;font-size:10px;opacity:.82}
     .nova-po-directory-card .nova-po-directory-source{display:none}
     .nova-po-directory-tag{display:inline-block;padding:3px 7px;border-radius:20px;background:rgba(103,82,213,.13);font-size:10px;font-weight:700}
-    .nova-po-directory-table-wrap{overflow-x:auto;margin-top:12px}
+    .nova-po-directory-table-wrap{overflow:auto;max-width:100%;margin-top:12px;max-height:65vh}
+    .nova-po-directory-table-wrap thead th{position:sticky;top:0;z-index:2;background:#292544;color:#fff;white-space:nowrap;cursor:pointer}
+    .nova-po-directory table{min-width:2100px;border-collapse:separate;border-spacing:0}
+    .nova-po-directory tbody tr.selected{background:rgba(65,125,190,.18)}
+    .nova-po-directory tbody tr:hover{background:rgba(103,82,213,.09)}
+    .nova-po-command{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:9px;background:var(--card-bg,rgba(120,120,140,.04));margin-bottom:12px}
+    .nova-po-command button,.nova-po-command select{border:1px solid var(--border-color,rgba(130,130,150,.2));background:transparent;color:inherit;border-radius:6px;padding:7px 9px;font-size:11px;display:inline-flex;gap:5px;align-items:center}
+    .nova-po-command .spacer{flex:1}
+    .nova-po-subcommand{display:flex;gap:14px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:8px}
+    .nova-po-subcommand strong{display:block;font-size:10px;opacity:.65;margin-bottom:5px}
+    .nova-po-subcommand button{border:0;background:transparent;color:inherit;padding:4px 6px;font-size:11px;cursor:pointer}
+    .nova-po-list-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 6px}
+    .nova-po-list-title h2{font-size:17px;margin:0}
+    .nova-po-filter-input{width:100%;height:36px;padding:7px 10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit;margin:7px 0 12px}
+    .nova-po-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit;padding:0}
     .nova-po-directory table{width:100%;border-collapse:collapse;min-width:620px;font-size:11px}
     .nova-po-directory th,.nova-po-directory td{padding:8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;vertical-align:top}
     .nova-po-directory-total{margin-top:10px;font-size:13px;font-weight:750}
@@ -746,38 +771,26 @@ export default function PurchaseOrdersDirectory({
       <style>{styles}</style>
 
       <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
-        <div className="nova-po-directory-head">
-          <div>
-            <h2>{t.title}</h2>
-            <p>{t.subtitle}</p>
-          </div>
-
-          <div className="nova-po-directory-actions">
-            <button
-              type="button"
-              className="nova-po-directory-btn"
-              onClick={loadOrders}
-              disabled={loading || saving}
-            >
-              <RefreshCw size={14} />
-              {t.refresh}
-            </button>
-
-            <button
-              type="button"
-              className="nova-po-directory-btn primary"
-              onClick={() => {
-                setShowForm((current) => !current);
-                setError("");
-                setNotice("");
-              }}
-            >
-              {showForm ? <X size={14} /> : <Plus size={14} />}
-              {showForm ? t.close : t.create}
-            </button>
-          </div>
+        <div className="nova-po-command" role="toolbar" aria-label="Purchase order command bar">
+          <button type="button" onClick={()=>setNotice("No unsaved changes.")}><Save size={13}/>Save</button>
+          <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>New</button>
+          <button type="button" disabled={!selectedRows.length} onClick={()=>setSelectedRows([])}><Trash2 size={13}/>Delete</button>
+          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map(x=><button type="button" key={x} onClick={()=>setActiveCommandTab(x)} aria-pressed={activeCommandTab===x}>{x}<ChevronDown size={11}/></button>)}
+          <span className="spacer"/>
+          <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label="Search"><Search size={15}/></button>
+          <button type="button" title="Attachments"><Paperclip size={14}/></button><button type="button" title="Counter"><Bell size={14}/></button>
+          <button type="button" onClick={loadOrders} disabled={loading}><RefreshIcon size={14}/></button>
         </div>
-
+        {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
+          <div><strong>Create</strong><button type="button" onClick={()=>setNotice("Credit note workflow is not enabled yet.")}>Credit note</button></div>
+          <div><strong>Charges</strong><button type="button" onClick={()=>setNotice("Charge maintenance workflow is not enabled yet.")}>Maintain charges</button><button type="button" onClick={()=>setNotice("Charge allocation workflow is not enabled yet.")}>Allocate charges</button></div>
+          <div><strong>Tax</strong><button type="button" onClick={()=>setNotice("Sales tax uses the purchase order tax fields.")}>Sales tax</button></div>
+          <div><strong>Calculate</strong><button type="button" onClick={()=>setNotice("Multiline discount setup is pending.")}>Multiline discount</button><button type="button" onClick={()=>setNotice("Total discount setup is pending.")}>Total discount</button><button type="button" onClick={()=>setNotice("Tiered charges setup is pending.")}>Tiered charges</button></div>
+          <div><strong>Actions</strong><button type="button" onClick={()=>setNotice("Select a draft order to confirm.")}>Confirm</button><button type="button" onClick={()=>setNotice("Finalize is available after issue and receipt.")}>Finalize</button></div>
+          <div><strong>Vendor</strong><button type="button" onClick={()=>setNotice("Vendor confirmation channel is not configured yet.")}>Send for confirmation</button><button type="button" onClick={()=>setFilter("issued")}>Purchase orders sent for confirmation</button></div>
+        </div>}
+        <div className="nova-po-list-title"><h2>All purchase orders</h2><select value={viewName} onChange={e=>setViewName(e.target.value)}><option>My view</option><option>All orders</option><option>Draft orders</option><option>Issued orders</option></select></div>
+        <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="Filter" aria-label="Filter"/>
         {error && (
           <div className="nova-po-directory-alert error" role="alert">
             {error}
@@ -799,65 +812,15 @@ export default function PurchaseOrdersDirectory({
           />
         )}
 
-        <div className="nova-po-search-toolbar">
-          <div className="nova-po-search-box">
-            <Search size={15} />
-            <input
-              type="search"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder={t.search}
-              aria-label={t.search}
-            />
-            {searchText && (
-              <button
-                type="button"
-                onClick={() => setSearchText("")}
-                aria-label={t.clear}
-                title={t.clear}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <label className="nova-po-sort">
-            <ArrowUpDown size={14} />
-            <span>{t.sort}</span>
-            <select
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-            >
-              <option value="newest">{t.newest}</option>
-              <option value="oldest">{t.oldest}</option>
-              <option value="highest">{t.highest}</option>
-              <option value="lowest">{t.lowest}</option>
-            </select>
-          </label>
-
-          <span className="nova-po-results-count">
-            {t.results}: {filteredOrders.length}
-          </span>
-        </div>
-
         <div className="nova-po-directory-filters">
           {[
             ["all", t.all, allOrders.length],
-            ["draft", t.drafts, allOrders.filter((o) => o.status === "draft").length],
-            ["issued", t.issuedOrders, allOrders.filter((o) => o.status === "issued").length],
-            ["cancelled", t.cancelled, allOrders.filter((o) => ["cancelled", "canceled"].includes(o.status)).length],
-          ].map(([value, label, count]) => (
-            <button
-              key={value}
-              type="button"
-              className={filter === value ? "nova-po-directory-btn active" : "nova-po-directory-btn"}
-              onClick={() => setFilter(value)}
-            >
-              {label} ({count})
-            </button>
-          ))}
+            ["draft", t.drafts, allOrders.filter(o=>o.status==="draft").length],
+            ["issued", t.issuedOrders, allOrders.filter(o=>o.status==="issued").length],
+            ["cancelled", t.cancelled, allOrders.filter(o=>["cancelled","canceled"].includes(o.status)).length],
+          ].map(([value,label,count])=><button key={value} type="button" className={filter===value?"nova-po-directory-btn active":"nova-po-directory-btn"} onClick={()=>setFilter(value)}>{label} ({count})</button>)}
+          <span className="nova-po-results-count">{t.results}: {filteredOrders.length}</span>
         </div>
-
         {loading && <p>{t.loading}</p>}
 
         {!loading && filteredOrders.length === 0 && (
@@ -867,128 +830,19 @@ export default function PurchaseOrdersDirectory({
           </div>
         )}
 
-        {!loading && filteredOrders.map((order) => (
-          <article
-            className="nova-po-directory-card"
-            key={`${order.source}-${order.id}`}
-          >
-            <div className="nova-po-directory-head">
-              <div>
-                <strong>
-                  {t.number}: {order.po_number || "—"}
-                </strong>
-              </div>
-              <span className="nova-po-directory-tag">
-                {statusLabel(order.status)}
-              </span>
-            </div>
-
-            <div className="nova-po-directory-meta">
-              <span>
-                <strong>{t.supplier}:</strong>{" "}
-                {order.supplier_name_snapshot || t.noSupplier}
-              </span>
-              <span>
-                <strong>{t.date}:</strong> {dateText(order.created_at)}
-              </span>
-              {order.project_name && (
-                <span>
-                  <strong>{t.project}:</strong> {order.project_name}
-                </span>
-              )}
-            </div>
-
-            <div className="nova-po-directory-actions">
-              <button
-                type="button"
-                className="nova-po-directory-btn"
-                onClick={() => setPreviewOrder(order)}
-              >
-                <Eye size={13} />
-                {t.preview}
-              </button>
-
-              <button
-                type="button"
-                className="nova-po-directory-btn"
-                onClick={() => printPurchaseOrder(order, company, language, false)}
-              >
-                <Printer size={13} />
-                {t.print}
-              </button>
-
-              <button
-                type="button"
-                className="nova-po-directory-btn"
-                onClick={() => printPurchaseOrder(order, company, language, true)}
-              >
-                <Download size={13} />
-                {t.downloadPdf}
-              </button>
-            </div>
-
-            <PurchaseOrderAuditPanel
-              companyId={company?.id}
-              orderId={order.id}
-              source={order.source}
-              language={language}
-            />
-
-            {order.status === "draft" && (
-              <div className="nova-po-directory-issue">
-                {issueFormId !== order.id ||
-                issueFormSource !== order.source ? (
-                  <button
-                    type="button"
-                    className="nova-po-directory-btn primary"
-                    onClick={() => {
-                      setIssueFormId(order.id);
-                      setIssueFormSource(order.source);
-                      setIssueComment("");
-                      setError("");
-                      setNotice("");
-                    }}
-                  >
-                    {t.issue}
-                  </button>
-                ) : (
-                  <>
-                    <label>{t.comment} *</label>
-                    <textarea
-                      value={issueComment}
-                      onChange={(event) => setIssueComment(event.target.value)}
-                      placeholder={t.commentHint}
-                      minLength={3}
-                      maxLength={2000}
-                    />
-                    <div className="nova-po-directory-actions">
-                      <button
-                        type="button"
-                        className="nova-po-directory-btn"
-                        onClick={() => {
-                          setIssueFormId("");
-                          setIssueFormSource("");
-                          setIssueComment("");
-                        }}
-                        disabled={saving}
-                      >
-                        {t.cancel}
-                      </button>
-                      <button
-                        type="button"
-                        className="nova-po-directory-btn primary"
-                        onClick={() => handleIssue(order)}
-                        disabled={saving}
-                      >
-                        {saving ? t.saving : t.issue}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </article>
-        ))}
+        {!loading && filteredOrders.length>0 && <div className="nova-po-directory-table-wrap"><table>
+          <thead><tr>{["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"].map((h,i)=><th key={h||"select"} onClick={()=>{if(i>0){const k=["","po_number","supplier_id","supplier_id","supplier_name_snapshot","source","status","status","currency","created_at","delivery_terms_snapshot","delivery_terms_snapshot","","","","","created_by","created_at","project_name"][i];setSortDirection(sortColumn===k&&sortDirection==="asc"?"desc":"asc");setSortColumn(k);}}}>{i===0?<input type="checkbox" checked={selectedRows.length===filteredOrders.length&&filteredOrders.length>0} onChange={e=>setSelectedRows(e.target.checked?filteredOrders.map(o=>o.id):[])}/>:h}</th>)}</tr></thead>
+          <tbody>{filteredOrders.map(order=><tr key={order.id} className={selectedRows.includes(order.id)?"selected":""}>
+            <td><input type="checkbox" checked={selectedRows.includes(order.id)} onChange={e=>setSelectedRows(v=>e.target.checked?[...v,order.id]:v.filter(id=>id!==order.id))}/><button type="button" title="Refresh row" onClick={loadOrders}><RefreshIcon size={12}/></button></td>
+            <td><button type="button" className="nova-po-link" onClick={()=>setPreviewOrder(order)}>{order.po_number||"—"}</button></td>
+            <td>{order.supplier_id||"—"}</td><td>{order.supplier_id||"—"}</td><td>{order.supplier_name_snapshot||"—"}</td><td>{order.source==="manual"?"Purchase":"Purchase (RFQ)"}</td><td>{order.status==="issued"?"Approved":order.status==="draft"?"Pending":"Rejected"}</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>{order.project_name||"—"}</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>{order.project_name||"—"}</td>
+          </tr>)}</tbody></table></div>}
+        {!loading && filteredOrders.map(order=><div key={"row-actions-"+order.id} className="nova-po-directory-actions" style={{marginTop:6}}>
+          <button type="button" className="nova-po-directory-btn" onClick={()=>setPreviewOrder(order)}><Eye size={13}/>{order.po_number} · {t.preview}</button>
+          <button type="button" className="nova-po-directory-btn" onClick={()=>printPurchaseOrder(order,company,language,false)}><Printer size={13}/>{t.print}</button>
+          <button type="button" className="nova-po-directory-btn" onClick={()=>printPurchaseOrder(order,company,language,true)}><Download size={13}/>{t.downloadPdf}</button>
+          {order.status==="draft" && <button type="button" className="nova-po-directory-btn primary" onClick={()=>{setIssueFormId(order.id);setIssueFormSource(order.source);setIssueComment("");}}>{t.issue}</button>}
+        </div>)}
       </section>
 
       {previewOrder && (
