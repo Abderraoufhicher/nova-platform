@@ -39,7 +39,11 @@ def create_api_key(
     db.add(record)
     db.commit()
     db.refresh(record)
-    result = APIKeyCreated.model_validate(record).model_dump()
+
+    # APIKeyCreated includes the one-time raw api_key field, which is not an
+    # ORM column. Validate the ORM record against APIKeyOut, then add the
+    # raw secret only to this creation response; it is never persisted.
+    result = APIKeyOut.model_validate(record).model_dump()
     result["api_key"] = raw_key
     return result
 
