@@ -104,7 +104,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       <form onSubmit={submit}>
         <div className="nova-accounts-form">
           <label className="nova-accounts-field">{t.invoiceNo}<input value={form.invoice_number} onChange={e=>update("invoice_number",e.target.value)} maxLength={100} required/></label>
-          <label className="nova-accounts-field">{t.supplier}<select value={form.supplier_id} onChange={e=>update("supplier_id",e.target.value)} required><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="nova-accounts-field">{t.supplier}<select value={form.supplier_id} onChange={e=>setForm(v=>({...v,supplier_id:e.target.value,purchase_order_id:""}))} required><option value="">—</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
           <label className="nova-accounts-field">{t.po}<select value={form.purchase_order_id} onChange={e=>update("purchase_order_id",e.target.value)} required><option value="">—</option>{availableOrders.map(o=><option key={o.id} value={o.id}>{o.po_number} · {o.supplier_name_snapshot} · {o.total_amount} {o.currency}</option>)}</select></label>
           <label className="nova-accounts-field">{t.currency}<input value={form.currency} onChange={e=>update("currency",e.target.value.toUpperCase())} maxLength={3} required/></label>
