@@ -806,8 +806,8 @@ export default function PurchaseOrdersDirectory({
       <style>{styles}</style>
 
       <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
-        <div className="nova-po-command" role="toolbar" aria-label="Purchase order command bar">
-          <button type="button" disabled title="No editable header fields are available yet."><Save size={13}/>Save</button>
+        <div className="nova-po-command" role="toolbar" aria-label={t.erp.menu[0]}>
+          <button type="button" disabled title={t.erp.pending}><Save size={13}/>{t.erp.save}</button>
           <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>{t.erp.new}</button>
           <button type="button" disabled title={t.erp.pending}><Trash2 size={13}/>{t.erp.del}</button>
           {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>setActiveCommandTab(key)} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
@@ -819,7 +819,7 @@ export default function PurchaseOrdersDirectory({
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
           {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===5&&itemIndex===1)setFilter("issued");else setNotice(t.erp.pending);}}>{item}</button>)}</div>)}
         </div>}
-        <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>setViewName(e.target.value)}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
+        <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
         <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
         {error && (
           <div className="nova-po-directory-alert error" role="alert">
