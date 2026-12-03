@@ -7,8 +7,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from app.procurement.inventory_models import InventoryReceipt, InventoryReceiptLine
 from app.procurement.purchase_orders import PurchaseOrderItem
 from sqlalchemy.orm import Session
@@ -17,7 +18,7 @@ from app.db import get_db
 from app.models import User
 from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder
-from app.procurement.models import CompanyMembership, ProcurementSupplier
+from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
 from app.procurement.quotations import require_company_access
 from app.security import get_current_user
