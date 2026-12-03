@@ -4,6 +4,7 @@ from alembic import op
 
 from app.db import Base
 from app.procurement import inventory_models  # noqa: F401
+from app.procurement import manual_purchase_orders  # noqa: F401
 
 
 revision = "9b6d2f4a1c80"
