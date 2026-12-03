@@ -99,7 +99,7 @@ class SupplierUpdate(BaseModel):
             raise ValueError("Supplier name must contain at least 2 characters")
         return value
 
-    @field_validator("supplier_code", "email", "phone", "whatsapp")
+    @field_validator("supplier_code", "organization_number", "email", "phone", "whatsapp")
     @classmethod
     def clean_updated_optional_text(cls, value):
         value = value.strip() if value else None
