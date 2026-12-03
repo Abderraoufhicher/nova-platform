@@ -130,6 +130,7 @@ class SupplierContact(Base):
     job_title: Mapped[str | None] = mapped_column(String(100))
     email: Mapped[str | None] = mapped_column(String(254))
     phone: Mapped[str | None] = mapped_column(String(40))
+    whatsapp: Mapped[str | None] = mapped_column(String(40))
     is_primary: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
