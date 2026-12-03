@@ -111,7 +111,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
           <label className="nova-accounts-field">{t.subtotal}<input type="number" min="0.0001" step="0.0001" value={form.subtotal} onChange={e=>update("subtotal",e.target.value)} required/></label>
           <label className="nova-accounts-field">{t.tax}<input type="number" min="0" step="0.0001" value={form.tax_amount} onChange={e=>update("tax_amount",e.target.value)} required/></label>
           <label className="nova-accounts-field">{t.total}<input type="number" min="0.0001" step="0.0001" value={form.total_amount} onChange={e=>update("total_amount",e.target.value)} required/></label>
-          <label className="nova-accounts-field">{t.file}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] || null)} required/></label>
+          <label className="nova-accounts-field">{t.file}<input type="file" capture="environment" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] || null)} required/></label>
         </div>
         {selectedPO && <p style={{marginTop:10}}>{t.po}: {selectedPO.po_number} · {selectedPO.total_amount} {selectedPO.currency}</p>}
         <div className="nova-accounts-actions"><button className="primary" type="submit" disabled={busy}><FileUp size={14}/> {busy ? t.loading : t.submit}</button></div>
