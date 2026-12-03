@@ -92,7 +92,7 @@ const translations = {
       save:"حفظ", new:"جديد", del:"حذف", purchase:"شراء", purchaseRfq:"شراء (RFQ)", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
       search:"بحث", attachments:"المرفقات", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
       columns:["","أمر الشراء","حساب المورد","حساب الفاتورة","اسم المورد","نوع الشراء","حالة الموافقة","حالة أمر الشراء","العملة","تاريخ الاستلام المطلوب","طريقة التسليم","شروط التسليم","حالة فحص الجودة","تسليم مباشر","مقاولة المشروع","مرجع العميل","أنشئ بواسطة","تاريخ ووقت الإنشاء","معرّف المشروع"],
-      groups:[["إنشاء","إشعار دائن"],["الرسوم","إدارة الرسوم","توزيع الرسوم"],["الضريبة","ضريبة المبيعات"],["الحساب","خصم متعدد البنود","الخصم الإجمالي","رسوم متدرجة"],["الإجراءات","تأكيد","إنهاء"],["المورد","إرسال للتأكيد","أوامر الشراء المرسلة للتأكيد"]],
+      groups:[["إنشاء","أمر شراء جديد"],["الرسوم","تعديل الرسوم والضريبة","تطبيق الخصم"],["الضريبة","تعديل الضريبة"],["الحساب","إعادة حساب الإجماليات"],["الإجراءات","إصدار المحدد","إلغاء المحدد"],["المورد","إرسال للمورد بالبريد","الأوامر الصادرة"]],
       pending:"هذا الإجراء غير متاح بعد في النظام."
     },
   },
@@ -166,7 +166,7 @@ const translations = {
       save:"Enregistrer", new:"Nouveau", del:"Supprimer", purchase:"Achat", purchaseRfq:"Achat (RFQ)", menu:["Bon de commande","Achat","Gérer","Réceptionner","Facture","Entrepôt","Général","Options"],
       search:"Rechercher", attachments:"Pièces jointes", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
       columns:["","Bon de commande","Compte fournisseur","Compte facture","Nom du fournisseur","Type d'achat","Statut d'approbation","Statut du bon","Devise","Date de réception demandée","Mode de livraison","Conditions de livraison","Statut qualité","Livraison directe","Sous-traitance projet","Référence client","Créé par","Date et heure de création","ID du projet"],
-      groups:[["Créer","Avoir"],["Frais","Gérer les frais","Répartir les frais"],["Taxe","Taxe de vente"],["Calculer","Remise multilignes","Remise totale","Frais par paliers"],["Actions","Confirmer","Finaliser"],["Fournisseur","Envoyer pour confirmation","Bons envoyés pour confirmation"]],
+      groups:[["Créer","Nouveau bon de commande"],["Frais","Modifier frais et taxes","Appliquer une remise"],["Taxe","Modifier la taxe"],["Calculer","Recalculer les totaux"],["Actions","Émettre la sélection","Annuler la sélection"],["Fournisseur","Envoyer un e-mail au fournisseur","Bons émis"]],
       pending:"Cette action n'est pas encore disponible."
     },
   },
@@ -240,7 +240,7 @@ const translations = {
       save:"Save", new:"New", del:"Delete", purchase:"Purchase", purchaseRfq:"Purchase (RFQ)", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
       search:"Search", attachments:"Attachments", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
       columns:["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"],
-      groups:[["Create","Credit note"],["Charges","Maintain charges","Allocate charges"],["Tax","Sales tax"],["Calculate","Multiline discount","Total discount","Tiered charges"],["Actions","Confirm","Finalize"],["Vendor","Send for confirmation","Purchase orders sent for confirmation"]],
+      groups:[["Create","New purchase order"],["Charges","Edit charges and tax","Apply discount"],["Tax","Edit tax"],["Calculate","Recalculate totals"],["Actions","Issue selected","Cancel selected"],["Vendor","Email supplier","Issued purchase orders"]],
       pending:"This action is not enabled yet."
     },
   },
@@ -871,7 +871,7 @@ export default function PurchaseOrdersDirectory({
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
         </div>
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
-          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===5&&itemIndex===1)setFilter("issued");else setNotice(t.erp.pending);}}>{item}</button>)}</div>)}
+          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex>=1&&groupIndex<=3){handleEditSelected();}else if(groupIndex===4&&itemIndex===0){handleIssueSelected();}else if(groupIndex===4&&itemIndex===1){handleCancelSelected();}else if(groupIndex===5&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===5&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
         <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
         <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
@@ -1051,6 +1051,8 @@ export default function PurchaseOrdersDirectory({
                   <p>{t.noItems}</p>
                 )}
               </section>
+
+              <PurchaseOrderAuditPanel companyId={company.id} orderId={previewOrder.id} source={previewOrder.source} language={language} />
 
               <section className="nova-po-preview-section">
                 <h4>{t.grandTotal}</h4>
