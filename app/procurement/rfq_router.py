@@ -31,7 +31,7 @@ from app.procurement.schemas import (
     ProcurementRFQSupplierOut,
 )
 from app.security import get_current_user
-from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_outlook_rfq, send_whatsapp_rfq
+from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_outlook_rfq, send_whatsapp_rfq, start_agent_team
 
 router = APIRouter(prefix="/procurement", tags=["Procurement RFQs"])
 
@@ -289,6 +289,28 @@ def create_rfq(
             db.add_all([RFQAgentRun(rfq_id=rfq.id, agent_key=key, status="not_configured") for key in ("procurement_manager", "quotation_analysis", "negotiation", "purchase_orders", "supplier_follow_up", "inventory_demand_forecasting")])
         db.commit()
         db.refresh(rfq)
+
+        if payload.workflow_mode == "ai_assisted":
+            try:
+                team = start_agent_team(
+                    rfq_id=rfq.id,
+                    request_number=purchase_request.request_number,
+                    items=[item.item_description for item in request_items],
+                    supplier_names=[supplier.name for supplier in suppliers],
+                )
+                for state in team.get("agents", []):
+                    run = db.scalar(select(RFQAgentRun).where(
+                        RFQAgentRun.rfq_id == rfq.id,
+                        RFQAgentRun.agent_key == state.get("agent_key"),
+                    ))
+                    if run:
+                        run.status = state.get("status", "not_configured")
+                        run.result_summary = state.get("detail")
+            except (DeliveryNotConfigured, DeliveryFailed):
+                for run in db.scalars(select(RFQAgentRun).where(RFQAgentRun.rfq_id == rfq.id)).all():
+                    run.status = "not_configured"
+                    run.result_summary = "Agent runtime is not connected; configure the private NOVA agent gateway."
+            db.commit()
 
     except IntegrityError:
         db.rollback()
