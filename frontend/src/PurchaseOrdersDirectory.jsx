@@ -16,12 +16,14 @@ import {
 
 import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
 import PurchaseOrderAuditPanel from "./PurchaseOrderAuditPanel";
+import ProcurementWorkspace from "./ProcurementWorkspace";
 import { getSuppliers } from "./services/api";
 
 const translations = {
   ar: {
     title: "أوامر الشراء",
     subtitle: "إدارة ومتابعة أوامر الشراء اليدوية والأوامر الناتجة عن طلبات عروض الأسعار",
+    workspaceOrders: "أوامر الشراء", workspaceRequests: "طلبات الشراء",
     create: "إنشاء أمر شراء جديد",
     refresh: "تحديث",
     loading: "جارٍ تحميل أوامر الشراء...",
@@ -95,6 +97,7 @@ const translations = {
   fr: {
     title: "Bons de commande",
     subtitle: "Gestion des bons manuels et des bons issus des demandes de prix",
+    workspaceOrders: "Bons de commande", workspaceRequests: "Demandes d’achat",
     create: "Créer un bon de commande",
     refresh: "Actualiser",
     loading: "Chargement des bons de commande...",
@@ -168,6 +171,7 @@ const translations = {
   en: {
     title: "Purchase Orders",
     subtitle: "Manage and track manual purchase orders and RFQ purchase orders",
+    workspaceOrders: "Purchase orders", workspaceRequests: "Purchase requests",
     create: "Create purchase order",
     refresh: "Refresh",
     loading: "Loading purchase orders...",
@@ -513,6 +517,7 @@ export default function PurchaseOrdersDirectory({
   const [sortColumn, setSortColumn] = useState("po_number");
   const [sortDirection, setSortDirection] = useState("asc");
   const [viewName, setViewName] = useState("My view");
+  const [workspaceView, setWorkspaceView] = useState("orders");
 
   const [issueFormId, setIssueFormId] = useState("");
   const [issueFormSource, setIssueFormSource] = useState("");
@@ -806,6 +811,11 @@ export default function PurchaseOrdersDirectory({
       <style>{styles}</style>
 
       <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
+        <div className="nova-po-directory-filters" role="tablist" aria-label={t.title}>
+          <button type="button" role="tab" aria-selected={workspaceView === "orders"} className={workspaceView === "orders" ? "nova-po-directory-btn active" : "nova-po-directory-btn"} onClick={() => setWorkspaceView("orders")}>{t.workspaceOrders}</button>
+          <button type="button" role="tab" aria-selected={workspaceView === "requests"} className={workspaceView === "requests" ? "nova-po-directory-btn active" : "nova-po-directory-btn"} onClick={() => setWorkspaceView("requests")}>{t.workspaceRequests}</button>
+        </div>
+        {workspaceView === "orders" ? <>
         <div className="nova-po-command" role="toolbar" aria-label={t.erp.menu[0]}>
           <button type="button" disabled title={t.erp.pending}><Save size={13}/>{t.erp.save}</button>
           <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>{t.erp.new}</button>
@@ -873,6 +883,7 @@ export default function PurchaseOrdersDirectory({
           <button type="button" className="nova-po-directory-btn" onClick={()=>printPurchaseOrder(order,company,language,true)}><Download size={13}/>{t.downloadPdf}</button>
           {order.status==="draft" && <button type="button" className="nova-po-directory-btn primary" onClick={()=>{setIssueFormId(order.id);setIssueFormSource(order.source);setIssueComment("");}}>{t.issue}</button>}
         </div>)}
+        </> : <ProcurementWorkspace company={company} language={language} requestsOnly />}
       </section>
 
       {previewOrder && (
