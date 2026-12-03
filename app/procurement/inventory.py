@@ -372,14 +372,10 @@ def list_inventory_movements(
     company_id: str,
     warehouse_id: str | None = None,
     item_id: str | None = None,
-    limit: int = 100,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     check_membership(db, company_id, user)
-
-    if limit < 1 or limit > 500:
-        raise HTTPException(422, "Limit must be between 1 and 500")
 
     stmt = select(InventoryMovement).where(
         InventoryMovement.company_id == company_id
@@ -407,7 +403,7 @@ def list_inventory_movements(
         db.scalars(
             stmt.order_by(
                 InventoryMovement.created_at.desc()
-            ).limit(limit)
+            )
         ).all()
     )
 
