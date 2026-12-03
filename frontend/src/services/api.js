@@ -308,6 +308,7 @@ export async function updateSupplierContact(companyId, supplierId, contactId, da
       job_title: data.job_title?.trim() || null,
       email: data.email?.trim() || null,
       phone: data.phone?.trim() || null,
+      whatsapp: data.whatsapp?.trim() || null,
       is_primary: Boolean(data.is_primary),
     }
   );
