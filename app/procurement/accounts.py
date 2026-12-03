@@ -48,6 +48,8 @@ def _po(db: Session, company_id: str, po_id: str, po_type: str):
         raise HTTPException(422, "Purchase order type must be manual or award")
     if po is None:
         raise HTTPException(404, "Purchase order not found in this company")
+    if po.status != "issued":
+        raise HTTPException(409, "Only issued purchase orders can be linked to supplier invoices")
     return po
 
 
@@ -132,6 +134,14 @@ async def upload_invoice(
         match_status, match_notes = "matched", "Supplier, currency and invoice total checked against purchase order"
     if Decimal(str(subtotal)) + Decimal(str(tax_amount)) != Decimal(str(total_amount)):
         match_status, match_notes = "exception", "Invoice subtotal plus tax does not equal invoice total"
+
+    duplicate = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.company_id == company_id,
+        AccountsInvoice.supplier_id == supplier_id,
+        AccountsInvoice.invoice_number == invoice_number.strip(),
+    ))
+    if duplicate is not None:
+        raise HTTPException(409, "This supplier invoice number already exists in this company")
 
     row = AccountsInvoice(
         id=str(uuid4()), company_id=company_id,
