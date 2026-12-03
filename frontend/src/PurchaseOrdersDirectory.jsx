@@ -1,14 +1,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Plus,
-  RefreshCw,
-  FileText,
-  X,
-  Printer,
-  Download,
-  Search,
-  ArrowUpDown,
+  Plus, RefreshCw, FileText, X, Printer, Download,
+  Search, ArrowUpDown, Eye,
 } from "lucide-react";
 
 import {
@@ -34,6 +28,8 @@ const translations = {
     empty: "لا توجد أوامر شراء مطابقة.",
     draft: "مسودة",
     issued: "صادر",
+    cancelled: "ملغاة",
+    cancelledStatus: "ملغى",
     all: "الكل",
     drafts: "المسودات",
     issuedOrders: "الأوامر الصادرة",
@@ -83,7 +79,11 @@ const translations = {
     discount: "الخصم",
     grandTotal: "الإجمالي النهائي",
     source: "المصدر",
+    preview: "معاينة",
+    details: "تفاصيل أمر الشراء",
+    status: "الحالة",
     noResults: "لم يتم العثور على نتائج. جرّب تغيير كلمات البحث أو الفلتر.",
+    project: "المشروع",
   },
   fr: {
     title: "Bons de commande",
@@ -94,6 +94,8 @@ const translations = {
     empty: "Aucun bon de commande correspondant.",
     draft: "Brouillon",
     issued: "Émis",
+    cancelled: "Annulés",
+    cancelledStatus: "Annulé",
     all: "Tous",
     drafts: "Brouillons",
     issuedOrders: "Émis",
@@ -143,7 +145,11 @@ const translations = {
     discount: "Remise",
     grandTotal: "Total général",
     source: "Source",
+    preview: "Aperçu",
+    details: "Détails du bon de commande",
+    status: "Statut",
     noResults: "Aucun résultat. Modifiez votre recherche ou votre filtre.",
+    project: "Projet",
   },
   en: {
     title: "Purchase Orders",
@@ -154,6 +160,8 @@ const translations = {
     empty: "No matching purchase orders.",
     draft: "Draft",
     issued: "Issued",
+    cancelled: "Cancelled",
+    cancelledStatus: "Cancelled",
     all: "All",
     drafts: "Drafts",
     issuedOrders: "Issued orders",
@@ -203,7 +211,11 @@ const translations = {
     discount: "Discount",
     grandTotal: "Grand total",
     source: "Source",
+    preview: "Preview",
+    details: "Purchase order details",
+    status: "Status",
     noResults: "No results found. Try changing your search or filter.",
+    project: "Project",
   },
 };
 
@@ -215,6 +227,18 @@ function money(value) {
         maximumFractionDigits: 2,
       })
     : "—";
+}
+
+function normalizeSearch(value) {
+  return String(value ?? "")
+    .toLocaleLowerCase()
+    .replace(/[٠-٩]/g, (digit) =>
+      String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))
+    )
+    .replace(/[۰-۹]/g, (digit) =>
+      String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))
+    )
+    .replace(/[\s\-_/\\.,،؛:()[\]{}]/g, "");
 }
 
 function dateText(value) {
@@ -246,6 +270,7 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
         status: "الحالة",
         issued: "صادر",
         draft: "مسودة",
+        cancelled: "ملغى",
         description: "وصف الصنف",
         specification: "المواصفات",
         quantity: "الكمية",
@@ -264,7 +289,6 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
         print: "طباعة الأمر",
         savePdf: "حفظ كملف PDF",
         project: "المشروع",
-        category: "تصنيف المادة",
       }
     : isFrench
       ? {
@@ -275,6 +299,7 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
           status: "Statut",
           issued: "Émis",
           draft: "Brouillon",
+          cancelled: "Annulé",
           description: "Description",
           specification: "Spécifications",
           quantity: "Quantité",
@@ -293,7 +318,6 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
           print: "Imprimer le bon",
           savePdf: "Enregistrer en PDF",
           project: "Projet",
-          category: "Catégorie",
         }
       : {
           title: "Purchase Order",
@@ -303,6 +327,7 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
           status: "Status",
           issued: "Issued",
           draft: "Draft",
+          cancelled: "Cancelled",
           description: "Item description",
           specification: "Specification",
           quantity: "Quantity",
@@ -321,7 +346,6 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
           print: "Print order",
           savePdf: "Save as PDF",
           project: "Project",
-          category: "Item category",
         };
 
   const popup = window.open("", "_blank", "width=1050,height=850");
@@ -350,6 +374,11 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
     .join("");
 
   const companyName = company?.legal_name || company?.name || "NOVA";
+  const statusLabel = order.status === "issued"
+    ? labels.issued
+    : order.status === "cancelled" || order.status === "canceled"
+      ? labels.cancelled
+      : labels.draft;
 
   const html = `<!doctype html>
 <html lang="${language}" dir="${isArabic ? "rtl" : "ltr"}">
@@ -358,9 +387,9 @@ function printPurchaseOrder(order, company, language, saveAsPdf = false) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safePrintText(labels.title)} - ${safePrintText(order.po_number)}</title>
 <style>
-@page { size: A4; margin: 16mm; }
-* { box-sizing: border-box; }
-body { margin: 0; color: #172033; font-family: Arial, "Noto Sans Arabic", sans-serif; font-size: 12px; line-height: 1.65; }
+@page { size:A4; margin:16mm; }
+* { box-sizing:border-box; }
+body { margin:0; color:#172033; font-family:Arial,"Noto Sans Arabic",sans-serif; font-size:12px; line-height:1.65; }
 header { display:flex; justify-content:space-between; gap:20px; border-bottom:3px solid #6752d5; padding-bottom:16px; margin-bottom:20px; }
 h1 { margin:0 0 5px; font-size:25px; color:#292544; }
 .brand { font-size:19px; font-weight:800; color:#6752d5; }
@@ -388,7 +417,7 @@ tbody tr:nth-child(even) { background:#f7f8fb; }
 </header>
 <section class="meta">
   <div><strong>${safePrintText(labels.number)}</strong>${safePrintText(order.po_number)}</div>
-  <div><strong>${safePrintText(labels.status)}</strong>${safePrintText(order.status === "issued" ? labels.issued : labels.draft)}</div>
+  <div><strong>${safePrintText(labels.status)}</strong>${safePrintText(statusLabel)}</div>
   <div><strong>${safePrintText(labels.supplier)}</strong>${safePrintText(order.supplier_name_snapshot)}</div>
   <div><strong>${safePrintText(labels.date)}</strong>${safePrintText(dateText(order.created_at))}</div>
   ${order.issued_at ? `<div><strong>${safePrintText(labels.issued)}</strong>${safePrintText(dateText(order.issued_at))}</div>` : ""}
@@ -421,7 +450,6 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
 
   setTimeout(() => {
     if (popup.closed) return;
-
     const printButton = popup.document.getElementById("printButton");
     if (printButton) {
       printButton.addEventListener("click", () => {
@@ -429,7 +457,6 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
         popup.print();
       });
     }
-
     if (saveAsPdf) {
       popup.focus();
       popup.print();
@@ -455,6 +482,7 @@ export default function PurchaseOrdersDirectory({
   const [searchText, setSearchText] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
   const [showForm, setShowForm] = useState(false);
+  const [previewOrder, setPreviewOrder] = useState(null);
 
   const [issueFormId, setIssueFormId] = useState("");
   const [issueFormSource, setIssueFormSource] = useState("");
@@ -536,22 +564,30 @@ export default function PurchaseOrdersDirectory({
   }, [loadOrders]);
 
   const allOrders = useMemo(() => {
-    return [...manualOrders, ...legacyOrders].sort((a, b) => {
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-    });
+    return [...manualOrders, ...legacyOrders].sort(
+      (a, b) =>
+        new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
   }, [manualOrders, legacyOrders]);
 
   const filteredOrders = useMemo(() => {
-    const query = searchText.trim().toLocaleLowerCase();
+    const query = normalizeSearch(searchText);
 
     return allOrders
       .filter((order) => {
-        if (filter === "draft" && order.status !== "draft") return false;
-        if (filter === "issued" && order.status !== "issued") return false;
+        const status = String(order.status || "").toLowerCase();
+
+        if (filter === "draft" && status !== "draft") return false;
+        if (filter === "issued" && status !== "issued") return false;
+        if (
+          filter === "cancelled" &&
+          status !== "cancelled" &&
+          status !== "canceled"
+        ) return false;
 
         if (!query) return true;
 
-        const searchableText = [
+        const searchableText = normalizeSearch([
           order.po_number,
           order.supplier_name_snapshot,
           order.supplier_email_snapshot,
@@ -564,10 +600,7 @@ export default function PurchaseOrdersDirectory({
             item.unit,
             item.category,
           ]),
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLocaleLowerCase();
+        ].filter(Boolean).join(" "));
 
         return searchableText.includes(query);
       })
@@ -575,15 +608,12 @@ export default function PurchaseOrdersDirectory({
         if (sortOrder === "oldest") {
           return new Date(a.created_at || 0) - new Date(b.created_at || 0);
         }
-
         if (sortOrder === "highest") {
           return Number(b.total_amount || 0) - Number(a.total_amount || 0);
         }
-
         if (sortOrder === "lowest") {
           return Number(a.total_amount || 0) - Number(b.total_amount || 0);
         }
-
         return new Date(b.created_at || 0) - new Date(a.created_at || 0);
       });
   }, [allOrders, filter, searchText, sortOrder]);
@@ -637,281 +667,81 @@ export default function PurchaseOrdersDirectory({
   }
 
   const styles = `
-    .nova-po-directory {
-      margin: 20px 0;
-      color: var(--text-primary, inherit);
-    }
-
-    .nova-po-directory-head,
-    .nova-po-directory-actions,
-    .nova-po-directory-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .nova-po-directory-head {
-      margin-bottom: 18px;
-    }
-
-    .nova-po-directory h2 {
-      margin: 0 0 7px;
-      font-size: 22px;
-    }
-
-    .nova-po-directory p {
-      line-height: 1.7;
-    }
-
-    .nova-po-directory button {
-      font: inherit;
-      cursor: pointer;
-    }
-
-    .nova-po-directory-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      background: var(--card-bg, rgba(120,120,140,.06));
-      color: inherit;
-      border-radius: 10px;
-      padding: 9px 13px;
-      font-size: 13px;
-      font-weight: 700;
-    }
-
-    .nova-po-directory-btn.primary,
-    .nova-po-directory-btn.active {
-      background: #6752d5;
-      color: #fff;
-      border-color: #6752d5;
-    }
-
-    .nova-po-directory-btn:disabled {
-      opacity: .55;
-      cursor: wait;
-    }
-
-    .nova-po-search-toolbar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin: 16px 0;
-    }
-
-    .nova-po-search-box {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      flex: 1;
-      min-width: 230px;
-      padding: 0 12px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 11px;
-      background: var(--input-bg, transparent);
-    }
-
-    .nova-po-search-box input {
-      width: 100%;
-      min-width: 0;
-      height: 44px;
-      border: 0;
-      outline: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-    }
-
-    .nova-po-search-box button {
-      display: flex;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      padding: 5px;
-    }
-
-    .nova-po-sort {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      white-space: nowrap;
-    }
-
-    .nova-po-sort select {
-      max-width: 190px;
-      padding: 10px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 9px;
-      background: var(--card-bg, transparent);
-      color: inherit;
-      font: inherit;
-    }
-
-    .nova-po-results-count {
-      font-size: 12px;
-      opacity: .75;
-      white-space: nowrap;
-    }
-
-    .nova-po-directory-filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 9px;
-      margin: 16px 0;
-    }
-
-    .nova-po-directory-card {
-      padding: 17px;
-      margin: 13px 0;
-      border: 1px solid var(--border-color, rgba(130,130,150,.22));
-      border-radius: 15px;
-      background: var(--card-bg, rgba(120,120,140,.04));
-    }
-
-    .nova-po-directory-meta {
-      justify-content: flex-start;
-      margin: 12px 0;
-      font-size: 13px;
-      opacity: .82;
-    }
-
-    .nova-po-directory-tag {
-      display: inline-block;
-      padding: 5px 10px;
-      border-radius: 20px;
-      background: rgba(103,82,213,.13);
-      font-size: 12px;
-      font-weight: 750;
-    }
-
-    .nova-po-directory-source {
-      display: inline-block;
-      margin-inline-start: 8px;
-      padding: 4px 8px;
-      border: 1px solid var(--border-color, rgba(130,130,150,.25));
-      border-radius: 7px;
-      font-size: 11px;
-      opacity: .8;
-    }
-
-    .nova-po-directory-table-wrap {
-      overflow-x: auto;
-      margin-top: 15px;
-    }
-
-    .nova-po-directory table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 650px;
-      font-size: 13px;
-    }
-
-    .nova-po-directory th,
-    .nova-po-directory td {
-      padding: 10px;
-      border-bottom: 1px solid var(--border-color, rgba(130,130,150,.2));
-      text-align: start;
-      vertical-align: top;
-    }
-
-    .nova-po-directory-total {
-      margin-top: 15px;
-      font-size: 18px;
-      font-weight: 800;
-    }
-
-    .nova-po-directory textarea {
-      display: block;
-      width: 100%;
-      min-height: 80px;
-      margin: 9px 0;
-      padding: 11px;
-      box-sizing: border-box;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 10px;
-      background: var(--input-bg, transparent);
-      color: inherit;
-      font: inherit;
-    }
-
-    .nova-po-directory-alert {
-      padding: 12px 14px;
-      margin: 12px 0;
-      border-radius: 10px;
-      font-size: 13px;
-    }
-
-    .nova-po-directory-alert.error {
-      background: rgba(220,65,65,.1);
-      color: #dc6868;
-    }
-
-    .nova-po-directory-alert.success {
-      background: rgba(35,165,110,.1);
-      color: #31ae7b;
-    }
-
-    .nova-po-directory-empty {
-      padding: 25px;
-      text-align: center;
-      border: 1px dashed var(--border-color, rgba(130,130,150,.3));
-      border-radius: 14px;
-    }
-
-    .nova-po-directory-issue {
-      margin-top: 16px;
-      padding: 14px;
-      border: 1px dashed var(--border-color, rgba(130,130,150,.3));
-      border-radius: 12px;
-    }
-
-    @media(max-width:600px) {
-      .nova-po-directory-head {
-        align-items: stretch;
-      }
-
-      .nova-po-directory-head > .nova-po-directory-actions {
-        width: 100%;
-      }
-
-      .nova-po-directory-head > .nova-po-directory-actions button {
-        flex: 1;
-      }
-
-      .nova-po-search-toolbar {
-        align-items: stretch;
-        flex-direction: column;
-      }
-
-      .nova-po-search-box {
-        width: 100%;
-        box-sizing: border-box;
-      }
-
-      .nova-po-sort {
-        justify-content: space-between;
-      }
-
-      .nova-po-sort select {
-        flex: 1;
-      }
-    }
+    .nova-po-directory{margin:14px 0;color:var(--text-primary,inherit);font-size:12px}
+    .nova-po-directory *{box-sizing:border-box}
+    .nova-po-directory-head,.nova-po-directory-actions,.nova-po-directory-meta{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+    .nova-po-directory-head{margin-bottom:12px}
+    .nova-po-directory h2{margin:0 0 5px;font-size:16px}
+    .nova-po-directory p{font-size:11px;line-height:1.65}
+    .nova-po-directory button{font:inherit;cursor:pointer}
+    .nova-po-directory-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--border-color,rgba(130,130,150,.3));background:var(--card-bg,rgba(120,120,140,.06));color:inherit;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:650}
+    .nova-po-directory-btn.primary,.nova-po-directory-btn.active{background:#6752d5;color:#fff;border-color:#6752d5}
+    .nova-po-directory-btn:disabled{opacity:.55;cursor:wait}
+    .nova-po-search-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0}
+    .nova-po-search-box{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;padding:0 10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--input-bg,transparent)}
+    .nova-po-search-box input{width:100%;min-width:0;height:37px;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:11px}
+    .nova-po-search-box button{display:flex;border:0;background:transparent;color:inherit;padding:5px}
+    .nova-po-sort{display:flex;align-items:center;gap:7px;font-size:11px;white-space:nowrap}
+    .nova-po-sort select{max-width:175px;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:8px;background:var(--card-bg,transparent);color:inherit;font:inherit;font-size:11px}
+    .nova-po-results-count{font-size:10px;opacity:.75;white-space:nowrap}
+    .nova-po-directory-filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+    .nova-po-directory-card{padding:11px;margin:8px 0;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:10px;background:var(--card-bg,rgba(120,120,140,.04));font-size:11px}
+    .nova-po-directory-card .nova-po-directory-meta{justify-content:flex-start;gap:7px 12px;margin:7px 0;font-size:10px;opacity:.82}
+    .nova-po-directory-card .nova-po-directory-source{display:none}
+    .nova-po-directory-tag{display:inline-block;padding:3px 7px;border-radius:20px;background:rgba(103,82,213,.13);font-size:10px;font-weight:700}
+    .nova-po-directory-table-wrap{overflow-x:auto;margin-top:12px}
+    .nova-po-directory table{width:100%;border-collapse:collapse;min-width:620px;font-size:11px}
+    .nova-po-directory th,.nova-po-directory td{padding:8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;vertical-align:top}
+    .nova-po-directory-total{margin-top:10px;font-size:13px;font-weight:750}
+    .nova-po-directory textarea{display:block;width:100%;min-height:65px;margin:8px 0;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:8px;background:var(--input-bg,transparent);color:inherit;font:inherit;font-size:11px}
+    .nova-po-directory-alert{padding:9px 11px;margin:9px 0;border-radius:8px;font-size:11px}
+    .nova-po-directory-alert.error{background:rgba(220,65,65,.1);color:#dc6868}
+    .nova-po-directory-alert.success{background:rgba(35,165,110,.1);color:#31ae7b}
+    .nova-po-directory-empty{padding:22px;text-align:center;border:1px dashed var(--border-color,rgba(130,130,150,.3));border-radius:11px}
+    .nova-po-directory-issue{margin-top:10px;padding:10px;border:1px dashed var(--border-color,rgba(130,130,150,.3));border-radius:9px}
+    .nova-po-preview-backdrop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.58)}
+    .nova-po-preview-dialog{width:min(850px,100%);max-height:90vh;overflow:auto;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:12px;background:var(--card-bg,#fff);color:var(--text-primary,inherit);box-shadow:0 18px 60px rgba(0,0,0,.3)}
+    .nova-po-preview-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:11px 14px;background:var(--card-bg,#fff);border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}
+    .nova-po-preview-header strong{font-size:13px}
+    .nova-po-preview-body{padding:12px}
+    .nova-po-preview-section{padding:10px;margin-bottom:9px;border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:9px}
+    .nova-po-preview-section h4{margin:0 0 8px;font-size:11px}
+    .nova-po-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .nova-po-preview-field{min-width:0}
+    .nova-po-preview-label{font-size:10px;opacity:.65;margin-bottom:3px}
+    .nova-po-preview-value{font-size:11px;overflow-wrap:anywhere;white-space:pre-wrap}
+    .nova-po-preview-table-wrap{overflow-x:auto}
+    .nova-po-preview-table{width:100%;min-width:600px;border-collapse:collapse;font-size:10px}
+    .nova-po-preview-table th,.nova-po-preview-table td{padding:7px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start}
+    @media(max-width:600px){.nova-po-directory-head{align-items:stretch}.nova-po-directory-head>.nova-po-directory-actions{width:100%}.nova-po-directory-head>.nova-po-directory-actions button{flex:1}.nova-po-search-toolbar{align-items:stretch;flex-direction:column}.nova-po-search-box{width:100%;min-width:0}.nova-po-sort{justify-content:space-between}.nova-po-sort select{flex:1}.nova-po-preview-backdrop{padding:6px}.nova-po-preview-dialog{max-height:95vh}.nova-po-preview-grid{grid-template-columns:1fr}}
   `;
+
+  const statusLabel = (status) => {
+    if (status === "issued") return t.issued;
+    if (status === "cancelled" || status === "canceled") return t.cancelledStatus;
+    return t.draft;
+  };
+
+  const previewFields = (order) => [
+    [t.number, order.po_number],
+    [t.status, statusLabel(order.status)],
+    [t.supplier, order.supplier_name_snapshot || t.noSupplier],
+    [t.date, dateText(order.created_at)],
+    [t.issuedAt, order.issued_at ? dateText(order.issued_at) : null],
+    [t.source, order.source === "manual" ? t.manual : t.rfq],
+    [t.project, order.project_name],
+    [t.currency, order.currency],
+    [t.payment, order.payment_terms_snapshot],
+    [t.delivery, order.delivery_terms_snapshot],
+    [t.deliveryDays, order.delivery_days_snapshot == null ? null : `${order.delivery_days_snapshot} ${t.days}`],
+    [t.location, order.delivery_location_snapshot],
+  ];
 
   return (
     <>
       <style>{styles}</style>
 
-      <section
-        className="nova-po-directory"
-        dir={rtl ? "rtl" : "ltr"}
-      >
+      <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-po-directory-head">
           <div>
             <h2>{t.title}</h2>
@@ -925,7 +755,7 @@ export default function PurchaseOrdersDirectory({
               onClick={loadOrders}
               disabled={loading || saving}
             >
-              <RefreshCw size={15} />
+              <RefreshCw size={14} />
               {t.refresh}
             </button>
 
@@ -938,7 +768,7 @@ export default function PurchaseOrdersDirectory({
                 setNotice("");
               }}
             >
-              {showForm ? <X size={15} /> : <Plus size={15} />}
+              {showForm ? <X size={14} /> : <Plus size={14} />}
               {showForm ? t.close : t.create}
             </button>
           </div>
@@ -967,8 +797,7 @@ export default function PurchaseOrdersDirectory({
 
         <div className="nova-po-search-toolbar">
           <div className="nova-po-search-box">
-            <Search size={17} />
-
+            <Search size={15} />
             <input
               type="search"
               value={searchText}
@@ -976,7 +805,6 @@ export default function PurchaseOrdersDirectory({
               placeholder={t.search}
               aria-label={t.search}
             />
-
             {searchText && (
               <button
                 type="button"
@@ -984,15 +812,14 @@ export default function PurchaseOrdersDirectory({
                 aria-label={t.clear}
                 title={t.clear}
               >
-                <X size={15} />
+                <X size={14} />
               </button>
             )}
           </div>
 
           <label className="nova-po-sort">
-            <ArrowUpDown size={15} />
+            <ArrowUpDown size={14} />
             <span>{t.sort}</span>
-
             <select
               value={sortOrder}
               onChange={(event) => setSortOrder(event.target.value)}
@@ -1010,51 +837,29 @@ export default function PurchaseOrdersDirectory({
         </div>
 
         <div className="nova-po-directory-filters">
-          <button
-            type="button"
-            className={
-              filter === "all"
-                ? "nova-po-directory-btn active"
-                : "nova-po-directory-btn"
-            }
-            onClick={() => setFilter("all")}
-          >
-            {t.all} ({allOrders.length})
-          </button>
-
-          <button
-            type="button"
-            className={
-              filter === "draft"
-                ? "nova-po-directory-btn active"
-                : "nova-po-directory-btn"
-            }
-            onClick={() => setFilter("draft")}
-          >
-            {t.drafts} ({allOrders.filter((order) => order.status === "draft").length})
-          </button>
-
-          <button
-            type="button"
-            className={
-              filter === "issued"
-                ? "nova-po-directory-btn active"
-                : "nova-po-directory-btn"
-            }
-            onClick={() => setFilter("issued")}
-          >
-            {t.issuedOrders} ({allOrders.filter((order) => order.status === "issued").length})
-          </button>
+          {[
+            ["all", t.all, allOrders.length],
+            ["draft", t.drafts, allOrders.filter((o) => o.status === "draft").length],
+            ["issued", t.issuedOrders, allOrders.filter((o) => o.status === "issued").length],
+            ["cancelled", t.cancelled, allOrders.filter((o) => ["cancelled", "canceled"].includes(o.status)).length],
+          ].map(([value, label, count]) => (
+            <button
+              key={value}
+              type="button"
+              className={filter === value ? "nova-po-directory-btn active" : "nova-po-directory-btn"}
+              onClick={() => setFilter(value)}
+            >
+              {label} ({count})
+            </button>
+          ))}
         </div>
 
         {loading && <p>{t.loading}</p>}
 
         {!loading && filteredOrders.length === 0 && (
           <div className="nova-po-directory-empty">
-            <FileText size={28} />
-            <p>
-              {searchText || filter !== "all" ? t.noResults : t.empty}
-            </p>
+            <FileText size={25} />
+            <p>{searchText || filter !== "all" ? t.noResults : t.empty}</p>
           </div>
         )}
 
@@ -1068,14 +873,9 @@ export default function PurchaseOrdersDirectory({
                 <strong>
                   {t.number}: {order.po_number || "—"}
                 </strong>
-
-                <span className="nova-po-directory-source">
-                  {order.source === "manual" ? t.manual : t.rfq}
-                </span>
               </div>
-
               <span className="nova-po-directory-tag">
-                {order.status === "issued" ? t.issued : t.draft}
+                {statusLabel(order.status)}
               </span>
             </div>
 
@@ -1084,115 +884,41 @@ export default function PurchaseOrdersDirectory({
                 <strong>{t.supplier}:</strong>{" "}
                 {order.supplier_name_snapshot || t.noSupplier}
               </span>
-
               <span>
-                <strong>{t.date}:</strong>{" "}
-                {dateText(order.created_at)}
+                <strong>{t.date}:</strong> {dateText(order.created_at)}
               </span>
-
-              {order.issued_at && (
+              {order.project_name && (
                 <span>
-                  <strong>{t.issuedAt}:</strong>{" "}
-                  {dateText(order.issued_at)}
+                  <strong>{t.project}:</strong> {order.project_name}
                 </span>
               )}
-            </div>
-
-            {order.project_name && (
-              <div className="nova-po-directory-meta">
-                <span>
-                  <strong>{language === "ar" ? "المشروع:" : language === "fr" ? "Projet:" : "Project:"}</strong>{" "}
-                  {order.project_name}
-                </span>
-              </div>
-            )}
-
-            <div className="nova-po-directory-meta">
-              {order.payment_terms_snapshot && (
-                <span>
-                  <strong>{t.payment}:</strong>{" "}
-                  {order.payment_terms_snapshot}
-                </span>
-              )}
-
-              {order.delivery_terms_snapshot && (
-                <span>
-                  <strong>{t.delivery}:</strong>{" "}
-                  {order.delivery_terms_snapshot}
-                </span>
-              )}
-
-              {order.delivery_days_snapshot != null && (
-                <span>
-                  <strong>{t.deliveryDays}:</strong>{" "}
-                  {order.delivery_days_snapshot} {t.days}
-                </span>
-              )}
-
-              {order.delivery_location_snapshot && (
-                <span>
-                  <strong>{t.location}:</strong>{" "}
-                  {order.delivery_location_snapshot}
-                </span>
-              )}
-            </div>
-
-            <div className="nova-po-directory-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t.description}</th>
-                    <th>{t.specification}</th>
-                    <th>{t.quantity}</th>
-                    <th>{t.unit}</th>
-                    <th>{t.unitPrice}</th>
-                    <th>{t.lineTotal}</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {(order.items || []).map((item, index) => (
-                    <tr key={item.id || `${order.id}-item-${index}`}>
-                      <td>{item.item_description}</td>
-                      <td>{item.specification || "—"}</td>
-                      <td>{item.quantity}</td>
-                      <td>{item.unit}</td>
-                      <td>
-                        {money(item.unit_price)} {item.currency || order.currency}
-                      </td>
-                      <td>
-                        {money(item.line_total)} {item.currency || order.currency}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {(order.items || []).length === 0 && (
-                <p>{t.noItems}</p>
-              )}
-            </div>
-
-            <div className="nova-po-directory-total">
-              {t.amount}: {money(order.total_amount)} {order.currency}
             </div>
 
             <div className="nova-po-directory-actions">
               <button
                 type="button"
                 className="nova-po-directory-btn"
+                onClick={() => setPreviewOrder(order)}
+              >
+                <Eye size={13} />
+                {t.preview}
+              </button>
+
+              <button
+                type="button"
+                className="nova-po-directory-btn"
                 onClick={() => printPurchaseOrder(order, company, language, false)}
               >
-                <Printer size={15} />
+                <Printer size={13} />
                 {t.print}
               </button>
 
               <button
                 type="button"
-                className="nova-po-directory-btn primary"
+                className="nova-po-directory-btn"
                 onClick={() => printPurchaseOrder(order, company, language, true)}
               >
-                <Download size={15} />
+                <Download size={13} />
                 {t.downloadPdf}
               </button>
             </div>
@@ -1224,7 +950,6 @@ export default function PurchaseOrdersDirectory({
                 ) : (
                   <>
                     <label>{t.comment} *</label>
-
                     <textarea
                       value={issueComment}
                       onChange={(event) => setIssueComment(event.target.value)}
@@ -1232,7 +957,6 @@ export default function PurchaseOrdersDirectory({
                       minLength={3}
                       maxLength={2000}
                     />
-
                     <div className="nova-po-directory-actions">
                       <button
                         type="button"
@@ -1246,7 +970,6 @@ export default function PurchaseOrdersDirectory({
                       >
                         {t.cancel}
                       </button>
-
                       <button
                         type="button"
                         className="nova-po-directory-btn primary"
@@ -1263,6 +986,149 @@ export default function PurchaseOrdersDirectory({
           </article>
         ))}
       </section>
+
+      {previewOrder && (
+        <div
+          className="nova-po-preview-backdrop"
+          dir={rtl ? "rtl" : "ltr"}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreviewOrder(null);
+          }}
+        >
+          <div
+            className="nova-po-preview-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.details}
+          >
+            <div className="nova-po-preview-header">
+              <strong>
+                {t.details}: {previewOrder.po_number || "—"}
+              </strong>
+              <button
+                type="button"
+                className="nova-po-directory-btn"
+                onClick={() => setPreviewOrder(null)}
+              >
+                <X size={14} />
+                {t.close}
+              </button>
+            </div>
+
+            <div className="nova-po-preview-body">
+              <section className="nova-po-preview-section">
+                <h4>{t.details}</h4>
+                <div className="nova-po-preview-grid">
+                  {previewFields(previewOrder).map(([label, value]) =>
+                    value !== null && value !== undefined && value !== "" ? (
+                      <div className="nova-po-preview-field" key={label}>
+                        <div className="nova-po-preview-label">{label}</div>
+                        <div className="nova-po-preview-value">{value}</div>
+                      </div>
+                    ) : null
+                  )}
+                </div>
+              </section>
+
+              <section className="nova-po-preview-section">
+                <h4>{t.description}</h4>
+                {(previewOrder.items || []).length > 0 ? (
+                  <div className="nova-po-preview-table-wrap">
+                    <table className="nova-po-preview-table">
+                      <thead>
+                        <tr>
+                          <th>{t.description}</th>
+                          <th>{t.specification}</th>
+                          <th>{t.quantity}</th>
+                          <th>{t.unit}</th>
+                          <th>{t.unitPrice}</th>
+                          <th>{t.lineTotal}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(previewOrder.items || []).map((item, index) => (
+                          <tr key={item.id || `${previewOrder.id}-${index}`}>
+                            <td>{item.item_description || "—"}</td>
+                            <td>{item.specification || "—"}</td>
+                            <td>{item.quantity ?? "—"}</td>
+                            <td>{item.unit || "—"}</td>
+                            <td>
+                              {money(item.unit_price)}{" "}
+                              {item.currency || previewOrder.currency}
+                            </td>
+                            <td>
+                              {money(item.line_total)}{" "}
+                              {item.currency || previewOrder.currency}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p>{t.noItems}</p>
+                )}
+              </section>
+
+              <section className="nova-po-preview-section">
+                <h4>{t.grandTotal}</h4>
+                <div className="nova-po-preview-grid">
+                  <div className="nova-po-preview-field">
+                    <div className="nova-po-preview-label">{t.subtotal}</div>
+                    <div className="nova-po-preview-value">
+                      {money(
+                        previewOrder.subtotal_amount ??
+                        (Number(previewOrder.total_amount || 0) -
+                          Number(previewOrder.tax_amount || 0) +
+                          Number(previewOrder.discount_amount || 0))
+                      )} {previewOrder.currency}
+                    </div>
+                  </div>
+                  <div className="nova-po-preview-field">
+                    <div className="nova-po-preview-label">{t.tax}</div>
+                    <div className="nova-po-preview-value">
+                      {money(previewOrder.tax_amount)} {previewOrder.currency}
+                    </div>
+                  </div>
+                  <div className="nova-po-preview-field">
+                    <div className="nova-po-preview-label">{t.discount}</div>
+                    <div className="nova-po-preview-value">
+                      {money(previewOrder.discount_amount)} {previewOrder.currency}
+                    </div>
+                  </div>
+                  <div className="nova-po-preview-field">
+                    <div className="nova-po-preview-label">{t.grandTotal}</div>
+                    <div className="nova-po-preview-value">
+                      <strong>
+                        {money(previewOrder.total_amount)} {previewOrder.currency}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div className="nova-po-directory-actions">
+                <button
+                  type="button"
+                  className="nova-po-directory-btn"
+                  onClick={() => printPurchaseOrder(previewOrder, company, language, false)}
+                >
+                  <Printer size={13} />
+                  {t.print}
+                </button>
+                <button
+                  type="button"
+                  className="nova-po-directory-btn"
+                  onClick={() => printPurchaseOrder(previewOrder, company, language, true)}
+                >
+                  <Download size={13} />
+                  {t.downloadPdf}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
