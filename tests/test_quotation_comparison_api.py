@@ -143,6 +143,11 @@ def prepare_rfq_with_two_suppliers(client):
     )
     assert request_response.status_code == 201
     purchase_request = request_response.json()
+    approval_response = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests/{purchase_request['id']}/approve",
+        json={},
+    )
+    assert approval_response.status_code == 200
 
     rfq_response = client.post(
         f"/procurement/companies/{company_id}/rfqs",
