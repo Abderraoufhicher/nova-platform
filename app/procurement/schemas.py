@@ -135,6 +135,7 @@ class SupplierContactCreate(BaseModel):
     job_title: str | None = Field(default=None, max_length=100)
     email: str | None = Field(default=None, max_length=254)
     phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
     is_primary: bool = False
 
     @field_validator("name")
@@ -145,7 +146,7 @@ class SupplierContactCreate(BaseModel):
             raise ValueError("Contact name must contain at least 2 characters")
         return value
 
-    @field_validator("job_title", "email", "phone")
+    @field_validator("job_title", "email", "phone", "whatsapp")
     @classmethod
     def clean_contact_optional_text(cls, value):
         value = value.strip() if value else None
@@ -157,6 +158,7 @@ class SupplierContactUpdate(BaseModel):
     job_title: str | None = Field(default=None, max_length=100)
     email: str | None = Field(default=None, max_length=254)
     phone: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
     is_primary: bool | None = None
 
     @field_validator("name")
@@ -169,7 +171,7 @@ class SupplierContactUpdate(BaseModel):
             raise ValueError("Contact name must contain at least 2 characters")
         return value
 
-    @field_validator("job_title", "email", "phone")
+    @field_validator("job_title", "email", "phone", "whatsapp")
     @classmethod
     def clean_updated_optional_text(cls, value):
         value = value.strip() if value else None
@@ -185,6 +187,7 @@ class SupplierContactOut(BaseModel):
     job_title: str | None
     email: str | None
     phone: str | None
+    whatsapp: str | None = None
     is_primary: bool
     created_at: datetime
 
