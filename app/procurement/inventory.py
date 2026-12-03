@@ -553,6 +553,21 @@ def receive_purchase_order(
             409, "Only issued purchase orders can be received"
         )
 
+    duplicate_receipt = db.scalar(
+        select(InventoryReceipt.id).where(
+            InventoryReceipt.company_id == company_id,
+            InventoryReceipt.receipt_number == data.receipt_number.strip(),
+        )
+    )
+    duplicate_manual_receipt = db.scalar(
+        select(ManualInventoryReceipt.id).where(
+            ManualInventoryReceipt.company_id == company_id,
+            ManualInventoryReceipt.receipt_number == data.receipt_number.strip(),
+        )
+    )
+    if duplicate_receipt or duplicate_manual_receipt:
+        raise HTTPException(409, "Receipt number already exists in this company")
+
     receipt = receipt_model(
         company_id=company_id,
         warehouse_id=warehouse.id,
@@ -695,7 +710,9 @@ def receive_purchase_order(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
-            receipt_line_id=receipt_line.id,
+            receipt_line_id=(
+                receipt_line.id if data.purchase_order_type == "rfq" else None
+            ),
             movement_type="receipt",
             quantity=requested_quantity,
             reference_type=movement_reference_type,
