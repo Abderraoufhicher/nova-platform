@@ -11,6 +11,18 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def mock_supplier_rfq_delivery(monkeypatch):
+    monkeypatch.setattr(
+        "app.procurement.rfq_router.send_outlook_rfq",
+        lambda recipient, subject, body: "test-outlook-message",
+    )
+    monkeypatch.setattr(
+        "app.procurement.rfq_router.send_whatsapp_rfq",
+        lambda recipient, rfq_number, title, closing_date: "test-whatsapp-message",
+    )
 from app.models import User
 from app.procurement.models import CompanyMembership
 from app.procurement.purchase_orders import PurchaseOrderAudit
@@ -159,6 +171,11 @@ def prepare_closed_rfq_with_quotation(client):
     )
     assert request_response.status_code == 201
     purchase_request = request_response.json()
+    approval_response = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests/{purchase_request['id']}/approve",
+        json={},
+    )
+    assert approval_response.status_code == 200
 
     rfq_response = client.post(
         f"/procurement/companies/{company_id}/rfqs",
