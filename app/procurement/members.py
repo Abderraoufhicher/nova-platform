@@ -215,6 +215,8 @@ def add_registered_employee(
             "procurement_user",
             "requester",
             "viewer",
+            "accounts_manager",
+            "accounts_clerk",
         )
     ):
         raise HTTPException(
@@ -364,6 +366,8 @@ def update_member_role(
             "procurement_user",
             "requester",
             "viewer",
+            "accounts_manager",
+            "accounts_clerk",
         ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
