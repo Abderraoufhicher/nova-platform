@@ -542,7 +542,6 @@ def list_permission_audit(
         select(MembershipPermissionAudit)
         .where(MembershipPermissionAudit.company_id == company_id)
         .order_by(MembershipPermissionAudit.created_at.desc())
-        .limit(200)
     )
 
     return list(db.scalars(statement).all())
