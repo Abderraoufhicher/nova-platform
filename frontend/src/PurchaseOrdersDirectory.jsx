@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
-  Search, ArrowUpDown, Eye, Paperclip, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
+  Search, ArrowUpDown, Eye, FileClock, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
 } from "lucide-react";
 
 import {
   getPurchaseOrders,
   issuePurchaseOrder,
+  cancelPurchaseOrder,
 } from "./services/awards";
 
 import {
   getManualPurchaseOrders,
   issueManualPurchaseOrder,
+  cancelManualPurchaseOrder,
 } from "./services/manualPurchaseOrders";
 
 import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
@@ -512,6 +514,7 @@ export default function PurchaseOrdersDirectory({
   const [searchText, setSearchText] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
   const [showForm, setShowForm] = useState(false);
+  const [editingOrder, setEditingOrder] = useState(null);
   const [previewOrder, setPreviewOrder] = useState(null);
   const [selectedRows, setSelectedRows] = useState([]);
   const [activeCommandTab, setActiveCommandTab] = useState("Purchase");
@@ -818,13 +821,13 @@ export default function PurchaseOrdersDirectory({
         </div>
         {workspaceView === "orders" ? <>
         <div className="nova-po-command" role="toolbar" aria-label={t.erp.menu[0]}>
-          <button type="button" disabled title={t.erp.pending}><Save size={13}/>{t.erp.save}</button>
-          <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>{t.erp.new}</button>
-          <button type="button" disabled title={t.erp.pending}><Trash2 size={13}/>{t.erp.del}</button>
+          <button type="button" onClick={handleEditSelected} title={t.erp.save}><Save size={13}/>{t.erp.save}</button>
+          <button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}><Plus size={13}/>{t.erp.new}</button>
+          <button type="button" onClick={handleCancelSelected} disabled={saving} title={t.erp.del}><Trash2 size={13}/>{t.erp.del}</button>
           {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
-          <button type="button" title={t.erp.attachments}><Paperclip size={14}/></button><button type="button" title={t.erp.counter}><Bell size={14}/></button>
+          <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(t.erp.pending);}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
         </div>
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
@@ -849,7 +852,8 @@ export default function PurchaseOrdersDirectory({
             company={company}
             language={language}
             onCreated={handleCreated}
-            onCancel={() => setShowForm(false)}
+            onCancel={() => {setShowForm(false);setEditingOrder(null);}}
+            initialOrder={editingOrder}
           />
         )}
 
