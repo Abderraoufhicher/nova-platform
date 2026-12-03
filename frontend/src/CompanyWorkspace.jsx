@@ -1093,7 +1093,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   />
                 )}
 
-                {activeSection === "accounts" && (\n                  <AccountsWorkspace company={selectedCompany} language={language} />\n                )}\n\n                {activeSection === "employees" && (
+                {activeSection === "accounts" && (
+                  <AccountsWorkspace company={selectedCompany} language={language} />
+                )}
+
+                {activeSection === "employees" && (
                   <EmployeeManagement
                     company={selectedCompany}
                     language={language}
