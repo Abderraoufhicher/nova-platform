@@ -718,6 +718,46 @@ export default function PurchaseOrdersDirectory({
     }
   }
 
+  function selectedOrders() { return allOrders.filter((order) => selectedRows.includes(order.id)); }
+
+  function handleEditSelected() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1) { setNotice(language === "ar" ? "حدد أمراً واحداً فقط للتعديل." : "Select exactly one purchase order to edit."); return; }
+    if (chosen[0].source !== "manual") { setNotice(language === "ar" ? "أوامر RFQ مرتبطة بالترسية المعتمدة؛ عدّل العرض من مسار طلب الأسعار." : "RFQ orders remain linked to the approved award. Edit the source quotation in the RFQ workflow."); return; }
+    if (chosen[0].status !== "draft") { setNotice(language === "ar" ? "يمكن تعديل المسودات فقط." : "Only draft purchase orders can be edited."); return; }
+    setEditingOrder(chosen[0]); setShowForm(true); setNotice("");
+  }
+
+  async function handleCancelSelected() {
+    const chosen = selectedOrders().filter((order) => ["draft", "issued"].includes(order.status));
+    if (!chosen.length) { setNotice(language === "ar" ? "حدد مسودة أو أمراً صادراً لإلغائه." : "Select a draft or issued purchase order to cancel."); return; }
+    const reason = window.prompt(language === "ar" ? "اكتب سبب الإلغاء (3 أحرف على الأقل):" : "Cancellation reason (at least 3 characters):");
+    if (!reason || reason.trim().length < 3) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      for (const order of chosen) {
+        if (order.source === "manual") await cancelManualPurchaseOrder(company.id, order.id, reason.trim());
+        else await cancelPurchaseOrder(company.id, order.id, reason.trim());
+      }
+      setSelectedRows([]); await loadOrders(); setNotice(language === "ar" ? "تم إلغاء الأوامر المحددة وتسجيل السبب." : "Selected orders cancelled and the reason was logged.");
+    } catch (err) { setError(err.message || t.error); await loadOrders(); } finally { setSaving(false); }
+  }
+
+  function handleIssueSelected() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1 || chosen[0].status !== "draft") { setNotice(language === "ar" ? "حدد مسودة واحدة لإصدارها." : "Select exactly one draft to issue."); return; }
+    setIssueFormId(chosen[0].id); setIssueFormSource(chosen[0].source); setIssueComment("");
+  }
+
+  function handleSendSupplierConfirmation() {
+    const chosen = selectedOrders();
+    if (chosen.length !== 1) { setNotice(language === "ar" ? "حدد أمراً واحداً لإرسال تفاصيله للمورد." : "Select exactly one order to email to its supplier."); return; }
+    const order = chosen[0]; const supplier = supplierById.get(order.supplier_id); const email = order.supplier_email_snapshot || supplier?.email;
+    if (!email) { setNotice(language === "ar" ? "لا يوجد بريد إلكتروني مسجل لهذا المورد." : "No email address is recorded for this supplier."); return; }
+    const subject = encodeURIComponent("Purchase Order " + order.po_number + " - Confirmation");
+    const body = encodeURIComponent("Dear " + (order.supplier_name_snapshot || supplier?.name || "Supplier") + ",\n\nPlease confirm receipt and acceptance of purchase order " + order.po_number + ".\nTotal: " + order.total_amount + " " + order.currency + ".\n\nRegards");
+    window.location.href = "mailto:" + encodeURIComponent(email) + "?subject=" + subject + "&body=" + body;
+  }
   async function handleCreated() {
     setShowForm(false);
     setFilter("all");
