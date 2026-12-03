@@ -39,6 +39,7 @@ def upgrade() -> None:
             sa.Column("reviewed_at", sa.DateTime(timezone=True)),
             sa.Column("review_note", sa.Text()),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.UniqueConstraint("company_id", "supplier_id", "invoice_number", name="uq_accounts_invoice_company_supplier_number"),
         )
         op.create_index("ix_accounts_invoices_company_id", "accounts_invoices", ["company_id"])
         op.create_index("ix_accounts_invoices_purchase_order_id", "accounts_invoices", ["purchase_order_id"])
