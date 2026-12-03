@@ -99,3 +99,46 @@ class OrderOut(BaseModel):
 
 class OrderStatusUpdate(BaseModel):
     status: str
+
+
+# ---------- Procurement (agents integration) ----------
+
+
+class ProcurementCompanyCreate(BaseModel):
+    name: str
+    country: str = ""
+    currency: str = "AED"
+
+
+class ProcurementCompanyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    country: str
+    currency: str
+    owner_id: int
+
+
+class AgentEventCreate(BaseModel):
+    company_id: int
+    event_key: str
+    event_type: str
+    request_id: str = ""
+    rfq_id: str | None = None
+    source_agent: str
+    payload: dict = {}
+
+
+class AgentEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_key: str
+    company_id: int
+    event_type: str
+    request_id: str
+    rfq_id: str | None
+    source_agent: str
+    payload: dict
+    created_at: datetime
