@@ -263,19 +263,19 @@ def create_supplier(
 )
 def list_suppliers(
     company_id: str,
+    include_inactive: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     require_membership(company_id, db, user)
 
-    statement = (
-        select(ProcurementSupplier)
-        .where(
-            ProcurementSupplier.company_id == company_id,
-            ProcurementSupplier.is_active.is_(True),
-        )
-        .order_by(ProcurementSupplier.name)
+    statement = select(ProcurementSupplier).where(
+        ProcurementSupplier.company_id == company_id,
     )
+    if not include_inactive:
+        statement = statement.where(ProcurementSupplier.is_active.is_(True))
+
+    statement = statement.order_by(ProcurementSupplier.name)
     return list(db.scalars(statement).all())
 
 
