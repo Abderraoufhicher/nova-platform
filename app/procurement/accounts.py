@@ -8,7 +8,9 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, func
+from app.procurement.inventory_models import InventoryReceipt, InventoryReceiptLine
+from app.procurement.purchase_orders import PurchaseOrderItem
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -70,6 +72,37 @@ def _out(row: AccountsInvoice):
     }
 
 
+def _refresh_match(db: Session, row: AccountsInvoice) -> None:
+    """Refresh award-PO invoice matching against posted goods receipts."""
+    if row.match_status == "exception":
+        return
+    if row.purchase_order_id:
+        received_value = db.scalar(
+            select(func.coalesce(func.sum(
+                InventoryReceiptLine.quantity * PurchaseOrderItem.unit_price
+            ), 0))
+            .join(InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id)
+            .join(PurchaseOrderItem, PurchaseOrderItem.id == InventoryReceiptLine.purchase_order_item_id)
+            .where(
+                InventoryReceipt.company_id == row.company_id,
+                InventoryReceipt.purchase_order_id == row.purchase_order_id,
+                InventoryReceipt.status == "posted",
+            )
+        )
+        received_value = Decimal(str(received_value or 0))
+        if received_value <= 0:
+            row.match_status = "awaiting_receipt"
+            row.match_notes = "Purchase order and supplier checked; waiting for a posted goods receipt (GRN)"
+        elif Decimal(str(row.subtotal)) > received_value:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice subtotal exceeds value of goods received: {received_value} {row.currency}"
+        else:
+            row.match_status = "matched"
+            row.match_notes = f"Supplier, PO, currency and invoice subtotal checked against posted GRN value ({received_value} {row.currency})"
+    elif row.manual_purchase_order_id:
+        row.match_notes = "Supplier, manual PO, currency and invoice total checked; GRN matching is not yet supported for manual POs"
+
+
 class InvoiceReview(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
@@ -80,6 +113,14 @@ def list_invoices(company_id: str, db: Session = Depends(get_db), user: User = D
     rows = db.scalars(select(AccountsInvoice).where(
         AccountsInvoice.company_id == company_id
     ).order_by(AccountsInvoice.created_at.desc()).limit(500)).all()
+    changed = False
+    for row in rows:
+        if row.status == "pending_review":
+            previous = (row.match_status, row.match_notes)
+            _refresh_match(db, row)
+            changed = changed or previous != (row.match_status, row.match_notes)
+    if changed:
+        db.commit()
     return [_out(row) for row in rows]
 
 
@@ -181,7 +222,7 @@ def _review(company_id: str, invoice_id: str, payload: InvoiceReview, db: Sessio
         raise HTTPException(404, "Invoice not found")
     if row.status != "pending_review":
         raise HTTPException(409, "Only pending invoices can be reviewed")
-    if decision == "approved" and row.match_status != "matched":
+    if decision == "approved":\n        _refresh_match(db, row)\n    if decision == "approved" and row.match_status != "matched":
         raise HTTPException(409, "Resolve purchase order matching exceptions before approval")
     row.status = decision
     row.reviewed_by = user.id
