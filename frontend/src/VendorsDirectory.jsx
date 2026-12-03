@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSuppliers, updateSupplier } from "./services/api";
+import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 
 const copy = {
@@ -33,6 +33,8 @@ export default function VendorsDirectory({ company, language = "en" }) {
   const [editingOrgId, setEditingOrgId] = useState("");
   const [organizationDraft, setOrganizationDraft] = useState("");
   const [savingOrg, setSavingOrg] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [newDraft, setNewDraft] = useState({ name: "", supplier_code: "", phone: "", email: "" });
   const [error, setError] = useState("");
 
   async function load() {
@@ -69,6 +71,42 @@ export default function VendorsDirectory({ company, language = "en" }) {
     }
   }
 
+  async function createNewSupplier() {
+    if (!company?.id || !newDraft.name.trim() || savingOrg) return;
+    setSavingOrg(true);
+    setError("");
+    try {
+      await createSupplier(company.id, newDraft);
+      setNewDraft({ name: "", supplier_code: "", phone: "", email: "" });
+      setShowNew(false);
+      await load();
+    } catch (err) {
+      setError(err.message || t.notReady);
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
+  async function deactivateSelectedSuppliers() {
+    if (!company?.id || !selected.length || savingOrg) return;
+    const confirmed = window.confirm(rtl ? "سيتم إيقاف الموردين المحددين دون حذف سجلاتهم. هل تريد المتابعة؟" : language === "fr" ? "Les fournisseurs sélectionnés seront bloqués sans supprimer leurs dossiers. Continuer ?" : "Selected vendors will be put on hold without deleting their records. Continue?");
+    if (!confirmed) return;
+    setSavingOrg(true);
+    setError("");
+    try {
+      for (const supplierId of selected) {
+        await deactivateSupplier(company.id, supplierId);
+      }
+      setSelected([]);
+      await load();
+    } catch (err) {
+      setError(err.message || t.notReady);
+      await load();
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
   const filtered = useMemo(() => rows.filter((x) => {
     const matches = [x.supplier_code, x.name, x.phone, x.email, x.country, x.address]
       .some((v) => String(v || "").toLowerCase().includes(query.toLowerCase()));
@@ -81,14 +119,25 @@ export default function VendorsDirectory({ company, language = "en" }) {
   return <section className="nova-vendors" dir={rtl ? "rtl" : "ltr"}>
     <style>{styles}</style>
     <div className="nv-command" role="toolbar" aria-label="Vendor commands">
-      <button type="button" disabled title={t.note}>{t.save}</button>
-      <button type="button" disabled title={t.note}><Plus size={13}/>{t.new}</button>
-      <button type="button" disabled title={t.note}><Trash2 size={13}/>{t.del}</button>
+      <button type="button" disabled={savingOrg || (!editingOrgId && !showNew)} onClick={() => { if (showNew) createNewSupplier(); else { const row = rows.find((item) => item.id === editingOrgId); if (row) saveOrganizationNumber(row); } }}>{t.save}</button>
+      <button type="button" disabled={savingOrg} onClick={() => { setShowNew((value) => !value); setEditingOrgId(""); }}>{<Plus size={13}/ >}{t.new}</button>
+      <button type="button" disabled={savingOrg || !selected.length} onClick={deactivateSelectedSuppliers}><Trash2 size={13}/>{t.del}</button>
       {t.tabs.map((name, i) => <button type="button" key={name} onClick={() => setActive(i)} aria-pressed={active === i}>{name}<ChevronDown size={11}/></button>)}
       <span className="nv-spacer"/>
       <button type="button" onClick={() => document.getElementById("nv-filter")?.focus()} aria-label={t.filter}><Search size={14}/></button>
       <button type="button" onClick={load} disabled={loading} aria-label={t.loading}><RefreshCw size={14}/></button>
     </div>
+    {showNew && <div className="nv-detail">
+      <strong>{rtl ? "إضافة مورد جديد" : language === "fr" ? "Ajouter un fournisseur" : "New vendor"}</strong>
+      <div className="nv-command" style={{marginTop:8}}>
+        <input placeholder={t.name} value={newDraft.name} onChange={e=>setNewDraft(v=>({...v,name:e.target.value}))}/>
+        <input placeholder={t.account} value={newDraft.supplier_code} onChange={e=>setNewDraft(v=>({...v,supplier_code:e.target.value}))}/>
+        <input placeholder={t.phone} value={newDraft.phone} onChange={e=>setNewDraft(v=>({...v,phone:e.target.value}))}/>
+        <input placeholder={t.email} value={newDraft.email} onChange={e=>setNewDraft(v=>({...v,email:e.target.value}))}/>
+        <button type="button" onClick={createNewSupplier} disabled={savingOrg || !newDraft.name.trim()}>{t.save}</button>
+        <button type="button" onClick={()=>setShowNew(false)} disabled={savingOrg}>{rtl ? "إلغاء" : language === "fr" ? "Annuler" : "Cancel"}</button>
+      </div>
+    </div>}
     {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => setDetail({ action: item })}>{item}</button>)}</div>)}</div>}
     <div className="nv-title"><h2>{t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
     <input id="nv-filter" className="nv-filter" placeholder={t.filter} value={query} onChange={e => setQuery(e.target.value)}/>
