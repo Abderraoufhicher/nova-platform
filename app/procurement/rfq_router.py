@@ -376,7 +376,7 @@ def get_rfq(
 def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_company_access(db, company_id, user, write=True)
     rfq = get_rfq_or_404(db, company_id, rfq_id, for_update=True)
-    if rfq.status != "draft": raise HTTPException(status_code=409, detail="Only draft RFQs can be issued")
+    if rfq.status not in ("draft", "partially_issued"): raise HTTPException(status_code=409, detail="Only draft or partially issued RFQs can be issued or retried")
     items = list(db.scalars(select(ProcurementRFQItem).where(ProcurementRFQItem.rfq_id == rfq.id)).all())
     invitations = list(db.scalars(select(ProcurementRFQSupplier).where(ProcurementRFQSupplier.rfq_id == rfq.id)).all())
     if not items or not invitations: raise HTTPException(status_code=409, detail="RFQ must contain at least one item and one supplier")
@@ -385,7 +385,10 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
     for invitation in invitations:
         key = "rfq:{}:supplier:{}:channel:{}".format(rfq.id, invitation.supplier_id, invitation.communication_channel)
         log = db.scalar(select(RFQCommunicationLog).where(RFQCommunicationLog.idempotency_key == key))
-        if log and log.status in ("sent", "sending"): continue
+        if log and log.status == "sent": continue
+        if log and log.status == "sending":
+            failures.append("Delivery status is still being reconciled for supplier {}".format(invitation.supplier_id))
+            continue
         supplier = db.scalar(select(ProcurementSupplier).where(ProcurementSupplier.id == invitation.supplier_id, ProcurementSupplier.company_id == company_id))
         if supplier is None: failures.append("Supplier record is missing"); continue
         channel = invitation.communication_channel
@@ -414,7 +417,10 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
             log.status = "sent"; log.provider_message_id = provider_id; log.sent_at = utc_now(); invitation.invitation_status = "sent"; invitation.invited_at = utc_now(); db.commit()
         except (DeliveryNotConfigured, DeliveryFailed) as exc:
             log.status = "failed"; log.error_summary = str(exc); invitation.invitation_status = "failed"; db.commit(); failures.append(str(exc))
-    if failures: raise HTTPException(status_code=503, detail="Some invitations were not sent. Successful deliveries are recorded and will not be duplicated. Resolve configuration/contact issues and retry. " + "; ".join(failures[:4]))
+    if failures:
+        rfq.status = "partially_issued"
+        db.commit()
+        raise HTTPException(status_code=503, detail="Some invitations were not sent. Successful deliveries are recorded and will not be duplicated. Resolve configuration/contact issues and retry the RFQ. " + "; ".join(failures[:4]))
     rfq.status = "issued"; rfq.issued_at = utc_now(); db.commit(); db.refresh(rfq)
     return build_rfq_response(db, rfq)
 
