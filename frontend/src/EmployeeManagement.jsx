@@ -210,6 +210,8 @@ const roleValues = [
   "procurement_user",
   "requester",
   "viewer",
+  "accounts_manager",
+  "accounts_clerk",
 ];
 
 const styles = `
