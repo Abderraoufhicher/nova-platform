@@ -233,7 +233,7 @@ const translations = {
     erp: {
       save:"Save", new:"New", del:"Delete", purchase:"Purchase", purchaseRfq:"Purchase (RFQ)", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
       search:"Search", attachments:"Attachments", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
-      columns:t.erp.columns,
+      columns:["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"],
       groups:[["Create","Credit note"],["Charges","Maintain charges","Allocate charges"],["Tax","Sales tax"],["Calculate","Multiline discount","Total discount","Tiered charges"],["Actions","Confirm","Finalize"],["Vendor","Send for confirmation","Purchase orders sent for confirmation"]],
       pending:"This action is not enabled yet."
     },
