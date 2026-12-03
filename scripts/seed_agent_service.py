@@ -1,0 +1,95 @@
+"""Create the dedicated procurement agent identity.
+
+Required environment:
+  AGENTS_SERVICE_PASSWORD (16+ characters)
+  AGENTS_SERVICE_COMPANY_IDS (comma-separated company UUIDs)
+"""
+
+import os
+import sys
+
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import User
+from app.procurement.models import Company, CompanyMembership
+from app.security import hash_password
+
+SERVICE_EMAIL = "agents-service@nova.local"
+
+
+def main() -> None:
+    password = os.getenv("AGENTS_SERVICE_PASSWORD", "")
+    company_ids = [
+        value.strip()
+        for value in os.getenv("AGENTS_SERVICE_COMPANY_IDS", "").split(",")
+        if value.strip()
+    ]
+    if len(password) < 16:
+        raise SystemExit("AGENTS_SERVICE_PASSWORD must contain at least 16 characters.")
+    if not company_ids:
+        raise SystemExit("Set AGENTS_SERVICE_COMPANY_IDS to the company UUIDs this service may access.")
+
+    db = SessionLocal()
+    try:
+        companies = list(
+            db.scalars(select(Company).where(
+                Company.id.in_(company_ids),
+                Company.is_active.is_(True),
+            )).all()
+        )
+        found_ids = {company.id for company in companies}
+        missing = sorted(set(company_ids) - found_ids)
+        if missing:
+            raise SystemExit("Unknown or inactive company IDs: " + ", ".join(missing))
+
+        user = db.scalar(select(User).where(User.email == SERVICE_EMAIL))
+        if user is None:
+            user = User(
+                email=SERVICE_EMAIL,
+                email_verified=True,
+                full_name="NOVA Procurement Agents",
+                hashed_password=hash_password(password),
+                role="service",
+            )
+            db.add(user)
+            db.flush()
+        elif user.role != "service":
+            raise SystemExit(
+                f"{SERVICE_EMAIL} already exists with role {user.role!r}; refusing to change another account."
+            )
+        else:
+            user.email_verified = True
+            user.hashed_password = hash_password(password)
+
+        for company in companies:
+            membership = db.scalar(select(CompanyMembership).where(
+                CompanyMembership.company_id == company.id,
+                CompanyMembership.user_id == user.id,
+            ))
+            if membership is None:
+                db.add(CompanyMembership(
+                    company_id=company.id,
+                    user_id=user.id,
+                    role="procurement_user",
+                    can_approve_awards=False,
+                    is_active=True,
+                ))
+            else:
+                membership.role = "procurement_user"
+                membership.can_approve_awards = False
+                membership.is_active = True
+
+        db.commit()
+        print(f"Service account ready: {SERVICE_EMAIL} (user_id={user.id})")
+        print(f"Active company memberships: {len(companies)}")
+        print("Next: POST /auth/service-token, then POST /tokens to create an API key.")
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main()
