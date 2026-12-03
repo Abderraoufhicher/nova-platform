@@ -90,3 +90,28 @@ def send_whatsapp_rfq(recipient: str, rfq_number: str, title: str, closing_date:
             raise DeliveryFailed(_safe_error(response))
         messages = response.json().get("messages") or []
         return str(messages[0].get("id", "accepted")) if messages else "accepted"
+
+
+def start_agent_team(rfq_id: str, request_number: str, items: list[str], supplier_names: list[str]) -> dict:
+    if not (settings.procurement_agent_gateway_url and settings.procurement_agent_gateway_token):
+        raise DeliveryNotConfigured("NOVA agent gateway is not configured")
+    url = settings.procurement_agent_gateway_url.rstrip("/") + "/api/rfq-team/start"
+    try:
+        with httpx.Client(timeout=80) as client:
+            response = client.post(
+                url,
+                headers={"Authorization": "Bearer " + settings.procurement_agent_gateway_token},
+                json={
+                    "rfq_id": rfq_id,
+                    "request_number": request_number,
+                    "items": items,
+                    "supplier_names": supplier_names,
+                },
+            )
+            if response.is_error:
+                raise DeliveryFailed("NOVA agent gateway returned HTTP {}".format(response.status_code))
+            return response.json()
+    except httpx.TimeoutException as exc:
+        raise DeliveryFailed("NOVA agent gateway timed out") from exc
+    except httpx.HTTPError as exc:
+        raise DeliveryFailed("NOVA agent gateway is unavailable") from exc
