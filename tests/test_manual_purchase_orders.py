@@ -31,9 +31,6 @@ from app.procurement.purchase_order_audit import (
     ManualPurchaseOrderUpdate,
     update_manual_purchase_order_draft,
 )
-from app.procurement.manual_purchase_orders import (
-    issue_manual_purchase_order,
-)
 from app.procurement.inventory import (
     ReceiptCreate,
     get_purchase_order_received_quantities,
