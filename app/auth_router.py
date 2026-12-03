@@ -1,6 +1,9 @@
 
 import html
 import logging
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from secrets import token_urlsafe
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -12,7 +15,7 @@ from app.auth_tokens import create_action_token, consume_action_token
 from app.config import settings
 from app.db import get_db
 from app.email_service import send_email
-from app.models import AuthActionToken, User
+from app.models import APIKey, AuthActionToken, User
 from app.schemas import (
     EmailRequest,
     ResetPasswordRequest,
@@ -246,7 +249,7 @@ def issue_service_token(
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    """Issue a 90-day JWT only to the dedicated non-human service account."""
+    """Issue a revocable 90-day API key to the dedicated service account."""
     email = form.username.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if (
@@ -259,14 +262,22 @@ def issue_service_token(
             detail="Invalid service account credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    lifetime_minutes = 90 * 24 * 60
+
+    raw_key = "nova_" + token_urlsafe(40)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=90)
+    db.add(APIKey(
+        user_id=user.id,
+        name="NOVA service-token",
+        key_hash=sha256(raw_key.encode("utf-8")).hexdigest(),
+        key_prefix=raw_key[:12],
+        expires_at=expires_at,
+    ))
+    db.commit()
     return Token(
-        access_token=create_access_token(
-            str(user.id),
-            expires_minutes=lifetime_minutes,
-            token_type="service",
-        ),
-        expires_in=lifetime_minutes * 60,
+        access_token=raw_key,
+        token_type="api_key",
+        expires_in=90 * 24 * 60 * 60,
     )
 
 
