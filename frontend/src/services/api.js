@@ -261,6 +261,12 @@ export async function createSupplier(companyId, data) {
   );
 }
 
+export async function deactivateSupplier(companyId, supplierId) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/deactivate`
+  );
+}
+
 // PURCHASE REQUESTS
 
 export async function getPurchaseRequests(
