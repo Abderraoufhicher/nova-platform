@@ -47,6 +47,7 @@ class CompanyOut(BaseModel):
 
 
 class SupplierCreate(BaseModel):
+    organization_number: str | None = Field(default=None, max_length=100)
     supplier_code: str | None = Field(default=None, max_length=60)
     name: str = Field(min_length=2, max_length=200)
     country: str | None = Field(default=None, min_length=2, max_length=2)
@@ -64,7 +65,7 @@ class SupplierCreate(BaseModel):
             raise ValueError("Supplier name must contain at least 2 characters")
         return value
 
-    @field_validator("supplier_code", "email", "phone", "whatsapp")
+    @field_validator("supplier_code", "organization_number", "email", "phone", "whatsapp")
     @classmethod
     def clean_optional_text(cls, value):
         value = value.strip() if value else None
@@ -78,6 +79,7 @@ class SupplierCreate(BaseModel):
 
 
 class SupplierUpdate(BaseModel):
+    organization_number: str | None = Field(default=None, max_length=100)
     supplier_code: str | None = Field(default=None, max_length=60)
     name: str | None = Field(default=None, min_length=2, max_length=200)
     country: str | None = Field(default=None, min_length=2, max_length=2)
@@ -97,7 +99,7 @@ class SupplierUpdate(BaseModel):
             raise ValueError("Supplier name must contain at least 2 characters")
         return value
 
-    @field_validator("supplier_code", "email", "phone", "whatsapp")
+    @field_validator("supplier_code", "organization_number", "email", "phone", "whatsapp")
     @classmethod
     def clean_updated_optional_text(cls, value):
         value = value.strip() if value else None
@@ -116,6 +118,7 @@ class SupplierOut(BaseModel):
     id: str
     company_id: str
     supplier_code: str | None
+    organization_number: str | None
     name: str
     country: str | None
     email: str | None

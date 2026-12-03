@@ -23,6 +23,7 @@ import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
+import VendorsDirectory from "./VendorsDirectory";
 
 const translations = {
   ar: {
@@ -46,6 +47,7 @@ const translations = {
     procurement: "المشتريات",
     rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
+    vendors: "الموردون",
     accounts: "الحسابات",
     employees: "الموظفون",
     inventory: "المخزون",
@@ -89,6 +91,7 @@ const translations = {
     procurement: "Achats",
     rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
+    vendors: "Fournisseurs",
     accounts: "Comptabilité",
     employees: "Employés",
     inventory: "Stocks",
@@ -132,6 +135,7 @@ const translations = {
     procurement: "Procurement",
     rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
+    vendors: "Vendors",
     accounts: "Accounts",
     employees: "Employees",
     inventory: "Inventory",
@@ -193,6 +197,12 @@ const sections = [
     icon: Users,
     label: "employees",
     mobile: true,
+  },
+  {
+    id: "vendors",
+    icon: Users,
+    label: "vendors",
+    mobile: false,
   },
   {
     id: "purchaseOrders",
@@ -1084,6 +1094,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                     company={selectedCompany}
                     language={language}
                   />
+                )}
+
+                {activeSection === "vendors" && (
+                  <VendorsDirectory company={selectedCompany} language={language} />
                 )}
 
                 {activeSection === "purchaseOrders" && (

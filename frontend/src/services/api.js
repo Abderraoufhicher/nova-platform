@@ -231,9 +231,17 @@ export async function deactivateMember(companyId, membershipId) {
 
 // SUPPLIERS
 
-export async function getSuppliers(companyId) {
+export async function getSuppliers(companyId, includeInactive = false) {
+  const query = includeInactive ? "?include_inactive=true" : "";
   return request(
-    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers${query}`
+  );
+}
+
+export async function updateSupplier(companyId, supplierId, data) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}`,
+    { organization_number: data.organization_number?.trim() || null }
   );
 }
 
@@ -242,6 +250,7 @@ export async function createSupplier(companyId, data) {
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
     {
       supplier_code: data.supplier_code?.trim() || null,
+      organization_number: data.organization_number?.trim() || null,
       name: data.name.trim(),
       country: data.country?.trim().toUpperCase() || null,
       email: data.email?.trim() || null,
@@ -250,6 +259,18 @@ export async function createSupplier(companyId, data) {
       address: data.address?.trim() || null,
       notes: data.notes?.trim() || null,
     }
+  );
+}
+
+export async function reactivateSupplier(companyId, supplierId) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/reactivate`
+  );
+}
+
+export async function deactivateSupplier(companyId, supplierId) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/deactivate`
   );
 }
 

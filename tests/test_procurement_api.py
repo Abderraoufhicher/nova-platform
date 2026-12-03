@@ -897,6 +897,16 @@ def test_supplier_deactivation_is_soft_and_excludes_supplier_from_list(
         for item in listed.json()
     )
 
+    listed_with_inactive = client.get(
+        f"/procurement/companies/{company_id}/suppliers?include_inactive=true"
+    )
+    assert listed_with_inactive.status_code == 200
+    inactive_supplier = next(
+        item for item in listed_with_inactive.json()
+        if item["id"] == supplier["id"]
+    )
+    assert inactive_supplier["is_active"] is False
+
     contacts = client.get(
         contacts_url(company_id, supplier["id"])
     )
@@ -980,3 +990,36 @@ def test_supplier_code_conflict_is_reported_on_update(
         json={"supplier_code": first["supplier_code"]},
     )
     assert response.status_code == 409
+
+
+def test_supplier_account_numbers_are_generated_and_organization_number_is_saved(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+
+    first = client.post(
+        f"/procurement/companies/{company_id}/suppliers",
+        json={
+            "name": "First Numbered Supplier",
+            "organization_number": "TRN-123456",
+        },
+    )
+    second = client.post(
+        f"/procurement/companies/{company_id}/suppliers",
+        json={"name": "Second Numbered Supplier"},
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["supplier_code"] == "10000"
+    assert second.json()["supplier_code"] == "10001"
+    assert first.json()["organization_number"] == "TRN-123456"
+
+    updated = client.patch(
+        supplier_url(company_id, first.json()["id"]),
+        json={"organization_number": "TRN-654321"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["organization_number"] == "TRN-654321"
