@@ -1,38 +1,28 @@
 
 /* =========================================================
-   NOVA ERP — Unified Workspace Typography
-   Applies to Procurement, RFQ, Purchase Orders,
-   Inventory and Employee Management.
+   NOVA ERP — Unified Compact Workspace Design
+   Shared typography, spacing, cards, tables and previews.
    ========================================================= */
 
-/* Workspace base */
 html body .app-shell .nova-company-content {
   min-width: 0;
   font-size: 12px !important;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
-/* Main section headings */
 html body .app-shell .nova-company-content h1 {
   font-size: 20px !important;
   line-height: 1.4 !important;
   font-weight: 800;
 }
 
-html body .app-shell .nova-company-content h2,
-html body .app-shell .nova-company-content .nova-proc-head h2,
-html body .app-shell .nova-company-content .nova-rfq-head h2,
-html body .app-shell .nova-company-content .nova-emp-head h2,
-html body .app-shell .nova-company-content .nova-po-directory h2,
-html body .app-shell .nova-company-content .nova-inventory .inv-head h2 {
+html body .app-shell .nova-company-content h2 {
   font-size: 17px !important;
   line-height: 1.45 !important;
   font-weight: 750;
 }
 
-html body .app-shell .nova-company-content h3,
-html body .app-shell .nova-company-content .nova-proc-panel h3,
-html body .app-shell .nova-company-content .nova-rfq-panel h3 {
+html body .app-shell .nova-company-content h3 {
   font-size: 14px !important;
   line-height: 1.5 !important;
   font-weight: 700;
@@ -45,16 +35,14 @@ html body .app-shell .nova-company-content h6 {
   line-height: 1.5 !important;
 }
 
-/* Descriptions and normal text */
 html body .app-shell .nova-company-content p,
 html body .app-shell .nova-company-content li,
 html body .app-shell .nova-company-content dd,
 html body .app-shell .nova-company-content dt {
   font-size: 12px !important;
-  line-height: 1.65;
+  line-height: 1.6;
 }
 
-/* Form labels and table headings */
 html body .app-shell .nova-company-content label,
 html body .app-shell .nova-company-content th,
 html body .app-shell .nova-company-content legend {
@@ -62,17 +50,12 @@ html body .app-shell .nova-company-content legend {
   line-height: 1.5;
 }
 
-/* Table content */
-html body .app-shell .nova-company-content td {
+html body .app-shell .nova-company-content td,
+html body .app-shell .nova-company-content table {
   font-size: 12px !important;
   line-height: 1.55;
 }
 
-html body .app-shell .nova-company-content table {
-  font-size: 12px !important;
-}
-
-/* Buttons and form controls */
 html body .app-shell .nova-company-content button,
 html body .app-shell .nova-company-content input,
 html body .app-shell .nova-company-content select,
@@ -91,7 +74,7 @@ html body .app-shell .nova-company-content textarea {
   min-width: 0;
 }
 
-/* Procurement module */
+/* Procurement */
 html body .app-shell .nova-company-content .nova-proc-head p {
   font-size: 12px !important;
 }
@@ -114,7 +97,7 @@ html body .app-shell .nova-company-content .nova-proc-item-chip {
   font-size: 10.5px !important;
 }
 
-/* RFQ module */
+/* RFQ */
 html body .app-shell .nova-company-content .nova-rfq-head p {
   font-size: 12px !important;
 }
@@ -155,11 +138,11 @@ html body .app-shell .nova-company-content .nova-inventory label {
 html body .app-shell .nova-company-content .nova-inventory th,
 html body .app-shell .nova-company-content .nova-inventory td {
   font-size: 12px !important;
-  padding: 9px 10px;
+  padding: 8px 9px;
 }
 
 html body .app-shell .nova-company-content .nova-inventory .inv-stat strong {
-  font-size: 19px !important;
+  font-size: 18px !important;
   line-height: 1.4;
 }
 
@@ -167,7 +150,7 @@ html body .app-shell .nova-company-content .nova-inventory .inv-muted {
   font-size: 11px !important;
 }
 
-/* Employee management */
+/* Employees */
 html body .app-shell .nova-company-content .nova-emp-head p,
 html body .app-shell .nova-company-content .nova-emp-muted {
   font-size: 12px !important;
@@ -177,31 +160,171 @@ html body .app-shell .nova-company-content .nova-emp-field label {
   font-size: 12px !important;
 }
 
-/* Compact spacing for cards and panels */
+/* Shared compact cards and panels */
 html body .app-shell .nova-company-content .nova-proc-panel,
 html body .app-shell .nova-company-content .nova-proc-card,
 html body .app-shell .nova-company-content .nova-po-directory-card,
-html body .app-shell .nova-company-content .nova-emp-panel {
-  border-radius: 12px;
+html body .app-shell .nova-company-content .nova-emp-panel,
+html body .app-shell .nova-company-content .nova-rfq-card,
+html body .app-shell .nova-company-content .nova-quotes-card,
+html body .app-shell .nova-company-content .nova-po-card,
+html body .app-shell .nova-company-content .inv-panel {
+  border-radius: 11px;
 }
 
-html body .app-shell .nova-company-content .nova-proc-panel,
-html body .app-shell .nova-company-content .nova-emp-panel {
+/* Compact metadata */
+html body .app-shell .nova-company-content .nova-proc-meta,
+html body .app-shell .nova-company-content .nova-rfq-meta,
+html body .app-shell .nova-company-content .nova-po-directory-meta {
+  gap: 6px 12px;
+}
+
+html body .app-shell .nova-company-content .nova-proc-meta span,
+html body .app-shell .nova-company-content .nova-rfq-meta span,
+html body .app-shell .nova-company-content .nova-po-directory-meta span {
+  font-size: 11.5px !important;
+}
+
+/* Compact buttons */
+html body .app-shell .nova-company-content .nova-proc-btn,
+html body .app-shell .nova-company-content .nova-rfq-btn,
+html body .app-shell .nova-company-content .nova-po-directory-btn,
+html body .app-shell .nova-company-content .nova-emp-btn,
+html body .app-shell .nova-company-content .inv-btn {
+  min-height: 32px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+/* Compact tables */
+html body .app-shell .nova-company-content table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+html body .app-shell .nova-company-content th,
+html body .app-shell .nova-company-content td {
+  padding: 8px 9px;
+  vertical-align: middle;
+}
+
+/* Shared preview dialog — used by module components */
+.nova-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(8, 12, 24, .62);
+  backdrop-filter: blur(4px);
+}
+
+.nova-preview-dialog {
+  width: min(760px, 100%);
+  max-height: min(88vh, 900px);
+  overflow: auto;
+  border: 1px solid var(--border-color, rgba(130,130,150,.25));
+  border-radius: 14px;
+  background: var(--card-bg, #fff);
+  color: var(--text-color, inherit);
+  box-shadow: 0 20px 70px rgba(0,0,0,.25);
+}
+
+.nova-preview-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-color, rgba(130,130,150,.2));
+  background: var(--card-bg, #fff);
+}
+
+.nova-preview-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.nova-preview-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-color, rgba(130,130,150,.25));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.nova-preview-body {
   padding: 16px;
+  font-size: 12px;
+  line-height: 1.65;
 }
 
-/* Avoid oversized content on mobile */
+.nova-preview-section {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--border-color, rgba(130,130,150,.2));
+  border-radius: 10px;
+}
+
+.nova-preview-section h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.nova-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.nova-preview-field {
+  min-width: 0;
+}
+
+.nova-preview-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 10.5px;
+  opacity: .65;
+}
+
+.nova-preview-value {
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nova-preview-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color, rgba(130,130,150,.2));
+  background: var(--card-bg, #fff);
+}
+
+/* Mobile */
 @media (max-width: 700px) {
   html body .app-shell .nova-company-content h1 {
     font-size: 19px !important;
   }
 
-  html body .app-shell .nova-company-content h2,
-  html body .app-shell .nova-company-content .nova-proc-head h2,
-  html body .app-shell .nova-company-content .nova-rfq-head h2,
-  html body .app-shell .nova-company-content .nova-emp-head h2,
-  html body .app-shell .nova-company-content .nova-po-directory h2,
-  html body .app-shell .nova-company-content .nova-inventory .inv-head h2 {
+  html body .app-shell .nova-company-content h2 {
     font-size: 16px !important;
   }
 
@@ -215,10 +338,36 @@ html body .app-shell .nova-company-content .nova-emp-panel {
 
   html body .app-shell .nova-company-content th,
   html body .app-shell .nova-company-content td {
-    padding: 8px;
+    padding: 7px;
   }
 
   html body .app-shell .nova-company-content .nova-inventory .inv-stat strong {
-    font-size: 18px !important;
+    font-size: 17px !important;
+  }
+
+  .nova-preview-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .nova-preview-dialog {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: 15px 15px 0 0;
+  }
+
+  .nova-preview-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+
+  .nova-preview-body {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .nova-preview-grid {
+    grid-template-columns: 1fr;
   }
 }
