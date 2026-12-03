@@ -46,7 +46,13 @@ export default function RFQComposer({ company, request, language = "en" }) {
   }, [open, company?.id]);
   useEffect(() => {
     if (!categoryId || !company?.id) { setSuppliers([]); setSupplierIds([]); return; }
-    getSuppliersInCategory(company.id, categoryId).then(data => { setSuppliers(Array.isArray(data) ? data : []); setSupplierIds([]); }).catch(e => setError(e.message || t.failed));
+    setSuppliers([]);
+    setSupplierIds([]);
+    getSuppliersInCategory(company.id, categoryId).then(data => {
+      const rows = Array.isArray(data) ? data : [];
+      setSuppliers(rows);
+      setSupplierIds(rows.map(item => item.id));
+    }).catch(e => setError(e.message || t.failed));
   }, [categoryId, company?.id]);
 
   async function preview() {
@@ -58,7 +64,8 @@ export default function RFQComposer({ company, request, language = "en" }) {
         title: "RFQ - " + request.request_number,
         description: request.description || (request.items || []).map(x => x.item_description).join(", "),
         currency: company.currency || "AED",
-        supplier_ids: supplierIds,
+        supplier_category_id: categoryId,
+        excluded_supplier_ids: suppliers.filter(item => !supplierIds.includes(item.id)).map(item => item.id),
         channels,
         workflow_mode: mode,
       });

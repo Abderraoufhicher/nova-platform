@@ -18,6 +18,8 @@ from app.procurement.models import (
     ProcurementRFQItem,
     ProcurementRFQSupplier,
     ProcurementSupplier,
+    SupplierCategory,
+    SupplierCategoryLink,
     SupplierContact,
     RFQAgentRun,
     RFQCommunicationLog,
@@ -224,21 +226,50 @@ def create_rfq(
 
     validate_closing_date(payload.closing_at)
 
-    suppliers = list(
-        db.scalars(
-            select(ProcurementSupplier).where(
-                ProcurementSupplier.company_id == company_id,
-                ProcurementSupplier.id.in_(payload.supplier_ids),
-                ProcurementSupplier.is_active.is_(True),
+    if payload.supplier_category_id:
+        category = db.scalar(
+            select(SupplierCategory).where(
+                SupplierCategory.id == payload.supplier_category_id,
+                SupplierCategory.company_id == company_id,
+                SupplierCategory.is_active.is_(True),
             )
-        ).all()
-    )
-
-    if len(suppliers) != len(payload.supplier_ids):
-        raise HTTPException(
-            status_code=422,
-            detail="One or more suppliers are invalid or inactive",
         )
+        if category is None:
+            raise HTTPException(status_code=404, detail="Supplier category not found in this company")
+        suppliers = list(
+            db.scalars(
+                select(ProcurementSupplier)
+                .join(SupplierCategoryLink, SupplierCategoryLink.supplier_id == ProcurementSupplier.id)
+                .where(
+                    SupplierCategoryLink.category_id == category.id,
+                    ProcurementSupplier.company_id == company_id,
+                    ProcurementSupplier.is_active.is_(True),
+                )
+            ).all()
+        )
+        supplier_ids_in_category = {supplier.id for supplier in suppliers}
+        unknown_exclusions = set(payload.excluded_supplier_ids) - supplier_ids_in_category
+        if unknown_exclusions:
+            raise HTTPException(status_code=422, detail="Excluded suppliers must belong to the selected category")
+        excluded = set(payload.excluded_supplier_ids)
+        suppliers = [supplier for supplier in suppliers if supplier.id not in excluded]
+        if not suppliers:
+            raise HTTPException(status_code=409, detail="The selected category has no active suppliers after exclusions")
+    else:
+        suppliers = list(
+            db.scalars(
+                select(ProcurementSupplier).where(
+                    ProcurementSupplier.company_id == company_id,
+                    ProcurementSupplier.id.in_(payload.supplier_ids),
+                    ProcurementSupplier.is_active.is_(True),
+                )
+            ).all()
+        )
+        if len(suppliers) != len(payload.supplier_ids):
+            raise HTTPException(
+                status_code=422,
+                detail="One or more suppliers are invalid or inactive",
+            )
 
     rfq = ProcurementRFQ(
         company_id=company_id,
