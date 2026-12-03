@@ -18,6 +18,9 @@ from app.procurement.models import (
     ProcurementRFQItem,
     ProcurementRFQSupplier,
     ProcurementSupplier,
+    SupplierContact,
+    RFQAgentRun,
+    RFQCommunicationLog,
     PurchaseRequest,
     PurchaseRequestItem,
 )
@@ -28,6 +31,7 @@ from app.procurement.schemas import (
     ProcurementRFQSupplierOut,
 )
 from app.security import get_current_user
+from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_outlook_rfq, send_whatsapp_rfq
 
 router = APIRouter(prefix="/procurement", tags=["Procurement RFQs"])
 
@@ -199,11 +203,8 @@ def create_rfq(
             detail="Purchase request not found in this company",
         )
 
-    if purchase_request.status in ("cancelled", "rejected"):
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot create an RFQ from a cancelled or rejected request",
-        )
+    if purchase_request.status != "approved":
+        raise HTTPException(status_code=409, detail="Purchase request must be approved before creating an RFQ")
 
     request_items = list(
         db.scalars(
@@ -250,6 +251,7 @@ def create_rfq(
         project_name=payload.project_name,
         cost_center=payload.cost_center,
         status="draft",
+        workflow_mode=payload.workflow_mode,
         currency=payload.currency,
         delivery_location=payload.delivery_location,
         delivery_terms=payload.delivery_terms,
@@ -278,17 +280,13 @@ def create_rfq(
         ]
 
         invitations = [
-            ProcurementRFQSupplier(
-                rfq_id=rfq.id,
-                supplier_id=supplier.id,
-                invitation_status="pending",
-                communication_channel="email",
-            )
-            for supplier in suppliers
+            ProcurementRFQSupplier(rfq_id=rfq.id, supplier_id=supplier.id, invitation_status="pending", communication_channel=channel)
+            for supplier in suppliers for channel in payload.channels
         ]
-
         db.add_all(rfq_items)
         db.add_all(invitations)
+        if payload.workflow_mode == "ai_assisted":
+            db.add_all([RFQAgentRun(rfq_id=rfq.id, agent_key=key, status="not_configured") for key in ("procurement_manager", "quotation_analysis", "negotiation", "purchase_orders", "supplier_follow_up", "inventory_demand_forecasting")])
         db.commit()
         db.refresh(rfq)
 
@@ -351,60 +349,66 @@ def get_rfq(
     return build_rfq_response(db, rfq)
 
 
-@router.post(
-    "/companies/{company_id}/rfqs/{rfq_id}/issue",
-    response_model=ProcurementRFQOut,
-)
-def issue_rfq(
-    company_id: str,
-    rfq_id: str,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
+@router.post("/companies/{company_id}/rfqs/{rfq_id}/issue", response_model=ProcurementRFQOut)
+def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_company_access(db, company_id, user, write=True)
-
-    # Serialize concurrent state transitions for this RFQ.
-    rfq = get_rfq_or_404(
-        db,
-        company_id,
-        rfq_id,
-        for_update=True,
-    )
-
-    if rfq.status != "draft":
-        raise HTTPException(
-            status_code=409,
-            detail="Only draft RFQs can be issued",
-        )
-
-    item_exists = db.scalar(
-        select(ProcurementRFQItem.id)
-        .where(ProcurementRFQItem.rfq_id == rfq.id)
-        .limit(1)
-    )
-
-    supplier_exists = db.scalar(
-        select(ProcurementRFQSupplier.id)
-        .where(ProcurementRFQSupplier.rfq_id == rfq.id)
-        .limit(1)
-    )
-
-    if item_exists is None or supplier_exists is None:
-        raise HTTPException(
-            status_code=409,
-            detail="RFQ must contain at least one item and one supplier",
-        )
-
+    rfq = get_rfq_or_404(db, company_id, rfq_id, for_update=True)
+    if rfq.status != "draft": raise HTTPException(status_code=409, detail="Only draft RFQs can be issued")
+    items = list(db.scalars(select(ProcurementRFQItem).where(ProcurementRFQItem.rfq_id == rfq.id)).all())
+    invitations = list(db.scalars(select(ProcurementRFQSupplier).where(ProcurementRFQSupplier.rfq_id == rfq.id)).all())
+    if not items or not invitations: raise HTTPException(status_code=409, detail="RFQ must contain at least one item and one supplier")
     validate_closing_date(rfq.closing_at)
-
-    rfq.status = "issued"
-    rfq.issued_at = utc_now()
-
-    db.commit()
-    db.refresh(rfq)
-
+    failures = []
+    for invitation in invitations:
+        key = "rfq:{}:supplier:{}:channel:{}".format(rfq.id, invitation.supplier_id, invitation.communication_channel)
+        log = db.scalar(select(RFQCommunicationLog).where(RFQCommunicationLog.idempotency_key == key))
+        if log and log.status in ("sent", "sending"): continue
+        supplier = db.scalar(select(ProcurementSupplier).where(ProcurementSupplier.id == invitation.supplier_id, ProcurementSupplier.company_id == company_id))
+        if supplier is None: failures.append("Supplier record is missing"); continue
+        channel = invitation.communication_channel
+        contact = None
+        if channel == "email":
+            contact = db.scalar(select(SupplierContact).where(SupplierContact.supplier_id == supplier.id, SupplierContact.email.is_not(None)).order_by(SupplierContact.is_primary.desc(), SupplierContact.created_at).limit(1))
+            recipient = (contact.email if contact else None) or supplier.email
+        elif channel == "whatsapp": recipient = supplier.whatsapp or supplier.phone
+        else: recipient = None
+        if log is None:
+            log = RFQCommunicationLog(rfq_id=rfq.id, rfq_supplier_id=invitation.id, channel=channel, recipient=recipient or "missing-recipient", idempotency_key=key, status="queued")
+            db.add(log); db.commit()
+        elif log.status == "failed":
+            log.status = "queued"; log.error_summary = None; log.recipient = recipient or "missing-recipient"; db.commit()
+        if not recipient:
+            log.status = "failed"; log.error_summary = "No {} destination is registered for this supplier".format(channel); invitation.invitation_status = "failed"; db.commit(); failures.append(log.error_summary); continue
+        log.status = "sending"; db.commit()
+        try:
+            if channel == "email":
+                body = "Dear {},\n\nPlease submit your quotation for {}: {}.\nClosing date: {}.\nDelivery location: {}.\nPayment terms: {}.\n\nPlease reply with your technical and commercial offer.".format(supplier.name, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "As stated in the RFQ", rfq.delivery_location or "To be confirmed", rfq.payment_terms or "Please state your terms")
+                provider_id = send_outlook_rfq(recipient, "Request for Quotation {} - {}".format(rfq.rfq_number, rfq.title), body)
+            else:
+                provider_id = send_whatsapp_rfq(recipient, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "")
+            log.status = "sent"; log.provider_message_id = provider_id; log.sent_at = utc_now(); invitation.invitation_status = "sent"; invitation.invited_at = utc_now(); db.commit()
+        except (DeliveryNotConfigured, DeliveryFailed) as exc:
+            log.status = "failed"; log.error_summary = str(exc); invitation.invitation_status = "failed"; db.commit(); failures.append(str(exc))
+    if failures: raise HTTPException(status_code=503, detail="Some invitations were not sent. Successful deliveries are recorded and will not be duplicated. Resolve configuration/contact issues and retry. " + "; ".join(failures[:4]))
+    rfq.status = "issued"; rfq.issued_at = utc_now(); db.commit(); db.refresh(rfq)
     return build_rfq_response(db, rfq)
 
+@router.get("/companies/{company_id}/rfqs/{rfq_id}/agent-status")
+def get_rfq_agent_status(company_id: str, rfq_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_company_access(db, company_id, user); rfq = get_rfq_or_404(db, company_id, rfq_id)
+    runs = list(db.scalars(select(RFQAgentRun).where(RFQAgentRun.rfq_id == rfq.id).order_by(RFQAgentRun.agent_key)).all())
+    return {"workflow_mode": rfq.workflow_mode, "runtime_configured": integration_readiness()["agents"], "agents": [{"agent_key": x.agent_key, "status": x.status, "result_summary": x.result_summary, "updated_at": x.updated_at} for x in runs]}
+
+@router.get("/companies/{company_id}/rfqs/{rfq_id}/communications")
+def get_rfq_communications(company_id: str, rfq_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_company_access(db, company_id, user); rfq = get_rfq_or_404(db, company_id, rfq_id)
+    logs = list(db.scalars(select(RFQCommunicationLog).where(RFQCommunicationLog.rfq_id == rfq.id).order_by(RFQCommunicationLog.created_at.desc())).all())
+    return [{"id": x.id, "rfq_supplier_id": x.rfq_supplier_id, "channel": x.channel, "recipient": x.recipient, "status": x.status, "provider_message_id": x.provider_message_id, "error_summary": x.error_summary, "created_at": x.created_at, "sent_at": x.sent_at} for x in logs]
+
+@router.get("/companies/{company_id}/integration-readiness")
+def get_integration_readiness(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_company_access(db, company_id, user); ready = integration_readiness()
+    return {"outlook": {"configured": ready["outlook"], "provider": "Microsoft Graph"}, "whatsapp": {"configured": ready["whatsapp"], "provider": "WhatsApp Business Cloud API", "template_required": True}, "agents": {"configured": ready["agents"], "provider": "Private NOVA agent gateway"}}
 
 @router.post(
     "/companies/{company_id}/rfqs/{rfq_id}/close",
