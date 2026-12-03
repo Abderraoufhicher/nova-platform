@@ -250,6 +250,7 @@ export async function createSupplier(companyId, data) {
     `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`,
     {
       supplier_code: data.supplier_code?.trim() || null,
+      organization_number: data.organization_number?.trim() || null,
       name: data.name.trim(),
       country: data.country?.trim().toUpperCase() || null,
       email: data.email?.trim() || null,
