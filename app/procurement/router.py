@@ -231,9 +231,24 @@ def create_supplier(
         allowed_roles=SUPPLIER_WRITE_ROLES,
     )
 
+    supplier_code = payload.supplier_code
+    if not supplier_code:
+        existing_codes = db.scalars(
+            select(ProcurementSupplier.supplier_code).where(
+                ProcurementSupplier.company_id == company_id,
+                ProcurementSupplier.supplier_code.is_not(None),
+            )
+        ).all()
+        numeric_codes = [
+            int(code)
+            for code in existing_codes
+            if str(code).strip().isdigit()
+        ]
+        supplier_code = str(max(numeric_codes, default=9999) + 1)
+
     supplier = ProcurementSupplier(
         company_id=company_id,
-        supplier_code=payload.supplier_code,
+        supplier_code=supplier_code,
         organization_number=payload.organization_number,
         name=payload.name,
         country=payload.country,
