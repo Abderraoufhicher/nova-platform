@@ -408,3 +408,16 @@ export async function getAccountsInvoiceFile(companyId, invoiceId) {
   if (!response.ok) throw new Error(`Unable to retrieve invoice file (HTTP ${response.status})`);
   return response.blob();
 }
+
+
+export async function getInvoiceInstallments(companyId, invoiceId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments`);
+}
+
+export async function scheduleInvoiceInstallments(companyId, invoiceId, installments) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments`, { installments });
+}
+
+export async function recordInvoiceInstallmentPayment(companyId, invoiceId, installmentId, externalPaymentReference) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments/${encodeURIComponent(installmentId)}/record-payment`, { external_payment_reference: externalPaymentReference });
+}
