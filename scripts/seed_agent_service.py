@@ -6,7 +6,6 @@ Required environment:
 """
 
 import os
-import sys
 
 from sqlalchemy import select
 
@@ -25,8 +24,8 @@ def main() -> None:
         for value in os.getenv("AGENTS_SERVICE_COMPANY_IDS", "").split(",")
         if value.strip()
     ]
-    if len(password) < 16:
-        raise SystemExit("AGENTS_SERVICE_PASSWORD must contain at least 16 characters.")
+    if len(password) < 16 or len(password.encode("utf-8")) > 72:
+        raise SystemExit("AGENTS_SERVICE_PASSWORD must contain 16-72 UTF-8 bytes.")
     if not company_ids:
         raise SystemExit("Set AGENTS_SERVICE_COMPANY_IDS to the company UUIDs this service may access.")
 
