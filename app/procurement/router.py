@@ -459,6 +459,7 @@ def create_supplier_contact(
         job_title=payload.job_title,
         email=payload.email,
         phone=payload.phone,
+        whatsapp=payload.whatsapp,
         is_primary=payload.is_primary,
     )
     db.add(contact)
