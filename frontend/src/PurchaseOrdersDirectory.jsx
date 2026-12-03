@@ -85,7 +85,7 @@ const translations = {
     noResults: "لم يتم العثور على نتائج. جرّب تغيير كلمات البحث أو الفلتر.",
     project: "المشروع",
     erp: {
-      save:"حفظ", new:"جديد", del:"حذف", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
+      save:"حفظ", new:"جديد", del:"حذف", purchase:"شراء", purchaseRfq:"شراء (RFQ)", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
       search:"بحث", attachments:"المرفقات", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
       columns:["","أمر الشراء","حساب المورد","حساب الفاتورة","اسم المورد","نوع الشراء","حالة الموافقة","حالة أمر الشراء","العملة","تاريخ الاستلام المطلوب","طريقة التسليم","شروط التسليم","حالة فحص الجودة","تسليم مباشر","مقاولة المشروع","مرجع العميل","أنشئ بواسطة","تاريخ ووقت الإنشاء","معرّف المشروع"],
       groups:[["إنشاء","إشعار دائن"],["الرسوم","إدارة الرسوم","توزيع الرسوم"],["الضريبة","ضريبة المبيعات"],["الحساب","خصم متعدد البنود","الخصم الإجمالي","رسوم متدرجة"],["الإجراءات","تأكيد","إنهاء"],["المورد","إرسال للتأكيد","أوامر الشراء المرسلة للتأكيد"]],
@@ -158,7 +158,7 @@ const translations = {
     noResults: "Aucun résultat. Modifiez votre recherche ou votre filtre.",
     project: "Projet",
     erp: {
-      save:"Enregistrer", new:"Nouveau", del:"Supprimer", menu:["Bon de commande","Achat","Gérer","Réceptionner","Facture","Entrepôt","Général","Options"],
+      save:"Enregistrer", new:"Nouveau", del:"Supprimer", purchase:"Achat", purchaseRfq:"Achat (RFQ)", menu:["Bon de commande","Achat","Gérer","Réceptionner","Facture","Entrepôt","Général","Options"],
       search:"Rechercher", attachments:"Pièces jointes", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
       columns:["","Bon de commande","Compte fournisseur","Compte facture","Nom du fournisseur","Type d'achat","Statut d'approbation","Statut du bon","Devise","Date de réception demandée","Mode de livraison","Conditions de livraison","Statut qualité","Livraison directe","Sous-traitance projet","Référence client","Créé par","Date et heure de création","ID du projet"],
       groups:[["Créer","Avoir"],["Frais","Gérer les frais","Répartir les frais"],["Taxe","Taxe de vente"],["Calculer","Remise multilignes","Remise totale","Frais par paliers"],["Actions","Confirmer","Finaliser"],["Fournisseur","Envoyer pour confirmation","Bons envoyés pour confirmation"]],
@@ -231,7 +231,7 @@ const translations = {
     noResults: "No results found. Try changing your search or filter.",
     project: "Project",
     erp: {
-      save:"Save", new:"New", del:"Delete", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
+      save:"Save", new:"New", del:"Delete", purchase:"Purchase", purchaseRfq:"Purchase (RFQ)", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
       search:"Search", attachments:"Attachments", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
       columns:t.erp.columns,
       groups:[["Create","Credit note"],["Charges","Maintain charges","Allocate charges"],["Tax","Sales tax"],["Calculate","Multiline discount","Total discount","Tiered charges"],["Actions","Confirm","Finalize"],["Vendor","Send for confirmation","Purchase orders sent for confirmation"]],
@@ -865,7 +865,7 @@ export default function PurchaseOrdersDirectory({
           <tbody>{filteredOrders.map(order=><tr key={order.id} className={selectedRows.includes(order.id)?"selected":""}>
             <td><input type="checkbox" checked={selectedRows.includes(order.id)} onChange={e=>setSelectedRows(v=>e.target.checked?[...v,order.id]:v.filter(id=>id!==order.id))}/><button type="button" title="Refresh row" onClick={loadOrders}><RefreshIcon size={12}/></button></td>
             <td><button type="button" className="nova-po-link" onClick={()=>setPreviewOrder(order)}>{order.po_number||"—"}</button></td>
-            <td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{order.supplier_name_snapshot||supplierById.get(order.supplier_id)?.name||"—"}</td><td>{order.source==="manual"?"Purchase":"Purchase (RFQ)"}</td><td>—</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>—</td>
+            <td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{order.supplier_name_snapshot||supplierById.get(order.supplier_id)?.name||"—"}</td><td>{order.source==="manual"?t.erp.purchase:t.erp.purchaseRfq}</td><td>—</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>—</td>
           </tr>)}</tbody></table></div>}
         {!loading && filteredOrders.map(order=><div key={"row-actions-"+order.id} className="nova-po-directory-actions" style={{marginTop:6}}>
           <button type="button" className="nova-po-directory-btn" onClick={()=>setPreviewOrder(order)}><Eye size={13}/>{order.po_number} · {t.preview}</button>
