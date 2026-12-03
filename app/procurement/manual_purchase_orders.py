@@ -16,6 +16,7 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import CompanyMembership, ProcurementSupplier
 from app.procurement.quotations import require_company_access
+from app.procurement.po_numbering import generate_purchase_order_number
 from app.security import get_current_user
 
 
@@ -375,9 +376,7 @@ def create_manual_purchase_order(
         )
 
     order_id = new_id()
-    po_number = (
-        f"MPO-{datetime.now(timezone.utc):%Y%m%d}-{order_id[:8].upper()}"
-    )
+    po_number = generate_purchase_order_number(db, company_id)
 
     order = ManualPurchaseOrder(
         id=order_id,
