@@ -325,6 +325,8 @@ def create_rfq(
         if payload.workflow_mode == "ai_assisted":
             try:
                 team = start_agent_team(
+                    company_id=company_id,
+                    purchase_request_id=purchase_request.id,
                     rfq_id=rfq.id,
                     request_number=purchase_request.request_number,
                     items=[item.item_description for item in request_items],

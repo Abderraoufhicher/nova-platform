@@ -2,6 +2,7 @@
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth_router import router as auth_router
@@ -23,7 +24,8 @@ from app.procurement.accounts_models import AccountsInvoice  # noqa: F401
 
 from app.config import settings
 from app.db import Base, engine, get_db
-from app.models import Order, Product, Store, User
+from app.models import AgentEvent, Order, Product, Store, User
+from app.procurement.models import CompanyMembership
 from app.order_service import (
     OrderServiceError,
     create_order_transaction,
@@ -37,6 +39,8 @@ from app.schemas import (
     ProductOut,
     StoreCreate,
     StoreOut,
+    AgentEventCreate,
+    AgentEventOut,
 )
 from app.security import get_current_user, require_roles
 
@@ -395,3 +399,84 @@ def admin_approve_store(
     db.refresh(store)
 
     return store
+
+
+# =========================================================
+# PROCUREMENT AGENT EVENT INGESTION
+# =========================================================
+
+@app.post(
+    "/agents/events",
+    response_model=AgentEventOut,
+    status_code=201,
+    tags=["Procurement Agents"],
+)
+def ingest_agent_event(
+    payload: AgentEventCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Persist an idempotent agent event, scoped to a company the JWT user belongs to."""
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.company_id == payload.company_id,
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership is None or membership.role not in (
+        "company_admin", "procurement_manager", "procurement_user"
+    ):
+        raise HTTPException(status_code=403, detail="Active procurement company membership is required")
+
+    existing = db.scalar(
+        select(AgentEvent).where(
+            AgentEvent.company_id == payload.company_id,
+            AgentEvent.event_key == payload.event_key,
+        )
+    )
+    if existing is not None:
+        same_event = (
+            existing.event_type == payload.event_type
+            and existing.request_id == payload.request_id
+            and existing.rfq_id == payload.rfq_id
+            and existing.source_agent == payload.source_agent
+            and existing.payload == payload.payload
+        )
+        if not same_event:
+            raise HTTPException(status_code=409, detail="Event key was already used for a different event")
+        return existing
+
+    event = AgentEvent(
+        company_id=payload.company_id,
+        event_key=payload.event_key,
+        event_type=payload.event_type,
+        request_id=payload.request_id,
+        rfq_id=payload.rfq_id,
+        source_agent=payload.source_agent,
+        payload=payload.payload,
+    )
+    db.add(event)
+    try:
+        db.commit()
+        db.refresh(event)
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(
+            select(AgentEvent).where(
+                AgentEvent.company_id == payload.company_id,
+                AgentEvent.event_key == payload.event_key,
+            )
+        )
+        if existing is None:
+            raise
+        if (
+            existing.event_type != payload.event_type
+            or existing.request_id != payload.request_id
+            or existing.rfq_id != payload.rfq_id
+            or existing.source_agent != payload.source_agent
+            or existing.payload != payload.payload
+        ):
+            raise HTTPException(status_code=409, detail="Event key was already used for a different event")
+        return existing
+    return event
