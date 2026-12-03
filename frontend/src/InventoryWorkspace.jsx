@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
@@ -11,6 +12,8 @@ import {
   Package,
   ArrowLeftRight,
   ClipboardCheck,
+  Eye,
+  X,
 } from "lucide-react";
 
 import {
@@ -50,7 +53,7 @@ const words = {
     specification: "المواصفات",
     category: "الفئة",
     unit: "الوحدة",
-    minimum: "الحد الأدنى للمخزون",
+    minimum: "الحد الأدنى",
     warehouse: "المستودع",
     allWarehouses: "جميع المستودعات",
     quantity: "الكمية",
@@ -95,6 +98,19 @@ const words = {
     receiptHelp: "يمكن تسجيل استلام جزئي. لا يمكن تجاوز الكمية المتبقية في أمر الشراء.",
     selectItem: "اختر الصنف",
     selectWarehouse: "اختر مستودعاً",
+    preview: "معاينة",
+    details: "التفاصيل",
+    close: "إغلاق",
+    record: "السجل",
+    status: "الحالة",
+    resultCount: "عدد السجلات",
+    itemDetails: "تفاصيل الصنف",
+    warehouseDetails: "تفاصيل المستودع",
+    balanceDetails: "تفاصيل الرصيد",
+    movementDetails: "تفاصيل الحركة",
+    reference: "المرجع",
+    date: "التاريخ",
+    unknown: "غير محدد",
   },
 
   fr: {
@@ -163,6 +179,19 @@ const words = {
     receiptHelp: "La réception partielle est autorisée, sans dépasser le reste du bon.",
     selectItem: "Choisir un article",
     selectWarehouse: "Choisir un entrepôt",
+    preview: "Aperçu",
+    details: "Détails",
+    close: "Fermer",
+    record: "Enregistrement",
+    status: "Statut",
+    resultCount: "Nombre d'enregistrements",
+    itemDetails: "Détails de l'article",
+    warehouseDetails: "Détails de l'entrepôt",
+    balanceDetails: "Détails du stock",
+    movementDetails: "Détails du mouvement",
+    reference: "Référence",
+    date: "Date",
+    unknown: "Non défini",
   },
 
   en: {
@@ -231,6 +260,19 @@ const words = {
     receiptHelp: "Partial receipts are supported. The remaining PO quantity cannot be exceeded.",
     selectItem: "Select item",
     selectWarehouse: "Choose warehouse",
+    preview: "Preview",
+    details: "Details",
+    close: "Close",
+    record: "Record",
+    status: "Status",
+    resultCount: "Records",
+    itemDetails: "Item details",
+    warehouseDetails: "Warehouse details",
+    balanceDetails: "Balance details",
+    movementDetails: "Movement details",
+    reference: "Reference",
+    date: "Date",
+    unknown: "Not specified",
   },
 };
 
@@ -252,89 +294,305 @@ const emptyItem = {
 };
 
 const css = `
-.nova-inventory { color: var(--text-primary, inherit); }
+.nova-inventory {
+  color: var(--text-primary, inherit);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .nova-inventory * { box-sizing: border-box; }
 .nova-inventory .inv-panel {
   border: 1px solid var(--border-color, rgba(130,130,150,.2));
-  background: var(--card-bg, rgba(120,120,140,.05));
-  border-radius: 17px;
-  padding: 20px;
-  margin-bottom: 17px;
+  background: var(--card-bg, rgba(120,120,140,.04));
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
 }
 .nova-inventory .inv-head {
-  display:flex; align-items:center; justify-content:space-between;
-  gap:12px; flex-wrap:wrap; margin-bottom:18px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
 }
-.nova-inventory h2 { font-size:19px; margin:0 0 7px; }
-.nova-inventory p { line-height:1.7; opacity:.75; margin:0; }
+.nova-inventory h2 {
+  font-size:15px;
+  font-weight:700;
+  margin:0 0 4px;
+}
+.nova-inventory p {
+  line-height:1.55;
+  opacity:.75;
+  margin:0;
+  font-size:12px;
+}
 .nova-inventory .inv-tabs {
-  display:flex; flex-wrap:wrap; gap:8px; padding:7px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  padding:6px;
   border:1px solid var(--border-color, rgba(130,130,150,.2));
-  border-radius:14px; margin:18px 0;
+  border-radius:11px;
+  margin:12px 0;
   background:var(--card-bg, rgba(120,120,140,.04));
 }
-.nova-inventory button, .nova-inventory input,
-.nova-inventory select, .nova-inventory textarea { font:inherit; }
-.nova-inventory .inv-tab, .nova-inventory .inv-btn {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+.nova-inventory button,
+.nova-inventory input,
+.nova-inventory select,
+.nova-inventory textarea { font:inherit; }
+.nova-inventory .inv-tab,
+.nova-inventory .inv-btn {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
   border:1px solid var(--border-color, rgba(130,130,150,.25));
-  border-radius:10px; padding:10px 14px; cursor:pointer;
-  background:var(--card-bg, rgba(120,120,140,.08)); color:inherit;
+  border-radius:8px;
+  padding:7px 10px;
+  cursor:pointer;
+  background:var(--card-bg, rgba(120,120,140,.08));
+  color:inherit;
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
 }
-.nova-inventory .inv-tab.active, .nova-inventory .inv-primary {
-  background:#6752d5; color:white; border-color:#6752d5;
+.nova-inventory .inv-tab.active,
+.nova-inventory .inv-primary {
+  background:#6752d5;
+  color:white;
+  border-color:#6752d5;
 }
-.nova-inventory button:disabled { opacity:.55; cursor:not-allowed; }
+.nova-inventory button:disabled {
+  opacity:.55;
+  cursor:not-allowed;
+}
 .nova-inventory .inv-form {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
 }
-.nova-inventory .inv-field { display:flex; flex-direction:column; gap:7px; min-width:0; }
+.nova-inventory .inv-field {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
 .nova-inventory .inv-field.full { grid-column:1/-1; }
-.nova-inventory label { font-size:13px; font-weight:700; }
-.nova-inventory input, .nova-inventory select, .nova-inventory textarea {
-  width:100%; min-height:43px; padding:9px 11px;
+.nova-inventory label {
+  font-size:11px;
+  font-weight:700;
+}
+.nova-inventory input,
+.nova-inventory select,
+.nova-inventory textarea {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
   border:1px solid var(--border-color, rgba(130,130,150,.3));
-  border-radius:9px; background:var(--input-bg, transparent); color:inherit;
+  border-radius:7px;
+  background:var(--input-bg, transparent);
+  color:inherit;
+  font-size:11px;
 }
-.nova-inventory textarea { min-height:75px; resize:vertical; }
-.nova-inventory .inv-actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:15px; }
+.nova-inventory textarea {
+  min-height:65px;
+  resize:vertical;
+}
+.nova-inventory .inv-actions {
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
 .nova-inventory .inv-table-wrap { overflow-x:auto; }
-.nova-inventory table { width:100%; border-collapse:collapse; min-width:600px; }
-.nova-inventory th, .nova-inventory td {
-  padding:12px 10px; text-align:start;
-  border-bottom:1px solid var(--border-color, rgba(130,130,150,.15));
-  font-size:13px; vertical-align:middle;
+.nova-inventory table {
+  width:100%;
+  border-collapse:collapse;
+  min-width:540px;
 }
-.nova-inventory th { opacity:.7; font-weight:700; }
+.nova-inventory th,
+.nova-inventory td {
+  padding:8px 9px;
+  text-align:start;
+  border-bottom:1px solid var(--border-color, rgba(130,130,150,.15));
+  font-size:11px;
+  vertical-align:middle;
+}
+.nova-inventory th {
+  opacity:.7;
+  font-weight:700;
+  white-space:nowrap;
+}
+.nova-inventory td { max-width:230px; }
 .nova-inventory .inv-stats {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:17px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin-bottom:12px;
 }
 .nova-inventory .inv-stat {
-  padding:17px; border:1px solid var(--border-color, rgba(130,130,150,.2));
-  border-radius:14px; background:var(--card-bg, rgba(120,120,140,.05));
+  padding:12px;
+  border:1px solid var(--border-color, rgba(130,130,150,.2));
+  border-radius:10px;
+  background:var(--card-bg, rgba(120,120,140,.05));
+  font-size:11px;
 }
-.nova-inventory .inv-stat strong { display:block; font-size:25px; margin-top:7px; }
-.nova-inventory .inv-muted { opacity:.65; font-size:12px; }
+.nova-inventory .inv-stat strong {
+  display:block;
+  font-size:19px;
+  margin-top:5px;
+}
+.nova-inventory .inv-muted {
+  opacity:.65;
+  font-size:10px;
+}
 .nova-inventory .inv-alert {
-  padding:12px 14px; border-radius:10px; margin:12px 0;
-  background:rgba(220,65,65,.1); color:#df7373; font-size:13px;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:9px 11px;
+  border-radius:8px;
+  margin:9px 0;
+  background:rgba(220,65,65,.1);
+  color:#df7373;
+  font-size:11px;
 }
 .nova-inventory .inv-success {
-  background:rgba(35,165,110,.1); color:#32ad7b;
+  background:rgba(35,165,110,.1);
+  color:#32ad7b;
 }
-.nova-inventory .inv-low { color:#e19a38; font-weight:700; }
-.nova-inventory .inv-ok { color:#2cad83; font-weight:700; }
-.nova-inventory .inv-empty { text-align:center; padding:24px 10px; opacity:.7; }
+.nova-inventory .inv-low {
+  color:#e19a38;
+  font-weight:700;
+}
+.nova-inventory .inv-ok {
+  color:#2cad83;
+  font-weight:700;
+}
+.nova-inventory .inv-empty {
+  text-align:center;
+  padding:22px 10px;
+  opacity:.7;
+  font-size:12px;
+}
 .nova-inventory .inv-line {
   border:1px solid var(--border-color, rgba(130,130,150,.2));
-  border-radius:12px; padding:13px; margin:12px 0;
+  border-radius:9px;
+  padding:11px;
+  margin:10px 0;
+}
+.nova-inventory .inv-line > strong {
+  display:block;
+  font-size:12px;
+  margin-bottom:5px;
+}
+.nova-inventory .inv-preview-btn {
+  padding:5px 8px;
+  min-height:27px;
+}
+.nova-inventory .inv-modal-backdrop {
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  background:rgba(10,12,20,.68);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+}
+.nova-inventory .inv-modal {
+  width:min(680px,100%);
+  max-height:88vh;
+  overflow:auto;
+  background:var(--card-bg, #171923);
+  color:var(--text-primary, inherit);
+  border:1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius:13px;
+  box-shadow:0 18px 60px rgba(0,0,0,.3);
+}
+.nova-inventory .inv-modal-head {
+  position:sticky;
+  top:0;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:13px 15px;
+  border-bottom:1px solid var(--border-color, rgba(140,140,160,.2));
+  background:var(--card-bg, #171923);
+}
+.nova-inventory .inv-modal-head h3 {
+  margin:0;
+  font-size:14px;
+}
+.nova-inventory .inv-modal-close {
+  width:29px;
+  height:29px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius:7px;
+  background:transparent;
+  color:inherit;
+  cursor:pointer;
+}
+.nova-inventory .inv-modal-body { padding:14px; }
+.nova-inventory .inv-preview-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+}
+.nova-inventory .inv-preview-field {
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--border-color, rgba(140,140,160,.16));
+  border-radius:8px;
+  background:rgba(130,130,150,.035);
+}
+.nova-inventory .inv-preview-field.full { grid-column:1/-1; }
+.nova-inventory .inv-preview-label {
+  display:block;
+  margin-bottom:4px;
+  font-size:10px;
+  opacity:.65;
+}
+.nova-inventory .inv-preview-value {
+  display:block;
+  font-size:12px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}
+.nova-inventory .inv-modal-footer {
+  display:flex;
+  justify-content:flex-end;
+  padding:0 14px 14px;
 }
 @media(max-width:700px) {
-  .nova-inventory .inv-form, .nova-inventory .inv-stats { grid-template-columns:1fr; }
-  .nova-inventory .inv-panel { padding:15px; }
-  .nova-inventory .inv-tab { flex:1 1 45%; }
+  .nova-inventory .inv-form,
+  .nova-inventory .inv-stats,
+  .nova-inventory .inv-preview-grid {
+    grid-template-columns:1fr;
+  }
+  .nova-inventory .inv-panel { padding:11px; }
+  .nova-inventory .inv-tab { flex:1 1 42%; }
+  .nova-inventory .inv-preview-field.full { grid-column:auto; }
 }
 `;
+
+function displayValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) {
+    return value.map((entry) => displayValue(entry)).join(", ");
+  }
+  if (typeof value === "object") {
+    return JSON.stringify(value, null, 2);
+  }
+  return String(value);
+}
 
 export default function InventoryWorkspace({ company, language = "ar" }) {
   const t = words[language] || words.ar;
@@ -348,7 +606,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [orders, setOrders] = useState([]);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [selectedOrder, setSelectedOrder] = useState("");
-    const [receiptWarehouse, setReceiptWarehouse] = useState("");
+  const [receiptWarehouse, setReceiptWarehouse] = useState("");
   const [receiptNumber, setReceiptNumber] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const [receiptNotes, setReceiptNotes] = useState("");
@@ -363,6 +621,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [previewRecord, setPreviewRecord] = useState(null);
 
   const issuedOrders = useMemo(
     () => orders.filter((order) => order.status === "issued"),
@@ -378,14 +637,19 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     setError("");
 
     try {
-      const [warehouseData, itemData, balanceData, movementData, orderData] =
-        await Promise.all([
-          getWarehouses(company.id),
-          getInventoryItems(company.id),
-          getInventoryBalances(company.id, warehouseFilter),
-          getInventoryMovements(company.id, warehouseFilter),
-          getPurchaseOrders(company.id),
-        ]);
+      const [
+        warehouseData,
+        itemData,
+        balanceData,
+        movementData,
+        orderData,
+      ] = await Promise.all([
+        getWarehouses(company.id),
+        getInventoryItems(company.id),
+        getInventoryBalances(company.id, warehouseFilter),
+        getInventoryMovements(company.id, warehouseFilter),
+        getPurchaseOrders(company.id),
+      ]);
 
       setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
       setItems(Array.isArray(itemData) ? itemData : []);
@@ -477,10 +741,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
   useEffect(() => {
     setReceiptProgress({});
-
-    if (selectedOrder) {
-      loadReceiptProgress(selectedOrder);
-    }
+    if (selectedOrder) loadReceiptProgress(selectedOrder);
   }, [company.id, selectedOrder]);
 
   async function handleCreateWarehouse(event) {
@@ -613,6 +874,82 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
   }
 
+  function openPreview(title, fields) {
+    setPreviewRecord({ title, fields });
+  }
+
+  function renderPreview() {
+    if (!previewRecord) return null;
+
+    return (
+      <div
+        className="inv-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            setPreviewRecord(null);
+          }
+        }}
+      >
+        <div
+          className="inv-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewRecord.title}
+          dir={rtl ? "rtl" : "ltr"}
+        >
+          <div className="inv-modal-head">
+            <h3>{previewRecord.title}</h3>
+            <button
+              type="button"
+              className="inv-modal-close"
+              onClick={() => setPreviewRecord(null)}
+              aria-label={t.close}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="inv-modal-body">
+            <div className="inv-preview-grid">
+              {previewRecord.fields.map((field, index) => (
+                <div
+                  className={`inv-preview-field ${field.full ? "full" : ""}`}
+                  key={`${field.label}-${index}`}
+                >
+                  <span className="inv-preview-label">{field.label}</span>
+                  <span className="inv-preview-value">
+                    {displayValue(field.value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="inv-modal-footer">
+            <button
+              type="button"
+              className="inv-btn"
+              onClick={() => setPreviewRecord(null)}
+            >
+              {t.close}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const previewButton = (onClick) => (
+    <button
+      type="button"
+      className="inv-btn inv-preview-btn"
+      onClick={onClick}
+    >
+      <Eye size={13} />
+      {t.preview}
+    </button>
+  );
+
   return (
     <>
       <style>{css}</style>
@@ -624,20 +961,27 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             <p>{t.subtitle}</p>
           </div>
 
-          <button className="inv-btn" onClick={loadData} disabled={loading}>
-            <RefreshCw size={16} /> {t.refresh}
+          <button
+            className="inv-btn"
+            onClick={loadData}
+            disabled={loading}
+          >
+            <RefreshCw size={14} />
+            {t.refresh}
           </button>
         </header>
 
         {error && (
           <div className="inv-alert">
-            <AlertCircle size={16} /> {error}
+            <AlertCircle size={14} />
+            {error}
           </div>
         )}
 
         {notice && (
           <div className="inv-alert inv-success">
-            <CheckCircle2 size={16} /> {notice}
+            <CheckCircle2 size={14} />
+            {notice}
           </div>
         )}
 
@@ -646,49 +990,56 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             className={`inv-tab ${section === "overview" ? "active" : ""}`}
             onClick={() => setSection("overview")}
           >
-            <Boxes size={16} /> {t.overview}
+            <Boxes size={14} />
+            {t.overview}
           </button>
 
           <button
             className={`inv-tab ${section === "warehouses" ? "active" : ""}`}
             onClick={() => setSection("warehouses")}
           >
-            <Warehouse size={16} /> {t.warehouses}
+            <Warehouse size={14} />
+            {t.warehouses}
           </button>
 
           <button
             className={`inv-tab ${section === "items" ? "active" : ""}`}
             onClick={() => setSection("items")}
           >
-            <Package size={16} /> {t.items}
+            <Package size={14} />
+            {t.items}
           </button>
 
           <button
             className={`inv-tab ${section === "receiving" ? "active" : ""}`}
             onClick={() => setSection("receiving")}
           >
-            <ArrowDownToLine size={16} /> {t.receiving}
+            <ArrowDownToLine size={14} />
+            {t.receiving}
           </button>
 
           <button
             className={`inv-tab ${section === "movements" ? "active" : ""}`}
             onClick={() => setSection("movements")}
           >
-            <History size={16} /> {t.movements}
+            <History size={14} />
+            {t.movements}
           </button>
 
           <button
             className={`inv-tab ${section === "operations" ? "active" : ""}`}
             onClick={() => setSection("operations")}
           >
-            <ArrowLeftRight size={16} /> {t.operations}
+            <ArrowLeftRight size={14} />
+            {t.operations}
           </button>
 
           <button
             className={`inv-tab ${section === "adjustments" ? "active" : ""}`}
             onClick={() => setSection("adjustments")}
           >
-            <ClipboardCheck size={16} /> {t.adjustments}
+            <ClipboardCheck size={14} />
+            {t.adjustments}
           </button>
         </nav>
 
@@ -727,7 +1078,6 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                       onChange={(e) => setWarehouseFilter(e.target.value)}
                     >
                       <option value="">{t.allWarehouses}</option>
-
                       {warehouses.map((warehouse) => (
                         <option key={warehouse.id} value={warehouse.id}>
                           {warehouse.name}
@@ -743,32 +1093,40 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                       <table>
                         <thead>
                           <tr>
-                            <th>{t.sku}</th>
-                            <th>{t.itemName}</th>
+                            <th>{t.record}</th>
                             <th>{t.warehouse}</th>
                             <th>{t.available}</th>
-                            <th>{t.minimum}</th>
                             <th>{t.stockStatus}</th>
+                            <th>{t.preview}</th>
                           </tr>
                         </thead>
-
                         <tbody>
                           {balances.map((row) => (
                             <tr key={`${row.warehouse_id}-${row.item_id}`}>
-                              <td>{row.sku}</td>
-                              <td>{row.item_name}</td>
-                              <td>{row.warehouse_name}</td>
-                              <td>{Number(row.quantity).toLocaleString()}</td>
                               <td>
-                                {Number(row.minimum_stock).toLocaleString()}{" "}
-                                {row.unit}
+                                <strong>{row.sku}</strong>
+                                <div className="inv-muted">{row.item_name}</div>
                               </td>
-                              <td
-                                className={
-                                  row.below_minimum ? "inv-low" : "inv-ok"
-                                }
-                              >
+                              <td>{row.warehouse_name}</td>
+                              <td>
+                                {Number(row.quantity).toLocaleString()} {row.unit}
+                              </td>
+                              <td className={row.below_minimum ? "inv-low" : "inv-ok"}>
                                 {row.below_minimum ? t.below : t.normal}
+                              </td>
+                              <td>
+                                {previewButton(() =>
+                                  openPreview(t.balanceDetails, [
+                                    { label: t.sku, value: row.sku },
+                                    { label: t.itemName, value: row.item_name },
+                                    { label: t.warehouse, value: row.warehouse_name },
+                                    { label: t.available, value: `${Number(row.quantity).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.minimum, value: `${Number(row.minimum_stock).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.stockStatus, value: row.below_minimum ? t.below : t.normal },
+                                    { label: t.reference, value: row.item_id },
+                                    { label: t.reference + " — " + t.warehouse, value: row.warehouse_id },
+                                  ])
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -783,13 +1141,19 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {section === "warehouses" && (
               <div className="inv-panel">
                 <div className="inv-head">
-                  <h2>{t.warehouses}</h2>
+                  <div>
+                    <h2>{t.warehouses}</h2>
+                    <span className="inv-muted">
+                      {warehouses.length} · {t.resultCount}
+                    </span>
+                  </div>
 
                   <button
                     className="inv-btn inv-primary"
-                    onClick={() => setShowWarehouseForm((v) => !v)}
+                    onClick={() => setShowWarehouseForm((value) => !value)}
                   >
-                    <Plus size={16} /> {t.addWarehouse}
+                    <Plus size={14} />
+                    {t.addWarehouse}
                   </button>
                 </div>
 
@@ -855,13 +1219,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     </div>
 
                     <div className="inv-actions">
-                      <button
-                        className="inv-btn inv-primary"
-                        disabled={saving}
-                      >
+                      <button className="inv-btn inv-primary" disabled={saving}>
                         {saving ? t.saving : t.save}
                       </button>
-
                       <button
                         type="button"
                         className="inv-btn"
@@ -880,18 +1240,31 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <table>
                       <thead>
                         <tr>
-                          <th>{t.warehouseCode}</th>
-                          <th>{t.warehouseName}</th>
+                          <th>{t.record}</th>
                           <th>{t.location}</th>
+                          <th>{t.preview}</th>
                         </tr>
                       </thead>
-
                       <tbody>
-                        {warehouses.map((w) => (
-                          <tr key={w.id}>
-                            <td>{w.warehouse_code}</td>
-                            <td>{w.name}</td>
-                            <td>{w.location || "—"}</td>
+                        {warehouses.map((warehouse) => (
+                          <tr key={warehouse.id}>
+                            <td>
+                              <strong>{warehouse.name}</strong>
+                              <div className="inv-muted">{warehouse.warehouse_code}</div>
+                            </td>
+                            <td>{warehouse.location || "—"}</td>
+                            <td>
+                              {previewButton(() =>
+                                openPreview(t.warehouseDetails, [
+                                  { label: t.warehouseCode, value: warehouse.warehouse_code },
+                                  { label: t.warehouseName, value: warehouse.name },
+                                  { label: t.location, value: warehouse.location },
+                                  { label: t.description, value: warehouse.description, full: true },
+                                  { label: t.reference, value: warehouse.id },
+                                  { label: t.date, value: warehouse.created_at ? new Date(warehouse.created_at).toLocaleString() : "—" },
+                                ])
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -904,13 +1277,19 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {section === "items" && (
               <div className="inv-panel">
                 <div className="inv-head">
-                  <h2>{t.items}</h2>
+                  <div>
+                    <h2>{t.items}</h2>
+                    <span className="inv-muted">
+                      {items.length} · {t.resultCount}
+                    </span>
+                  </div>
 
                   <button
                     className="inv-btn inv-primary"
-                    onClick={() => setShowItemForm((v) => !v)}
+                    onClick={() => setShowItemForm((value) => !value)}
                   >
-                    <Plus size={16} /> {t.addItem}
+                    <Plus size={14} />
+                    {t.addItem}
                   </button>
                 </div>
 
@@ -924,10 +1303,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           maxLength={80}
                           value={itemForm.sku}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              sku: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, sku: e.target.value })
                           }
                         />
                       </div>
@@ -940,10 +1316,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           maxLength={250}
                           value={itemForm.name}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              name: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, name: e.target.value })
                           }
                         />
                       </div>
@@ -953,10 +1326,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         <input
                           value={itemForm.category}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              category: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, category: e.target.value })
                           }
                         />
                       </div>
@@ -969,10 +1339,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           placeholder="pcs, kg, m, ton..."
                           value={itemForm.unit}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              unit: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, unit: e.target.value })
                           }
                         />
                       </div>
@@ -985,10 +1352,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           step="0.0001"
                           value={itemForm.minimum_stock}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              minimum_stock: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, minimum_stock: e.target.value })
                           }
                         />
                       </div>
@@ -998,10 +1362,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         <input
                           value={itemForm.specification}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              specification: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, specification: e.target.value })
                           }
                         />
                       </div>
@@ -1011,23 +1372,16 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         <textarea
                           value={itemForm.description}
                           onChange={(e) =>
-                            setItemForm({
-                              ...itemForm,
-                              description: e.target.value,
-                            })
+                            setItemForm({ ...itemForm, description: e.target.value })
                           }
                         />
                       </div>
                     </div>
 
                     <div className="inv-actions">
-                      <button
-                        className="inv-btn inv-primary"
-                        disabled={saving}
-                      >
+                      <button className="inv-btn inv-primary" disabled={saving}>
                         {saving ? t.saving : t.save}
                       </button>
-
                       <button
                         type="button"
                         className="inv-btn"
@@ -1046,23 +1400,35 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <table>
                       <thead>
                         <tr>
-                          <th>{t.sku}</th>
-                          <th>{t.itemName}</th>
+                          <th>{t.record}</th>
                           <th>{t.category}</th>
                           <th>{t.unit}</th>
-                          <th>{t.minimum}</th>
+                          <th>{t.preview}</th>
                         </tr>
                       </thead>
-
                       <tbody>
                         {items.map((item) => (
                           <tr key={item.id}>
-                            <td>{item.sku}</td>
-                            <td>{item.name}</td>
+                            <td>
+                              <strong>{item.name}</strong>
+                              <div className="inv-muted">{item.sku}</div>
+                            </td>
                             <td>{item.category || "—"}</td>
                             <td>{item.unit}</td>
                             <td>
-                              {Number(item.minimum_stock).toLocaleString()}
+                              {previewButton(() =>
+                                openPreview(t.itemDetails, [
+                                  { label: t.sku, value: item.sku },
+                                  { label: t.itemName, value: item.name },
+                                  { label: t.category, value: item.category },
+                                  { label: t.unit, value: item.unit },
+                                  { label: t.minimum, value: item.minimum_stock },
+                                  { label: t.specification, value: item.specification, full: true },
+                                  { label: t.description, value: item.description, full: true },
+                                  { label: t.reference, value: item.id },
+                                  { label: t.date, value: item.created_at ? new Date(item.created_at).toLocaleString() : "—" },
+                                ])
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -1072,7 +1438,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 )}
               </div>
             )}
-                        {section === "receiving" && (
+
+            {section === "receiving" && (
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.receipt}</h2>
@@ -1086,7 +1453,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                   <form onSubmit={handleReceipt}>
                     <p>{t.receiptHelp}</p>
 
-                    <div className="inv-form" style={{ marginTop: 14 }}>
+                    <div className="inv-form" style={{ marginTop: 12 }}>
                       <div className="inv-field">
                         <label>{t.purchaseOrder}</label>
                         <select
@@ -1094,7 +1461,6 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           onChange={(e) => setSelectedOrder(e.target.value)}
                         >
                           <option value="">{t.selectOrder}</option>
-
                           {issuedOrders.map((order) => (
                             <option key={order.id} value={order.id}>
                               {order.po_number} — {order.supplier_name_snapshot}
@@ -1110,10 +1476,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           onChange={(e) => setReceiptWarehouse(e.target.value)}
                         >
                           <option value="">{t.selectWarehouse}</option>
-
-                          {warehouses.map((w) => (
-                            <option key={w.id} value={w.id}>
-                              {w.name}
+                          {warehouses.map((warehouse) => (
+                            <option key={warehouse.id} value={warehouse.id}>
+                              {warehouse.name}
                             </option>
                           ))}
                         </select>
@@ -1147,25 +1512,21 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                     {currentOrder?.items?.map((line) => {
                       const state = receiptLines[line.id] || {};
-
                       const progress = receiptProgress[String(line.id)];
 
                       const orderedQuantity = Number(
                         progress?.ordered_quantity ?? line.quantity ?? 0
                       );
-
                       const receivedQuantity = Number(
                         progress?.received_quantity ?? 0
                       );
-
                       const remainingQuantity = Math.max(
                         0,
                         Number(
                           progress?.remaining_quantity ??
-                            orderedQuantity - receivedQuantity
+                          orderedQuantity - receivedQuantity
                         )
                       );
-
                       const isFullyReceived = remainingQuantity <= 0;
 
                       return (
@@ -1173,44 +1534,30 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <strong>{line.item_description}</strong>
 
                           <p>
-                            {t.ordered}:{" "}
-                            {orderedQuantity.toLocaleString()} {line.unit}
+                            {t.ordered}: {orderedQuantity.toLocaleString()} {line.unit}
                           </p>
-
                           <p>
-                            {t.receivedPreviously}:{" "}
-                            {receivedQuantity.toLocaleString()} {line.unit}
+                            {t.receivedPreviously}: {receivedQuantity.toLocaleString()} {line.unit}
                           </p>
-
                           <p>
-                            {t.remaining}:{" "}
-                            {remainingQuantity.toLocaleString()} {line.unit}
+                            {t.remaining}: {remainingQuantity.toLocaleString()} {line.unit}
                           </p>
 
                           {isFullyReceived && (
                             <p className="inv-ok">{t.fullyReceived}</p>
                           )}
 
-                          <div
-                            className="inv-form"
-                            style={{ marginTop: 10 }}
-                          >
+                          <div className="inv-form" style={{ marginTop: 9 }}>
                             <div className="inv-field">
                               <label>{t.inventoryItem}</label>
-
                               <select
                                 value={state.item_id || ""}
                                 disabled={isFullyReceived}
                                 onChange={(e) =>
-                                  updateReceiptLine(
-                                    line.id,
-                                    "item_id",
-                                    e.target.value
-                                  )
+                                  updateReceiptLine(line.id, "item_id", e.target.value)
                                 }
                               >
                                 <option value="">{t.selectItem}</option>
-
                                 {items
                                   .filter(
                                     (item) =>
@@ -1227,7 +1574,6 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                             <div className="inv-field">
                               <label>{t.receiveNow}</label>
-
                               <input
                                 type="number"
                                 min="0"
@@ -1243,11 +1589,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                   const entered = e.target.value;
 
                                   if (entered === "") {
-                                    updateReceiptLine(
-                                      line.id,
-                                      "quantity",
-                                      ""
-                                    );
+                                    updateReceiptLine(line.id, "quantity", "");
                                     return;
                                   }
 
@@ -1258,11 +1600,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     numericValue >= 0 &&
                                     numericValue <= remainingQuantity
                                   ) {
-                                    updateReceiptLine(
-                                      line.id,
-                                      "quantity",
-                                      entered
-                                    );
+                                    updateReceiptLine(line.id, "quantity", entered);
                                   }
                                 }}
                               />
@@ -1270,15 +1608,10 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                             <div className="inv-field full">
                               <label>{t.notes}</label>
-
                               <input
                                 value={state.notes || ""}
                                 onChange={(e) =>
-                                  updateReceiptLine(
-                                    line.id,
-                                    "notes",
-                                    e.target.value
-                                  )
+                                  updateReceiptLine(line.id, "notes", e.target.value)
                                 }
                               />
                             </div>
@@ -1331,17 +1664,21 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {section === "movements" && (
               <div className="inv-panel">
                 <div className="inv-head">
-                  <h2>{t.movements}</h2>
+                  <div>
+                    <h2>{t.movements}</h2>
+                    <span className="inv-muted">
+                      {movements.length} · {t.resultCount}
+                    </span>
+                  </div>
 
                   <select
                     value={warehouseFilter}
                     onChange={(e) => setWarehouseFilter(e.target.value)}
                   >
                     <option value="">{t.allWarehouses}</option>
-
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
+                    {warehouses.map((warehouse) => (
+                      <option key={warehouse.id} value={warehouse.id}>
+                        {warehouse.name}
                       </option>
                     ))}
                   </select>
@@ -1354,32 +1691,47 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     <table>
                       <thead>
                         <tr>
-                          <th>{t.itemName}</th>
+                          <th>{t.record}</th>
                           <th>{t.warehouse}</th>
                           <th>{t.movementType}</th>
                           <th>{t.movementQuantity}</th>
-                          <th>{t.movementDate}</th>
+                          <th>{t.preview}</th>
                         </tr>
                       </thead>
-
                       <tbody>
-                        {movements.map((m) => {
-                          const item = items.find((x) => x.id === m.item_id);
-
+                        {movements.map((movement) => {
+                          const item = items.find(
+                            (entry) => entry.id === movement.item_id
+                          );
                           const warehouse = warehouses.find(
-                            (x) => x.id === m.warehouse_id
+                            (entry) => entry.id === movement.warehouse_id
                           );
 
                           return (
-                            <tr key={m.id}>
-                              <td>{item?.name || m.item_id}</td>
-                              <td>{warehouse?.name || m.warehouse_id}</td>
-                              <td>{m.movement_type}</td>
-                              <td>{Number(m.quantity).toLocaleString()}</td>
+                            <tr key={movement.id}>
                               <td>
-                                {m.created_at
-                                  ? new Date(m.created_at).toLocaleString()
-                                  : "—"}
+                                <strong>{item?.name || movement.item_id}</strong>
+                                <div className="inv-muted">
+                                  {movement.movement_type}
+                                </div>
+                              </td>
+                              <td>{warehouse?.name || movement.warehouse_id}</td>
+                              <td>{movement.movement_type}</td>
+                              <td>{Number(movement.quantity).toLocaleString()}</td>
+                              <td>
+                                {previewButton(() =>
+                                  openPreview(t.movementDetails, [
+                                    { label: t.reference, value: movement.id },
+                                    { label: t.itemName, value: item?.name || movement.item_id },
+                                    { label: t.sku, value: item?.sku },
+                                    { label: t.warehouse, value: warehouse?.name || movement.warehouse_id },
+                                    { label: t.movementType, value: movement.movement_type },
+                                    { label: t.movementQuantity, value: movement.quantity },
+                                    { label: t.unit, value: item?.unit },
+                                    { label: t.date, value: movement.created_at ? new Date(movement.created_at).toLocaleString() : "—" },
+                                    { label: t.notes, value: movement.notes, full: true },
+                                  ])
+                                )}
                               </td>
                             </tr>
                           );
@@ -1392,6 +1744,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             )}
           </>
         )}
+
+        {renderPreview()}
       </section>
     </>
   );
