@@ -16,6 +16,8 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const [suppliers, setSuppliers] = useState([]);
   const [supplierSearch, setSupplierSearch] = useState("");
   const [poSearch, setPoSearch] = useState("");
+  const [showSupplierOptions, setShowSupplierOptions] = useState(false);
+  const [showPOOptions, setShowPOOptions] = useState(false);
   const [orders, setOrders] = useState([]);
   const [manualOrders, setManualOrders] = useState([]);
   const [poType, setPoType] = useState("manual");
@@ -50,11 +52,20 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setForm(v => ({...v, currency: company?.currency || "AED"})); }, [company?.id, company?.currency]);
 
-  const normalizedSupplierSearch = supplierSearch.trim().toLocaleLowerCase();
-  const filteredSuppliers = suppliers.filter(s => String(s.name || "").toLocaleLowerCase().includes(normalizedSupplierSearch));
-  const normalizedPOSearch = poSearch.trim().toLocaleLowerCase();
-  const availableOrders = (poType === "manual" ? manualOrders : orders).filter(o => o.status === "issued" && (!form.supplier_id || String(o.supplier_id) === String(form.supplier_id)) && (!normalizedPOSearch || String(o.po_number || "").toLocaleLowerCase().includes(normalizedPOSearch)));
-  const selectedPO = availableOrders.find(o => String(o.id) === String(form.purchase_order_id));
+  const normalizeSearch = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase().trim();
+  const normalizedSupplierSearch = normalizeSearch(supplierSearch);
+  const filteredSuppliers = suppliers.filter(s => {
+    const haystack = normalizeSearch([s.name, s.supplier_code, s.email, s.phone].filter(Boolean).join(" "));
+    return !normalizedSupplierSearch || haystack.includes(normalizedSupplierSearch);
+  });
+  const normalizedPOSearch = normalizeSearch(poSearch);
+  const allOrdersForType = poType === "manual" ? manualOrders : orders;
+  const issuedOrders = allOrdersForType.filter(o => normalizeSearch(o.status) === "issued");
+  const availableOrders = issuedOrders.filter(o =>
+    (!form.supplier_id || String(o.supplier_id) === String(form.supplier_id)) &&
+    (!normalizedPOSearch || normalizeSearch([o.po_number, o.supplier_name_snapshot, o.supplier_name, o.project_name].filter(Boolean).join(" ")).includes(normalizedPOSearch))
+  );
+  const selectedPO = allOrdersForType.find(o => String(o.id) === String(form.purchase_order_id));
   const update = (key, value) => setForm(v => ({...v, [key]:value}));
 
   async function submit(event) {
@@ -127,6 +138,11 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       .nova-accounts-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
       .nova-accounts-field{display:grid;gap:6px;font-size:12px}.nova-accounts-field input,.nova-accounts-field select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface-2,transparent);color:inherit;font:inherit;box-sizing:border-box}
       .nova-accounts-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+      .nova-search-picker{position:relative;display:grid;gap:6px}
+      .nova-search-results{position:relative;z-index:5;display:grid;gap:2px;max-height:220px;overflow:auto;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface,var(--surface-2,#fff));padding:4px}
+      .nova-search-results button{display:block;width:100%;text-align:start;border:0;border-radius:6px;padding:9px;background:transparent}
+      .nova-search-results button:hover,.nova-search-results button:focus{background:var(--surface-2,rgba(120,120,140,.12));outline:none}
+      .nova-search-empty{padding:9px;color:var(--muted,#888);font-size:12px}
       .nova-accounts button{border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;padding:9px 12px;background:var(--surface-2,transparent);color:inherit;font:inherit;font-size:12px;cursor:pointer}
       .nova-accounts button:disabled{opacity:.55;cursor:wait}.nova-accounts .primary{background:var(--accent,#7865dc);color:white;border-color:transparent}
       .nova-accounts-table{width:100%;border-collapse:collapse;font-size:12px}.nova-accounts-table th,.nova-accounts-table td{padding:11px 8px;border-bottom:1px solid var(--border,rgba(130,130,150,.18));text-align:start;vertical-align:top}
@@ -144,9 +160,23 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       <form onSubmit={submit}>
         <div className="nova-accounts-form">
           <label className="nova-accounts-field">{t.invoiceNo}<input value={form.invoice_number} onChange={e=>update("invoice_number",e.target.value)} maxLength={100} required/></label>
-          <label className="nova-accounts-field">{t.supplier}<input type="search" value={supplierSearch} onChange={e=>setSupplierSearch(e.target.value)} placeholder={t.supplierSearch} aria-label={t.supplierSearch}/><select value={form.supplier_id} onChange={e=>{setForm(v=>({...v,supplier_id:e.target.value,purchase_order_id:""}));setSupplierSearch("");setPoSearch("");}} required><option value="">—</option>{filteredSuppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{normalizedSupplierSearch && filteredSuppliers.length===0 && <small style={{color:"var(--muted,#888)"}}>{t.noSuppliers}</small>}</label>
-          <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");setPoSearch("");}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
-          <label className="nova-accounts-field">{t.po}<input type="search" value={poSearch} onChange={e=>setPoSearch(e.target.value)} placeholder={t.poSearch} aria-label={t.poSearch}/><select value={form.purchase_order_id} onChange={e=>{const value=e.target.value;const order=availableOrders.find(o=>String(o.id)===String(value));setForm(v=>({...v,purchase_order_id:value,currency:order?.currency || v.currency}));}} required><option value="">—</option>{availableOrders.map(o=><option key={o.id} value={o.id}>{o.po_number} · {o.supplier_name_snapshot} · {o.total_amount} {o.currency}</option>)}</select>{normalizedPOSearch && availableOrders.length===0 && <small style={{color:"var(--muted,#888)"}}>{t.noPOs}</small>}</label>
+          <label className="nova-accounts-field">{t.supplier}
+            <div className="nova-search-picker">
+              <input type="search" value={supplierSearch} onFocus={()=>setShowSupplierOptions(true)} onChange={e=>{setSupplierSearch(e.target.value);setForm(v=>({...v,supplier_id:"",purchase_order_id:""}));setPoSearch("");setShowSupplierOptions(true);}} placeholder={t.supplierSearch} aria-label={t.supplierSearch} autoComplete="off"/>
+              {showSupplierOptions && <div className="nova-search-results" role="listbox">
+                {filteredSuppliers.length ? filteredSuppliers.map(s=><button type="button" role="option" aria-selected={String(form.supplier_id)===String(s.id)} key={s.id} onClick={()=>{setForm(v=>({...v,supplier_id:String(s.id),purchase_order_id:""}));setSupplierSearch(s.name || "");setPoSearch("");setShowSupplierOptions(false);}}>{s.name}{s.supplier_code ? " · "+s.supplier_code : ""}</button>) : <div className="nova-search-empty">{t.noSuppliers}</div>}
+              </div>}
+            </div>
+          </label>
+          <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");setPoSearch("");setShowPOOptions(false);}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
+          <label className="nova-accounts-field">{t.po}
+            <div className="nova-search-picker">
+              <input type="search" value={poSearch} onFocus={()=>setShowPOOptions(true)} onChange={e=>{setPoSearch(e.target.value);setForm(v=>({...v,purchase_order_id:""}));setShowPOOptions(true);}} placeholder={t.poSearch} aria-label={t.poSearch} autoComplete="off"/>
+              {showPOOptions && <div className="nova-search-results" role="listbox">
+                {availableOrders.length ? availableOrders.map(o=><button type="button" role="option" aria-selected={String(form.purchase_order_id)===String(o.id)} key={o.id} onClick={()=>{setForm(v=>({...v,purchase_order_id:String(o.id),currency:o.currency || v.currency}));setPoSearch(o.po_number || "");setShowPOOptions(false);}}>{o.po_number} · {o.supplier_name_snapshot || o.supplier_name || ""} · {o.total_amount} {o.currency}</button>) : <div className="nova-search-empty">{t.noPOs}</div>}
+              </div>}
+            </div>
+          </label>
           <label className="nova-accounts-field">{t.currency}<input value={form.currency} onChange={e=>update("currency",e.target.value.toUpperCase())} maxLength={3} required/></label>
           <label className="nova-accounts-field">{t.subtotal}<input type="number" min="0.0001" step="0.0001" value={form.subtotal} onChange={e=>update("subtotal",e.target.value)} required/></label>
           <label className="nova-accounts-field">{t.tax}<input type="number" min="0" step="0.0001" value={form.tax_amount} onChange={e=>update("tax_amount",e.target.value)} required/></label>
