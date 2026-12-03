@@ -131,15 +131,22 @@ async def rate_limit_and_paginate(request: Request, call_next):
                 bucket.popleft()
             if len(bucket) >= _REQUEST_LIMIT:
                 reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
+                limit_headers = {
+                    "Retry-After": str(reset),
+                    "X-RateLimit-Limit": str(_REQUEST_LIMIT),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(now + reset)),
+                }
+                origin = request.headers.get("origin")
+                if origin and ("*" in settings.allowed_origins or origin in settings.allowed_origins):
+                    limit_headers["Access-Control-Allow-Origin"] = (
+                        "*" if "*" in settings.allowed_origins else origin
+                    )
+                    limit_headers["Vary"] = "Origin"
                 return JSONResponse(
                     status_code=429,
                     content={"detail": "Rate limit exceeded. Try again shortly."},
-                    headers={
-                        "Retry-After": str(reset),
-                        "X-RateLimit-Limit": str(_REQUEST_LIMIT),
-                        "X-RateLimit-Remaining": "0",
-                        "X-RateLimit-Reset": str(int(now + reset)),
-                    },
+                    headers=limit_headers,
                 )
             bucket.append(now)
             remaining = max(0, _REQUEST_LIMIT - len(bucket))
