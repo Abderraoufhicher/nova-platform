@@ -234,6 +234,7 @@ def create_supplier(
     supplier = ProcurementSupplier(
         company_id=company_id,
         supplier_code=payload.supplier_code,
+        organization_number=payload.organization_number,
         name=payload.name,
         country=payload.country,
         email=payload.email,
