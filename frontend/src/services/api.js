@@ -379,3 +379,32 @@ export async function compareRFQQuotations(
     data
   );
 }
+
+
+// ACCOUNTS
+export async function getAccountsInvoices(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts`);
+}
+
+export async function uploadAccountsInvoice(companyId, data) {
+  const body = new FormData();
+  for (const key of ["invoice_number","supplier_id","currency","subtotal","tax_amount","total_amount","purchase_order_id","purchase_order_type"]) {
+    body.append(key, data[key]);
+  }
+  if (data.invoice_date) body.append("invoice_date", data.invoice_date);
+  body.append("file", data.file);
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts`, { method:"POST", body });
+}
+
+export async function reviewAccountsInvoice(companyId, invoiceId, decision, note = "") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/${decision}`, { note });
+}
+
+export async function getAccountsInvoiceFile(companyId, invoiceId) {
+  const token = getToken();
+  const response = await fetch(`${API_BASE_URL}/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/file`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error(`Unable to retrieve invoice file (HTTP ${response.status})`);
+  return response.blob();
+}
