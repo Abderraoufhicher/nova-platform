@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Save, X } from "lucide-react";
 import { getSuppliers } from "./services/api";
-import { createManualPurchaseOrder } from "./services/manualPurchaseOrders";
+import { createManualPurchaseOrder, updateManualPurchaseOrder } from "./services/manualPurchaseOrders";
 
 const messages = {
   ar: {
     title: "إنشاء أمر شراء يدوي",
+    editTitle: "تعديل أمر الشراء", reason: "سبب التعديل", reasonHint: "اذكر سبب تعديل المسودة",
     supplier: "المورد",
     selectSupplier: "اختر المورد",
     noSuppliers: "لا يوجد موردون نشطون. أضف مورداً أولاً من إدارة المشتريات.",
@@ -47,6 +48,7 @@ const messages = {
   },
   fr: {
     title: "Créer un bon de commande manuel",
+    editTitle: "Modifier le bon de commande", reason: "Motif de modification", reasonHint: "Indiquez le motif de modification",
     supplier: "Fournisseur",
     selectSupplier: "Sélectionner un fournisseur",
     noSuppliers: "Aucun fournisseur actif. Ajoutez d'abord un fournisseur.",
@@ -87,6 +89,7 @@ const messages = {
   },
   en: {
     title: "Create Manual Purchase Order",
+    editTitle: "Edit Purchase Order", reason: "Change reason", reasonHint: "Explain why this draft is being changed",
     supplier: "Supplier",
     selectSupplier: "Select supplier",
     noSuppliers: "No active suppliers. Add a supplier first.",
@@ -154,6 +157,7 @@ export default function ManualPurchaseOrderForm({
   language = "ar",
   onCreated,
   onCancel,
+  initialOrder = null,
 }) {
   const t = messages[language] || messages.ar;
   const rtl = language === "ar";
@@ -173,11 +177,31 @@ export default function ManualPurchaseOrderForm({
   const [items, setItems] = useState([blankItem()]);
   const [taxAmount, setTaxAmount] = useState("0");
   const [discountAmount, setDiscountAmount] = useState("0");
+  const [changeReason, setChangeReason] = useState("");
 
   const [loadingSuppliers, setLoadingSuppliers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!initialOrder) return;
+    setSupplierId(initialOrder.supplier_id || "");
+    setCurrency(initialOrder.currency || company?.currency || "AED");
+    setProjectName(initialOrder.project_name || "");
+    setCostCenter(initialOrder.cost_center || "");
+    setPaymentTerms(initialOrder.payment_terms_snapshot || "");
+    setDeliveryTerms(initialOrder.delivery_terms_snapshot || "");
+    setDeliveryDays(initialOrder.delivery_days_snapshot == null ? "" : String(initialOrder.delivery_days_snapshot));
+    setDeliveryLocation(initialOrder.delivery_location_snapshot || "");
+    setTaxAmount(String(initialOrder.tax_amount || 0));
+    setDiscountAmount(String(initialOrder.discount_amount || 0));
+    setItems((initialOrder.items || []).map((item) => ({
+      item_description: item.item_description || "", specification: item.specification || "",
+      category: item.category || "", quantity: String(item.quantity ?? 1),
+      unit: item.unit || "pcs", unit_price: String(item.unit_price ?? 0), notes: item.notes || "",
+    })).concat([]));
+  }, [initialOrder?.id]);
 
   useEffect(() => {
     let active = true;
@@ -263,7 +287,7 @@ export default function ManualPurchaseOrderForm({
           Number(item.unit_price) >= 0
       );
 
-    if (!company?.id || !supplierId || !validItems) {
+    if (!company?.id || !supplierId || !validItems || (initialOrder && changeReason.trim().length < 3)) {
       setError(t.required);
       return;
     }
@@ -276,7 +300,7 @@ export default function ManualPurchaseOrderForm({
     setSaving(true);
 
     try {
-      const created = await createManualPurchaseOrder(company.id, {
+      const payload = {
         supplier_id: supplierId,
         currency,
         project_name: projectName,
@@ -292,9 +316,12 @@ export default function ManualPurchaseOrderForm({
           quantity: Number(item.quantity),
           unit_price: Number(item.unit_price),
         })),
-      });
+      };
+      const created = initialOrder
+        ? await updateManualPurchaseOrder(company.id, initialOrder.id, payload, changeReason)
+        : await createManualPurchaseOrder(company.id, payload);
 
-      setNotice(t.saved);
+      setNotice(initialOrder ? (language === "ar" ? "تم تحديث المسودة." : language === "fr" ? "Brouillon mis à jour." : "Draft updated.") : t.saved);
 
       if (onCreated) {
         await onCreated(created);
@@ -530,7 +557,9 @@ export default function ManualPurchaseOrderForm({
         dir={rtl ? "rtl" : "ltr"}
         onSubmit={submit}
       >
-        <h2>{t.title}</h2>
+        <h2>{initialOrder ? `${t.editTitle}: ${initialOrder.po_number}` : t.title}</h2>
+
+        {initialOrder && <div className="nova-manual-po-field full"><label>{t.reason} *</label><input value={changeReason} onChange={(event) => setChangeReason(event.target.value)} placeholder={t.reasonHint} minLength={3} maxLength={2000} required /></div>}
 
         {error && (
           <div className="nova-manual-po-alert error">
