@@ -124,11 +124,12 @@ export function createInventoryAdjustment(companyId, payload) {
 
 export function getPurchaseOrderReceivedQuantities(
   companyId,
-  purchaseOrderId
+  purchaseOrderId,
+  purchaseOrderType = "rfq"
 ) {
   return inventoryRequest(
     `${base(companyId)}/purchase-orders/${encodeURIComponent(
       purchaseOrderId
-    )}/received-quantities`
+    )}/received-quantities?purchase_order_type=${encodeURIComponent(purchaseOrderType)}`
   );
 }

@@ -234,3 +234,65 @@ class InventoryMovement(Base):
         DateTime(timezone=True), default=inventory_now,
         nullable=False, index=True
     )
+
+
+class ManualInventoryReceipt(Base):
+    """Posted receipt linked to a manual purchase order."""
+
+    __tablename__ = "manual_inventory_receipts"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "receipt_number",
+            name="uq_manual_inventory_receipt_company_number",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_warehouses.id"), nullable=False, index=True
+    )
+    purchase_order_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_manual_purchase_orders.id"),
+        nullable=False, index=True
+    )
+    receipt_number: Mapped[str] = mapped_column(String(80), nullable=False)
+    supplier_delivery_note: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        String(20), default="posted", nullable=False
+    )
+    received_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now, nullable=False
+    )
+
+
+class ManualInventoryReceiptLine(Base):
+    """Receipt line linked to a manual purchase-order item."""
+
+    __tablename__ = "manual_inventory_receipt_lines"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    receipt_id: Mapped[str] = mapped_column(
+        ForeignKey("manual_inventory_receipts.id"), nullable=False, index=True
+    )
+    purchase_order_item_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_manual_purchase_order_items.id"),
+        nullable=False, index=True
+    )
+    item_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_items.id"), nullable=False, index=True
+    )
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)

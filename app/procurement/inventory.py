@@ -20,6 +20,10 @@ from app.procurement.purchase_orders import (
     PurchaseOrder,
     PurchaseOrderItem,
 )
+from app.procurement.manual_purchase_orders import (
+    ManualPurchaseOrder,
+    ManualPurchaseOrderItem,
+)
 from app.procurement.inventory_models import (
     InventoryWarehouse,
     InventoryItem,
@@ -27,6 +31,8 @@ from app.procurement.inventory_models import (
     InventoryReceipt,
     InventoryReceiptLine,
     InventoryMovement,
+    ManualInventoryReceipt,
+    ManualInventoryReceiptLine,
 )
 
 router = APIRouter(prefix="/procurement", tags=["Inventory"])
@@ -141,6 +147,7 @@ class ReceiptLineCreate(BaseModel):
 class ReceiptCreate(BaseModel):
     warehouse_id: str
     purchase_order_id: str
+    purchase_order_type: str = Field(default="rfq", pattern="^(rfq|manual)$")
     receipt_number: str = Field(min_length=1, max_length=80)
     supplier_delivery_note: str | None = None
     notes: str | None = None
@@ -411,64 +418,75 @@ def list_inventory_movements(
 def get_purchase_order_received_quantities(
     company_id: str,
     purchase_order_id: str,
+    purchase_order_type: str = "rfq",
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return received and remaining quantities for every purchase-order line."""
+    """Return received and remaining quantities for either PO source."""
     check_membership(db, company_id, user)
 
+    if purchase_order_type == "manual":
+        order_model = ManualPurchaseOrder
+        item_model = ManualPurchaseOrderItem
+        receipt_model = ManualInventoryReceipt
+        receipt_line_model = ManualInventoryReceiptLine
+    elif purchase_order_type == "rfq":
+        order_model = PurchaseOrder
+        item_model = PurchaseOrderItem
+        receipt_model = InventoryReceipt
+        receipt_line_model = InventoryReceiptLine
+    else:
+        raise HTTPException(422, "Purchase order type must be 'rfq' or 'manual'")
+
     order = db.scalar(
-        select(PurchaseOrder).where(
-            PurchaseOrder.id == purchase_order_id,
-            PurchaseOrder.company_id == company_id,
+        select(order_model).where(
+            order_model.id == purchase_order_id,
+            order_model.company_id == company_id,
         )
     )
-
     if order is None:
         raise HTTPException(404, "Purchase order not found")
 
     received_subquery = (
         select(
-            InventoryReceiptLine.purchase_order_item_id.label("po_item_id"),
-            func.coalesce(func.sum(InventoryReceiptLine.quantity), 0).label(
+            receipt_line_model.purchase_order_item_id.label("po_item_id"),
+            func.coalesce(func.sum(receipt_line_model.quantity), 0).label(
                 "received_quantity"
             ),
         )
         .join(
-            InventoryReceipt,
-            InventoryReceipt.id == InventoryReceiptLine.receipt_id,
+            receipt_model,
+            receipt_model.id == receipt_line_model.receipt_id,
         )
         .where(
-            InventoryReceipt.company_id == company_id,
-            InventoryReceipt.purchase_order_id == purchase_order_id,
-            InventoryReceipt.status == "posted",
+            receipt_model.company_id == company_id,
+            receipt_model.purchase_order_id == purchase_order_id,
+            receipt_model.status == "posted",
         )
-        .group_by(InventoryReceiptLine.purchase_order_item_id)
+        .group_by(receipt_line_model.purchase_order_item_id)
         .subquery()
     )
 
     rows = db.execute(
         select(
-            PurchaseOrderItem,
+            item_model,
             func.coalesce(
                 received_subquery.c.received_quantity, 0
             ).label("received_quantity"),
         )
         .outerjoin(
             received_subquery,
-            received_subquery.c.po_item_id == PurchaseOrderItem.id,
+            received_subquery.c.po_item_id == item_model.id,
         )
-        .where(PurchaseOrderItem.purchase_order_id == purchase_order_id)
-        .order_by(PurchaseOrderItem.id)
+        .where(item_model.purchase_order_id == purchase_order_id)
+        .order_by(item_model.id)
     ).all()
 
     result_lines = []
-
     for po_item, received_value in rows:
         ordered = Decimal(str(po_item.quantity or 0))
         received = Decimal(str(received_value or 0))
         remaining = max(Decimal("0"), ordered - received)
-
         result_lines.append({
             "purchase_order_item_id": po_item.id,
             "ordered_quantity": str(ordered),
@@ -480,6 +498,7 @@ def get_purchase_order_received_quantities(
     return {
         "purchase_order_id": order.id,
         "purchase_order_number": order.po_number,
+        "purchase_order_type": purchase_order_type,
         "lines": result_lines,
     }
 
@@ -501,28 +520,55 @@ def receive_purchase_order(
             422, "Do not repeat the same purchase order item in one receipt"
         )
 
+    if data.purchase_order_type == "manual":
+        order_model = ManualPurchaseOrder
+        item_model = ManualPurchaseOrderItem
+        receipt_model = ManualInventoryReceipt
+        receipt_line_model = ManualInventoryReceiptLine
+        movement_reference_type = "manual_purchase_order"
+    elif data.purchase_order_type == "rfq":
+        order_model = PurchaseOrder
+        item_model = PurchaseOrderItem
+        receipt_model = InventoryReceipt
+        receipt_line_model = InventoryReceiptLine
+        movement_reference_type = "purchase_order"
+    else:
+        raise HTTPException(422, "Purchase order type must be 'rfq' or 'manual'")
+
     warehouse = get_warehouse(
         db, company_id, data.warehouse_id, lock=True
     )
-
     order = db.scalar(
-        select(PurchaseOrder)
+        select(order_model)
         .where(
-            PurchaseOrder.id == data.purchase_order_id,
-            PurchaseOrder.company_id == company_id,
+            order_model.id == data.purchase_order_id,
+            order_model.company_id == company_id,
         )
         .with_for_update()
     )
-
     if order is None:
         raise HTTPException(404, "Purchase order not found")
-
     if order.status != "issued":
         raise HTTPException(
             409, "Only issued purchase orders can be received"
         )
 
-    receipt = InventoryReceipt(
+    duplicate_receipt = db.scalar(
+        select(InventoryReceipt.id).where(
+            InventoryReceipt.company_id == company_id,
+            InventoryReceipt.receipt_number == data.receipt_number.strip(),
+        )
+    )
+    duplicate_manual_receipt = db.scalar(
+        select(ManualInventoryReceipt.id).where(
+            ManualInventoryReceipt.company_id == company_id,
+            ManualInventoryReceipt.receipt_number == data.receipt_number.strip(),
+        )
+    )
+    if duplicate_receipt or duplicate_manual_receipt:
+        raise HTTPException(409, "Receipt number already exists in this company")
+
+    receipt = receipt_model(
         company_id=company_id,
         warehouse_id=warehouse.id,
         purchase_order_id=order.id,
@@ -532,63 +578,49 @@ def receive_purchase_order(
         status="posted",
         received_by=user.id,
     )
-
     db.add(receipt)
     db.flush()
 
     response_lines = []
-
     for line in data.lines:
         po_item = db.scalar(
-            select(PurchaseOrderItem)
+            select(item_model)
             .where(
-                PurchaseOrderItem.id == line.purchase_order_item_id,
-                PurchaseOrderItem.purchase_order_id == order.id,
+                item_model.id == line.purchase_order_item_id,
+                item_model.purchase_order_id == order.id,
             )
             .with_for_update()
         )
-
         if po_item is None:
-            raise HTTPException(
-                404, "Purchase order line not found"
-            )
+            raise HTTPException(404, "Purchase order line not found")
 
         item = None
-
         if line.item_id:
             item = db.scalar(
-                select(InventoryItem)
-                .where(
+                select(InventoryItem).where(
                     InventoryItem.id == line.item_id,
                     InventoryItem.company_id == company_id,
                     InventoryItem.is_active.is_(True),
                 )
             )
-
             if item is None:
-                raise HTTPException(
-                    404, "Inventory item not found or inactive"
-                )
-
+                raise HTTPException(404, "Inventory item not found or inactive")
             if item.unit.strip().lower() != po_item.unit.strip().lower():
                 raise HTTPException(
                     409,
-                    f"Unit mismatch for item {item.sku}: "
-                    f"inventory unit is {item.unit}, "
-                    f"purchase order unit is {po_item.unit}",
+                    f"Unit mismatch for item {item.sku}: inventory unit is "
+                    f"{item.unit}, purchase order unit is {po_item.unit}",
                 )
         else:
             normalized_name = " ".join(
                 (po_item.item_description or "").strip().casefold().split()
             )
             normalized_unit = (po_item.unit or "").strip().casefold()
-
             if len(normalized_name) < 2:
                 raise HTTPException(
                     422,
                     "Purchase order item description is required to create an inventory item",
                 )
-
             active_items = db.scalars(
                 select(InventoryItem).where(
                     InventoryItem.company_id == company_id,
@@ -596,18 +628,15 @@ def receive_purchase_order(
                     func.lower(InventoryItem.unit) == normalized_unit,
                 )
             ).all()
-
             item = next(
                 (
-                    candidate
-                    for candidate in active_items
+                    candidate for candidate in active_items
                     if " ".join(
                         (candidate.name or "").strip().casefold().split()
                     ) == normalized_name
                 ),
                 None,
             )
-
             if item is None:
                 item = InventoryItem(
                     company_id=company_id,
@@ -623,35 +652,30 @@ def receive_purchase_order(
                 db.flush()
 
         received_before = db.scalar(
-            select(
-                func.coalesce(func.sum(InventoryReceiptLine.quantity), 0)
-            )
+            select(func.coalesce(func.sum(receipt_line_model.quantity), 0))
             .join(
-                InventoryReceipt,
-                InventoryReceipt.id == InventoryReceiptLine.receipt_id,
+                receipt_model,
+                receipt_model.id == receipt_line_model.receipt_id,
             )
             .where(
-                InventoryReceipt.company_id == company_id,
-                InventoryReceipt.purchase_order_id == order.id,
-                InventoryReceipt.status == "posted",
-                InventoryReceiptLine.purchase_order_item_id == po_item.id,
+                receipt_model.company_id == company_id,
+                receipt_model.purchase_order_id == order.id,
+                receipt_model.status == "posted",
+                receipt_line_model.purchase_order_item_id == po_item.id,
             )
         )
-
         received_before = Decimal(str(received_before or 0))
         ordered_quantity = Decimal(str(po_item.quantity))
         requested_quantity = Decimal(str(line.quantity))
         remaining = ordered_quantity - received_before
-
         if requested_quantity > remaining:
             raise HTTPException(
                 409,
                 f"Receiving quantity exceeds remaining quantity for "
-                f"'{po_item.item_description}'. "
-                f"Remaining: {remaining} {po_item.unit}",
+                f"'{po_item.item_description}'. Remaining: {remaining} {po_item.unit}",
             )
 
-        receipt_line = InventoryReceiptLine(
+        receipt_line = receipt_line_model(
             receipt_id=receipt.id,
             purchase_order_item_id=po_item.id,
             item_id=item.id,
@@ -671,7 +695,6 @@ def receive_purchase_order(
             )
             .with_for_update()
         )
-
         if balance is None:
             balance = InventoryBalance(
                 company_id=company_id,
@@ -681,25 +704,22 @@ def receive_purchase_order(
             )
             db.add(balance)
             db.flush()
+        balance.quantity = Decimal(str(balance.quantity)) + requested_quantity
 
-        balance.quantity = (
-            Decimal(str(balance.quantity)) + requested_quantity
-        )
-
-        movement = InventoryMovement(
+        db.add(InventoryMovement(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
-            receipt_line_id=receipt_line.id,
+            receipt_line_id=(
+                receipt_line.id if data.purchase_order_type == "rfq" else None
+            ),
             movement_type="receipt",
             quantity=requested_quantity,
-            reference_type="purchase_order",
+            reference_type=movement_reference_type,
             reference_id=order.id,
             notes=line.notes or data.notes,
             created_by=user.id,
-        )
-        db.add(movement)
-
+        ))
         response_lines.append({
             "purchase_order_item_id": po_item.id,
             "item_id": item.id,
@@ -707,9 +727,7 @@ def receive_purchase_order(
             "item_name": item.name,
             "quantity_received": str(requested_quantity),
             "unit": po_item.unit,
-            "remaining_after_receipt": str(
-                remaining - requested_quantity
-            ),
+            "remaining_after_receipt": str(remaining - requested_quantity),
         })
 
     try:
@@ -727,6 +745,7 @@ def receive_purchase_order(
         "receipt_number": receipt.receipt_number,
         "purchase_order_id": order.id,
         "purchase_order_number": order.po_number,
+        "purchase_order_type": data.purchase_order_type,
         "warehouse_id": warehouse.id,
         "warehouse_name": warehouse.name,
         "received_by": user.id,
