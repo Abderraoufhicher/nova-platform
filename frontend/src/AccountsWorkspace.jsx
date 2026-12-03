@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { FileUp, RefreshCw, Check, X, Download, AlertTriangle } from "lucide-react";
-import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile } from "./services/api";
+import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile, getInvoiceInstallments, scheduleInvoiceInstallments, recordInvoiceInstallmentPayment } from "./services/api";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
 const copy = {
-  ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", po:"أمر الشراء", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات." },
-  fr: { title:"Comptabilité et factures", subtitle:"Téléverser les factures fournisseurs, les lier aux bons et les contrôler", upload:"Téléverser une facture", invoiceNo:"N° de facture", supplier:"Fournisseur", po:"Bon de commande", poType:"Type de bon", manual:"Manuel", award:"Issu d'une RFQ", currency:"Devise", subtotal:"Sous-total", tax:"Taxe", total:"Total", file:"PDF ou image", submit:"Envoyer pour vérification", refresh:"Actualiser", loading:"Chargement...", empty:"Aucune facture", status:"Statut", pending:"À vérifier", approved:"Approuvée", rejected:"Rejetée", match:"Rapprochement", matched:"Conforme", exception:"À contrôler", approve:"Approuver", reject:"Rejeter", download:"Ouvrir le fichier", note:"Note de vérification", error:"Opération impossible", success:"Facture téléversée", required:"Veuillez remplir les champs et choisir un fichier", clerk:"Le comptable peut déposer les factures ; seul le responsable comptable peut les approuver." },
-  en: { title:"Accounts & Invoices", subtitle:"Upload supplier invoices, link them to purchase orders and review them", upload:"Upload invoice", invoiceNo:"Invoice number", supplier:"Supplier", po:"Purchase order", poType:"PO type", manual:"Manual", award:"From RFQ", currency:"Currency", subtotal:"Subtotal", tax:"Tax", total:"Total", file:"PDF or image", submit:"Save for review", refresh:"Refresh", loading:"Loading...", empty:"No invoices yet", status:"Status", pending:"Pending review", approved:"Approved", rejected:"Rejected", match:"Matching", matched:"Matched", exception:"Needs review", approve:"Approve", reject:"Reject", download:"Open file", note:"Review note", error:"Could not complete the operation", success:"Invoice uploaded", required:"Complete all fields and select a file", clerk:"Accounts clerks can upload invoices; only accounts managers can approve them." },
+  ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", po:"أمر الشراء", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات.", awaiting_receipt:"بانتظار سند الاستلام", schedule:"جدولة الدفعات", dueDate:"تاريخ الاستحقاق", amount:"المبلغ", addInstallment:"إضافة دفعة", saveSchedule:"حفظ الجدول", installments:"الدفعات", planned:"مجدولة", paid:"مدفوعة", paymentReference:"مرجع التحويل الخارجي", recordPayment:"تسجيل السداد", scheduleSaved:"تم حفظ جدول الدفعات" },
+  fr: { title:"Comptabilité et factures", subtitle:"Téléverser les factures fournisseurs, les lier aux bons et les contrôler", upload:"Téléverser une facture", invoiceNo:"N° de facture", supplier:"Fournisseur", po:"Bon de commande", poType:"Type de bon", manual:"Manuel", award:"Issu d'une RFQ", currency:"Devise", subtotal:"Sous-total", tax:"Taxe", total:"Total", file:"PDF ou image", submit:"Envoyer pour vérification", refresh:"Actualiser", loading:"Chargement...", empty:"Aucune facture", status:"Statut", pending:"À vérifier", approved:"Approuvée", rejected:"Rejetée", match:"Rapprochement", matched:"Conforme", exception:"À contrôler", approve:"Approuver", reject:"Rejeter", download:"Ouvrir le fichier", note:"Note de vérification", error:"Opération impossible", success:"Facture téléversée", required:"Veuillez remplir les champs et choisir un fichier", clerk:"Le comptable peut déposer les factures ; seul le responsable comptable peut les approuver.", awaiting_receipt:"En attente du bon de réception", schedule:"Planifier les échéances", dueDate:"Date d’échéance", amount:"Montant", addInstallment:"Ajouter une échéance", saveSchedule:"Enregistrer l’échéancier", installments:"Échéances", planned:"Planifiée", paid:"Payée", paymentReference:"Référence de paiement externe", recordPayment:"Enregistrer le paiement", scheduleSaved:"Échéancier enregistré" },
+  en: { title:"Accounts & Invoices", subtitle:"Upload supplier invoices, link them to purchase orders and review them", upload:"Upload invoice", invoiceNo:"Invoice number", supplier:"Supplier", po:"Purchase order", poType:"PO type", manual:"Manual", award:"From RFQ", currency:"Currency", subtotal:"Subtotal", tax:"Tax", total:"Total", file:"PDF or image", submit:"Save for review", refresh:"Refresh", loading:"Loading...", empty:"No invoices yet", status:"Status", pending:"Pending review", approved:"Approved", rejected:"Rejected", match:"Matching", matched:"Matched", exception:"Needs review", approve:"Approve", reject:"Reject", download:"Open file", note:"Review note", error:"Could not complete the operation", success:"Invoice uploaded", required:"Complete all fields and select a file", clerk:"Accounts clerks can upload invoices; only accounts managers can approve them.", awaiting_receipt:"Awaiting goods receipt", schedule:"Schedule installments", dueDate:"Due date", amount:"Amount", addInstallment:"Add installment", saveSchedule:"Save schedule", installments:"Installments", planned:"Planned", paid:"Paid", paymentReference:"External payment reference", recordPayment:"Record payment", scheduleSaved:"Payment schedule saved" },
 };
 
 export default function AccountsWorkspace({ company, language = "ar" }) {
@@ -24,6 +24,10 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [activeInvoiceId, setActiveInvoiceId] = useState("");
+  const [installments, setInstallments] = useState([]);
+  const [draftInstallments, setDraftInstallments] = useState([{ amount:"", due_date:"" }]);
+  const [paymentReferences, setPaymentReferences] = useState({});
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -66,6 +70,37 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
     setBusy(true); setError("");
     try { await reviewAccountsInvoice(company.id, invoice.id, decision, note); setNote(""); await load(); }
     catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleInstallments(invoice) {
+    setError(""); setActiveInvoiceId(invoice.id);
+    try {
+      const rows = await getInvoiceInstallments(company.id, invoice.id);
+      setInstallments(rows || []);
+      setDraftInstallments([{ amount:String(invoice.total_amount), due_date:"" }]);
+    } catch(e) { setError(e.message || t.error); }
+  }
+
+  async function saveSchedule(invoice) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const rows = await scheduleInvoiceInstallments(company.id, invoice.id, draftInstallments.map(x=>({amount:x.amount,due_date:x.due_date})));
+      setInstallments(rows || []); setNotice(t.scheduleSaved); await load();
+    } catch(e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function recordPayment(invoice, installment) {
+    const reference = paymentReferences[installment.id]?.trim();
+    if (!reference) { setError(t.paymentReference); return; }
+    setBusy(true); setError("");
+    try {
+      await recordInvoiceInstallmentPayment(company.id, invoice.id, installment.id, reference);
+      setPaymentReferences(v=>({...v,[installment.id]:""}));
+      const rows = await getInvoiceInstallments(company.id, invoice.id);
+      setInstallments(rows || []);
+    } catch(e) { setError(e.message || t.error); }
     finally { setBusy(false); }
   }
 
@@ -121,7 +156,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       <strong style={{fontSize:14}}>{t.title}</strong>
       {loading ? <p style={{padding:14}}>{t.loading}</p> : invoices.length === 0 ? <p style={{padding:14}}>{t.empty}</p> :
         <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
-          {invoices.map(inv=><tr key={inv.id}><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || inv.match_status!=="matched"} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}</div></td></tr>)}
+          {invoices.map(inv=><React.Fragment key={inv.id}><tr><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || inv.match_status!=="matched"} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}{inv.status==="approved" && <button onClick={()=>toggleInstallments(inv)}>{t.schedule}</button>}</div></td></tr>{activeInvoiceId===inv.id && <tr><td colSpan="5"><div style={{display:"grid",gap:10,padding:8}}><strong>{t.installments}</strong>{installments.length>0 ? installments.map(item=><div key={item.id} className="nova-accounts-actions" style={{margin:0}}><span>{item.due_date} · {Number(item.amount).toLocaleString()} {inv.currency} · {t[item.status] || item.status}</span>{item.status!=="paid" && <><input style={{minWidth:180,padding:8,borderRadius:8,border:"1px solid var(--border, #888)",background:"transparent",color:"inherit"}} placeholder={t.paymentReference} value={paymentReferences[item.id] || ""} onChange={e=>setPaymentReferences(v=>({...v,[item.id]:e.target.value}))}/><button disabled={busy} onClick={()=>recordPayment(inv,item)}>{t.recordPayment}</button></>}{item.external_payment_reference && <small>{item.external_payment_reference}</small>}</div>) : <><div style={{display:"grid",gap:8}}>{draftInstallments.map((item,i)=><div key={i} className="nova-accounts-actions" style={{margin:0}}><input type="number" min="0.0001" step="0.0001" placeholder={t.amount} value={item.amount} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><input type="date" value={item.due_date} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,due_date:e.target.value}:x))}/>{draftInstallments.length>1 && <button onClick={()=>setDraftInstallments(v=>v.filter((_,j)=>j!==i))}><X size={13}/></button>}</div>)}</div><div className="nova-accounts-actions"><button onClick={()=>setDraftInstallments(v=>[...v,{amount:"",due_date:""}])}>{t.addInstallment}</button><button className="primary" disabled={busy || draftInstallments.some(x=>!x.amount || !x.due_date)} onClick={()=>saveSchedule(inv)}>{t.saveSchedule}</button></div></>}</div></td></tr>}</React.Fragment>)}
         </tbody></table></div>}
     </div>
   </section>;
