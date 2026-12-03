@@ -26,6 +26,7 @@ from app.procurement.models import (
     ProcurementRFQSupplier,
     ProcurementSupplier,
 )
+from app.procurement.po_numbering import generate_purchase_order_number
 from app.procurement.quotations import require_company_access
 from app.security import get_current_user
 
@@ -317,7 +318,7 @@ def create_purchase_order(
         raise HTTPException(409, "Quotation currency no longer matches the approved award")
 
     po_id = _id()
-    po_number = f"PO-{rfq.rfq_number}-{po_id[:8].upper()}"
+    po_number = generate_purchase_order_number(db, company_id)
 
     subtotal = Decimal(
         str(
