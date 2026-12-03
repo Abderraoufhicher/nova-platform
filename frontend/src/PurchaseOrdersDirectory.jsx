@@ -16,6 +16,7 @@ import {
 
 import ManualPurchaseOrderForm from "./ManualPurchaseOrderForm";
 import PurchaseOrderAuditPanel from "./PurchaseOrderAuditPanel";
+import { getSuppliers } from "./services/api";
 
 const translations = {
   ar: {
@@ -473,6 +474,7 @@ export default function PurchaseOrdersDirectory({
 
   const [legacyOrders, setLegacyOrders] = useState([]);
   const [manualOrders, setManualOrders] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -507,10 +509,13 @@ export default function PurchaseOrdersDirectory({
       const results = await Promise.allSettled([
         getPurchaseOrders(company.id),
         getManualPurchaseOrders(company.id),
+        getSuppliers(company.id),
       ]);
 
       const legacyResult = results[0];
       const manualResult = results[1];
+      const suppliersResult = results[2];
+      setSuppliers(suppliersResult.status === "fulfilled" && Array.isArray(suppliersResult.value) ? suppliersResult.value : []);
 
       if (legacyResult.status === "fulfilled") {
         setLegacyOrders(
@@ -575,6 +580,11 @@ export default function PurchaseOrdersDirectory({
     );
   }, [manualOrders, legacyOrders]);
 
+  const supplierById = useMemo(
+    () => new Map(suppliers.map((supplier) => [supplier.id, supplier])),
+    [suppliers]
+  );
+
   const filteredOrders = useMemo(() => {
     const query = normalizeSearch(searchText);
 
@@ -596,6 +606,8 @@ export default function PurchaseOrdersDirectory({
 
         const searchableText = normalizeSearch([
           order.supplier_name_snapshot,
+          supplierById.get(order.supplier_id)?.supplier_code,
+          supplierById.get(order.supplier_id)?.name,
           order.supplier_email_snapshot,
           order.supplier_phone_snapshot,
           order.quotation_number_snapshot,
@@ -631,7 +643,7 @@ export default function PurchaseOrdersDirectory({
         }
         return new Date(b.created_at || 0) - new Date(a.created_at || 0);
       });
-  }, [allOrders, filter, searchText, sortOrder, sortColumn, sortDirection]);
+  }, [allOrders, filter, searchText, sortOrder, sortColumn, sortDirection, supplierById]);
 
   async function handleIssue(order) {
     setError("");
@@ -835,7 +847,7 @@ export default function PurchaseOrdersDirectory({
           <tbody>{filteredOrders.map(order=><tr key={order.id} className={selectedRows.includes(order.id)?"selected":""}>
             <td><input type="checkbox" checked={selectedRows.includes(order.id)} onChange={e=>setSelectedRows(v=>e.target.checked?[...v,order.id]:v.filter(id=>id!==order.id))}/><button type="button" title="Refresh row" onClick={loadOrders}><RefreshIcon size={12}/></button></td>
             <td><button type="button" className="nova-po-link" onClick={()=>setPreviewOrder(order)}>{order.po_number||"—"}</button></td>
-            <td>{order.supplier_id||"—"}</td><td>{order.supplier_id||"—"}</td><td>{order.supplier_name_snapshot||"—"}</td><td>{order.source==="manual"?"Purchase":"Purchase (RFQ)"}</td><td>{order.status==="issued"?"Approved":order.status==="draft"?"Pending":"Rejected"}</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>{order.project_name||"—"}</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>{order.project_name||"—"}</td>
+            <td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{order.supplier_name_snapshot||supplierById.get(order.supplier_id)?.name||"—"}</td><td>{order.source==="manual"?"Purchase":"Purchase (RFQ)"}</td><td>{order.status==="issued"?"Approved":order.status==="draft"?"Pending":"Rejected"}</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>{order.project_name||"—"}</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>{order.project_name||"—"}</td>
           </tr>)}</tbody></table></div>}
         {!loading && filteredOrders.map(order=><div key={"row-actions-"+order.id} className="nova-po-directory-actions" style={{marginTop:6}}>
           <button type="button" className="nova-po-directory-btn" onClick={()=>setPreviewOrder(order)}><Eye size={13}/>{order.po_number} · {t.preview}</button>
