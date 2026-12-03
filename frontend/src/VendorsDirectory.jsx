@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier } from "./services/api";
+import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier, getSupplierContacts, createSupplierContact, updateSupplierContact } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 
 const copy = {
   ar: {
     save:"حفظ", new:"جديد", del:"حذف", tabs:["المورد","المشتريات","الفاتورة","عام","خيارات"],
-    groups:[["الصيانة",["إيقاف المورد ▾"]],["نسخ",["إضافة المورد إلى كيان قانوني آخر ▾"]],["الإعداد",["جهات الاتصال","الحسابات البنكية","تحديث الملخص","الشهادات","مرشحات المنتجات"]],["المعاملات",["المعاملات","المعاملات العامة","الفواتير"]],["معلومات ذات صلة",["طلبات الموردين","بحث الموردين"]],["التسجيل",["معرفات التسجيل","بحث معرف التسجيل","بحث الرقم الضريبي"]]],
+    groups:[["الإجراءات",["الموردون الموقوفون","جهات الاتصال","أوامر الشراء","الفواتير","بحث الموردين"]]],
     all:"كل الموردين",view:"عرضي",filter:"تصفية",account:"حساب المورد",name:"الاسم",org:"رقم المؤسسة",hold:"إيقاف المورد",phone:"الهاتف",email:"البريد الإلكتروني",country:"الدولة",address:"العنوان",contacts:"جهات الاتصال",loading:"جارٍ تحميل الموردين...",empty:"لا يوجد موردون.",noCode:"—",note:"إدارة الحسابات البنكية والشهادات والإجراءات المتقدمة غير متاحة للحفظ حالياً.",notReady:"هذه العملية غير مفعّلة بعد."
   },
   en: {
     save:"Save",new:"New",del:"Delete",tabs:["Vendor","Procurement","Invoice","General","Options"],
-    groups:[["Maintain",["On hold ▾"]],["Copy",["Add vendor to another legal entity ▾"]],["Set up",["Contacts","Bank accounts","Summary update","Certifications","Product filters"]],["Transactions",["Transactions","Global transactions","Invoices"]],["Related information",["Vendor requests","Vendor search"]],["Registration",["Registration IDs","Registration ID search","Tax exempt number search"]]],
+    groups:[["Actions",["On-hold vendors","Contacts","Purchase orders","Invoices","Search vendors"]]],
     all:"All vendors",view:"My view",filter:"Filter",account:"Vendor account",name:"Name",org:"Organization number",hold:"Vendor hold",phone:"Phone",email:"Email",country:"Country",address:"Address",contacts:"Contacts",loading:"Loading vendors...",empty:"No vendors found.",noCode:"—",note:"Bank accounts, certifications and advanced actions are not yet persistently supported.",notReady:"This operation is not enabled yet."
   },
   fr: {
     save:"Enregistrer",new:"Nouveau",del:"Supprimer",tabs:["Fournisseur","Achats","Facture","Général","Options"],
-    groups:[["Gestion",["Mise en attente ▾"]],["Copier",["Ajouter à une autre entité juridique ▾"]],["Configuration",["Contacts","Comptes bancaires","Mise à jour du résumé","Certifications","Filtres produits"]],["Transactions",["Transactions","Transactions globales","Factures"]],["Informations associées",["Demandes fournisseur","Recherche fournisseur"]],["Enregistrement",["Identifiants","Recherche d’identifiant","Recherche numéro d’exonération"]]],
+    groups:[["Actions",["Fournisseurs bloqués","Contacts","Bons de commande","Factures","Rechercher fournisseurs"]]],
     all:"Tous les fournisseurs",view:"Ma vue",filter:"Filtrer",account:"Compte fournisseur",name:"Nom",org:"Numéro d’organisation",hold:"Blocage fournisseur",phone:"Téléphone",email:"E-mail",country:"Pays",address:"Adresse",contacts:"Contacts",loading:"Chargement des fournisseurs...",empty:"Aucun fournisseur.",noCode:"—",note:"Les comptes bancaires, certifications et actions avancées ne sont pas encore enregistrés.",notReady:"Cette opération n’est pas encore activée."
   }
 };
 
-export default function VendorsDirectory({ company, language = "en" }) {
+export default function VendorsDirectory({ company, language = "en", onOpenAccounts, onOpenPurchaseOrders }) {
   const t = copy[language] || copy.en;
   const rtl = language === "ar";
   const [rows, setRows] = useState([]);
@@ -36,6 +36,11 @@ export default function VendorsDirectory({ company, language = "en" }) {
   const [showNew, setShowNew] = useState(false);
   const [newDraft, setNewDraft] = useState({ name: "", supplier_code: "", organization_number: "", phone: "", email: "" });
   const [error, setError] = useState("");
+  const [contacts, setContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactDraft, setContactDraft] = useState({ name: "", job_title: "", email: "", phone: "", is_primary: false });
+  const [editingContactId, setEditingContactId] = useState("");
+  const [savingContact, setSavingContact] = useState(false);
 
   async function load() {
     if (!company?.id) return;
@@ -52,6 +57,68 @@ export default function VendorsDirectory({ company, language = "en" }) {
   }
 
   useEffect(() => { load(); }, [company?.id, view]);
+
+  async function openContacts(supplier) {
+    if (!supplier?.id || !company?.id) return;
+    setDetail(supplier);
+    setContactsLoading(true);
+    setError("");
+    try {
+      const data = await getSupplierContacts(company.id, supplier.id);
+      setContacts(Array.isArray(data) ? data : []);
+      setContactDraft({ name: "", job_title: "", email: "", phone: "", is_primary: false });
+      setEditingContactId("");
+    } catch (err) {
+      setError(err.message || t.notReady);
+      setContacts([]);
+    } finally {
+      setContactsLoading(false);
+    }
+  }
+
+  async function saveContact() {
+    if (!detail?.id || !contactDraft.name.trim() || savingContact) return;
+    setSavingContact(true);
+    setError("");
+    try {
+      if (editingContactId) {
+        await updateSupplierContact(company.id, detail.id, editingContactId, contactDraft);
+      } else {
+        await createSupplierContact(company.id, detail.id, contactDraft);
+      }
+      const data = await getSupplierContacts(company.id, detail.id);
+      setContacts(Array.isArray(data) ? data : []);
+      setContactDraft({ name: "", job_title: "", email: "", phone: "", is_primary: false });
+      setEditingContactId("");
+    } catch (err) {
+      setError(err.message || t.notReady);
+    } finally {
+      setSavingContact(false);
+    }
+  }
+
+  function runVendorAction(item) {
+    const value = String(item).toLowerCase();
+    if (value.includes("hold") || value.includes("bloqués") || value.includes("موقوف")) {
+      setView("hold");
+      return;
+    }
+    if (value.includes("contact") || value.includes("جهات")) {
+      const supplier = rows.find((row) => selected.includes(row.id)) || detail;
+      if (supplier) openContacts(supplier);
+      else setError(rtl ? "حدد مورداً أولاً لعرض جهات اتصاله." : language === "fr" ? "Sélectionnez d'abord un fournisseur." : "Select a vendor first to manage contacts.");
+      return;
+    }
+    if (value.includes("purchase order") || value.includes("bon de commande") || value.includes("أوامر")) {
+      onOpenPurchaseOrders?.();
+      return;
+    }
+    if (value.includes("invoice") || value.includes("facture") || value.includes("فواتير")) {
+      onOpenAccounts?.();
+      return;
+    }
+    document.getElementById("nv-filter")?.focus();
+  }
 
   async function saveOrganizationNumber(supplier) {
     if (!company?.id || !supplier?.id || savingOrg) return;
@@ -137,7 +204,13 @@ export default function VendorsDirectory({ company, language = "en" }) {
       <button type="button" disabled={savingOrg || (!editingOrgId && !showNew)} onClick={() => { if (showNew) createNewSupplier(); else { const row = rows.find((item) => item.id === editingOrgId); if (row) saveOrganizationNumber(row); } }}>{t.save}</button>
       <button type="button" disabled={savingOrg} onClick={() => { setShowNew((value) => !value); setEditingOrgId(""); }}>{<Plus size={13}/>}{t.new}</button>
       <button type="button" disabled={savingOrg || !selected.length} onClick={deactivateSelectedSuppliers}><Trash2 size={13}/>{t.del}</button>
-      {t.tabs.map((name, i) => <button type="button" key={name} onClick={() => setActive(i)} aria-pressed={active === i}>{name}<ChevronDown size={11}/></button>)}
+      {t.tabs.map((name, i) => <button type="button" key={name} onClick={() => {
+        setActive(i);
+        if (i === 1) onOpenPurchaseOrders?.();
+        else if (i === 2) onOpenAccounts?.();
+        else if (i === 3) { setView("all"); setQuery(""); setSelected([]); }
+        else if (i === 4) { setView("active"); setQuery(""); setSelected([]); }
+      }} aria-pressed={active === i}>{name}<ChevronDown size={11}/></button>)}
       <span className="nv-spacer"/>
       <button type="button" onClick={() => document.getElementById("nv-filter")?.focus()} aria-label={t.filter}><Search size={14}/></button>
       <button type="button" onClick={load} disabled={loading} aria-label={t.loading}><RefreshCw size={14}/></button>
@@ -153,7 +226,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
         <button type="button" onClick={()=>setShowNew(false)} disabled={savingOrg}>{rtl ? "إلغاء" : language === "fr" ? "Annuler" : "Cancel"}</button>
       </div>
     </div>}
-    {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => setDetail({ action: item })}>{item}</button>)}</div>)}</div>}
+    {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => runVendorAction(item)}>{item}</button>)}</div>)}</div>}
     <div className="nv-title"><h2>{t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
     <input id="nv-filter" className="nv-filter" placeholder={t.filter} value={query} onChange={e => setQuery(e.target.value)}/>
     {error && <p role="alert">{error}</p>}
@@ -164,9 +237,33 @@ export default function VendorsDirectory({ company, language = "en" }) {
       <td><input type="checkbox" checked={selected.includes(x.id)} onChange={e => setSelected(v => e.target.checked ? [...v,x.id] : v.filter(id => id !== x.id))}/></td>
       <td><button className="nv-link" type="button" onClick={() => setDetail(x)}>{x.supplier_code || t.noCode}</button></td>
       <td>{x.name || t.noCode}</td><td>{editingOrgId === x.id ? <span style={{display:"inline-flex",gap:4,alignItems:"center"}}><input aria-label={t.org} value={organizationDraft} onChange={e=>setOrganizationDraft(e.target.value)} maxLength={100} style={{width:130}} onKeyDown={e=>{if(e.key==="Enter")saveOrganizationNumber(x);if(e.key==="Escape")setEditingOrgId("");}}/><button type="button" disabled={savingOrg} onClick={()=>saveOrganizationNumber(x)}>{savingOrg?"…":t.save}</button><button type="button" disabled={savingOrg} onClick={()=>setEditingOrgId("")}>×</button></span> : <button type="button" className="nv-link" onClick={()=>{setEditingOrgId(x.id);setOrganizationDraft(x.organization_number||"");}} title={rtl?"انقر لتعديل رقم المؤسسة":language==="fr"?"Cliquer pour modifier":"Click to edit"}>{x.organization_number || t.noCode}</button>}</td><td>{x.is_active === false ? (rtl ? "موقوف" : language === "fr" ? "Bloqué" : "On hold") : (rtl ? "لا" : language === "fr" ? "Non" : "No")}</td>
-      <td>{x.phone || t.noCode}</td><td>{x.email || t.noCode}</td><td>{x.country || t.noCode}</td><td>{x.address || t.noCode}</td><td>{t.noCode}</td>
+      <td>{x.phone || t.noCode}</td><td>{x.email || t.noCode}</td><td>{x.country || t.noCode}</td><td>{x.address || t.noCode}</td><td><button type="button" className="nv-link" onClick={() => openContacts(x)}>{t.contacts}</button></td>
     </tr>)}</tbody></table></div>}
     {!loading && !filtered.length && <p>{t.empty}</p>}
-    {detail && <div className="nv-detail"><button className="nv-link" type="button" onClick={() => setDetail(null)}>{rtl ? "إغلاق" : language === "fr" ? "Fermer" : "Close"}</button><h3>{detail.name || detail.action || (rtl ? "تفاصيل المورد" : language === "fr" ? "Détails fournisseur" : "Vendor details")}</h3>{detail.id && <p>{detail.supplier_code || t.noCode} · {detail.name} · {detail.email || t.noCode} · {detail.phone || t.noCode}</p>}<p className="nv-note">{t.note}</p>{detail.id && detail.is_active === false && <button type="button" disabled={savingOrg} onClick={()=>reactivateVendor(detail)}>{rtl ? "إلغاء الإيقاف وإعادة التفعيل" : language === "fr" ? "Réactiver le fournisseur" : "Reactivate vendor"}</button>}</div>}
+    {detail && <div className="nv-detail">
+      <button className="nv-link" type="button" onClick={() => {setDetail(null);setContacts([]);}}>{rtl ? "إغلاق" : language === "fr" ? "Fermer" : "Close"}</button>
+      <h3>{detail.name || detail.action || (rtl ? "تفاصيل المورد" : language === "fr" ? "Détails fournisseur" : "Vendor details")}</h3>
+      {detail.id && <p>{detail.supplier_code || t.noCode} · {detail.name} · {detail.email || t.noCode} · {detail.phone || t.noCode}</p>}
+      {detail.id && <>
+        <div className="nv-command">
+          <strong>{t.contacts}</strong>
+          <button type="button" onClick={() => openContacts(detail)} disabled={contactsLoading}>{rtl ? "تحديث" : language === "fr" ? "Actualiser" : "Refresh"}</button>
+        </div>
+        {contactsLoading ? <p>{t.loading}</p> : contacts.map(contact => <div key={contact.id} className="nv-command" style={{justifyContent:"space-between",marginTop:6}}>
+          <span>{contact.name} {contact.is_primary ? "★" : ""} · {contact.job_title || "—"} · {contact.email || "—"} · {contact.phone || "—"}</span>
+          <button type="button" onClick={() => {setEditingContactId(contact.id);setContactDraft({name:contact.name||"",job_title:contact.job_title||"",email:contact.email||"",phone:contact.phone||"",is_primary:Boolean(contact.is_primary)});}}>{rtl ? "تعديل" : language === "fr" ? "Modifier" : "Edit"}</button>
+        </div>)}
+        {detail.is_active !== false && <div className="nv-command" style={{marginTop:8}}>
+          <input placeholder={rtl ? "اسم جهة الاتصال *" : language === "fr" ? "Nom du contact *" : "Contact name *"} value={contactDraft.name} onChange={e=>setContactDraft(v=>({...v,name:e.target.value}))}/>
+          <input placeholder={rtl ? "المسمى الوظيفي" : language === "fr" ? "Fonction" : "Job title"} value={contactDraft.job_title} onChange={e=>setContactDraft(v=>({...v,job_title:e.target.value}))}/>
+          <input type="email" placeholder={t.email} value={contactDraft.email} onChange={e=>setContactDraft(v=>({...v,email:e.target.value}))}/>
+          <input placeholder={t.phone} value={contactDraft.phone} onChange={e=>setContactDraft(v=>({...v,phone:e.target.value}))}/>
+          <label><input type="checkbox" checked={contactDraft.is_primary} onChange={e=>setContactDraft(v=>({...v,is_primary:e.target.checked}))}/> {rtl ? "جهة الاتصال الرئيسية" : language === "fr" ? "Contact principal" : "Primary contact"}</label>
+          <button type="button" disabled={savingContact || !contactDraft.name.trim()} onClick={saveContact}>{savingContact ? "…" : editingContactId ? (rtl ? "حفظ التعديل" : language === "fr" ? "Enregistrer" : "Save changes") : (rtl ? "إضافة جهة الاتصال" : language === "fr" ? "Ajouter le contact" : "Add contact")}</button>
+          {editingContactId && <button type="button" disabled={savingContact} onClick={()=>{setEditingContactId("");setContactDraft({name:"",job_title:"",email:"",phone:"",is_primary:false});}}>{rtl ? "إلغاء التعديل" : language === "fr" ? "Annuler" : "Cancel edit"}</button>}
+        </div>}
+      </>}
+      {detail.id && detail.is_active === false && <button type="button" disabled={savingOrg} onClick={()=>reactivateVendor(detail)}>{rtl ? "إلغاء الإيقاف وإعادة التفعيل" : language === "fr" ? "Réactiver le fournisseur" : "Reactivate vendor"}</button>}
+    </div>}
   </section>;
 }

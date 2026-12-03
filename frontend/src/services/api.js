@@ -274,6 +274,38 @@ export async function deactivateSupplier(companyId, supplierId) {
   );
 }
 
+export async function getSupplierContacts(companyId, supplierId) {
+  return request(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/contacts`
+  );
+}
+
+export async function createSupplierContact(companyId, supplierId, data) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/contacts`,
+    {
+      name: data.name.trim(),
+      job_title: data.job_title?.trim() || null,
+      email: data.email?.trim() || null,
+      phone: data.phone?.trim() || null,
+      is_primary: Boolean(data.is_primary),
+    }
+  );
+}
+
+export async function updateSupplierContact(companyId, supplierId, contactId, data) {
+  return patchJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/contacts/${encodeURIComponent(contactId)}`,
+    {
+      name: data.name?.trim(),
+      job_title: data.job_title?.trim() || null,
+      email: data.email?.trim() || null,
+      phone: data.phone?.trim() || null,
+      is_primary: Boolean(data.is_primary),
+    }
+  );
+}
+
 // PURCHASE REQUESTS
 
 export async function getPurchaseRequests(

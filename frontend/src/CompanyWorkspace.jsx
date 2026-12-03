@@ -1081,7 +1081,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 )}
 
                 {activeSection === "vendors" && (
-                  <VendorsDirectory company={selectedCompany} language={language} />
+                  <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />
                 )}
 
                 {activeSection === "purchaseOrders" && (
