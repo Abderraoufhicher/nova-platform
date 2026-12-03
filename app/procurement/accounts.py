@@ -73,9 +73,50 @@ def _out(row: AccountsInvoice):
 
 
 def _refresh_match(db: Session, row: AccountsInvoice) -> None:
-    """Refresh award-PO invoice matching against posted goods receipts."""
-    if row.match_status == "exception":
+    """Reconcile supplier, PO, cumulative billing and (for award POs) posted GRNs."""
+    if row.purchase_order_id:
+        po = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.id == row.purchase_order_id,
+            PurchaseOrder.company_id == row.company_id,
+        ))
+    elif row.manual_purchase_order_id:
+        po = db.scalar(select(ManualPurchaseOrder).where(
+            ManualPurchaseOrder.id == row.manual_purchase_order_id,
+            ManualPurchaseOrder.company_id == row.company_id,
+        ))
+    else:
+        row.match_status = "exception"
+        row.match_notes = "Invoice is not linked to a purchase order"
         return
+
+    if po is None or po.supplier_id != row.supplier_id:
+        row.match_status = "exception"
+        row.match_notes = "Purchase order or supplier relationship is invalid"
+        return
+    if po.currency != row.currency:
+        row.match_status = "exception"
+        row.match_notes = "Invoice currency differs from purchase order currency"
+        return
+    if Decimal(str(row.subtotal)) + Decimal(str(row.tax_amount)) != Decimal(str(row.total_amount)):
+        row.match_status = "exception"
+        row.match_notes = "Invoice subtotal plus tax does not equal invoice total"
+        return
+
+    po_filter = (
+        AccountsInvoice.purchase_order_id == row.purchase_order_id
+        if row.purchase_order_id
+        else AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id
+    )
+    billed_total = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.total_amount), 0)).where(
+        AccountsInvoice.company_id == row.company_id,
+        po_filter,
+        AccountsInvoice.status != "rejected",
+    ))
+    if Decimal(str(billed_total or 0)) > Decimal(str(po.total_amount)):
+        row.match_status = "exception"
+        row.match_notes = "Cumulative supplier invoices exceed the purchase order total"
+        return
+
     if row.purchase_order_id:
         received_value = db.scalar(
             select(func.coalesce(func.sum(
@@ -89,19 +130,25 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
                 InventoryReceipt.status == "posted",
             )
         )
+        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
+            AccountsInvoice.company_id == row.company_id,
+            AccountsInvoice.purchase_order_id == row.purchase_order_id,
+            AccountsInvoice.status != "rejected",
+        ))
         received_value = Decimal(str(received_value or 0))
+        billed_subtotal = Decimal(str(billed_subtotal or 0))
         if received_value <= 0:
             row.match_status = "awaiting_receipt"
-            row.match_notes = "Purchase order and supplier checked; waiting for a posted goods receipt (GRN)"
-        elif Decimal(str(row.subtotal)) > received_value:
+            row.match_notes = "Purchase order checked; waiting for a posted goods receipt (GRN)"
+        elif billed_subtotal > received_value:
             row.match_status = "exception"
-            row.match_notes = f"Invoice subtotal exceeds value of goods received: {received_value} {row.currency}"
+            row.match_notes = f"Cumulative invoice subtotals exceed value of goods received: {received_value} {row.currency}"
         else:
             row.match_status = "matched"
-            row.match_notes = f"Supplier, PO, currency and invoice subtotal checked against posted GRN value ({received_value} {row.currency})"
-    elif row.manual_purchase_order_id:
+            row.match_notes = f"Supplier, PO, currency, cumulative invoice value and posted GRN reconciled ({received_value} {row.currency})"
+    else:
         row.match_status = "po_only"
-        row.match_notes = "Supplier, manual PO, currency and invoice total checked; no linked GRN exists for manual POs, so manager review is required"
+        row.match_notes = "Supplier, manual PO, currency and cumulative invoice total checked; no linked GRN exists for manual POs, so manager review is required"
 
 
 class InvoiceReview(BaseModel):
