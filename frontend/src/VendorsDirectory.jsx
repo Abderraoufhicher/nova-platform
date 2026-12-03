@@ -1,20 +1,87 @@
-import {useEffect,useMemo,useState} from "react";
-import {getSuppliers} from "./services/api";
-import {RefreshCw,Search,Save,Plus,Trash2,ChevronDown} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { getSuppliers } from "./services/api";
+import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 
-export default function VendorsDirectory({company,language="en"}){
- const [rows,setRows]=useState([]),[loading,setLoading]=useState(false),[query,setQuery]=useState(""),[selected,setSelected]=useState([]),[active,setActive]=useState("Vendor"),[view,setView]=useState("My view"),[detail,setDetail]=useState(null),[orgDraft,setOrgDraft]=useState({});
- async function load(){if(!company?.id)return;setLoading(true);try{const data=await getSuppliers(company.id);setRows(Array.isArray(data)?data:[]);}finally{setLoading(false);}}
- useEffect(()=>{load();},[company?.id]);
- const filtered=useMemo(()=>rows.filter(x=>[x.supplier_code,x.name,x.phone,x.email,x.country,x.address].join(" ").toLowerCase().includes(query.toLowerCase())),[rows,query]);
- const groups=[["Maintain",["On hold ▾"]],["Copy",["Add vendor to another legal entity ▾"]],["Set up",["Contacts","Bank accounts","Summary update","Certifications","Product filters"]],["Transactions",["Transactions","Global transactions","Invoices"]],["Related information",["Vendor requests","Vendor search"]],["Registration",["Registration IDs","Registration ID search","Tax exempt number search"]]];
- return <section className="nova-vendors" dir="ltr"><style>{".nova-vendors{font-size:12px;margin:14px 0;color:var(--text-primary,inherit)}.nova-vendors *{box-sizing:border-box}.nv-command,.nv-groups,.nv-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nv-command{padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-command button,.nv-command select{padding:7px 9px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:6px;background:transparent;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:5px}.nv-spacer{flex:1}.nv-groups{gap:18px;padding:12px 8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}.nv-group strong{display:block;font-size:10px;opacity:.65;margin-bottom:6px}.nv-group button{display:block;border:0;background:transparent;color:inherit;padding:4px 0;text-align:left;cursor:pointer;font:inherit}.nv-title{margin:16px 0 8px}.nv-title h2{font-size:17px;margin:0}.nv-filter{width:100%;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit}.nv-table-wrap{overflow:auto;max-height:65vh;margin-top:12px}.nv-table{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0}.nv-table th{position:sticky;top:0;background:#292544;color:#fff;z-index:2;white-space:nowrap}.nv-table th,.nv-table td{padding:9px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:left;white-space:nowrap}.nv-table tbody tr.selected{background:rgba(65,125,190,.18)}.nv-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit}.nv-detail{margin:12px 0;padding:12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-note{opacity:.7;font-size:11px;margin-top:10px}"}</style>
- <div className="nv-command"><button onClick={()=>setDetail({notice:"No unsaved changes."})}><Save size={13}/>Save</button><button onClick={()=>setDetail({new:true})}><Plus size={13}/>New</button><button disabled={!selected.length} onClick={()=>setSelected([])}><Trash2 size={13}/>Delete</button>{["Vendor","Procurement","Invoice","General","Options"].map(n=><button key={n} onClick={()=>setActive(n)}>{n}<ChevronDown size={11}/></button>)}<span className="nv-spacer"/><button onClick={()=>document.getElementById("nv-filter")?.focus()}><Search size={14}/></button><button onClick={load}><RefreshCw size={14}/></button></div>
- {active==="Vendor"&&<div className="nv-groups">{groups.map(([g,items])=><div className="nv-group" key={g}><strong>{g}</strong>{items.map(item=><button key={item} onClick={()=>setDetail({action:item})}>{item}</button>)}</div>)}</div>}
- <div className="nv-title"><h2>All vendors</h2><select value={view} onChange={e=>setView(e.target.value)}><option>My view</option><option>All vendors</option><option>Active vendors</option><option>On hold</option></select></div>
- <input id="nv-filter" className="nv-filter" placeholder="Filter" value={query} onChange={e=>setQuery(e.target.value)}/>
- {loading?<p>Loading vendors...</p>:<div className="nv-table-wrap"><table className="nv-table"><thead><tr>{["","Vendor account","Name","Organization number","Vendor hold","Phone","Email","Country","Address","Contacts"].map((h,i)=><th key={h||"select"}>{h||<input type="checkbox" checked={selected.length===filtered.length&&filtered.length>0} onChange={e=>setSelected(e.target.checked?filtered.map(x=>x.id):[])}/>}</th>)}</tr></thead><tbody>{filtered.map((x,i)=><tr key={x.id} className={selected.includes(x.id)?"selected":""}><td><input type="checkbox" checked={selected.includes(x.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,x.id]:v.filter(id=>id!==x.id))}/><button className="nv-link" title="Refresh row" onClick={load}><RefreshCw size={12}/></button></td><td><button className="nv-link" onClick={()=>setDetail(x)}>{x.supplier_code||String(10000+i)}</button></td><td>{x.name}</td><td><input aria-label="Organization number" value={orgDraft[x.id]??x.organization_number??""} onChange={e=>setOrgDraft(v=>({...v,[x.id]:e.target.value}))} placeholder="—" style={{width:140}}/></td><td>{x.is_active===false?"On hold":"No"}</td><td>{x.phone||"—"}</td><td>{x.email||"—"}</td><td>{x.country||"—"}</td><td>{x.address||"—"}</td><td>—</td></tr>)}</tbody></table></div>}
- {!filtered.length&&!loading&&<p>No vendors found.</p>}
- {detail&&<div className="nv-detail"><button className="nv-link" onClick={()=>setDetail(null)}>Close</button><h3>{detail.new?"New vendor":detail.name||detail.action||"Vendor details"}</h3>{detail.id&&<p>{detail.supplier_code||"—"} · {detail.name} · {detail.email||"—"} · {detail.phone||"—"}</p>}<p className="nv-note">Organization-number persistence, bank accounts, certifications, registration IDs and legal-entity copying require dedicated secured data fields and APIs. These actions are not simulated.</p></div>}
- </section>;
+const copy = {
+  ar: {
+    save:"حفظ", new:"جديد", del:"حذف", tabs:["المورد","المشتريات","الفاتورة","عام","خيارات"],
+    groups:[["الصيانة",["إيقاف المورد ▾"]],["نسخ",["إضافة المورد إلى كيان قانوني آخر ▾"]],["الإعداد",["جهات الاتصال","الحسابات البنكية","تحديث الملخص","الشهادات","مرشحات المنتجات"]],["المعاملات",["المعاملات","المعاملات العامة","الفواتير"]],["معلومات ذات صلة",["طلبات الموردين","بحث الموردين"]],["التسجيل",["معرفات التسجيل","بحث معرف التسجيل","بحث الرقم الضريبي"]]],
+    all:"كل الموردين",view:"عرضي",filter:"تصفية",account:"حساب المورد",name:"الاسم",org:"رقم المؤسسة",hold:"إيقاف المورد",phone:"الهاتف",email:"البريد الإلكتروني",country:"الدولة",address:"العنوان",contacts:"جهات الاتصال",loading:"جارٍ تحميل الموردين...",empty:"لا يوجد موردون.",noCode:"—",note:"حقول التسجيل وإدارة الحسابات البنكية والشهادات والإجراءات المتقدمة غير متاحة للحفظ حالياً.",notReady:"هذه العملية غير مفعّلة بعد."
+  },
+  en: {
+    save:"Save",new:"New",del:"Delete",tabs:["Vendor","Procurement","Invoice","General","Options"],
+    groups:[["Maintain",["On hold ▾"]],["Copy",["Add vendor to another legal entity ▾"]],["Set up",["Contacts","Bank accounts","Summary update","Certifications","Product filters"]],["Transactions",["Transactions","Global transactions","Invoices"]],["Related information",["Vendor requests","Vendor search"]],["Registration",["Registration IDs","Registration ID search","Tax exempt number search"]]],
+    all:"All vendors",view:"My view",filter:"Filter",account:"Vendor account",name:"Name",org:"Organization number",hold:"Vendor hold",phone:"Phone",email:"Email",country:"Country",address:"Address",contacts:"Contacts",loading:"Loading vendors...",empty:"No vendors found.",noCode:"—",note:"Registration fields, bank accounts, certifications and advanced actions are not yet persistently supported.",notReady:"This operation is not enabled yet."
+  },
+  fr: {
+    save:"Enregistrer",new:"Nouveau",del:"Supprimer",tabs:["Fournisseur","Achats","Facture","Général","Options"],
+    groups:[["Gestion",["Mise en attente ▾"]],["Copier",["Ajouter à une autre entité juridique ▾"]],["Configuration",["Contacts","Comptes bancaires","Mise à jour du résumé","Certifications","Filtres produits"]],["Transactions",["Transactions","Transactions globales","Factures"]],["Informations associées",["Demandes fournisseur","Recherche fournisseur"]],["Enregistrement",["Identifiants","Recherche d’identifiant","Recherche numéro d’exonération"]]],
+    all:"Tous les fournisseurs",view:"Ma vue",filter:"Filtrer",account:"Compte fournisseur",name:"Nom",org:"Numéro d’organisation",hold:"Blocage fournisseur",phone:"Téléphone",email:"E-mail",country:"Pays",address:"Adresse",contacts:"Contacts",loading:"Chargement des fournisseurs...",empty:"Aucun fournisseur.",noCode:"—",note:"Les champs d’enregistrement, comptes bancaires, certifications et actions avancées ne sont pas encore enregistrés.",notReady:"Cette opération n’est pas encore activée."
+  }
+};
+
+export default function VendorsDirectory({ company, language = "en" }) {
+  const t = copy[language] || copy.en;
+  const rtl = language === "ar";
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState([]);
+  const [active, setActive] = useState(0);
+  const [view, setView] = useState("all");
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState("");
+
+  async function load() {
+    if (!company?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getSuppliers(company.id);
+      setRows(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []);
+    } catch {
+      setError(t.notReady);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, [company?.id]);
+
+  const filtered = useMemo(() => rows.filter((x) => {
+    const matches = [x.supplier_code, x.name, x.phone, x.email, x.country, x.address]
+      .some((v) => String(v || "").toLowerCase().includes(query.toLowerCase()));
+    const activeMatch = view === "active" ? x.is_active !== false : view === "hold" ? x.is_active === false : true;
+    return matches && activeMatch;
+  }), [rows, query, view]);
+
+  const groups = t.groups;
+  const styles = `.nova-vendors{font-size:12px;margin:14px 0;color:var(--text-primary,inherit)}.nova-vendors *{box-sizing:border-box}.nv-command,.nv-groups,.nv-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nv-command{padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-command button,.nv-command select{padding:7px 9px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:6px;background:transparent;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:5px}.nv-spacer{flex:1}.nv-groups{gap:18px;padding:12px 8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}.nv-group strong{display:block;font-size:10px;opacity:.65;margin-bottom:6px}.nv-group button{display:block;border:0;background:transparent;color:inherit;padding:4px 0;text-align:start;cursor:pointer;font:inherit}.nv-title{margin:16px 0 8px}.nv-title h2{font-size:17px;margin:0}.nv-filter{width:100%;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit}.nv-table-wrap{overflow:auto;max-height:65vh;margin-top:12px}.nv-table{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0}.nv-table th{position:sticky;top:0;background:#292544;color:#fff;z-index:2;white-space:nowrap}.nv-table th,.nv-table td{padding:9px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;white-space:nowrap}.nv-table tbody tr.selected{background:rgba(65,125,190,.18)}.nv-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit}.nv-detail{margin:12px 0;padding:12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-note{opacity:.7;font-size:11px;margin-top:10px}`;
+  return <section className="nova-vendors" dir={rtl ? "rtl" : "ltr"}>
+    <style>{styles}</style>
+    <div className="nv-command" role="toolbar" aria-label="Vendor commands">
+      <button type="button" disabled title={t.note}>{t.save}</button>
+      <button type="button" disabled title={t.note}><Plus size={13}/>{t.new}</button>
+      <button type="button" disabled title={t.note}><Trash2 size={13}/>{t.del}</button>
+      {t.tabs.map((name, i) => <button type="button" key={name} onClick={() => setActive(i)} aria-pressed={active === i}>{name}<ChevronDown size={11}/></button>)}
+      <span className="nv-spacer"/>
+      <button type="button" onClick={() => document.getElementById("nv-filter")?.focus()} aria-label={t.filter}><Search size={14}/></button>
+      <button type="button" onClick={load} disabled={loading} aria-label={t.loading}><RefreshCw size={14}/></button>
+    </div>
+    {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => setDetail({ action: item })}>{item}</button>)}</div>)}</div>}
+    <div className="nv-title"><h2>{t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
+    <input id="nv-filter" className="nv-filter" placeholder={t.filter} value={query} onChange={e => setQuery(e.target.value)}/>
+    {error && <p role="alert">{error}</p>}
+    {loading ? <p>{t.loading}</p> : <div className="nv-table-wrap"><table className="nv-table"><thead><tr>
+      <th><input type="checkbox" checked={filtered.length > 0 && selected.length === filtered.length} onChange={e => setSelected(e.target.checked ? filtered.map(x => x.id) : [])}/></th>
+      {[t.account,t.name,t.org,t.hold,t.phone,t.email,t.country,t.address,t.contacts].map(x => <th key={x}>{x}</th>)}
+    </tr></thead><tbody>{filtered.map(x => <tr key={x.id} className={selected.includes(x.id) ? "selected" : ""}>
+      <td><input type="checkbox" checked={selected.includes(x.id)} onChange={e => setSelected(v => e.target.checked ? [...v,x.id] : v.filter(id => id !== x.id))}/></td>
+      <td><button className="nv-link" type="button" onClick={() => setDetail(x)}>{x.supplier_code || t.noCode}</button></td>
+      <td>{x.name || t.noCode}</td><td>{x.organization_number || t.noCode}</td><td>{x.is_active === false ? (rtl ? "موقوف" : language === "fr" ? "Bloqué" : "On hold") : (rtl ? "لا" : language === "fr" ? "Non" : "No")}</td>
+      <td>{x.phone || t.noCode}</td><td>{x.email || t.noCode}</td><td>{x.country || t.noCode}</td><td>{x.address || t.noCode}</td><td>{t.noCode}</td>
+    </tr>)}</tbody></table></div>}
+    {!loading && !filtered.length && <p>{t.empty}</p>}
+    {detail && <div className="nv-detail"><button className="nv-link" type="button" onClick={() => setDetail(null)}>{rtl ? "إغلاق" : language === "fr" ? "Fermer" : "Close"}</button><h3>{detail.name || detail.action || (rtl ? "تفاصيل المورد" : language === "fr" ? "Détails fournisseur" : "Vendor details")}</h3>{detail.id && <p>{detail.supplier_code || t.noCode} · {detail.name} · {detail.email || t.noCode} · {detail.phone || t.noCode}</p>}<p className="nv-note">{t.note}</p></div>}
+  </section>;
 }
