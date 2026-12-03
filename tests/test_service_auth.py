@@ -1,0 +1,147 @@
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+
+import pytest
+from fastapi import Request
+from jose import jwt
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.config import settings
+from app.db import Base
+from app.models import APIKey, User
+from app.security import JWT_ALGORITHM, create_access_token, get_current_user
+
+
+@pytest.fixture
+def db():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as session:
+        yield session
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def make_request(path="/procurement/companies"):
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "headers": [],
+        "server": ("testserver", 80),
+        "client": ("127.0.0.1", 12345),
+    })
+
+
+def test_service_token_has_ninety_day_expiry():
+    token = create_access_token(
+        "42",
+        expires_minutes=90 * 24 * 60,
+        token_type="service",
+    )
+    payload = jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[JWT_ALGORITHM],
+    )
+    assert payload["type"] == "service"
+    assert payload["exp"] - payload["iat"] == 90 * 24 * 60 * 60
+
+
+def test_api_key_authenticates_and_only_hash_is_stored(db):
+    user = User(
+        email="agents-service@nova.local",
+        email_verified=True,
+        full_name="Agent Service",
+        hashed_password="not-used",
+        role="service",
+    )
+    raw_key = "nova_test_key_material"
+    record = APIKey(
+        user_id=1,
+        name="test",
+        key_hash=sha256(raw_key.encode()).hexdigest(),
+        key_prefix=raw_key[:12],
+        expires_at=datetime.now(timezone.utc) + timedelta(days=90),
+    )
+    db.add(user)
+    db.flush()
+    record.user_id = user.id
+    db.add(record)
+    db.commit()
+
+    authenticated = get_current_user(
+        request=make_request(),
+        token=None,
+        api_key=raw_key,
+        db=db,
+    )
+    assert authenticated.id == user.id
+    assert record.key_hash != raw_key
+    assert record.last_used_at is not None
+
+
+def test_service_account_cannot_access_admin_routes(db):
+    user = User(
+        email="agents-service@nova.local",
+        email_verified=True,
+        full_name="Agent Service",
+        hashed_password="not-used",
+        role="service",
+    )
+    db.add(user)
+    db.commit()
+    token = create_access_token(str(user.id))
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        get_current_user(
+            request=make_request("/admin/stores"),
+            token=token,
+            api_key=None,
+            db=db,
+        )
+    assert error.value.status_code == 403
+
+
+def test_revoked_api_key_is_rejected(db):
+    user = User(
+        email="agents-service@nova.local",
+        email_verified=True,
+        full_name="Agent Service",
+        hashed_password="not-used",
+        role="service",
+    )
+    db.add(user)
+    db.flush()
+    raw_key = "nova_revoked_key_material"
+    db.add(APIKey(
+        user_id=user.id,
+        name="revoked",
+        key_hash=sha256(raw_key.encode()).hexdigest(),
+        key_prefix=raw_key[:12],
+        revoked_at=datetime.now(timezone.utc),
+    ))
+    db.commit()
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        get_current_user(
+            request=make_request(),
+            token=None,
+            api_key=raw_key,
+            db=db,
+        )
+    assert error.value.status_code == 401
