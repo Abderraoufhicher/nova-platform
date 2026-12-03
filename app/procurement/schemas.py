@@ -323,6 +323,7 @@ class ProcurementRFQCreate(BaseModel):
     closing_at: datetime | None = None
     supplier_ids: list[str] = Field(min_length=1, max_length=500)
     workflow_mode: Literal['manual', 'ai_assisted'] = 'manual'
+    channels: list[Literal['email', 'whatsapp']] = Field(default_factory=lambda: ['email'], min_length=1, max_length=2)
 
     @field_validator("title")
     @classmethod
@@ -351,6 +352,14 @@ class ProcurementRFQCreate(BaseModel):
             raise ValueError("Supplier IDs cannot be blank")
         if len(cleaned) != len(set(cleaned)):
             raise ValueError("Duplicate supplier IDs are not allowed")
+        return cleaned
+
+    @field_validator('channels')
+    @classmethod
+    def validate_channels(cls, value):
+        cleaned = list(dict.fromkeys(value))
+        if not cleaned:
+            raise ValueError('Select at least one communication channel')
         return cleaned
 
 
