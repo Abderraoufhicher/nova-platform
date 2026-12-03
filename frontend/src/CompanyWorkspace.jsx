@@ -1096,7 +1096,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   />
                 )}
 
-                {activeSection === "vendors" && (\n                  <VendorsDirectory company={selectedCompany} language={language} />\n                )}\n\n                {activeSection === "purchaseOrders" && (
+                {activeSection === "vendors" && (
+                  <VendorsDirectory company={selectedCompany} language={language} />
+                )}
+
+                {activeSection === "purchaseOrders" && (
                   <PurchaseOrdersDirectory
                     company={selectedCompany}
                     language={language}
