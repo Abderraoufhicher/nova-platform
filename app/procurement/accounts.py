@@ -1,0 +1,192 @@
+"""Accounts invoice workflow integrated with NOVA company memberships and POs."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from io import BytesIO
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import User
+from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.manual_purchase_orders import ManualPurchaseOrder
+from app.procurement.models import CompanyMembership, ProcurementSupplier
+from app.procurement.purchase_orders import PurchaseOrder
+from app.procurement.quotations import require_company_access
+from app.security import get_current_user
+
+router = APIRouter(prefix="/procurement/companies/{company_id}/accounts", tags=["Accounts"])
+MAX_FILE_SIZE = 10 * 1024 * 1024
+CLERK_ROLES = ("company_admin", "accounts_manager", "accounts_clerk")
+MANAGER_ROLES = ("company_admin", "accounts_manager")
+
+
+def _member(db: Session, company_id: str, user: User, roles=CLERK_ROLES):
+    member = require_company_access(db, company_id, user, write=False)
+    if member.role not in roles:
+        raise HTTPException(403, "You do not have permission to access accounts")
+    return member
+
+
+def _po(db: Session, company_id: str, po_id: str, po_type: str):
+    if po_type == "manual":
+        po = db.scalar(select(ManualPurchaseOrder).where(
+            ManualPurchaseOrder.id == po_id,
+            ManualPurchaseOrder.company_id == company_id,
+        ))
+    elif po_type == "award":
+        po = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.id == po_id,
+            PurchaseOrder.company_id == company_id,
+        ))
+    else:
+        raise HTTPException(422, "Purchase order type must be manual or award")
+    if po is None:
+        raise HTTPException(404, "Purchase order not found in this company")
+    return po
+
+
+def _out(row: AccountsInvoice):
+    return {
+        "id": row.id, "company_id": row.company_id,
+        "purchase_order_id": row.purchase_order_id,
+        "manual_purchase_order_id": row.manual_purchase_order_id,
+        "supplier_id": row.supplier_id, "invoice_number": row.invoice_number,
+        "invoice_date": row.invoice_date, "currency": row.currency,
+        "subtotal": row.subtotal, "tax_amount": row.tax_amount,
+        "total_amount": row.total_amount, "status": row.status,
+        "match_status": row.match_status, "match_notes": row.match_notes,
+        "original_filename": row.original_filename, "content_type": row.content_type,
+        "file_size": row.file_size, "uploaded_by": row.uploaded_by,
+        "reviewed_by": row.reviewed_by, "reviewed_at": row.reviewed_at,
+        "review_note": row.review_note, "created_at": row.created_at,
+    }
+
+
+class InvoiceReview(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.get("")
+def list_invoices(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    rows = db.scalars(select(AccountsInvoice).where(
+        AccountsInvoice.company_id == company_id
+    ).order_by(AccountsInvoice.created_at.desc()).limit(500)).all()
+    return [_out(row) for row in rows]
+
+
+@router.post("", status_code=201)
+async def upload_invoice(
+    company_id: str,
+    invoice_number: str = Form(min_length=1, max_length=100),
+    supplier_id: str = Form(min_length=1, max_length=36),
+    currency: str = Form(min_length=3, max_length=3),
+    subtotal: Decimal = Form(gt=0),
+    tax_amount: Decimal = Form(ge=0),
+    total_amount: Decimal = Form(gt=0),
+    purchase_order_id: str = Form(min_length=1, max_length=36),
+    purchase_order_type: str = Form(pattern="^(manual|award)$"),
+    invoice_date: datetime | None = Form(default=None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    name = (file.filename or "invoice").replace("\\", "/").split("/")[-1][:255]
+    content_type = (file.content_type or "").lower()
+    if content_type not in ("application/pdf", "image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP invoice")
+    payload = await file.read(MAX_FILE_SIZE + 1)
+    if not payload or len(payload) > MAX_FILE_SIZE:
+        raise HTTPException(413, "Invoice file must be between 1 byte and 10 MB")
+    valid = (
+        content_type == "application/pdf" and payload.startswith(b"%PDF-")
+        or content_type == "image/jpeg" and payload.startswith(b"\xff\xd8\xff")
+        or content_type == "image/png" and payload.startswith(b"\x89PNG\r\n\x1a\n")
+        or content_type == "image/webp" and payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"
+    )
+    if not valid:
+        raise HTTPException(415, "File content does not match its declared format")
+
+    supplier = db.scalar(select(ProcurementSupplier).where(
+        ProcurementSupplier.id == supplier_id,
+        ProcurementSupplier.company_id == company_id,
+    ))
+    if supplier is None:
+        raise HTTPException(404, "Supplier not found in this company")
+    po = _po(db, company_id, purchase_order_id, purchase_order_type)
+    if po.supplier_id != supplier_id:
+        raise HTTPException(422, "Invoice supplier does not match the purchase order supplier")
+    currency = currency.strip().upper()
+    if po.currency != currency:
+        match_status, match_notes = "exception", "Invoice currency differs from purchase order currency"
+    elif Decimal(str(total_amount)) > Decimal(str(po.total_amount)):
+        match_status, match_notes = "exception", "Invoice total exceeds purchase order total"
+    else:
+        match_status, match_notes = "matched", "Supplier, currency and invoice total checked against purchase order"
+    if Decimal(str(subtotal)) + Decimal(str(tax_amount)) != Decimal(str(total_amount)):
+        match_status, match_notes = "exception", "Invoice subtotal plus tax does not equal invoice total"
+
+    row = AccountsInvoice(
+        id=str(uuid4()), company_id=company_id,
+        purchase_order_id=purchase_order_id if purchase_order_type == "award" else None,
+        manual_purchase_order_id=purchase_order_id if purchase_order_type == "manual" else None,
+        supplier_id=supplier_id, invoice_number=invoice_number.strip(),
+        invoice_date=invoice_date, currency=currency,
+        subtotal=subtotal, tax_amount=tax_amount, total_amount=total_amount,
+        status="pending_review", match_status=match_status, match_notes=match_notes,
+        original_filename=name, content_type=content_type, file_size=len(payload),
+        file_data=payload, uploaded_by=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.get("/{invoice_id}/file")
+def download_invoice(company_id: str, invoice_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    row = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if row is None:
+        raise HTTPException(404, "Invoice not found")
+    return StreamingResponse(BytesIO(row.file_data), media_type=row.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{row.original_filename}"'})
+
+
+def _review(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session, user: User, decision: str):
+    _member(db, company_id, user, MANAGER_ROLES)
+    row = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Invoice not found")
+    if row.status != "pending_review":
+        raise HTTPException(409, "Only pending invoices can be reviewed")
+    if decision == "approved" and row.match_status != "matched":
+        raise HTTPException(409, "Resolve purchase order matching exceptions before approval")
+    row.status = decision
+    row.reviewed_by = user.id
+    row.reviewed_at = datetime.now(timezone.utc)
+    row.review_note = payload.note.strip() if payload.note else None
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.post("/{invoice_id}/approve")
+def approve_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review(company_id, invoice_id, payload, db, user, "approved")
+
+
+@router.post("/{invoice_id}/reject")
+def reject_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review(company_id, invoice_id, payload, db, user, "rejected")
