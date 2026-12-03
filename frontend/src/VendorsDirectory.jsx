@@ -120,7 +120,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
     <style>{styles}</style>
     <div className="nv-command" role="toolbar" aria-label="Vendor commands">
       <button type="button" disabled={savingOrg || (!editingOrgId && !showNew)} onClick={() => { if (showNew) createNewSupplier(); else { const row = rows.find((item) => item.id === editingOrgId); if (row) saveOrganizationNumber(row); } }}>{t.save}</button>
-      <button type="button" disabled={savingOrg} onClick={() => { setShowNew((value) => !value); setEditingOrgId(""); }}>{<Plus size={13}/ >}{t.new}</button>
+      <button type="button" disabled={savingOrg} onClick={() => { setShowNew((value) => !value); setEditingOrgId(""); }}>{<Plus size={13}/>}{t.new}</button>
       <button type="button" disabled={savingOrg || !selected.length} onClick={deactivateSelectedSuppliers}><Trash2 size={13}/>{t.del}</button>
       {t.tabs.map((name, i) => <button type="button" key={name} onClick={() => setActive(i)} aria-pressed={active === i}>{name}<ChevronDown size={11}/></button>)}
       <span className="nv-spacer"/>
