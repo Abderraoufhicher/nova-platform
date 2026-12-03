@@ -174,7 +174,7 @@ def list_invoices(company_id: str, db: Session = Depends(get_db), user: User = D
     _member(db, company_id, user)
     rows = db.scalars(select(AccountsInvoice).where(
         AccountsInvoice.company_id == company_id
-    ).order_by(AccountsInvoice.created_at.desc()).limit(500)).all()
+    ).order_by(AccountsInvoice.created_at.desc())).all()
     changed = False
     for row in rows:
         if row.status == "pending_review":
