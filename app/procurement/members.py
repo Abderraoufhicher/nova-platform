@@ -355,6 +355,9 @@ def update_member_role(
         membership_id,
     )
 
+    if target.role in ("accounts_manager", "accounts_clerk") and actor.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can modify accounting roles")
+
     if target.user_id == user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
