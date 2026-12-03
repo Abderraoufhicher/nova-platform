@@ -16,11 +16,11 @@ listed companies, with award approval disabled. It does not grant admin access.
 
 Exchange the service account credentials as form data at
 `POST /auth/service-token` (`username=agents-service@nova.local`,
-`password=...`). This returns a 90-day JWT. While authenticated, create a
-revocable API key with `POST /tokens` and JSON body
-`{"name":"NOVA agents","expires_in_days":90}`. The raw API key is shown once;
-only its SHA-256 hash is stored. Use it as `X-API-Key`. List keys with
-`GET /tokens` and revoke one with `DELETE /tokens/{id}`.
+`password=...`). This returns a 90-day API key (in the `access_token` field with
+`token_type=api_key`). Send that value as `X-API-Key`. It is stored only as a
+SHA-256 hash and can be revoked through `DELETE /tokens/{id}`. Additional keys
+can be created with `POST /tokens` and JSON body
+`{"name":"NOVA agents","expires_in_days":90}`. List keys with `GET /tokens`.
 
 `POST /auth/login` remains the existing form-encoded OAuth2 login flow and
 continues issuing the normal short-lived access token.
