@@ -118,9 +118,9 @@ async def rate_limit_and_paginate(request: Request, call_next):
     """Per-key/IP in-memory rate limiting and consistent list pagination."""
     if request.method != "OPTIONS":
         raw_identity = (
-            request.headers.get("X-API-Key")
-            or request.headers.get("Authorization")
-            or (request.client.host if request.client else "unknown")
+            "api-key:" + request.headers["X-API-Key"]
+            if request.headers.get("X-API-Key")
+            else "ip:" + (request.client.host if request.client else "unknown")
         )
         identity = sha256(raw_identity.encode("utf-8")).hexdigest()
         now = time.time()
@@ -142,6 +142,8 @@ async def rate_limit_and_paginate(request: Request, call_next):
                         "*" if "*" in settings.allowed_origins else origin
                     )
                     limit_headers["Vary"] = "Origin"
+                    if "*" not in settings.allowed_origins:
+                        limit_headers["Access-Control-Allow-Credentials"] = "true"
                 return JSONResponse(
                     status_code=429,
                     content={"detail": "Rate limit exceeded. Try again shortly."},
