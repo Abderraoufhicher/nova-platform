@@ -717,6 +717,13 @@ def create_supplier_category(company_id: str, payload: SupplierCategoryCreate, d
     return category
 
 
+@router.get("/companies/{company_id}/suppliers/{supplier_id}/categories")
+def get_supplier_category_assignments(company_id: str, supplier_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user)
+    get_supplier_or_404(db, company_id, supplier_id)
+    return list(db.scalars(select(SupplierCategoryLink.category_id).join(SupplierCategory, SupplierCategory.id == SupplierCategoryLink.category_id).where(SupplierCategoryLink.supplier_id == supplier_id, SupplierCategory.company_id == company_id, SupplierCategory.is_active.is_(True))).all())
+
+
 @router.put("/companies/{company_id}/suppliers/{supplier_id}/categories")
 def assign_supplier_categories(company_id: str, supplier_id: str, payload: SupplierCategoryAssignment, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_membership(company_id, db, user, allowed_roles=SUPPLIER_WRITE_ROLES)
