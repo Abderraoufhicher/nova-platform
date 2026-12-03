@@ -1,11 +1,14 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ClipboardCheck,
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
-import { createInventoryAdjustment } from "./services/inventory";
+import {
+  createInventoryAdjustment,
+  getInventoryBalances,
+} from "./services/inventory";
 
 const copy = {
   ar: {
@@ -22,6 +25,8 @@ const copy = {
     required: "يرجى إكمال الحقول المطلوبة.",
     success: "تم تسجيل نتيجة الجرد وتحديث رصيد المخزون.",
     noData: "أنشئ مستودعاً وصنفاً أولاً.",
+    balanceLoading: "جارٍ تحميل الرصيد...",
+    balanceError: "تعذر تحميل رصيد المستودع. يرجى إعادة اختيار المستودع.",
   },
   fr: {
     title: "Inventaire physique et ajustement",
@@ -37,6 +42,8 @@ const copy = {
     required: "Veuillez remplir les champs obligatoires.",
     success: "Comptage enregistré et stock mis à jour.",
     noData: "Créez d'abord un entrepôt et un article.",
+    balanceLoading: "Chargement du stock...",
+    balanceError: "Impossible de charger le stock. Veuillez sélectionner à nouveau l'entrepôt.",
   },
   en: {
     title: "Physical stock count and adjustment",
@@ -52,6 +59,8 @@ const copy = {
     required: "Please complete the required fields.",
     success: "Physical count posted and stock balance updated.",
     noData: "Create a warehouse and an item first.",
+    balanceLoading: "Loading warehouse balance...",
+    balanceError: "Unable to load the warehouse balance. Please select the warehouse again.",
   },
 };
 
@@ -111,6 +120,11 @@ const adjustmentStyles = `
   padding:6px 12px;
   font-size:11px;
 }
+.nova-inventory-adjustment .inv-balance-status {
+  font-size:10px;
+  opacity:.7;
+  margin-top:3px;
+}
 @media(max-width:650px) {
   .nova-inventory-adjustment .inv-form {
     grid-template-columns:1fr;
@@ -125,7 +139,6 @@ export default function InventoryAdjustment({
   company,
   warehouses = [],
   items = [],
-  balances = [],
   language = "ar",
   onSuccess,
 }) {
@@ -141,14 +154,64 @@ export default function InventoryAdjustment({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [warehouseBalances, setWarehouseBalances] = useState([]);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceError, setBalanceError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    setWarehouseBalances([]);
+    setBalanceError("");
+
+    if (!warehouseId) {
+      setBalanceLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    async function loadWarehouseBalance() {
+      setBalanceLoading(true);
+
+      try {
+        const result = await getInventoryBalances(
+          company.id,
+          warehouseId
+        );
+
+        if (active) {
+          setWarehouseBalances(
+            Array.isArray(result) ? result : []
+          );
+        }
+      } catch {
+        if (active) {
+          setWarehouseBalances([]);
+          setBalanceError(t.balanceError);
+        }
+      } finally {
+        if (active) {
+          setBalanceLoading(false);
+        }
+      }
+    }
+
+    loadWarehouseBalance();
+
+    return () => {
+      active = false;
+    };
+  }, [company.id, warehouseId, t.balanceError]);
+
   const selectedBalance = useMemo(
     () =>
-      balances.find(
+      warehouseBalances.find(
         (row) =>
           String(row.warehouse_id) === String(warehouseId) &&
           String(row.item_id) === String(itemId)
       ),
-    [balances, warehouseId, itemId]
+    [warehouseBalances, warehouseId, itemId]
   );
 
   const selectedItem = items.find(
@@ -172,6 +235,11 @@ export default function InventoryAdjustment({
       return;
     }
 
+    if (balanceLoading || balanceError) {
+      setError(balanceError || t.balanceLoading);
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -191,6 +259,15 @@ export default function InventoryAdjustment({
       if (onSuccess) {
         await onSuccess();
       }
+
+      const updatedBalances = await getInventoryBalances(
+        company.id,
+        warehouseId
+      );
+
+      setWarehouseBalances(
+        Array.isArray(updatedBalances) ? updatedBalances : []
+      );
     } catch (err) {
       setError(err.message || t.required);
     } finally {
@@ -245,6 +322,9 @@ export default function InventoryAdjustment({
                 onChange={(e) => {
                   setWarehouseId(e.target.value);
                   setItemId("");
+                  setCounted("");
+                  setError("");
+                  setNotice("");
                 }}
               >
                 <option value="">{t.select}</option>
@@ -261,7 +341,11 @@ export default function InventoryAdjustment({
               <select
                 required
                 value={itemId}
-                onChange={(e) => setItemId(e.target.value)}
+                onChange={(e) => {
+                  setItemId(e.target.value);
+                  setCounted("");
+                  setError("");
+                }}
               >
                 <option value="">{t.select}</option>
                 {items
@@ -279,11 +363,22 @@ export default function InventoryAdjustment({
               <input
                 readOnly
                 value={
-                  selectedBalance
-                    ? `${Number(selectedBalance.quantity).toLocaleString()} ${selectedItem?.unit || ""}`
-                    : `0 ${selectedItem?.unit || ""}`
+                  balanceLoading
+                    ? t.balanceLoading
+                    : balanceError
+                      ? t.balanceError
+                      : selectedBalance
+                        ? `${Number(selectedBalance.quantity).toLocaleString()} ${selectedItem?.unit || ""}`
+                        : warehouseId && itemId
+                          ? `0 ${selectedItem?.unit || ""}`
+                          : ""
                 }
               />
+              {balanceLoading && (
+                <span className="inv-balance-status">
+                  {t.balanceLoading}
+                </span>
+              )}
             </div>
 
             <div className="inv-field">
@@ -322,7 +417,13 @@ export default function InventoryAdjustment({
           <div className="inv-actions">
             <button
               className="inv-btn inv-primary"
-              disabled={saving || !warehouseId || !itemId}
+              disabled={
+                saving ||
+                balanceLoading ||
+                Boolean(balanceError) ||
+                !warehouseId ||
+                !itemId
+              }
             >
               {saving ? t.saving : t.submit}
             </button>
