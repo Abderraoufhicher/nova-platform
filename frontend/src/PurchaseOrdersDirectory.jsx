@@ -495,6 +495,7 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
 export default function PurchaseOrdersDirectory({
   company,
   language = "ar",
+  onOpenAccounts,
 }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
@@ -820,7 +821,7 @@ export default function PurchaseOrdersDirectory({
           <button type="button" disabled title={t.erp.pending}><Save size={13}/>{t.erp.save}</button>
           <button type="button" onClick={()=>setShowForm(true)}><Plus size={13}/>{t.erp.new}</button>
           <button type="button" disabled title={t.erp.pending}><Trash2 size={13}/>{t.erp.del}</button>
-          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>setActiveCommandTab(key)} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
+          {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
           <button type="button" title={t.erp.attachments}><Paperclip size={14}/></button><button type="button" title={t.erp.counter}><Bell size={14}/></button>
