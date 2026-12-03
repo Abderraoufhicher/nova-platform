@@ -125,6 +125,12 @@ export default function RFQComposer({ company, request, language = "en" }) {
         <p className="nova-proc-muted">{t.draft}</p>
         <p><strong>{rfq.rfq_number}</strong> · {rfq.title} · {rfq.status}</p>
         <p className="nova-proc-muted">{supplierIds.length} suppliers · {channels.join(", ")} · {mode}</p>
+        <div className="nova-proc-preview-section">
+          <h4>{ar ? "الأصناف" : fr ? "Articles" : "Requested items"}</h4>
+          {(request.items || []).map((line, index) => <p key={line.id || index} className="nova-proc-muted">{line.item_description} · {line.quantity} {line.unit} · {line.specification || "—"}</p>)}
+          <h4>{t.suppliers}</h4>
+          {suppliers.filter(x => supplierIds.includes(x.id)).map(x => <p key={x.id} className="nova-proc-muted">{x.name} · {x.email || "—"} · {x.whatsapp || x.phone || "—"}</p>)}
+        </div>
         {rfq.status === "draft" && <button type="button" className="nova-proc-btn primary" disabled={busy} onClick={send}>{busy ? "…" : t.send}</button>}
         {logs.map(x => <p key={x.id} className="nova-proc-muted">{x.channel} · {x.recipient} · {x.status}{x.error_summary ? " — " + x.error_summary : ""}</p>)}
         {agents.length > 0 && <div><strong>{t.ai}</strong>{agents.map(x => <p key={x.agent_key} className="nova-proc-muted">{x.agent_key.replaceAll("_", " ")} · {x.status}</p>)}</div>}
