@@ -6,7 +6,6 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  ShoppingCart,
   FileText,
   Users,
   Boxes,
@@ -1089,6 +1088,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <PurchaseOrdersDirectory
                     company={selectedCompany}
                     language={language}
+                    onOpenAccounts={() => setActiveSection("accounts")}
                   />
                 )}
 
