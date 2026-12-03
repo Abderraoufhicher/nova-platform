@@ -368,7 +368,9 @@ def _review(company_id: str, invoice_id: str, payload: InvoiceReview, db: Sessio
         raise HTTPException(404, "Invoice not found")
     if row.status != "pending_review":
         raise HTTPException(409, "Only pending invoices can be reviewed")
-    if decision == "approved":\n        _refresh_match(db, row)\n    if decision == "approved" and row.match_status not in ("matched", "po_only"):
+    if decision == "approved":
+        _refresh_match(db, row)
+    if decision == "approved" and row.match_status not in ("matched", "po_only"):
         raise HTTPException(409, "Resolve purchase order matching exceptions and wait for GRN before approval")
     if decision == "approved" and row.match_status == "po_only" and not (payload.note and payload.note.strip()):
         raise HTTPException(422, "A manager review note is required when approving an invoice without GRN matching")
