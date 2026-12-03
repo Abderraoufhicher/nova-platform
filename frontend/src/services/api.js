@@ -231,9 +231,10 @@ export async function deactivateMember(companyId, membershipId) {
 
 // SUPPLIERS
 
-export async function getSuppliers(companyId) {
+export async function getSuppliers(companyId, includeInactive = false) {
+  const query = includeInactive ? "?include_inactive=true" : "";
   return request(
-    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers`
+    `/procurement/companies/${encodeURIComponent(companyId)}/suppliers${query}`
   );
 }
 
