@@ -1,5 +1,6 @@
 
 import json
+import os
 import time
 from collections import defaultdict, deque
 from hashlib import sha256
@@ -206,6 +207,9 @@ def health():
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
+    if os.getenv("AGENTS_SERVICE_AUTO_SEED", "").lower() == "true":
+        from scripts.seed_agent_service import main as seed_agent_service
+        seed_agent_service()
 
 
 # =========================================================
