@@ -1,4 +1,5 @@
 
+import json
 import re
 from datetime import datetime
 from typing import Any, Literal
@@ -212,6 +213,17 @@ class AgentEventCreate(BaseModel):
     def clean_rfq_id(cls, value: str | None) -> str | None:
         value = value.strip() if value else None
         return value or None
+
+    @field_validator("payload")
+    @classmethod
+    def validate_payload_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Payload must contain JSON-compatible values") from exc
+        if len(encoded.encode("utf-8")) > 24_000:
+            raise ValueError("Agent event payload exceeds 24 KB")
+        return value
 
 
 class AgentEventOut(BaseModel):
