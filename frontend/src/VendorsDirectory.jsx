@@ -34,7 +34,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
   const [organizationDraft, setOrganizationDraft] = useState("");
   const [savingOrg, setSavingOrg] = useState(false);
   const [showNew, setShowNew] = useState(false);
-  const [newDraft, setNewDraft] = useState({ name: "", supplier_code: "", phone: "", email: "" });
+  const [newDraft, setNewDraft] = useState({ name: "", supplier_code: "", organization_number: "", phone: "", email: "" });
   const [error, setError] = useState("");
 
   async function load() {
@@ -77,7 +77,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
     setError("");
     try {
       await createSupplier(company.id, newDraft);
-      setNewDraft({ name: "", supplier_code: "", phone: "", email: "" });
+      setNewDraft({ name: "", supplier_code: "", organization_number: "", phone: "", email: "" });
       setShowNew(false);
       await load();
     } catch (err) {
@@ -131,7 +131,7 @@ export default function VendorsDirectory({ company, language = "en" }) {
       <strong>{rtl ? "إضافة مورد جديد" : language === "fr" ? "Ajouter un fournisseur" : "New vendor"}</strong>
       <div className="nv-command" style={{marginTop:8}}>
         <input placeholder={t.name} value={newDraft.name} onChange={e=>setNewDraft(v=>({...v,name:e.target.value}))}/>
-        <input placeholder={t.account} value={newDraft.supplier_code} onChange={e=>setNewDraft(v=>({...v,supplier_code:e.target.value}))}/>
+        <input placeholder={t.account} value={newDraft.supplier_code} onChange={e=>setNewDraft(v=>({...v,supplier_code:e.target.value}))}/>\n        <input placeholder={t.org} value={newDraft.organization_number} onChange={e=>setNewDraft(v=>({...v,organization_number:e.target.value}))}/>
         <input placeholder={t.phone} value={newDraft.phone} onChange={e=>setNewDraft(v=>({...v,phone:e.target.value}))}/>
         <input placeholder={t.email} value={newDraft.email} onChange={e=>setNewDraft(v=>({...v,email:e.target.value}))}/>
         <button type="button" onClick={createNewSupplier} disabled={savingOrg || !newDraft.name.trim()}>{t.save}</button>
