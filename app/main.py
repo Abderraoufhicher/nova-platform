@@ -18,6 +18,8 @@ from app.procurement.purchase_order_audit import (
     router as purchase_order_audit_router,
 )
 from app.procurement.inventory import router as inventory_router
+from app.procurement.accounts import router as accounts_router
+from app.procurement.accounts_models import AccountsInvoice  # noqa: F401
 
 from app.config import settings
 from app.db import Base, engine, get_db
@@ -53,6 +55,7 @@ app.include_router(members_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
 app.include_router(inventory_router)
+app.include_router(accounts_router)
 
 # Supplier award decisions and approval workflow
 app.include_router(awards_router, prefix="/procurement")
