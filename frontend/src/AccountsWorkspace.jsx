@@ -20,7 +20,6 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const [showPOOptions, setShowPOOptions] = useState(false);
   const [orders, setOrders] = useState([]);
   const [manualOrders, setManualOrders] = useState([]);
-  const [poType, setPoType] = useState("manual");
   const [form, setForm] = useState({ invoice_number:"", supplier_id:"", purchase_order_id:"", currency:company?.currency || "AED", subtotal:"", tax_amount:"0", total_amount:"", invoice_date:"" });
   const [file, setFile] = useState(null);
   const [note, setNote] = useState("");
@@ -43,8 +42,8 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       ]);
       setInvoices(Array.isArray(inv) ? inv : []);
       setSuppliers(Array.isArray(sup) ? sup : []);
-      setOrders(Array.isArray(awardPO) ? awardPO : []);
-      setManualOrders(Array.isArray(manualPO) ? manualPO : []);
+      setOrders(Array.isArray(awardPO) ? awardPO.map(order => ({ ...order, source: "award" })) : []);
+      setManualOrders(Array.isArray(manualPO) ? manualPO.map(order => ({ ...order, source: "manual" })) : []);
     } catch (e) { setError(e.message || t.error); }
     finally { setLoading(false); }
   }, [company?.id, t.error]);
@@ -59,7 +58,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
     return !normalizedSupplierSearch || haystack.includes(normalizedSupplierSearch);
   });
   const normalizedPOSearch = normalizeSearch(poSearch);
-  const allOrdersForType = poType === "manual" ? manualOrders : orders;
+  const allOrdersForType = [...manualOrders, ...orders];
   const issuedOrders = allOrdersForType.filter(o => normalizeSearch(o.status) === "issued");
   const availableOrders = issuedOrders.filter(o =>
     (!form.supplier_id || String(o.supplier_id) === String(form.supplier_id)) &&
@@ -75,7 +74,8 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
     }
     setBusy(true);
     try {
-      await uploadAccountsInvoice(company.id, {...form, purchase_order_type:poType, file});
+      if (!selectedPO) { setError(t.required); return; }
+      await uploadAccountsInvoice(company.id, {...form, purchase_order_type:selectedPO.source, file});
       setForm(v => ({...v, invoice_number:"", purchase_order_id:"", subtotal:"", tax_amount:"0", total_amount:""}));
       setFile(null); event.target.reset(); setNotice(t.success); await load();
     } catch(e) { setError(e.message || t.error); }
@@ -168,7 +168,6 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
               </div>}
             </div>
           </label>
-          <label className="nova-accounts-field">{t.poType}<select value={poType} onChange={e=>{setPoType(e.target.value);update("purchase_order_id","");setPoSearch("");setShowPOOptions(false);}}><option value="manual">{t.manual}</option><option value="award">{t.award}</option></select></label>
           <label className="nova-accounts-field">{t.po}
             <div className="nova-search-picker">
               <input type="search" value={poSearch} onFocus={()=>setShowPOOptions(true)} onChange={e=>{setPoSearch(e.target.value);setForm(v=>({...v,purchase_order_id:""}));setShowPOOptions(true);}} placeholder={t.poSearch} aria-label={t.poSearch} autoComplete="off"/>
