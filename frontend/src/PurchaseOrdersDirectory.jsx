@@ -90,7 +90,7 @@ const translations = {
     project: "المشروع",
     erp: {
       save:"حفظ", new:"جديد", del:"حذف", purchase:"شراء", purchaseRfq:"شراء (RFQ)", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
-      search:"بحث", attachments:"المرفقات", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
+      search:"بحث", attachments:"سجل النشاط", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
       columns:["","أمر الشراء","حساب المورد","حساب الفاتورة","اسم المورد","نوع الشراء","حالة الموافقة","حالة أمر الشراء","العملة","تاريخ الاستلام المطلوب","طريقة التسليم","شروط التسليم","حالة فحص الجودة","تسليم مباشر","مقاولة المشروع","مرجع العميل","أنشئ بواسطة","تاريخ ووقت الإنشاء","معرّف المشروع"],
       groups:[["إنشاء","أمر شراء جديد"],["الرسوم","تعديل الرسوم والضريبة","تطبيق الخصم"],["الضريبة","تعديل الضريبة"],["الحساب","إعادة حساب الإجماليات"],["الإجراءات","إصدار المحدد","إلغاء المحدد"],["المورد","إرسال للمورد بالبريد","الأوامر الصادرة"]],
       pending:"هذا الإجراء غير متاح بعد في النظام."
@@ -164,7 +164,7 @@ const translations = {
     project: "Projet",
     erp: {
       save:"Enregistrer", new:"Nouveau", del:"Supprimer", purchase:"Achat", purchaseRfq:"Achat (RFQ)", menu:["Bon de commande","Achat","Gérer","Réceptionner","Facture","Entrepôt","Général","Options"],
-      search:"Rechercher", attachments:"Pièces jointes", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
+      search:"Rechercher", attachments:"Historique", counter:"Compteur", allOrders:"Tous les bons de commande", myView:"Ma vue", allView:"Tous les bons", draftView:"Bons brouillons", issuedView:"Bons émis", filter:"Filtrer",
       columns:["","Bon de commande","Compte fournisseur","Compte facture","Nom du fournisseur","Type d'achat","Statut d'approbation","Statut du bon","Devise","Date de réception demandée","Mode de livraison","Conditions de livraison","Statut qualité","Livraison directe","Sous-traitance projet","Référence client","Créé par","Date et heure de création","ID du projet"],
       groups:[["Créer","Nouveau bon de commande"],["Frais","Modifier frais et taxes","Appliquer une remise"],["Taxe","Modifier la taxe"],["Calculer","Recalculer les totaux"],["Actions","Émettre la sélection","Annuler la sélection"],["Fournisseur","Envoyer un e-mail au fournisseur","Bons émis"]],
       pending:"Cette action n'est pas encore disponible."
@@ -238,7 +238,7 @@ const translations = {
     project: "Project",
     erp: {
       save:"Save", new:"New", del:"Delete", purchase:"Purchase", purchaseRfq:"Purchase (RFQ)", menu:["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"],
-      search:"Search", attachments:"Attachments", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
+      search:"Search", attachments:"Activity history", counter:"Counter", allOrders:"All purchase orders", myView:"My view", allView:"All orders", draftView:"Draft orders", issuedView:"Issued orders", filter:"Filter",
       columns:["","Purchase order","Vendor account","Invoice account","Vendor name","Purchase type","Approval status","Purchase order status","Currency","Requested receipt date","Mode of delivery","Delivery terms","Quality order status","Direct delivery","Project subcontract","Customer reference","Created by","Created date and time","Project ID"],
       groups:[["Create","New purchase order"],["Charges","Edit charges and tax","Apply discount"],["Tax","Edit tax"],["Calculate","Recalculate totals"],["Actions","Issue selected","Cancel selected"],["Vendor","Email supplier","Issued purchase orders"]],
       pending:"This action is not enabled yet."
