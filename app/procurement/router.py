@@ -15,6 +15,8 @@ from app.procurement.models import (
     Company,
     CompanyMembership,
     ProcurementSupplier,
+    SupplierCategory,
+    SupplierCategoryLink,
     PurchaseRequest,
     PurchaseRequestItem,
     SupplierContact,
@@ -31,6 +33,10 @@ from app.procurement.schemas import (
     SupplierCreate,
     SupplierOut,
     SupplierUpdate,
+    SupplierCategoryCreate,
+    SupplierCategoryOut,
+    SupplierCategoryAssignment,
+    PurchaseRequestDecision,
 )
 from app.security import get_current_user
 
@@ -568,7 +574,7 @@ def create_purchase_request(
         department=payload.department,
         description=payload.description,
         priority=payload.priority,
-        status="draft",
+        status="submitted",
         required_date=payload.required_date,
     )
     db.add(request)
@@ -674,6 +680,9 @@ def list_purchase_requests(
                 status=request.status,
                 required_date=request.required_date,
                 created_at=request.created_at,
+                reviewed_by=request.reviewed_by,
+                reviewed_at=request.reviewed_at,
+                rejection_reason=request.rejection_reason,
                 items=[
                     PurchaseRequestItemOut.model_validate(item)
                     for item in items
@@ -682,3 +691,96 @@ def list_purchase_requests(
         )
 
     return results
+
+
+# Supplier categories are company-scoped and can be assigned to many suppliers.
+@router.get("/companies/{company_id}/supplier-categories", response_model=list[SupplierCategoryOut])
+def list_supplier_categories(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user)
+    return list(db.scalars(select(SupplierCategory).where(
+        SupplierCategory.company_id == company_id,
+        SupplierCategory.is_active.is_(True),
+    ).order_by(SupplierCategory.name)).all())
+
+
+@router.post("/companies/{company_id}/supplier-categories", response_model=SupplierCategoryOut, status_code=status.HTTP_201_CREATED)
+def create_supplier_category(company_id: str, payload: SupplierCategoryCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user, allowed_roles=SUPPLIER_WRITE_ROLES)
+    category = SupplierCategory(company_id=company_id, name=payload.name, description=payload.description)
+    db.add(category)
+    try:
+        db.commit()
+        db.refresh(category)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A category with this name already exists")
+    return category
+
+
+@router.put("/companies/{company_id}/suppliers/{supplier_id}/categories")
+def assign_supplier_categories(company_id: str, supplier_id: str, payload: SupplierCategoryAssignment, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user, allowed_roles=SUPPLIER_WRITE_ROLES)
+    supplier = get_supplier_or_404(db, company_id, supplier_id)
+    categories = list(db.scalars(select(SupplierCategory).where(
+        SupplierCategory.company_id == company_id,
+        SupplierCategory.id.in_(payload.category_ids),
+        SupplierCategory.is_active.is_(True),
+    )).all()) if payload.category_ids else []
+    if len(categories) != len(set(payload.category_ids)):
+        raise HTTPException(status_code=422, detail="One or more categories are invalid")
+    db.query(SupplierCategoryLink).filter(SupplierCategoryLink.supplier_id == supplier.id).delete(synchronize_session=False)
+    db.add_all([SupplierCategoryLink(supplier_id=supplier.id, category_id=item.id) for item in categories])
+    db.commit()
+    return {"supplier_id": supplier.id, "category_ids": [item.id for item in categories]}
+
+
+@router.get("/companies/{company_id}/supplier-categories/{category_id}/suppliers", response_model=list[SupplierOut])
+def suppliers_in_category(company_id: str, category_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user)
+    category = db.scalar(select(SupplierCategory).where(SupplierCategory.id == category_id, SupplierCategory.company_id == company_id, SupplierCategory.is_active.is_(True)))
+    if category is None:
+        raise HTTPException(status_code=404, detail="Supplier category not found")
+    return list(db.scalars(select(ProcurementSupplier).join(SupplierCategoryLink, SupplierCategoryLink.supplier_id == ProcurementSupplier.id).where(
+        SupplierCategoryLink.category_id == category_id,
+        ProcurementSupplier.company_id == company_id,
+        ProcurementSupplier.is_active.is_(True),
+    ).order_by(ProcurementSupplier.name)).all())
+
+
+@router.post("/companies/{company_id}/purchase-requests/{request_id}/approve", response_model=PurchaseRequestOut)
+def approve_purchase_request(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user, allowed_roles=("company_admin", "procurement_manager"))
+    request = db.scalar(select(PurchaseRequest).where(PurchaseRequest.id == request_id, PurchaseRequest.company_id == company_id).with_for_update())
+    if request is None:
+        raise HTTPException(status_code=404, detail="Purchase request not found")
+    if request.status != "submitted":
+        raise HTTPException(status_code=409, detail="Only submitted requests can be approved")
+    request.status = "approved"
+    request.reviewed_by = user.id
+    request.reviewed_at = datetime.now(timezone.utc)
+    request.rejection_reason = None
+    db.commit()
+    db.refresh(request)
+    items = list(db.scalars(select(PurchaseRequestItem).where(PurchaseRequestItem.purchase_request_id == request.id)).all())
+    return PurchaseRequestOut(id=request.id, company_id=request.company_id, request_number=request.request_number, requested_by=request.requested_by, department=request.department, description=request.description, priority=request.priority, status=request.status, required_date=request.required_date, created_at=request.created_at, reviewed_by=request.reviewed_by, reviewed_at=request.reviewed_at, rejection_reason=request.rejection_reason, items=[PurchaseRequestItemOut.model_validate(item) for item in items])
+
+
+@router.post("/companies/{company_id}/purchase-requests/{request_id}/reject", response_model=PurchaseRequestOut)
+def reject_purchase_request(company_id: str, request_id: str, payload: PurchaseRequestDecision, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    require_membership(company_id, db, user, allowed_roles=("company_admin", "procurement_manager"))
+    reason = (payload.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=422, detail="A rejection reason of at least 3 characters is required")
+    request = db.scalar(select(PurchaseRequest).where(PurchaseRequest.id == request_id, PurchaseRequest.company_id == company_id).with_for_update())
+    if request is None:
+        raise HTTPException(status_code=404, detail="Purchase request not found")
+    if request.status != "submitted":
+        raise HTTPException(status_code=409, detail="Only submitted requests can be rejected")
+    request.status = "rejected"
+    request.reviewed_by = user.id
+    request.reviewed_at = datetime.now(timezone.utc)
+    request.rejection_reason = reason
+    db.commit()
+    db.refresh(request)
+    items = list(db.scalars(select(PurchaseRequestItem).where(PurchaseRequestItem.purchase_request_id == request.id)).all())
+    return PurchaseRequestOut(id=request.id, company_id=request.company_id, request_number=request.request_number, requested_by=request.requested_by, department=request.department, description=request.description, priority=request.priority, status=request.status, required_date=request.required_date, created_at=request.created_at, reviewed_by=request.reviewed_by, reviewed_at=request.reviewed_at, rejection_reason=request.rejection_reason, items=[PurchaseRequestItemOut.model_validate(item) for item in items])
