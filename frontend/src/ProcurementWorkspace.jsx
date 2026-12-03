@@ -181,7 +181,7 @@ const priorityClass = (priority) => {
   return map[String(priority || "").toLowerCase()] || "normal";
 };
 
-export default function ProcurementWorkspace({ company, language = "ar" }) {
+export default function ProcurementWorkspace({ company, language = "ar", requestsOnly = false }) {
   const t = text[language] || text.ar;
   const rtl = language === "ar";
 
@@ -215,7 +215,7 @@ export default function ProcurementWorkspace({ company, language = "ar" }) {
     setError("");
 
     try {
-      if (tab === "suppliers") {
+      if (!requestsOnly && tab === "suppliers") {
         const result = await getSuppliers(company.id);
         setSuppliers(Array.isArray(result) ? result : []);
       } else {
@@ -230,8 +230,9 @@ export default function ProcurementWorkspace({ company, language = "ar" }) {
   }
 
   useEffect(() => {
+    if (requestsOnly && tab !== "requests") setTab("requests");
     loadCurrentTab();
-  }, [company?.id, tab]);
+  }, [company?.id, tab, requestsOnly]);
 
   const filteredRequests = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -443,7 +444,7 @@ export default function ProcurementWorkspace({ company, language = "ar" }) {
       <style>{styles}</style>
 
       <section className="nova-proc" dir={rtl ? "rtl" : "ltr"}>
-        <div className="nova-proc-head">
+        {!requestsOnly && <div className="nova-proc-head">
           <div>
             <h2>{t.title}</h2>
             <p>{t.subtitle} · {company.name}</p>
@@ -458,9 +459,9 @@ export default function ProcurementWorkspace({ company, language = "ar" }) {
             <RefreshCw size={15} />
             {t.refresh}
           </button>
-        </div>
+        </div>}
 
-        <div className="nova-proc-tabs">
+        {!requestsOnly && <div className="nova-proc-tabs">
           <button
             type="button"
             className={`nova-proc-btn ${tab === "requests" ? "active" : ""}`}
@@ -486,7 +487,7 @@ export default function ProcurementWorkspace({ company, language = "ar" }) {
             <Truck size={15} />
             {t.suppliers}
           </button>
-        </div>
+        </div>}
 
         {error && (
           <div className="nova-proc-alert error">
