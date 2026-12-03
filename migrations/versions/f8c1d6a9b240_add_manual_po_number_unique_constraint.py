@@ -76,11 +76,12 @@ def upgrade() -> None:
             + details
         )
 
-    op.create_unique_constraint(
-        CONSTRAINT_NAME,
-        TABLE_NAME,
-        UNIQUE_COLUMNS,
-    )
+    # Batch mode is portable across PostgreSQL and SQLite (used by CI migration tests).
+    with op.batch_alter_table(TABLE_NAME) as batch_op:
+        batch_op.create_unique_constraint(
+            CONSTRAINT_NAME,
+            UNIQUE_COLUMNS,
+        )
 
 
 def downgrade() -> None:
@@ -93,8 +94,8 @@ def downgrade() -> None:
     )
 
     if constraint_exists:
-        op.drop_constraint(
-            CONSTRAINT_NAME,
-            TABLE_NAME,
-            type_="unique",
-        )
+        with op.batch_alter_table(TABLE_NAME) as batch_op:
+            batch_op.drop_constraint(
+                CONSTRAINT_NAME,
+                type_="unique",
+            )
