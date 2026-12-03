@@ -241,6 +241,35 @@ def login(
     )
 
 
+@router.post("/service-token", response_model=Token)
+def issue_service_token(
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    """Issue a 90-day JWT only to the dedicated non-human service account."""
+    email = form.username.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if (
+        user is None
+        or user.role != "service"
+        or not verify_password(form.password, user.hashed_password)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid service account credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    lifetime_minutes = 90 * 24 * 60
+    return Token(
+        access_token=create_access_token(
+            str(user.id),
+            expires_minutes=lifetime_minutes,
+            token_type="service",
+        ),
+        expires_in=lifetime_minutes * 60,
+    )
+
+
 @router.get("/me", response_model=UserOut)
 def me(
     user: User = Depends(get_current_user),

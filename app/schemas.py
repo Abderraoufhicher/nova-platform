@@ -69,6 +69,7 @@ class UserOut(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    expires_in: int | None = None
 
 
 class EmailRequest(BaseModel):
@@ -238,3 +239,24 @@ class AgentEventOut(BaseModel):
     source_agent: str
     payload: dict[str, Any]
     created_at: datetime
+
+
+class APIKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    expires_in_days: int | None = Field(default=90, ge=1, le=365)
+
+
+class APIKeyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    key_prefix: str
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class APIKeyCreated(APIKeyOut):
+    api_key: str

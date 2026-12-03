@@ -1,11 +1,21 @@
 
-from fastapi import Depends, FastAPI, HTTPException
+import json
+import time
+from collections import defaultdict, deque
+from hashlib import sha256
+from threading import Lock
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth_router import router as auth_router
+from app.token_router import router as token_router
 from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
 from app.procurement.rfq_router import router as rfq_router
@@ -52,6 +62,7 @@ app = FastAPI(
 
 # Authentication
 app.include_router(auth_router)
+app.include_router(token_router)
 
 # Procurement
 app.include_router(procurement_router)
@@ -77,7 +88,6 @@ app.include_router(purchase_order_audit_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_credentials=True,
     allow_methods=[
         "GET",
         "POST",
@@ -90,8 +100,105 @@ app.add_middleware(
         "Authorization",
         "Content-Type",
         "Accept",
+        "X-API-Key",
+        "X-Requested-With",
     ],
+    allow_credentials="*" not in settings.allowed_origins,
 )
+
+
+_request_buckets: dict[str, deque[float]] = defaultdict(deque)
+_request_buckets_lock = Lock()
+_REQUEST_LIMIT = 60
+_REQUEST_WINDOW_SECONDS = 60
+
+
+@app.middleware("http")
+async def rate_limit_and_paginate(request: Request, call_next):
+    """Per-key/IP in-memory rate limiting and consistent list pagination."""
+    if request.method != "OPTIONS":
+        raw_identity = (
+            request.headers.get("X-API-Key")
+            or request.headers.get("Authorization")
+            or (request.client.host if request.client else "unknown")
+        )
+        identity = sha256(raw_identity.encode("utf-8")).hexdigest()
+        now = time.time()
+        with _request_buckets_lock:
+            bucket = _request_buckets[identity]
+            while bucket and bucket[0] <= now - _REQUEST_WINDOW_SECONDS:
+                bucket.popleft()
+            if len(bucket) >= _REQUEST_LIMIT:
+                reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
+                limit_headers = {
+                    "Retry-After": str(reset),
+                    "X-RateLimit-Limit": str(_REQUEST_LIMIT),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(now + reset)),
+                }
+                origin = request.headers.get("origin")
+                if origin and ("*" in settings.allowed_origins or origin in settings.allowed_origins):
+                    limit_headers["Access-Control-Allow-Origin"] = (
+                        "*" if "*" in settings.allowed_origins else origin
+                    )
+                    limit_headers["Vary"] = "Origin"
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Try again shortly."},
+                    headers=limit_headers,
+                )
+            bucket.append(now)
+            remaining = max(0, _REQUEST_LIMIT - len(bucket))
+            reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
+
+    response = await call_next(request)
+
+    if request.method != "OPTIONS":
+        response.headers["X-RateLimit-Limit"] = str(_REQUEST_LIMIT)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+        response.headers["X-RateLimit-Reset"] = str(int(time.time() + reset))
+
+    if (
+        request.url.path.startswith("/procurement")
+        or request.url.path == "/agents/events"
+    ) and "application/json" in response.headers.get("content-type", ""):
+        try:
+            body = b"".join([chunk async for chunk in response.body_iterator])
+            data = json.loads(body)
+            headers = dict(response.headers)
+            headers.pop("content-length", None)
+            headers.pop("content-type", None)
+            if isinstance(data, list):
+                total = len(data)
+                try:
+                    limit = int(request.query_params.get("limit", "50"))
+                    offset = int(request.query_params.get("offset", "0"))
+                except ValueError:
+                    return JSONResponse(status_code=422, content={"detail": "limit and offset must be integers"})
+                limit = max(1, min(limit, 200))
+                offset = max(0, offset)
+                data = data[offset:offset + limit]
+                headers["X-Total-Count"] = str(total)
+                links = [f"<{request.url.include_query_params(limit=limit, offset=offset)}>; rel=self"]
+                if offset > 0:
+                    previous = max(0, offset - limit)
+                    links.append(f"<{request.url.include_query_params(limit=limit, offset=previous)}>; rel=prev")
+                if offset + limit < total:
+                    links.append(f"<{request.url.include_query_params(limit=limit, offset=offset + limit)}>; rel=next")
+                headers["Link"] = ", ".join(links)
+            response = JSONResponse(
+                content=data,
+                status_code=response.status_code,
+                headers=headers,
+            )
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+            pass
+    return response
+
+
+@app.get("/health", tags=["Health"])
+def health():
+    return {"status": "ok"}
 
 
 @app.on_event("startup")
@@ -404,6 +511,51 @@ def admin_approve_store(
 # =========================================================
 # PROCUREMENT AGENT EVENT INGESTION
 # =========================================================
+
+@app.get(
+    "/agents/events",
+    response_model=list[AgentEventOut],
+    tags=["Procurement Agents"],
+)
+def list_agent_events(
+    company_id: str | None = None,
+    since: datetime | None = None,
+    event_type: str | None = None,
+    status: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Read events only for companies where the caller has active procurement access."""
+    memberships_query = select(CompanyMembership.company_id).where(
+        CompanyMembership.user_id == user.id,
+        CompanyMembership.is_active.is_(True),
+        CompanyMembership.role.in_(
+            ("company_admin", "procurement_manager", "procurement_user")
+        ),
+    )
+    if company_id:
+        memberships_query = memberships_query.where(
+            CompanyMembership.company_id == company_id
+        )
+    company_ids = list(db.scalars(memberships_query).all())
+    if company_id and not company_ids:
+        raise HTTPException(status_code=403, detail="Active procurement company membership is required")
+    if not company_ids:
+        return []
+
+    query = select(AgentEvent).where(AgentEvent.company_id.in_(company_ids))
+    if since is not None:
+        query = query.where(AgentEvent.created_at >= since)
+    if event_type:
+        query = query.where(AgentEvent.event_type == event_type)
+    if status:
+        query = query.where(AgentEvent.payload["status"].as_string() == status)
+    return list(
+        db.scalars(
+            query.order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc())
+        ).all()
+    )
+
 
 @app.post(
     "/agents/events",
