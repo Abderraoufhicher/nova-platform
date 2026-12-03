@@ -993,6 +993,55 @@ def test_supplier_categories_are_unlimited_and_assignable(procurement_client):
     assert [item["id"] for item in listed.json()] == [supplier["id"]]
 
 
+
+
+def test_rfq_expands_all_active_suppliers_from_category_without_supplier_id_list(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+    first = create_supplier(client, company_id, "SUP-CAT-001").json()
+    second = create_supplier(client, company_id, "SUP-CAT-002").json()
+
+    category = client.post(
+        f"/procurement/companies/{company_id}/supplier-categories",
+        json={"name": "Bulk Steel Suppliers"},
+    )
+    assert category.status_code == 201
+    category_id = category.json()["id"]
+
+    for supplier in (first, second):
+        assigned = client.put(
+            f"/procurement/companies/{company_id}/suppliers/{supplier['id']}/categories",
+            json={"category_ids": [category_id]},
+        )
+        assert assigned.status_code == 200
+
+    request = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests",
+        json=purchase_request_payload("RFQ category expansion"),
+    )
+    assert request.status_code == 201
+    purchase_request = request.json()
+    approved = client.post(
+        f"/procurement/companies/{company_id}/purchase-requests/{purchase_request['id']}/approve",
+        json={},
+    )
+    assert approved.status_code == 200
+
+    rfq = client.post(
+        f"/procurement/companies/{company_id}/rfqs",
+        json={
+            "purchase_request_id": purchase_request["id"],
+            "title": "All Steel Category RFQ",
+            "supplier_category_id": category_id,
+            "currency": "AED",
+        },
+    )
+    assert rfq.status_code == 201, rfq.text
+    invited_supplier_ids = {item["supplier_id"] for item in rfq.json()["suppliers"]}
+    assert invited_supplier_ids == {first["id"], second["id"]}
+
+
 def test_purchase_request_requires_manager_approval_and_rejection_reason(procurement_client):
     client, active_user, user_one, user_two = procurement_client
     company = create_company(client)
