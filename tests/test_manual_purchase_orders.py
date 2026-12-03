@@ -541,4 +541,5 @@ def test_issued_manual_purchase_order_can_be_received_and_tracked(
         if line["purchase_order_item_id"] == po_line["id"]
     )
     assert Decimal(tracked["received_quantity"]) == Decimal("1.25")
-    assert Decimal(tracked["remaining_quantity"]) == Decimal("1.75")
+    expected_remaining = Decimal(str(po_line["quantity"])) - Decimal("1.25")
+    assert Decimal(tracked["remaining_quantity"]) == expected_remaining
