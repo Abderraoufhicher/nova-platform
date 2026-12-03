@@ -1,8 +1,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  UserPlus, Users, RefreshCw, UserX, History,
-  AlertCircle, CheckCircle2
+  UserPlus,
+  Users,
+  RefreshCw,
+  UserX,
+  History,
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  X,
 } from "lucide-react";
 
 import { getCurrentUser } from "./services/api";
@@ -28,6 +35,7 @@ const translations = {
     empty: "لا يوجد موظفون مسجلون في هذه الشركة.",
     registered: "يجب أن يكون الموظف قد أنشأ حساب NOVA وفعّل بريده الإلكتروني أولاً.",
     roles: {
+      company_admin: "مدير الشركة",
       procurement_manager: "مدير المشتريات",
       procurement_user: "موظف مشتريات",
       requester: "مقدم طلبات",
@@ -56,6 +64,22 @@ const translations = {
     adminOnly: "إدارة الموظفين متاحة لمدير الشركة ومدير المشتريات فقط.",
     save: "حفظ",
     permissionNote: "يمكن منح هذه الصلاحية لموظف المشتريات فقط.",
+    preview: "معاينة",
+    details: "تفاصيل الموظف",
+    close: "إغلاق",
+    status: "حالة العضوية",
+    userId: "رقم المستخدم",
+    membershipId: "رقم العضوية",
+    approvalStatus: "حالة صلاحية الاعتماد",
+    yes: "نعم",
+    no: "لا",
+    createdAt: "تاريخ التسجيل",
+    resultCount: "عدد الموظفين",
+    permissions: "الصلاحيات",
+    account: "بيانات الحساب",
+    memberRole: "الدور الحالي",
+    unknown: "غير محدد",
+    saveChanges: "حفظ التغييرات",
   },
 
   fr: {
@@ -69,6 +93,7 @@ const translations = {
     empty: "Aucun employé n'est encore enregistré.",
     registered: "L'employé doit d'abord créer un compte NOVA et vérifier son adresse e-mail.",
     roles: {
+      company_admin: "Administrateur",
       procurement_manager: "Responsable des achats",
       procurement_user: "Agent des achats",
       requester: "Demandeur",
@@ -97,6 +122,22 @@ const translations = {
     adminOnly: "Gestion réservée à l'administrateur et au responsable des achats.",
     save: "Enregistrer",
     permissionNote: "Cette autorisation est réservée aux agents des achats.",
+    preview: "Aperçu",
+    details: "Détails de l'employé",
+    close: "Fermer",
+    status: "Statut",
+    userId: "ID utilisateur",
+    membershipId: "ID adhésion",
+    approvalStatus: "Autorisation d'approbation",
+    yes: "Oui",
+    no: "Non",
+    createdAt: "Date d'inscription",
+    resultCount: "Nombre d'employés",
+    permissions: "Autorisations",
+    account: "Informations du compte",
+    memberRole: "Rôle actuel",
+    unknown: "Non défini",
+    saveChanges: "Enregistrer les modifications",
   },
 
   en: {
@@ -110,6 +151,7 @@ const translations = {
     empty: "No employees are registered in this company.",
     registered: "The employee must first register a NOVA account and verify their email.",
     roles: {
+      company_admin: "Company Admin",
       procurement_manager: "Procurement Manager",
       procurement_user: "Procurement User",
       requester: "Requester",
@@ -138,6 +180,22 @@ const translations = {
     adminOnly: "Only company admins and procurement managers can manage employees.",
     save: "Save",
     permissionNote: "This permission is available only to procurement users.",
+    preview: "Preview",
+    details: "Employee details",
+    close: "Close",
+    status: "Membership status",
+    userId: "User ID",
+    membershipId: "Membership ID",
+    approvalStatus: "Award approval permission",
+    yes: "Yes",
+    no: "No",
+    createdAt: "Registration date",
+    resultCount: "Employee count",
+    permissions: "Permissions",
+    account: "Account information",
+    memberRole: "Current role",
+    unknown: "Not specified",
+    saveChanges: "Save changes",
   },
 };
 
@@ -147,6 +205,302 @@ const roleValues = [
   "requester",
   "viewer",
 ];
+
+const styles = `
+.nova-employees {
+  color: var(--text-primary, inherit);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nova-employees * {
+  box-sizing: border-box;
+}
+.nova-emp-panel {
+  border: 1px solid var(--border-color, rgba(130,130,150,.22));
+  background: var(--card-bg, rgba(120,120,140,.05));
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.nova-emp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nova-emp-head h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.nova-emp-head p,
+.nova-emp-muted {
+  opacity: .7;
+  line-height: 1.55;
+  margin: 0;
+  font-size: 11px;
+}
+.nova-emp-count {
+  font-size: 10px;
+  opacity: .65;
+  margin-top: 5px;
+}
+.nova-emp-form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(160px,.45fr) auto;
+  gap: 9px;
+  align-items: end;
+  margin-top: 15px;
+}
+.nova-emp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.nova-emp-field label {
+  font-size: 11px;
+  font-weight: 650;
+}
+.nova-employees input,
+.nova-employees select {
+  font: inherit;
+}
+.nova-emp-field input,
+.nova-emp-field select,
+.nova-emp-select {
+  min-height: 34px;
+  width: 100%;
+  border: 1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius: 7px;
+  background: var(--input-bg, transparent);
+  color: inherit;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.nova-emp-btn {
+  min-height: 31px;
+  border: 1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: var(--card-bg, rgba(120,120,140,.1));
+  color: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nova-emp-btn.primary {
+  background: #6752d5;
+  border-color: #6752d5;
+  color: white;
+}
+.nova-emp-btn.danger {
+  color: #dc6666;
+}
+.nova-emp-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.nova-emp-list {
+  margin-top: 15px;
+  border-top: 1px solid var(--border-color, rgba(130,130,150,.16));
+}
+.nova-emp-row {
+  display: grid;
+  grid-template-columns: minmax(160px,1fr) minmax(145px,.7fr) minmax(190px,1fr) auto;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-color, rgba(130,130,150,.13));
+}
+.nova-emp-name {
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.nova-emp-small {
+  font-size: 10px;
+  opacity: .68;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.nova-emp-permission {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.nova-emp-permission input {
+  margin-top: 3px;
+  accent-color: #6752d5;
+}
+.nova-emp-status {
+  font-size: 10px;
+  border-radius: 20px;
+  padding: 3px 7px;
+  background: rgba(40,160,110,.12);
+  color: #28a06e;
+  display: inline-block;
+  margin-inline-start: 5px;
+  white-space: nowrap;
+}
+.nova-emp-status.off {
+  background: rgba(210,90,90,.12);
+  color: #d65c5c;
+}
+.nova-emp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.nova-emp-alert {
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin: 10px 0;
+  font-size: 11px;
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+}
+.nova-emp-alert.error {
+  background: rgba(220,65,65,.1);
+  color: #dc6666;
+}
+.nova-emp-alert.success {
+  background: rgba(35,165,110,.1);
+  color: #28a06e;
+}
+.nova-emp-audit {
+  font-size: 11px;
+  display: grid;
+  grid-template-columns: minmax(130px,.8fr) minmax(160px,1fr) minmax(160px,1fr);
+  gap: 9px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border-color, rgba(130,130,150,.13));
+}
+.nova-emp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(10,12,20,.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+.nova-emp-modal {
+  width: min(620px,100%);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--card-bg, #171923);
+  color: var(--text-primary, inherit);
+  border: 1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius: 12px;
+  box-shadow: 0 18px 60px rgba(0,0,0,.3);
+}
+.nova-emp-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color, rgba(140,140,160,.2));
+  background: var(--card-bg, #171923);
+}
+.nova-emp-modal-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.nova-emp-modal-close {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.nova-emp-modal-body {
+  padding: 13px;
+}
+.nova-emp-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.nova-emp-preview-field {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border-color, rgba(140,140,160,.16));
+  border-radius: 8px;
+  background: rgba(130,130,150,.035);
+}
+.nova-emp-preview-field.full {
+  grid-column: 1 / -1;
+}
+.nova-emp-preview-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 10px;
+  opacity: .65;
+}
+.nova-emp-preview-value {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nova-emp-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 13px 13px;
+}
+@media(max-width:760px) {
+  .nova-emp-form,
+  .nova-emp-row,
+  .nova-emp-audit {
+    grid-template-columns: 1fr;
+  }
+  .nova-emp-actions {
+    justify-content: flex-start;
+  }
+}
+@media(max-width:480px) {
+  .nova-emp-preview-grid {
+    grid-template-columns: 1fr;
+  }
+  .nova-emp-preview-field.full {
+    grid-column: auto;
+  }
+}
+`;
+
+function formatDate(value, language) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  return date.toLocaleString(
+    language === "ar" ? "ar" : language === "fr" ? "fr-FR" : "en-GB"
+  );
+}
 
 export default function EmployeeManagement({
   company,
@@ -167,6 +521,7 @@ export default function EmployeeManagement({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [draftRoles, setDraftRoles] = useState({});
+  const [previewMember, setPreviewMember] = useState(null);
 
   const companyId = company?.id;
 
@@ -255,11 +610,7 @@ export default function EmployeeManagement({
     setSaving(true);
 
     try {
-      await changeEmployeeRole(
-        companyId,
-        member.id,
-        role
-      );
+      await changeEmployeeRole(companyId, member.id, role);
 
       setNotice(t.successUpdate);
 
@@ -317,199 +668,124 @@ export default function EmployeeManagement({
     }
   }
 
-  const styles = `
-    .nova-employees {
-      color: var(--text-primary, inherit);
-    }
+  function roleLabel(role) {
+    return t.roles[role] || role || t.unknown;
+  }
 
-    .nova-emp-panel {
-      border: 1px solid var(--border-color, rgba(130,130,150,.22));
-      background: var(--card-bg, rgba(120,120,140,.05));
-      border-radius: 18px;
-      padding: 20px;
-      margin: 16px 0;
-    }
+  function openMemberPreview(member) {
+    setPreviewMember(member);
+  }
 
-    .nova-emp-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
+  function renderMemberPreview() {
+    if (!previewMember) return null;
 
-    .nova-emp-head h2 {
-      margin: 0 0 6px;
-      font-size: 21px;
-    }
+    const member = previewMember;
+    const isSelf =
+      String(member.user_id) === String(currentUser?.id);
 
-    .nova-emp-head p,
-    .nova-emp-muted {
-      opacity: .72;
-      line-height: 1.65;
-      margin: 0;
-    }
+    const fields = [
+      {
+        label: t.email,
+        value: member.email,
+        full: true,
+      },
+      {
+        label: t.userId,
+        value: member.user_id,
+      },
+      {
+        label: t.membershipId,
+        value: member.id,
+      },
+      {
+        label: t.memberRole,
+        value: roleLabel(member.role),
+      },
+      {
+        label: t.status,
+        value: member.is_active ? t.active : t.inactive,
+      },
+      {
+        label: t.approvalStatus,
+        value: member.can_approve_awards ? t.yes : t.no,
+      },
+      {
+        label: t.account,
+        value: member.full_name || t.unknown,
+      },
+      {
+        label: t.self,
+        value: isSelf ? t.yes : t.no,
+      },
+      {
+        label: t.createdAt,
+        value: formatDate(member.created_at, language),
+      },
+    ];
 
-    .nova-emp-form {
-      display: grid;
-      grid-template-columns: minmax(0,1fr) minmax(180px,.5fr) auto;
-      gap: 12px;
-      align-items: end;
-      margin-top: 18px;
-    }
+    return (
+      <div
+        className="nova-emp-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            setPreviewMember(null);
+          }
+        }}
+      >
+        <div
+          className="nova-emp-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.details}
+          dir={rtl ? "rtl" : "ltr"}
+        >
+          <div className="nova-emp-modal-head">
+            <h3>{t.details}</h3>
 
-    .nova-emp-field {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      min-width: 0;
-    }
+            <button
+              type="button"
+              className="nova-emp-modal-close"
+              onClick={() => setPreviewMember(null)}
+              aria-label={t.close}
+            >
+              <X size={15} />
+            </button>
+          </div>
 
-    .nova-emp-field label {
-      font-size: 13px;
-      font-weight: 650;
-    }
+          <div className="nova-emp-modal-body">
+            <div className="nova-emp-preview-grid">
+              {fields.map((field, index) => (
+                <div
+                  className={`nova-emp-preview-field ${
+                    field.full ? "full" : ""
+                  }`}
+                  key={`${field.label}-${index}`}
+                >
+                  <span className="nova-emp-preview-label">
+                    {field.label}
+                  </span>
 
-    .nova-emp-field input,
-    .nova-emp-field select,
-    .nova-emp-select {
-      min-height: 43px;
-      width: 100%;
-      box-sizing: border-box;
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 10px;
-      background: var(--input-bg, transparent);
-      color: inherit;
-      padding: 0 11px;
-      font: inherit;
-    }
+                  <span className="nova-emp-preview-value">
+                    {field.value ?? "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
 
-    .nova-emp-btn {
-      border: 1px solid var(--border-color, rgba(130,130,150,.3));
-      border-radius: 10px;
-      padding: 10px 13px;
-      background: var(--card-bg, rgba(120,120,140,.1));
-      color: inherit;
-      font: inherit;
-      font-weight: 650;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      cursor: pointer;
-    }
-
-    .nova-emp-btn.primary {
-      background: #6752d5;
-      border-color: #6752d5;
-      color: white;
-    }
-
-    .nova-emp-btn.danger {
-      color: #dc6666;
-    }
-
-    .nova-emp-btn:disabled {
-      opacity: .55;
-      cursor: wait;
-    }
-
-    .nova-emp-row {
-      display: grid;
-      grid-template-columns: minmax(180px,1fr) minmax(150px,.7fr) minmax(210px,1fr) auto;
-      gap: 14px;
-      align-items: center;
-      padding: 15px 0;
-      border-top: 1px solid var(--border-color, rgba(130,130,150,.16));
-    }
-
-    .nova-emp-name {
-      font-weight: 750;
-    }
-
-    .nova-emp-small {
-      font-size: 12px;
-      opacity: .7;
-      margin-top: 4px;
-      overflow-wrap: anywhere;
-    }
-
-    .nova-emp-permission {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .nova-emp-permission input {
-      margin-top: 3px;
-      accent-color: #6752d5;
-    }
-
-    .nova-emp-status {
-      font-size: 11px;
-      border-radius: 20px;
-      padding: 4px 8px;
-      background: rgba(40,160,110,.12);
-      color: #28a06e;
-      display: inline-block;
-      margin-inline-start: 7px;
-    }
-
-    .nova-emp-status.off {
-      background: rgba(210,90,90,.12);
-      color: #d65c5c;
-    }
-
-    .nova-emp-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    .nova-emp-alert {
-      padding: 11px 13px;
-      border-radius: 10px;
-      margin: 12px 0;
-      font-size: 13px;
-      display: flex;
-      gap: 8px;
-      align-items: flex-start;
-    }
-
-    .nova-emp-alert.error {
-      background: rgba(220,65,65,.1);
-      color: #dc6666;
-    }
-
-    .nova-emp-alert.success {
-      background: rgba(35,165,110,.1);
-      color: #28a06e;
-    }
-
-    .nova-emp-audit {
-      font-size: 13px;
-      display: grid;
-      grid-template-columns: 1fr 1fr 1.5fr;
-      gap: 10px;
-      padding: 10px 0;
-      border-top: 1px solid var(--border-color, rgba(130,130,150,.16));
-    }
-
-    @media(max-width:760px) {
-      .nova-emp-form,
-      .nova-emp-row,
-      .nova-emp-audit {
-        grid-template-columns: 1fr;
-      }
-
-      .nova-emp-actions {
-        width: 100%;
-      }
-    }
-  `;
+          <div className="nova-emp-modal-footer">
+            <button
+              type="button"
+              className="nova-emp-btn"
+              onClick={() => setPreviewMember(null)}
+            >
+              {t.close}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!companyId) return null;
 
@@ -525,15 +801,20 @@ export default function EmployeeManagement({
           <div>
             <h2>
               <Users
-                size={21}
+                size={17}
                 style={{
                   verticalAlign: "middle",
-                  marginInlineEnd: 8,
+                  marginInlineEnd: 7,
                 }}
               />
               {t.title}
             </h2>
+
             <p>{t.subtitle}</p>
+
+            <div className="nova-emp-count">
+              {members.length} · {t.resultCount}
+            </div>
           </div>
 
           <button
@@ -542,29 +823,33 @@ export default function EmployeeManagement({
             onClick={load}
             disabled={loading}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={13} />
             {t.refresh}
           </button>
         </div>
 
         {error && (
           <div className="nova-emp-alert error">
-            <AlertCircle size={17} />
+            <AlertCircle size={14} />
             {error}
           </div>
         )}
 
         {notice && (
           <div className="nova-emp-alert success">
-            <CheckCircle2 size={17} />
+            <CheckCircle2 size={14} />
             {notice}
           </div>
         )}
 
         {loading ? (
-          <p className="nova-emp-muted">{t.loading}</p>
+          <p className="nova-emp-muted" style={{ marginTop: 12 }}>
+            {t.loading}
+          </p>
         ) : !canManage ? (
-          <p className="nova-emp-muted">{t.adminOnly}</p>
+          <p className="nova-emp-muted" style={{ marginTop: 12 }}>
+            {t.adminOnly}
+          </p>
         ) : (
           <>
             <form
@@ -608,7 +893,7 @@ export default function EmployeeManagement({
                     )
                     .map((role) => (
                       <option key={role} value={role}>
-                        {t.roles[role]}
+                        {roleLabel(role)}
                       </option>
                     ))}
                 </select>
@@ -619,21 +904,26 @@ export default function EmployeeManagement({
                 type="submit"
                 disabled={saving}
               >
-                <UserPlus size={16} />
-                {t.add}
+                <UserPlus size={14} />
+                {saving ? t.loading : t.add}
               </button>
             </form>
 
             <p
               className="nova-emp-muted"
-              style={{ fontSize: 12, marginTop: 10 }}
+              style={{ marginTop: 8 }}
             >
               {t.registered} {t.invitation}
             </p>
 
-            <div style={{ marginTop: 22 }}>
+            <div className="nova-emp-list">
               {members.length === 0 ? (
-                <p className="nova-emp-muted">{t.empty}</p>
+                <p
+                  className="nova-emp-muted"
+                  style={{ padding: "18px 0" }}
+                >
+                  {t.empty}
+                </p>
               ) : (
                 members.map((member) => {
                   const isSelf =
@@ -703,15 +993,20 @@ export default function EmployeeManagement({
                             }))
                           }
                         >
-                          {roleValues
-                            .filter(
-                              (role) =>
-                                isAdmin ||
-                                role !== "procurement_manager"
-                            )
+                          {[
+                            ...new Set([
+                              member.role,
+                              ...roleValues.filter(
+                                (role) =>
+                                  isAdmin ||
+                                  role !== "procurement_manager"
+                              ),
+                            ]),
+                          ]
+                            .filter(Boolean)
                             .map((role) => (
                               <option key={role} value={role}>
-                                {t.roles[role]}
+                                {roleLabel(role)}
                               </option>
                             ))}
                         </select>
@@ -766,6 +1061,17 @@ export default function EmployeeManagement({
                       </div>
 
                       <div className="nova-emp-actions">
+                        <button
+                          className="nova-emp-btn"
+                          type="button"
+                          onClick={() =>
+                            openMemberPreview(member)
+                          }
+                        >
+                          <Eye size={13} />
+                          {t.preview}
+                        </button>
+
                         {!isSelf &&
                           member.is_active &&
                           isAdmin && (
@@ -777,7 +1083,7 @@ export default function EmployeeManagement({
                                 handleDeactivate(member)
                               }
                             >
-                              <UserX size={15} />
+                              <UserX size={13} />
                               {t.deactivate}
                             </button>
                           )}
@@ -793,50 +1099,66 @@ export default function EmployeeManagement({
 
       {canManage && (
         <div className="nova-emp-panel">
-          <h3 style={{ marginTop: 0 }}>
-            <History
-              size={18}
-              style={{
-                verticalAlign: "middle",
-                marginInlineEnd: 7,
-              }}
-            />
-            {t.audit}
-          </h3>
+          <div className="nova-emp-head">
+            <h2>
+              <History
+                size={15}
+                style={{
+                  verticalAlign: "middle",
+                  marginInlineEnd: 6,
+                }}
+              />
+              {t.audit}
+            </h2>
+          </div>
 
           {audit.length === 0 ? (
-            <p className="nova-emp-muted">{t.noAudit}</p>
+            <p
+              className="nova-emp-muted"
+              style={{ marginTop: 10 }}
+            >
+              {t.noAudit}
+            </p>
           ) : (
-            audit.map((item) => (
-              <div className="nova-emp-audit" key={item.id}>
-                <span>
-                  {new Date(item.created_at).toLocaleString(
-                    language === "ar" ? "ar" : "en-GB"
-                  )}
-                </span>
+            audit.map((item) => {
+              const action = String(item.action || "");
 
-                <span>
-                  {item.action === "award_approval_granted"
-                    ? t.granted
-                    : item.action.startsWith(
-                        "award_approval_revoked"
-                      )
-                    ? t.revoked
-                    : item.action.includes("role")
-                    ? t.roleChanged
-                    : item.action}
-                </span>
+              let actionLabel = action;
 
-                <span>
-                  {t.target}: #{item.target_user_id}
-                  {" · "}
-                  {t.actor}: #{item.actor_id}
-                </span>
-              </div>
-            ))
+              if (action === "award_approval_granted") {
+                actionLabel = t.granted;
+              } else if (
+                action.startsWith("award_approval_revoked")
+              ) {
+                actionLabel = t.revoked;
+              } else if (action.includes("role")) {
+                actionLabel = t.roleChanged;
+              }
+
+              return (
+                <div
+                  className="nova-emp-audit"
+                  key={item.id}
+                >
+                  <span>
+                    {formatDate(item.created_at, language)}
+                  </span>
+
+                  <span>{actionLabel}</span>
+
+                  <span>
+                    {t.target}: #{item.target_user_id}
+                    {" · "}
+                    {t.actor}: #{item.actor_id}
+                  </span>
+                </div>
+              );
+            })
           )}
         </div>
       )}
+
+      {renderMemberPreview()}
     </section>
   );
 }
