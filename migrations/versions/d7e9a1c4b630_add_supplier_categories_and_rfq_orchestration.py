@@ -28,6 +28,10 @@ def upgrade():
             if "rejection_reason" not in cols:
                 batch.add_column(sa.Column("rejection_reason", sa.Text(), nullable=True))
 
+    if "supplier_contacts" in tables and "whatsapp" not in _columns(bind, "supplier_contacts"):
+        with op.batch_alter_table("supplier_contacts") as batch:
+            batch.add_column(sa.Column("whatsapp", sa.String(length=40), nullable=True))
+
     if "procurement_rfqs" in tables and "workflow_mode" not in _columns(bind, "procurement_rfqs"):
         with op.batch_alter_table("procurement_rfqs") as batch:
             batch.add_column(sa.Column("workflow_mode", sa.String(length=20), nullable=False, server_default="manual"))
@@ -106,6 +110,9 @@ def downgrade():
             with op.batch_alter_table("procurement_rfq_suppliers") as batch:
                 batch.drop_constraint("uq_procurement_rfq_supplier_channel", type_="unique")
                 batch.create_unique_constraint("uq_procurement_rfq_supplier", ["rfq_id", "supplier_id"])
+    if "supplier_contacts" in tables and "whatsapp" in _columns(bind, "supplier_contacts"):
+        with op.batch_alter_table("supplier_contacts") as batch:
+            batch.drop_column("whatsapp")
     if "procurement_rfqs" in tables and "workflow_mode" in _columns(bind, "procurement_rfqs"):
         with op.batch_alter_table("procurement_rfqs") as batch:
             batch.drop_column("workflow_mode")
