@@ -387,7 +387,9 @@ export async function createRFQ(companyId, data) {
       delivery_terms: data.delivery_terms?.trim() || null,
       payment_terms: data.payment_terms?.trim() || null,
       closing_at: data.closing_at || null,
-      supplier_ids: data.supplier_ids,
+      supplier_ids: data.supplier_ids || [],
+      supplier_category_id: data.supplier_category_id || null,
+      excluded_supplier_ids: data.excluded_supplier_ids || [],
       workflow_mode: data.workflow_mode || 'manual',
       channels: data.channels || ['email'],
     }
