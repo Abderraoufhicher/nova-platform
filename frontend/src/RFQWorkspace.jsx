@@ -69,6 +69,7 @@ const translations = {
     loading: "جارٍ تحميل البيانات...",
     saving: "جارٍ الحفظ...",
     success: "تم تنفيذ العملية بنجاح.",
+    rfqCreatedAndSent: "تم إنشاء طلب عروض الأسعار وإرسال الدعوات تلقائياً إلى الموردين عبر البريد الإلكتروني.",
     error: "تعذر تنفيذ العملية.",
     required: "يرجى اختيار طلب شراء ومورد واحد على الأقل وإدخال عنوان صحيح.",
     currency: "العملة",
@@ -77,7 +78,7 @@ const translations = {
     confirmIssue: "هل تريد إصدار طلب عروض الأسعار؟",
     confirmClose: "هل تريد إغلاق طلب عروض الأسعار؟",
     emailNotice:
-      "الإصدار الحالي يغيّر حالة الطلب إلى صادر فقط. لا يتم إرسال بريد إلكتروني للموردين تلقائياً بعد.",
+      "تم إصدار الطلب وإرسال الدعوات عبر البريد الإلكتروني. يمكنك متابعة حالة كل دعوة من سجل الاتصالات.",
     award: "الترسية",
   },
 
@@ -122,6 +123,7 @@ const translations = {
     loading: "Chargement...",
     saving: "Enregistrement...",
     success: "Opération effectuée avec succès.",
+    rfqCreatedAndSent: "La demande a été créée et les invitations ont été envoyées automatiquement par e-mail aux fournisseurs.",
     error: "Impossible d'effectuer l'opération.",
     required:
       "Choisissez une demande, au moins un fournisseur et un titre valide.",
@@ -131,7 +133,7 @@ const translations = {
     confirmIssue: "Émettre cette demande de prix ?",
     confirmClose: "Clôturer cette demande de prix ?",
     emailNotice:
-      "L'émission change uniquement le statut. Aucun e-mail automatique n'est encore envoyé aux fournisseurs.",
+      "La demande est émise et les invitations ont été envoyées par e-mail. Consultez le journal des communications pour suivre chaque invitation.",
     award: "Attribution",
   },
 
@@ -176,6 +178,7 @@ const translations = {
     loading: "Loading...",
     saving: "Saving...",
     success: "Operation completed successfully.",
+    rfqCreatedAndSent: "The RFQ was created and invitations were automatically emailed to the selected suppliers.",
     error: "The operation could not be completed.",
     required:
       "Select a purchase request, at least one supplier and a valid title.",
@@ -185,7 +188,7 @@ const translations = {
     confirmIssue: "Issue this RFQ?",
     confirmClose: "Close this RFQ?",
     emailNotice:
-      "Issuing currently changes the RFQ status only. Supplier emails are not sent automatically yet.",
+      "The RFQ has been issued and invitations have been emailed. Check the communications log to track each invitation.",
     award: "Award",
   },
 };
@@ -326,7 +329,7 @@ export default function RFQWorkspace({
     setSaving(true);
 
     try {
-      await createRFQ(company.id, {
+      const createdRFQ = await createRFQ(company.id, {
         ...form,
         currency: company.currency || "AED",
         closing_at: form.closing_at
@@ -334,11 +337,15 @@ export default function RFQWorkspace({
           : null,
       });
 
+      // Creating an RFQ now immediately issues its supplier invitations.
+      // The backend records each delivery and prevents duplicate retries.
+      await issueRFQ(company.id, createdRFQ.id);
+
       resetForm();
 
       await loadData();
 
-      setNotice(t.success);
+      setNotice(t.rfqCreatedAndSent);
     } catch (err) {
       setError(err.message || t.error);
     } finally {
