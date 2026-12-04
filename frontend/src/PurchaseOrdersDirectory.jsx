@@ -915,6 +915,15 @@ export default function PurchaseOrdersDirectory({
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
           <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(language==="ar"?"حدد أمراً واحداً لعرض سجل نشاطه.":language==="fr"?"Sélectionnez un bon pour afficher son historique.":"Select one purchase order to view its activity history.");}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
+          {selectedOrders().length === 1 && (() => {
+            const selectedOrder = selectedOrders()[0];
+            return <div className="nova-po-top-actions">
+              <span className="nova-po-status">{statusLabel(selectedOrder.status)}</span>
+              <button type="button" className="nova-po-top-btn view" onClick={() => handleViewOrder(selectedOrder)} disabled={viewLoadingId === selectedOrder.id}><Eye size={14}/>{viewLoadingId === selectedOrder.id ? (language === "ar" ? "جارٍ العرض..." : "Loading...") : t.view}</button>
+              <button type="button" className="nova-po-top-btn download" onClick={() => printPurchaseOrder(selectedOrder, company, language, true)}><Download size={14}/>{t.download}</button>
+              <button type="button" className="nova-po-top-btn print" onClick={() => printPurchaseOrder(selectedOrder, company, language, false)}><Printer size={14}/>{t.print}</button>
+            </div>;
+          })()}
         </div>
         {activeCommandTab==="Purchase order" && <div className="nova-po-subcommand"><button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}>{t.erp.new}</button><button type="button" onClick={handleEditSelected}>{t.erp.save}</button><button type="button" onClick={handleIssueSelected}>{t.issue}</button><button type="button" onClick={handleCancelSelected}>{t.erp.del}</button></div>}
         {activeCommandTab==="Manage" && <div className="nova-po-subcommand"><button type="button" onClick={()=>setFilter("all")}>{t.erp.allView}</button><button type="button" onClick={()=>setFilter("draft")}>{t.erp.draftView}</button><button type="button" onClick={()=>setFilter("issued")}>{t.erp.issuedView}</button><button type="button" onClick={()=>setFilter("cancelled")}>{t.cancelled}</button></div>}
@@ -922,24 +931,6 @@ export default function PurchaseOrdersDirectory({
           {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex>=1&&groupIndex<=3){handleEditSelected();}else if(groupIndex===4&&itemIndex===0){handleIssueSelected();}else if(groupIndex===4&&itemIndex===1){handleCancelSelected();}else if(groupIndex===5&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===5&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
         <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
-                  {selectedOrders().length === 1 && (() => {
-            const selectedOrder = selectedOrders()[0];
-            return (
-              <div className="nova-po-top-actions">
-                <span className="nova-po-status">{statusLabel(selectedOrder.status)}</span>
-                <button type="button" className="nova-po-top-btn view" onClick={() => handleViewOrder(selectedOrder)} disabled={viewLoadingId === selectedOrder.id}>
-                  <Eye size={14}/>{viewLoadingId === selectedOrder.id ? (language === "ar" ? "جارٍ العرض..." : "Loading...") : t.view}
-                </button>
-                <details className="nova-po-download-menu">
-                  <summary className="nova-po-top-btn download"><Download size={14}/>{t.download}<ChevronDown size={12}/></summary>
-                  <div className="nova-po-download-options">
-                    <button type="button" onClick={(event) => { printPurchaseOrder(selectedOrder, company, language, true); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t.downloadPdf}</button>
-                    <button type="button" onClick={(event) => { printPurchaseOrder(selectedOrder, company, language, false); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t.print}</button>
-                  </div>
-                </details>
-              </div>
-            );
-          })()}
         <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
         {error && (
           <div className="nova-po-directory-alert error" role="alert">
@@ -1026,12 +1017,6 @@ export default function PurchaseOrdersDirectory({
             <td><button type="button" className="nova-po-link" onClick={()=>setPreviewOrder(order)}>{order.po_number||"—"}</button></td>
             <td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{supplierById.get(order.supplier_id)?.supplier_code||"—"}</td><td>{order.supplier_name_snapshot||supplierById.get(order.supplier_id)?.name||"—"}</td><td>{order.source==="manual"?t.erp.purchase:t.erp.purchaseRfq}</td><td>—</td><td>{statusLabel(order.status)}</td><td>{order.currency||"—"}</td><td>—</td><td>—</td><td>{order.delivery_terms_snapshot||"—"}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>{order.created_by||"—"}</td><td>{dateText(order.created_at)}</td><td>—</td>
           </tr>)}</tbody></table></div>}
-        {!loading && filteredOrders.map(order=><div key={"row-actions-"+order.id} className="nova-po-directory-actions" style={{marginTop:6}}>
-          <button type="button" className="nova-po-directory-btn" onClick={()=>setPreviewOrder(order)}><Eye size={13}/>{order.po_number} · {t.preview}</button>
-          <button type="button" className="nova-po-directory-btn" onClick={()=>printPurchaseOrder(order,company,language,false)}><Printer size={13}/>{t.print}</button>
-          <button type="button" className="nova-po-directory-btn" onClick={()=>printPurchaseOrder(order,company,language,true)}><Download size={13}/>{t.downloadPdf}</button>
-          {order.status==="draft" && <button type="button" className="nova-po-directory-btn primary" onClick={()=>{setIssueFormId(order.id);setIssueFormSource(order.source);setIssueComment("");}}>{t.issue}</button>}
-        </div>)}
         </> : <ProcurementWorkspace company={company} language={language} requestsOnly />}
       </section>
 
