@@ -166,8 +166,8 @@ export async function getAwardAudit(companyId, rfqId, decisionId) {
 
 // Purchase orders
 
-export async function getPurchaseOrders(companyId) {
-  return request(`${companyPath(companyId)}/purchase-orders`);
+export async function getPurchaseOrders(companyId, limit = 50, offset = 0) {
+  return request(`${companyPath(companyId)}/purchase-orders?limit=${Math.max(1, Math.min(200, Number(limit) || 50))}&offset=${Math.max(0, Number(offset) || 0)}`);
 }
 
 export async function getPurchaseOrder(companyId, orderId) {
