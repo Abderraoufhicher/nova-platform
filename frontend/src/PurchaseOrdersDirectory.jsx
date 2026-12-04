@@ -517,6 +517,7 @@ export default function PurchaseOrdersDirectory({
   const [legacyOrders, setLegacyOrders] = useState([]);
   const [manualOrders, setManualOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [catalogItems, setCatalogItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -546,17 +547,19 @@ export default function PurchaseOrdersDirectory({
   const [issueFormSource, setIssueFormSource] = useState("");
   const [issueComment, setIssueComment] = useState("");
 
-  function hydrateManualOrder(order) {
+  function hydrateManualOrder(order, catalog = catalogItems) {
     if (!order) return order;
-    let catalog = [], links = {};
-    try { catalog = JSON.parse(localStorage.getItem("nova_items_v1_" + company.id) || "[]"); } catch {}
-    try { links = JSON.parse(localStorage.getItem("nova_po_item_links_v1_" + company.id) || "{}"); } catch {}
-    const refs = links[order.id] || [];
-    return { ...order, items: (order.items || []).map((line,index) => {
-      const ref = refs[index] || {};
-      const itemId = ref.item_id || line.item_id || null;
-      const item = itemId ? catalog.find(entry => String(entry.id) === String(itemId)) : null;
-      return { ...line, item_id: itemId, item_no: ref.item_no || line.item_no || item?.item_no || "", item_description: item?.description || line.item_description, unit: item?.unit || line.unit, category: item?.material_category || item?.category || line.category || line.material_category || "" };
+    return { ...order, items: (order.items || []).map((line) => {
+      const itemId = line.catalog_item_id || line.item_id || null;
+      const item = itemId ? catalog.find((entry) => String(entry.id) === String(itemId)) : null;
+      return {
+        ...line,
+        item_id: itemId,
+        item_no: line.item_no || item?.item_no || "",
+        item_description: line.item_description || item?.description || "",
+        unit: line.unit || item?.unit || "",
+        category: line.category || line.material_category || item?.material_category || item?.category || "",
+      };
     }) };
   }
 
@@ -575,11 +578,15 @@ export default function PurchaseOrdersDirectory({
         getPurchaseOrders(company.id),
         getManualPurchaseOrders(company.id),
         getSuppliers(company.id, true),
+        loadSharedMaterialCatalog(company.id),
       ]);
 
       const legacyResult = results[0];
       const manualResult = results[1];
       const suppliersResult = results[2];
+      const catalogResult = results[3];
+      const catalog = catalogResult.status === "fulfilled" ? catalogResult.value.items || [] : [];
+      setCatalogItems(catalog);
       setSuppliers(suppliersResult.status === "fulfilled" && Array.isArray(suppliersResult.value) ? suppliersResult.value : []);
 
       if (legacyResult.status === "fulfilled") {
@@ -599,7 +606,7 @@ export default function PurchaseOrdersDirectory({
         setManualOrders(
           Array.isArray(manualResult.value)
             ? manualResult.value.map((order) => ({
-                ...hydrateManualOrder(order),
+                ...hydrateManualOrder(order, catalog),
                 source: "manual",
               }))
             : []
@@ -640,7 +647,8 @@ export default function PurchaseOrdersDirectory({
 
   useEffect(() => {
     window.addEventListener("nova:items-updated", loadOrders);
-    return () => window.removeEventListener("nova:items-updated", loadOrders);
+    window.addEventListener("focus", loadOrders);
+    return () => { window.removeEventListener("nova:items-updated", loadOrders); window.removeEventListener("focus", loadOrders); };
   }, [loadOrders]);
 
   useEffect(() => {
