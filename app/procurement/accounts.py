@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder
 from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
@@ -391,3 +391,210 @@ def approve_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db
 @router.post("/{invoice_id}/reject")
 def reject_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _review(company_id, invoice_id, payload, db, user, "rejected")
+
+
+# CHEQUE REQUEST WORKFLOW
+CHEQUE_CREATE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
+CHEQUE_READ_ROLES = ("company_admin", "procurement_manager", "procurement_user", "accounts_manager", "accounts_clerk")
+CHEQUE_APPROVE_ROLES = ("company_admin", "procurement_manager")
+CHEQUE_EXECUTE_ROLES = ("company_admin", "accounts_manager", "accounts_clerk")
+
+
+class ChequeRequestCreate(BaseModel):
+    invoice_id: str = Field(min_length=1, max_length=36)
+    installment_id: str | None = Field(default=None, max_length=36)
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class ChequeRequestReview(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ChequeRequestExecution(BaseModel):
+    cheque_number: str = Field(min_length=1, max_length=100)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def _cheque_member(db: Session, company_id: str, user: User, roles):
+    member = require_company_access(db, company_id, user, write=False)
+    if member.role not in roles:
+        raise HTTPException(403, "You do not have permission to perform this cheque request action")
+    return member
+
+
+def _cheque_out(db: Session, row: ChequeRequest):
+    return {
+        "id": row.id,
+        "company_id": row.company_id,
+        "request_number": row.request_number,
+        "invoice_id": row.invoice_id,
+        "installment_id": row.installment_id,
+        "invoice_number": row.invoice_number_snapshot,
+        "purchase_order_number": row.purchase_order_number_snapshot,
+        "supplier_name": row.supplier_name_snapshot,
+        "amount": row.amount,
+        "currency": row.currency,
+        "reason": row.reason,
+        "status": row.status,
+        "created_by": row.created_by,
+        "reviewed_by": row.reviewed_by,
+        "reviewed_at": row.reviewed_at,
+        "review_note": row.review_note,
+        "executed_by": row.executed_by,
+        "executed_at": row.executed_at,
+        "cheque_number": row.cheque_number,
+        "execution_note": row.execution_note,
+        "created_at": row.created_at,
+    }
+
+
+@router.get("/cheque-requests")
+def list_cheque_requests(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_READ_ROLES)
+    rows = db.scalars(
+        select(ChequeRequest)
+        .where(ChequeRequest.company_id == company_id)
+        .order_by(ChequeRequest.created_at.desc())
+    ).all()
+    return [_cheque_out(db, row) for row in rows]
+
+
+@router.post("/cheque-requests", status_code=201)
+def create_cheque_request(company_id: str, payload: ChequeRequestCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    invoice = db.scalar(
+        select(AccountsInvoice).where(
+            AccountsInvoice.id == payload.invoice_id,
+            AccountsInvoice.company_id == company_id,
+        )
+    )
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found in this company")
+    if invoice.status != "approved":
+        raise HTTPException(409, "A cheque request can only be created for an approved supplier invoice")
+
+    installment = None
+    if payload.installment_id:
+        installment = db.scalar(
+            select(AccountsInstallment).where(
+                AccountsInstallment.id == payload.installment_id,
+                AccountsInstallment.invoice_id == invoice.id,
+            )
+        )
+        if installment is None:
+            raise HTTPException(404, "Invoice installment not found")
+        if installment.status != "planned":
+            raise HTTPException(409, "Only planned invoice installments can be requested by cheque")
+        if payload.amount > Decimal(str(installment.amount)):
+            raise HTTPException(422, "Cheque request amount cannot exceed the selected installment amount")
+        duplicate = db.scalar(
+            select(ChequeRequest).where(
+                ChequeRequest.company_id == company_id,
+                ChequeRequest.installment_id == installment.id,
+                ChequeRequest.status != "rejected",
+            )
+        )
+        if duplicate:
+            raise HTTPException(409, "An active cheque request already exists for this installment")
+    else:
+        active_statuses = ("pending_procurement_approval", "approved", "executed")
+        existing = db.scalars(
+            select(ChequeRequest).where(
+                ChequeRequest.company_id == company_id,
+                ChequeRequest.invoice_id == invoice.id,
+                ChequeRequest.status.in_(active_statuses),
+            )
+        ).all()
+        already_requested = sum((Decimal(str(item.amount)) for item in existing), Decimal("0"))
+        if already_requested + payload.amount > Decimal(str(invoice.total_amount)):
+            raise HTTPException(422, "Cheque requests cannot exceed the approved invoice total")
+
+    supplier = db.get(ProcurementSupplier, invoice.supplier_id)
+    if supplier is None or supplier.company_id != company_id:
+        raise HTTPException(404, "Invoice supplier not found")
+    po_number = None
+    if invoice.purchase_order_id:
+        po = db.get(PurchaseOrder, invoice.purchase_order_id)
+        po_number = po.po_number if po else None
+    elif invoice.manual_purchase_order_id:
+        po = db.get(ManualPurchaseOrder, invoice.manual_purchase_order_id)
+        po_number = po.po_number if po else None
+
+    row = ChequeRequest(
+        id=str(uuid4()),
+        company_id=company_id,
+        invoice_id=invoice.id,
+        installment_id=installment.id if installment else None,
+        request_number=f"CHQ-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid4().hex[:6].upper()}",
+        supplier_name_snapshot=supplier.name,
+        invoice_number_snapshot=invoice.invoice_number,
+        purchase_order_number_snapshot=po_number,
+        amount=payload.amount,
+        currency=invoice.currency,
+        reason=payload.reason.strip(),
+        status="pending_procurement_approval",
+        created_by=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)
+
+
+def _review_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session, user: User, decision: str):
+    _cheque_member(db, company_id, user, CHEQUE_APPROVE_ROLES)
+    row = db.scalar(
+        select(ChequeRequest).where(
+            ChequeRequest.id == request_id,
+            ChequeRequest.company_id == company_id,
+        ).with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.status != "pending_procurement_approval":
+        raise HTTPException(409, "Only cheque requests awaiting procurement approval can be reviewed")
+    if row.created_by == user.id:
+        raise HTTPException(403, "The request creator cannot approve or reject their own cheque request")
+    if decision == "rejected" and not (payload.note and payload.note.strip()):
+        raise HTTPException(422, "A reason is required when rejecting a cheque request")
+    row.status = decision
+    row.reviewed_by = user.id
+    row.reviewed_at = datetime.now(timezone.utc)
+    row.review_note = payload.note.strip() if payload.note else None
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)
+
+
+@router.post("/cheque-requests/{request_id}/approve")
+def approve_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review_cheque_request(company_id, request_id, payload, db, user, "approved")
+
+
+@router.post("/cheque-requests/{request_id}/reject")
+def reject_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review_cheque_request(company_id, request_id, payload, db, user, "rejected")
+
+
+@router.post("/cheque-requests/{request_id}/execute")
+def execute_cheque_request(company_id: str, request_id: str, payload: ChequeRequestExecution, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_EXECUTE_ROLES)
+    row = db.scalar(
+        select(ChequeRequest).where(
+            ChequeRequest.id == request_id,
+            ChequeRequest.company_id == company_id,
+        ).with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.status != "approved":
+        raise HTTPException(409, "Only procurement-approved cheque requests can be executed by accounts")
+    row.status = "executed"
+    row.cheque_number = payload.cheque_number.strip()
+    row.execution_note = payload.note.strip() if payload.note else None
+    row.executed_by = user.id
+    row.executed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)
