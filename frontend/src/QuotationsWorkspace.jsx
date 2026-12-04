@@ -11,6 +11,9 @@ import {
   X,
 } from "lucide-react";
 
+import DocumentActionBar from "./DocumentActionBar";
+import { openDocumentWindow } from "./documentPrint";
+
 import {
   getRFQQuotations,
   createRFQQuotation,
@@ -215,6 +218,7 @@ export default function QuotationsWorkspace({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [previewQuotation, setPreviewQuotation] = useState(null);
+  const [selectedQuotationId, setSelectedQuotationId] = useState("");
 
   const [form, setForm] = useState({
     quotation_number: "",
@@ -232,6 +236,22 @@ export default function QuotationsWorkspace({
     () => new Map(suppliers.map((supplier) => [supplier.id, supplier])),
     [suppliers]
   );
+
+  const selectedQuotation = quotations.find((item) => String(item.id) === String(selectedQuotationId));
+
+  function printSelectedQuotation(autoPrint) {
+    if (!selectedQuotation) return;
+    const quotation = selectedQuotation;
+    const supplier = getQuotationSupplier(quotation);
+    openDocumentWindow({
+      title: quotation.quotation_number || t.quotationNo,
+      language,
+      autoPrint,
+      fields: [[t.supplier, supplier?.name || t.notAvailable], [t.quotationNo, quotation.quotation_number], [t.currency, quotation.currency || rfq.currency], [t.deliveryDays, quotation.delivery_days], [t.paymentTerms, quotation.payment_terms], [t.deliveryTerms, quotation.delivery_terms], [t.validity, formatDate(quotation.validity_until, language)], [t.received, formatDate(quotation.received_at, language)], [t.subtotal, getQuotationSubtotal(quotation)], [t.total, quotation.total_amount], [t.notes, quotation.supplier_notes]],
+      columns: [t.item, t.specification || t.description, t.quantity, t.unit, t.unitPrice, t.lineTotal],
+      rows: (quotation.items || []).map((item) => [item.item_description || item.description || "—", item.specification || "—", item.quantity, item.unit, item.unit_price, item.line_total]),
+    });
+  }
 
   const invitations = rfq?.suppliers || [];
   const rfqItems = rfq?.items || [];
@@ -509,6 +529,8 @@ export default function QuotationsWorkspace({
           </div>
         </div>
 
+        <DocumentActionBar language={language} selectedLabel={selectedQuotation ? (t.quotationNo + ": " + (selectedQuotation.quotation_number || selectedQuotation.id)) : ""} onView={selectedQuotation ? () => setPreviewQuotation(selectedQuotation) : undefined} onDownload={selectedQuotation ? () => printSelectedQuotation(true) : undefined} onPrint={selectedQuotation ? () => printSelectedQuotation(true) : undefined} disabled={!selectedQuotation} />
+
         {error && (
           <div className="nova-quotes-alert error">
             <AlertCircle size={14} /> {error}
@@ -731,7 +753,8 @@ export default function QuotationsWorkspace({
           return (
             <article className="nova-quotes-card" key={quotation.id}>
               <div className="nova-quotes-row">
-                <div>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                  <input type="checkbox" aria-label={quotation.quotation_number || t.quotationNo} checked={String(selectedQuotationId) === String(quotation.id)} onChange={(event) => setSelectedQuotationId(event.target.checked ? quotation.id : "")} />
                   <div className="nova-quotes-card-title">
                     {supplier?.name || t.supplier}
                   </div>
