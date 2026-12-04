@@ -945,6 +945,7 @@ export default function RFQWorkspace({
             key={rfq.id}
           >
             <div className="nova-rfq-top">
+              <input type="checkbox" aria-label={rfq.rfq_number || t.number} checked={String(selectedRfqId) === String(rfq.id)} onChange={(event) => setSelectedRfqId(event.target.checked ? rfq.id : "")} />
               <div>
                 <strong>{rfq.rfq_number}</strong>
                 <p>{rfq.title}</p>
