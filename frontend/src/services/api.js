@@ -580,3 +580,7 @@ export async function reviewChequeRequest(companyId, requestId, decision, note =
 export async function executeChequeRequest(companyId, requestId, chequeNumber, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(requestId)}/execute`, { cheque_number: chequeNumber.trim(), note });
 }
+
+export async function getChequeEligibleInvoices(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/eligible-invoices`);
+}
