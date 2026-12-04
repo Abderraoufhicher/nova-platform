@@ -101,7 +101,7 @@ class ManualPurchaseOrderItem(Base):
         index=True,
     )
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
-    catalog_item_id: Mapped[str | None] = mapped_column(ForeignKey("material_catalog_items.id", ondelete="SET NULL"))
+    catalog_item_id: Mapped[str | None] = mapped_column(String(36))
     item_no: Mapped[str | None] = mapped_column(String(80))
     specification: Mapped[str | None] = mapped_column(Text)
     category: Mapped[str | None] = mapped_column(String(120))
