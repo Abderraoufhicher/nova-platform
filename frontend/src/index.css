@@ -46,12 +46,12 @@ a {
 }
 
 .app-shell {
-  --accent: #36d6c2;
-  --accent-strong: #19b9a7;
-  --accent-soft: rgba(54, 214, 194, 0.12);
-  --blue: #668bff;
-  --danger: #f16c78;
-  --success: #2ac99a;
+  --accent: #3B82F6;
+  --accent-strong: #2563EB;
+  --accent-soft: rgba(59, 130, 246, 0.12);
+  --blue: #3B82F6;
+  --danger: #C65D6A;
+  --success: #258B63;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
