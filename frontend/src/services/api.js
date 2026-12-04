@@ -547,3 +547,11 @@ export async function updateAgentInstructions(companyId, agentKey, instructions)
     body: JSON.stringify({ instructions }),
   });
 }
+
+export async function submitAgentTask(companyId, task, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-tasks/${encodeURIComponent(task)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload }),
+  });
+}
