@@ -177,3 +177,112 @@ html,body,#root{min-height:100%;margin:0}
   border-radius:8px;
   box-shadow:0 2px 8px rgba(0,0,0,.05);
 }
+
+
+/* Consistent, border-free module headings across the workspace.
+   Keep a quiet divider and one primary-color accent; logical properties
+   preserve RTL/LTR without changing the platform palette. */
+.app-shell .nova-company-content :is(
+  .nova-accounts-head,
+  .nova-agent-head,
+  .nova-cheques-head,
+  .nova-emp-head,
+  .inv-head,
+  .nova-items-head,
+  .npt-head,
+  .nova-proc-report-head,
+  .nova-po-directory-head,
+  .nova-po-list-title,
+  .nv-title,
+  .nova-dash-heading,
+  .nova-proc-head,
+  .nova-rfq-head
+) {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 0 12px !important;
+  margin: 0 0 16px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--border, var(--nova-line, rgba(130, 145, 165, .22))) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.app-shell .nova-company-content :is(
+  .nova-accounts-head,
+  .nova-agent-head,
+  .nova-cheques-head,
+  .nova-emp-head,
+  .inv-head,
+  .nova-items-head,
+  .npt-head,
+  .nova-proc-report-head,
+  .nova-po-directory-head,
+  .nova-po-list-title,
+  .nv-title,
+  .nova-dash-heading,
+  .nova-proc-head,
+  .nova-rfq-head
+) :is(h1, h2, h3) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 !important;
+  padding: 2px 0 2px 11px !important;
+  border: 0 !important;
+  border-inline-start: 3px solid var(--nova-primary, #3B82F6) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit;
+  font-weight: 650 !important;
+  line-height: 1.45 !important;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .nova-company-content :is(
+  .nova-accounts-head,
+  .nova-agent-head,
+  .nova-cheques-head,
+  .nova-emp-head,
+  .inv-head,
+  .nova-items-head,
+  .npt-head,
+  .nova-proc-report-head,
+  .nova-po-directory-head,
+  .nova-po-list-title,
+  .nv-title,
+  .nova-dash-heading,
+  .nova-proc-head,
+  .nova-rfq-head
+) p {
+  margin: 5px 0 0 !important;
+  color: var(--muted, var(--nova-muted, #6B7280));
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .app-shell .nova-company-content :is(
+    .nova-accounts-head,
+    .nova-agent-head,
+    .nova-cheques-head,
+    .nova-emp-head,
+    .inv-head,
+    .nova-items-head,
+    .npt-head,
+    .nova-proc-report-head,
+    .nova-po-directory-head,
+    .nova-po-list-title,
+    .nv-title,
+    .nova-dash-heading,
+    .nova-proc-head,
+    .nova-rfq-head
+  ) {
+    align-items: flex-start;
+    gap: 9px;
+    padding-bottom: 10px !important;
+    margin-bottom: 13px !important;
+  }
+}
