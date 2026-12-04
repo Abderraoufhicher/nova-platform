@@ -58,7 +58,7 @@ def send_rfq_email(recipient: str, subject: str, body: str, sender_email: str | 
         try:
             send_brevo_email(
                 recipient=recipient, subject=subject, text_body=body,
-                html_body=body.replace("\\n", "<br>"),
+                html_body=body.replace("\n", "<br>"),
                 sender_email=sender_email, sender_name=sender_name,
             )
             return "brevo-accepted"
