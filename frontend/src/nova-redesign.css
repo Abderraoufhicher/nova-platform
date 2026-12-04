@@ -230,7 +230,8 @@ html,body,#root{min-height:100%;margin:0}
   gap: 8px;
   max-width: 100%;
   margin: 0 !important;
-  padding: 2px 0 2px 11px !important;
+  padding-block: 2px !important;
+  padding-inline: 11px 0 !important;
   border: 0 !important;
   border-inline-start: 3px solid var(--nova-primary, #3B82F6) !important;
   border-radius: 0 !important;
