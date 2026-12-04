@@ -111,6 +111,8 @@ function normalizePayload(payload) {
       payload.delivery_location?.trim() || null,
 
     items: (payload.items || []).map((item) => ({
+      catalog_item_id: item.catalog_item_id || item.item_id || null,
+      item_no: item.item_no?.trim() || null,
       item_description: item.item_description.trim(),
       specification: item.specification?.trim() || null,
       category: item.category?.trim() || null,
