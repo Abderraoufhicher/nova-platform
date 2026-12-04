@@ -84,8 +84,8 @@ def _out(profile: EmailSenderProfile):
 
 @router.get("/companies/{company_id}/email-senders")
 def list_email_senders(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    _membership(db, company_id, user)
-    profiles = db.scalars(select(EmailSenderProfile).where(
+    membership = _membership(db, company_id, user)
+    profiles =(select(EmailSenderProfile).where(
         EmailSenderProfile.company_id == company_id
     ).order_by(EmailSenderProfile.is_default.desc(), EmailSenderProfile.created_at)).all()
     # Surface the existing server-configured sender as a manageable profile on first use.
@@ -99,7 +99,7 @@ def list_email_senders(company_id: str, db: Session = Depends(get_db), user: Use
         db.commit()
         db.refresh(legacy)
         profiles = [legacy]
-    return {"limit": MAX_SENDERS_PER_COMPANY, "items": [_out(p) for p in profiles]}
+    return {"limit": MAX_SENDERS_PER_COMPANY, "can_manage": membership.role in WRITE_ROLES, "items": [_out(p) for p in profiles]}
 
 
 @router.post("/companies/{company_id}/email-senders", status_code=201)
