@@ -567,13 +567,33 @@ export async function getChequeRequests(companyId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests`);
 }
 export async function createChequeRequest(companyId, data) {
-  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests`, {
+  const created = await postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests`, {
     invoice_id: data.invoice_id,
     installment_id: data.installment_id || null,
     amount: Number(data.amount),
     reason: data.reason.trim(),
   });
+  if (data.file) {
+    const form = new FormData();
+    form.append("file", data.file);
+    await request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(created.id)}/attachment`, { method: "POST", body: form });
+  }
+  return created;
 }
+
+export async function downloadChequeRequestAttachment(companyId, requestId) {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${API_BASE_URL}/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(requestId)}/attachment`, { headers });
+  if (!response.ok) {
+    let message = "Unable to download the cheque request attachment.";
+    try { const data = await response.json(); message = formatErrorDetail(data.detail || data.message); } catch {}
+    throw new Error(message + ` (HTTP ${response.status})`);
+  }
+  return response.blob();
+}
+
 export async function reviewChequeRequest(companyId, requestId, decision, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(requestId)}/${decision}`, { note });
 }
