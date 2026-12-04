@@ -1,8 +1,8 @@
-:root{--nova-green:#00c853;--nova-blue:#3b82f6;--nova-ink:#1e2a38;--nova-active:#2b3a4d;--nova-page:#f8f9fa;--nova-text:#1f2937;--nova-muted:#6b7280;--nova-line:#dee2e6}
+:root{--nova-green:#3b82f6;--nova-blue:#3b82f6;--nova-ink:#1e2a38;--nova-active:#2b3a4d;--nova-page:#f8f9fa;--nova-text:#1f2937;--nova-muted:#6b7280;--nova-line:#dee2e6}
 html,body,#root{min-height:100%;margin:0}
 .app-shell.light{background:var(--nova-page);color:var(--nova-text)}
 .app-shell .topbar{height:60px;min-height:60px;position:sticky;top:0;z-index:120;box-sizing:border-box;padding:0 22px;background:#f8f9fa;border-bottom:1px solid var(--nova-line);box-shadow:0 1px 4px rgba(0,0,0,.03)}
-.app-shell .brand-symbol{background:var(--nova-green)!important;color:#fff!important;border-radius:7px!important}
+.app-shell .brand-symbol{background:var(--nova-blue)!important;color:#fff!important;border-radius:7px!important;box-shadow:0 2px 8px rgba(59,130,246,.18)!important}
 .app-shell .brand-name{font-size:18px!important;font-weight:800!important;letter-spacing:.06em}
 .app-shell .nova-user-trigger{min-height:38px!important;border-radius:7px!important;background:#fff!important}
 .app-shell .dashboard-page{padding:0!important;max-width:none!important}
@@ -15,7 +15,7 @@ html,body,#root{min-height:100%;margin:0}
 .nova-company-layout{direction:ltr;display:grid!important;grid-template-columns:260px minmax(0,1fr)!important;gap:0!important;align-items:stretch!important;min-height:calc(100vh - 118px)}
 .nova-company-sidebar{direction:ltr;position:sticky!important;top:118px!important;align-self:start;height:calc(100vh - 118px);overflow:auto;box-sizing:border-box;padding:14px 12px!important;border:0!important;border-radius:0!important;background:var(--nova-ink)!important;color:#fff!important}
 .nova-sidebar-brand{padding:5px 11px 16px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:12px;display:flex;flex-direction:column;gap:5px}
-.nova-sidebar-brand strong{font-size:17px;letter-spacing:.08em;color:#fff}
+.nova-sidebar-brand strong{font-size:17px;letter-spacing:.08em;color:#93c5fd}
 .nova-sidebar-brand span{font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nova-sidebar-caption{padding:8px 11px!important;color:#9ca3af!important;font-size:10px!important}
 .nova-sidebar-item{min-height:38px!important;padding:0 11px!important;margin:2px 0!important;border-radius:5px!important;color:#e5e7eb!important;font-size:12px!important;font-weight:500!important;gap:11px!important}
@@ -101,3 +101,63 @@ html,body,#root{min-height:100%;margin:0}
   .app-shell .topbar{padding-inline:12px}
   .app-shell .dashboard-page{width:100%!important;margin:0!important}
 }
+
+/* Unified NOVA identity and calm login-derived workspace palette */
+:root{
+  --nova-primary:#3B82F6;
+  --nova-primary-hover:#2563EB;
+  --nova-primary-soft:rgba(59,130,246,.12);
+  --nova-page:#F8F9FA;
+  --nova-text:#1F2937;
+  --nova-muted:#6B7280;
+  --nova-line:#DEE2E6;
+}
+.app-shell{
+  --accent:#3B82F6;
+  --accent-strong:#2563EB;
+  --accent-soft:rgba(59,130,246,.12);
+  --blue:#3B82F6;
+  --success:#258B63;
+  --danger:#C65D6A;
+}
+.app-shell.light{
+  --bg:#F8F9FA;
+  --surface:#FFFFFF;
+  --surface-2:#F4F7FB;
+  --surface-3:#EAF0F8;
+  --text:#1F2937;
+  --muted:#6B7280;
+  --border:rgba(31,41,55,.12);
+  --input:#FFFFFF;
+  --shadow:0 2px 8px rgba(0,0,0,.05);
+}
+.app-shell.dark{
+  --bg:#101827;
+  --surface:#172235;
+  --surface-2:#1D2B42;
+  --surface-3:#263750;
+  --text:#E8EEF8;
+  --muted:#A5B2C5;
+  --border:rgba(174,195,224,.14);
+  --input:#121D2E;
+  --shadow:0 2px 8px rgba(0,0,0,.18);
+}
+.app-shell .brand-symbol,
+.app-shell .nova-mark{
+  background:#3B82F6!important;
+  color:#FFFFFF!important;
+  box-shadow:0 2px 8px rgba(59,130,246,.18)!important;
+}
+.app-shell .brand-name{color:#3B82F6}
+.app-shell .nova-user-avatar{background:#DBEAFE!important;color:#1D4ED8!important}
+.app-shell .nova-company-sidebar .nova-sidebar-brand strong{color:#93C5FD!important}
+.app-shell .nova-company-content .nova-dash-card,
+.app-shell .nova-company-content .nova-cheques-panel,
+.app-shell .nova-company-content .dashboard-card{
+  border-radius:8px;
+  box-shadow:0 2px 8px rgba(0,0,0,.05);
+}
+.app-shell button.primary,
+.app-shell .nova-po-directory-btn.primary{background:#3B82F6}
+.app-shell .nova-po-directory-btn.primary:hover,
+.app-shell button.primary:hover:not(:disabled){background:#2563EB}
