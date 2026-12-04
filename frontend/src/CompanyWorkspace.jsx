@@ -28,6 +28,7 @@ import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
 import DashboardOverview from "./DashboardOverview";
+import ItemsManagement from "./ItemsManagement";
 
 const translations = {
   ar: {
@@ -57,6 +58,7 @@ const translations = {
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
     inventory: "المخزون",
+    items: "المواد",
     more: "المزيد",
     close: "إغلاق",
     modules: "وحدات النظام",
@@ -103,6 +105,7 @@ const translations = {
     dashboard: "Tableau de bord",
     employees: "Employés",
     inventory: "Stocks",
+    items: "Articles",
     more: "Plus",
     close: "Fermer",
     modules: "Modules",
@@ -149,6 +152,7 @@ const translations = {
     dashboard: "Dashboard",
     employees: "Employees",
     inventory: "Inventory",
+    items: "Items",
     more: "More",
     close: "Close",
     modules: "Modules",
@@ -207,6 +211,12 @@ const sections = [
     id: "purchaseOrders",
     icon: FileCheck,
     label: "purchaseOrders",
+    mobile: false,
+  },
+  {
+    id: "items",
+    icon: Boxes,
+    label: "items",
     mobile: false,
   },
   {
@@ -1102,6 +1112,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />
                 )}
 
+                {activeSection === "items" && (
+                  <ItemsManagement company={selectedCompany} language={language} />
+                )}
+
                 {activeSection === "purchaseOrders" && (
                   <PurchaseOrdersDirectory
                     company={selectedCompany}
@@ -1145,7 +1159,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 const isMore = item.id === "more";
 
                 const active = isMore
-                  ? moreOpen || activeSection === "purchaseOrders"
+                  ? moreOpen || activeSection === "purchaseOrders" || activeSection === "items"
                   : activeSection === item.id;
 
                 return (
