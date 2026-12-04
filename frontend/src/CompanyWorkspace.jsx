@@ -16,6 +16,7 @@ import {
   Mail,
   Bot,
   LayoutDashboard,
+  Menu,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -246,6 +247,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [selectedId, setSelectedId] = useState("");
   const [activeSection, setActiveSection] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [legalName, setLegalName] = useState("");
@@ -344,6 +346,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   function selectSection(section) {
     setActiveSection(section);
     setMoreOpen(false);
+    setSidebarOpen(false);
   }
 
   const mobileItems = [
@@ -926,6 +929,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
       <main className="nova-company" dir={rtl ? "rtl" : "ltr"}>
         <header className="nova-company-header">
+          <button type="button" className="nova-sidebar-toggle" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button>
           <div className="nova-company-heading">
             <div className="nova-company-icon">
               <Building2 size={21} />
@@ -1075,7 +1079,9 @@ export default function CompanyWorkspace({ language = "ar" }) {
         ) : (
           <>
             <div className="nova-company-layout">
-              <aside className="nova-company-sidebar">
+              {sidebarOpen && <button className="nova-sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
+              <aside className={sidebarOpen ? "nova-company-sidebar is-open" : "nova-company-sidebar"}>
+                <div className="nova-sidebar-brand"><strong>NOVA</strong><span>{selectedCompany?.name}</span></div>
                 <div className="nova-sidebar-caption">
                   {t.modules}
                 </div>
