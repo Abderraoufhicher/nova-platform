@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, Download, Printer, LoaderCircle, FileBarChart2 } from "lucide-react";
+import { BarChart3, Download, Printer, LoaderCircle } from "lucide-react";
 import { getSuppliers } from "./services/api";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
@@ -143,7 +143,8 @@ export default function ProcurementReports({ company, language = "ar" }) {
         const category = String(catalogItem?.material_category || catalogItem?.category || line.material_category || line.category || line.item_category || line.category_name || t.uncategorized).trim() || t.uncategorized;
         const quantity = Number(line.quantity ?? line.qty ?? 0) || 0;
         const unitPrice = Number(line.unit_price ?? line.unitPrice ?? line.price ?? 0) || 0;
-        const lineValue = Number(line.line_total ?? line.total_price ?? line.amount ?? (quantity * unitPrice)) || 0;
+        const rawLineValue = line.line_total ?? line.total_price ?? line.amount;
+        const lineValue = rawLineValue === undefined || rawLineValue === null || rawLineValue === "" ? quantity * unitPrice : (Number(rawLineValue) || 0);
         const currency = String(line.currency || order.currency || company?.currency || "AED").toUpperCase();
         if (!groups.has(category)) groups.set(category, { category, orders: new Set(), quantity: 0, amounts: {} });
         const group = groups.get(category);
