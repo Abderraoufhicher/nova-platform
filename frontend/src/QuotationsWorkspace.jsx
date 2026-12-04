@@ -781,15 +781,6 @@ export default function QuotationsWorkspace({
                 </strong>
               </div>
 
-              <div className="nova-quotes-actions" style={{ marginTop: 9 }}>
-                <button
-                  type="button"
-                  className="nova-quotes-btn"
-                  onClick={() => setPreviewQuotation(quotation)}
-                >
-                  <Eye size={13} /> {t.preview}
-                </button>
-              </div>
             </article>
           );
         })}
