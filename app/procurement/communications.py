@@ -17,6 +17,7 @@ class DeliveryFailed(RuntimeError):
 def integration_readiness() -> dict:
     return {
         "outlook": bool(settings.ms_graph_tenant_id and settings.ms_graph_client_id and settings.ms_graph_client_secret and settings.ms_graph_sender_email),
+        "brevo": bool(settings.brevo_api_key and settings.smtp_from_email),
         "whatsapp": bool(settings.whatsapp_cloud_api_token and settings.whatsapp_phone_number_id and settings.whatsapp_rfq_template_name),
         "agents": bool(settings.procurement_agent_gateway_url and settings.procurement_agent_gateway_token),
     }
