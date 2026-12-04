@@ -108,7 +108,7 @@ class EmailSenderAudit(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     rfq_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfqs.id"), nullable=False, index=True)
-    sender_profile_id: Mapped[str | None] = mapped_column(ForeignKey("email_sender_profiles.id"))
+    sender_profile_id: Mapped[str | None] = mapped_column(ForeignKey("email_sender_profiles.id", ondelete="SET NULL"), nullable=True)
     sender_email: Mapped[str] = mapped_column(String(254), nullable=False)
     recipient_email: Mapped[str] = mapped_column(String(254), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
