@@ -5,8 +5,9 @@ const norm = (value) => String(value ?? "").normalize("NFKC").toLocaleLowerCase(
 const monthRange = (offset = 0) => {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0, 23, 59, 59);
-  return [start.toISOString().slice(0,10), end.toISOString().slice(0,10)];
+  const end = new Date(now.getFullYear(), now.getMonth() + offset + 1, 0);
+  const day = (date) => date.getFullYear() + "-" + String(date.getMonth()+1).padStart(2,"0") + "-" + String(date.getDate()).padStart(2,"0");
+  return [day(start), day(end)];
 };
 
 export function matchesSmartFilters(row, filters = {}) {
@@ -18,6 +19,8 @@ export function matchesSmartFilters(row, filters = {}) {
     const supplier = norm(row.supplier_name_snapshot || row.supplier_name || row.vendor_name || row.supplier?.name || row.supplier?.company_name || "");
     if (!supplier.includes(norm(filters.supplier))) return false;
   }
+  if (filters.project) { const project = norm(row.project_name || row.project_subcontractor || row.project?.name || row.requested_for || ""); if (!project.includes(norm(filters.project))) return false; }
+  if (filters.number) { const number = norm(row.po_number || row.request_number || row.purchase_order_number || row.id || ""); if (!number.includes(norm(filters.number))) return false; }
   if (filters.city) {
     const place = norm([row.city,row.address,row.country,row.delivery_location,row.location].filter(Boolean).join(" "));
     if (!place.includes(norm(filters.city))) return false;
@@ -65,6 +68,12 @@ function parseQuery(query, rows, kind) {
     if(match) filters.supplier=match;
   }
   if (kind === "vendors" && filters.status === "active") filters.activeOnly=true;
+  const projects = rows.map(row=>row.project_name||row.project_subcontractor||row.project?.name||row.requested_for).filter(Boolean);
+  const projectMatch = projects.sort((a,b)=>String(b).length-String(a).length).find(value=>q.includes(norm(value)));
+  if(projectMatch) filters.project=projectMatch;
+  const numbers = rows.map(row=>row.po_number||row.request_number||row.purchase_order_number).filter(Boolean);
+  const numberMatch = numbers.find(value=>q.includes(norm(value)));
+  if(numberMatch) filters.number=numberMatch;
   if (!Object.keys(filters).length) filters.text=query.trim();
   return filters;
 }
@@ -90,6 +99,6 @@ export default function AISmartSearch({ rows=[], kind="orders", language="ar", o
     </form>
     <p className="nova-ai-hint">{t.hint}</p>
     {filters.text && <p className="nova-ai-hint">{t.noMatch}</p>}
-    {!!chips.length&&<div className="nova-ai-chips">{chips.map(([key,value])=><button type="button" key={key} onClick={()=>remove(key)}>{({status:rtl?"الحالة":"Status",supplier:rtl?"المورد":"Supplier",city:rtl?"المدينة":"City",minAmount:rtl?"الحد الأدنى":"Minimum",fromDate:rtl?"من تاريخ":"From",toDate:rtl?"إلى تاريخ":"To",activeOnly:rtl?"النشط فقط":"Active only"})[key]}: {String(value)} <X size={12}/></button>)}</div>}
+    {!!chips.length&&<div className="nova-ai-chips">{chips.map(([key,value])=><button type="button" key={key} onClick={()=>remove(key)}>{({status:rtl?"الحالة":"Status",supplier:rtl?"المورد":"Supplier",project:rtl?"المشروع":"Project",number:rtl?"رقم الأمر":"Order no.",city:rtl?"المدينة":"City",minAmount:rtl?"الحد الأدنى":"Minimum",fromDate:rtl?"من تاريخ":"From",toDate:rtl?"إلى تاريخ":"To",activeOnly:rtl?"النشط فقط":"Active only"})[key]}: {String(value)} <X size={12}/></button>)}</div>}
   </section>;
 }
