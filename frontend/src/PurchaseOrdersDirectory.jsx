@@ -727,41 +727,6 @@ export default function PurchaseOrdersDirectory({
         if (filter === "cancelled" && status !== "cancelled" && status !== "canceled") return false;
         return true;
       })
-        const status = String(order.status || "").toLowerCase();
-
-        if (filter === "draft" && status !== "draft") return false;
-        if (filter === "issued" && status !== "issued") return false;
-        if (
-          filter === "cancelled" &&
-          status !== "cancelled" &&
-          status !== "canceled"
-        ) return false;
-
-        if (!query) return true;
-
-        const normalizedPoNumber = normalizeSearch(order.po_number);
-
-        const searchableText = normalizeSearch([
-          order.supplier_name_snapshot,
-          supplierById.get(order.supplier_id)?.supplier_code,
-          supplierById.get(order.supplier_id)?.name,
-          order.supplier_email_snapshot,
-          order.supplier_phone_snapshot,
-          order.quotation_number_snapshot,
-          order.project_name,
-          ...(order.items || []).flatMap((item) => [
-            item.item_description,
-            item.specification,
-            item.unit,
-            item.category,
-          ]),
-        ].filter(Boolean).join(" "));
-
-        return (
-          normalizedPoNumber.includes(query) ||
-          searchableText.includes(query)
-        );
-      })
       .sort((a, b) => {
         if (sortColumn) {
           const av = sortColumn === "supplier_account" ? (supplierById.get(a.supplier_id)?.supplier_code || "") : (a[sortColumn] ?? "");
@@ -769,15 +734,9 @@ export default function PurchaseOrdersDirectory({
           const cmp = String(av).localeCompare(String(bv), undefined, {numeric:true,sensitivity:"base"});
           if (cmp) return sortDirection === "asc" ? cmp : -cmp;
         }
-        if (sortOrder === "oldest") {
-          return new Date(a.created_at || 0) - new Date(b.created_at || 0);
-        }
-        if (sortOrder === "highest") {
-          return Number(b.total_amount || 0) - Number(a.total_amount || 0);
-        }
-        if (sortOrder === "lowest") {
-          return Number(a.total_amount || 0) - Number(b.total_amount || 0);
-        }
+        if (sortOrder === "oldest") return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+        if (sortOrder === "highest") return Number(b.total_amount || 0) - Number(a.total_amount || 0);
+        if (sortOrder === "lowest") return Number(a.total_amount || 0) - Number(b.total_amount || 0);
         return new Date(b.created_at || 0) - new Date(a.created_at || 0);
       });
   }, [baseFilteredOrders, filter, sortOrder, sortColumn, sortDirection, supplierById]);
