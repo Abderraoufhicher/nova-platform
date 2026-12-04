@@ -29,6 +29,7 @@ export async function loadSharedMaterialCatalog(companyId) {
   const suffix = String(companyId);
   const migrationKey = "nova_material_catalog_cloud_migrated_v1_" + suffix;
   if (localStorage.getItem(migrationKey) !== "1") {
+    let migrationCompleted = true;
     const items = readArray("nova_items_v1_" + suffix);
     const units = readArray("nova_items_v1_" + suffix + "_units");
     const categories = readArray("nova_material_categories_v1_" + suffix);
@@ -49,9 +50,10 @@ export async function loadSharedMaterialCatalog(companyId) {
       } catch (err) {
         // Read-only company members may still load the server catalog.
         if (!String(err?.message || "").includes("HTTP 403")) throw err;
+        migrationCompleted = false;
       }
     }
-    localStorage.setItem(migrationKey, "1");
+    if (migrationCompleted) localStorage.setItem(migrationKey, "1");
   }
 
   const result = await getMaterialCatalog(companyId);
