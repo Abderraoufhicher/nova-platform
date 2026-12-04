@@ -6,6 +6,7 @@ import {
 
 import {
   getPurchaseOrders,
+  getPurchaseOrder,
   issuePurchaseOrder,
   cancelPurchaseOrder,
 } from "./services/awards";
@@ -69,6 +70,8 @@ const translations = {
     close: "إغلاق",
     print: "طباعة",
     downloadPdf: "تحميل PDF",
+    view: "عرض",
+    download: "تحميل",
     search: "ابحث برقم الأمر أو المورد أو المادة أو المواصفات...",
     sort: "ترتيب حسب",
     newest: "الأحدث أولاً",
@@ -143,6 +146,8 @@ const translations = {
     close: "Fermer",
     print: "Imprimer",
     downloadPdf: "Télécharger PDF",
+    view: "Voir",
+    download: "Télécharger",
     search: "Rechercher par numéro, fournisseur, article ou spécification...",
     sort: "Trier par",
     newest: "Plus récents",
@@ -217,6 +222,8 @@ const translations = {
     close: "Close",
     print: "Print",
     downloadPdf: "Download PDF",
+    view: "View",
+    download: "Download",
     search: "Search by PO number, supplier, item or specification...",
     sort: "Sort by",
     newest: "Newest first",
@@ -517,6 +524,7 @@ export default function PurchaseOrdersDirectory({
   const [showForm, setShowForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const [previewOrder, setPreviewOrder] = useState(null);
+  const [viewLoadingId, setViewLoadingId] = useState("");
   const [selectedRows, setSelectedRows] = useState([]);
   const [activeCommandTab, setActiveCommandTab] = useState("Purchase");
   const [sortColumn, setSortColumn] = useState("po_number");
@@ -721,6 +729,29 @@ export default function PurchaseOrdersDirectory({
 
   function selectedOrders() { return allOrders.filter((order) => selectedRows.includes(order.id)); }
 
+  async function handleViewOrder(order) {
+    if (!order) return;
+    setViewLoadingId(order.id);
+    setError("");
+    try {
+      let details;
+      if (order.source === "manual") {
+        const freshOrders = await getManualPurchaseOrders(company.id);
+        details = Array.isArray(freshOrders)
+          ? freshOrders.find((item) => String(item.id) === String(order.id))
+          : null;
+      } else {
+        details = await getPurchaseOrder(company.id, order.id);
+      }
+      if (!details) throw new Error(language === "ar" ? "تعذر العثور على تفاصيل أمر الشراء." : "Purchase order details were not found.");
+      setPreviewOrder({ ...details, source: order.source });
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setViewLoadingId("");
+    }
+  }
+
   function handleEditSelected() {
     const chosen = selectedOrders();
     if (chosen.length !== 1) { setNotice(language === "ar" ? "حدد أمراً واحداً فقط للتعديل." : "Select exactly one purchase order to edit."); return; }
@@ -799,6 +830,18 @@ export default function PurchaseOrdersDirectory({
     .nova-po-command{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:9px;background:var(--card-bg,rgba(120,120,140,.04));margin-bottom:12px}
     .nova-po-command button,.nova-po-command select{border:1px solid var(--border-color,rgba(130,130,150,.2));background:transparent;color:inherit;border-radius:6px;padding:7px 9px;font-size:11px;display:inline-flex;gap:5px;align-items:center}
     .nova-po-command .spacer{flex:1}
+    .nova-po-top-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .nova-po-top-btn{height:32px;padding:0 10px;border:1px solid transparent;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+    .nova-po-top-btn.view{background:#3B82F6;color:#fff}
+    .nova-po-top-btn.download{background:#10B981;color:#fff}
+    .nova-po-top-btn:disabled{opacity:.55;cursor:wait}
+    .nova-po-status{height:24px;padding:0 9px;display:inline-flex;align-items:center;border-radius:4px;background:#9CA3AF;color:#fff;font-size:10px;font-weight:750}
+    .nova-po-download-menu{position:relative}
+    .nova-po-download-menu summary{list-style:none;cursor:pointer}
+    .nova-po-download-menu summary::-webkit-details-marker{display:none}
+    .nova-po-download-options{position:absolute;top:calc(100% + 5px);inset-inline-end:0;z-index:20;min-width:150px;padding:5px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:5px;background:var(--card-bg,#fff);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+    .nova-po-download-options button{width:100%;padding:8px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:start;font:inherit;font-size:11px;cursor:pointer}
+    .nova-po-download-options button:hover{background:rgba(130,130,150,.1)}
     .nova-po-subcommand{display:flex;gap:14px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:8px}
     .nova-po-subcommand strong{display:block;font-size:10px;opacity:.65;margin-bottom:5px}
     .nova-po-subcommand button{border:0;background:transparent;color:inherit;padding:4px 6px;font-size:11px;cursor:pointer}
@@ -869,6 +912,24 @@ export default function PurchaseOrdersDirectory({
           <button type="button" onClick={handleCancelSelected} disabled={saving} title={t.erp.del}><Trash2 size={13}/>{t.erp.del}</button>
           {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}if((key==="Receive"||key==="Warehouse")&&onOpenInventory){onOpenInventory();return;}if(key==="General"){setNotice(language==="ar"?"الإجمالي: "+allOrders.length+" | المسودات: "+allOrders.filter(o=>o.status==="draft").length+" | الصادرة: "+allOrders.filter(o=>o.status==="issued").length+" | الملغاة: "+allOrders.filter(o=>o.status==="cancelled").length:language==="fr"?"Total : "+allOrders.length+" | Brouillons : "+allOrders.filter(o=>o.status==="draft").length+" | Émis : "+allOrders.filter(o=>o.status==="issued").length+" | Annulés : "+allOrders.filter(o=>o.status==="cancelled").length:"Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length);return;}if(key==="Options"){setSortOrder("newest");setSortColumn("po_number");setSortDirection("asc");setSearchText("");setFilter("all");}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
+          {selectedOrders().length === 1 && (() => {
+            const selectedOrder = selectedOrders()[0];
+            return (
+              <div className="nova-po-top-actions">
+                <span className="nova-po-status">{statusLabel(selectedOrder.status)}</span>
+                <button type="button" className="nova-po-top-btn view" onClick={() => handleViewOrder(selectedOrder)} disabled={viewLoadingId === selectedOrder.id}>
+                  <Eye size={14}/>{viewLoadingId === selectedOrder.id ? (language === "ar" ? "جارٍ العرض..." : "Loading...") : t.view}
+                </button>
+                <details className="nova-po-download-menu">
+                  <summary className="nova-po-top-btn download"><Download size={14}/>{t.download}<ChevronDown size={12}/></summary>
+                  <div className="nova-po-download-options">
+                    <button type="button" onClick={(event) => { printPurchaseOrder(selectedOrder, company, language, true); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t.downloadPdf}</button>
+                    <button type="button" onClick={(event) => { printPurchaseOrder(selectedOrder, company, language, false); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t.print}</button>
+                  </div>
+                </details>
+              </div>
+            );
+          })()}
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
           <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(language==="ar"?"حدد أمراً واحداً لعرض سجل نشاطه.":language==="fr"?"Sélectionnez un bon pour afficher son historique.":"Select one purchase order to view its activity history.");}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
