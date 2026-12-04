@@ -228,9 +228,12 @@ function App() {
     return translations[saved] ? saved : "ar";
   });
 
-  const [dark, setDark] = useState(
-    () => localStorage.getItem("nova_theme") !== "light"
-  );
+  const [dark, setDark] = useState(() => {
+    const saved = localStorage.getItem("nova_theme");
+    if (saved === "dark") return true;
+    if (saved === "light") return false;
+    return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
+  });
 
   const defaultPalette = {
     primary: "#3B82F6", primaryDark: "#2563EB", primarySoft: "#EAF2FF",
@@ -334,6 +337,8 @@ function App() {
 
   useEffect(() => {
     localStorage.setItem("nova_theme", dark ? "dark" : "light");
+    document.documentElement.dataset.novaTheme = dark ? "dark" : "light";
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
   }, [dark]);
 
   useEffect(() => {
