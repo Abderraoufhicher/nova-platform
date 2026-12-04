@@ -475,3 +475,17 @@ class RFQCommunicationLog(Base):
     error_summary: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentInstructionProfile(Base):
+    """Company-scoped operating instructions for the six NOVA procurement agents."""
+    __tablename__ = "agent_instruction_profiles"
+    __table_args__ = (UniqueConstraint("company_id", "agent_key", name="uq_agent_instruction_company_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    agent_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
