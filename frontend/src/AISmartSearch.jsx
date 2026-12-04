@@ -43,7 +43,7 @@ function parseQuery(query, rows, kind) {
   const q = norm(query);
   const filters = {};
   const statuses = [
-    [["معلق","معلّق","pending","submitted","قيد الانتظار"],"pending"],
+    [["معلق","معلّق","معلقة","معلّقة","pending","submitted","قيد الانتظار"],"pending"],
     [["معتمد","موافق","approved"],"approved"],
     [["مسودة","draft"],"draft"],
     [["ملغي","ملغى","cancelled","canceled"],"cancelled"],
