@@ -546,7 +546,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell ${dark ? "dark" : "light"}`}>
+    <div className={`app-shell ${dark ? "dark" : "light"}`} style={paletteStyle}>
       <style>{`
         .nova-user-menu {
           position: relative;
