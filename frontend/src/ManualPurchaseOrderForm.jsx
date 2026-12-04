@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Save, X } from "lucide-react";
 import { getSuppliers, getMaterialCatalog, createMaterialCatalogItem } from "./services/api";
 import { loadSharedMaterialCatalog } from "./services/materialCatalog";
-import { readPaymentTerms } from "./PaymentTermsWorkspace";
+import { loadSharedPaymentTerms } from "./services/sharedSettings";
 import { createManualPurchaseOrder, updateManualPurchaseOrder } from "./services/manualPurchaseOrders";
 
 const messages = {
@@ -266,11 +266,26 @@ export default function ManualPurchaseOrderForm({
   }, [company?.id]);
 
   useEffect(() => {
-    const loadTerms = () => setPaymentTermsList(readPaymentTerms(company?.id));
+    let active = true;
+    const loadTerms = async () => {
+      if (!company?.id) { setPaymentTermsList([]); return; }
+      try {
+        const terms = await loadSharedPaymentTerms(company.id);
+        if (active) setPaymentTermsList(terms);
+      } catch (err) {
+        if (active) setError(err?.message || t.error);
+      }
+    };
     loadTerms();
     window.addEventListener("nova:payment-terms-updated", loadTerms);
     window.addEventListener("storage", loadTerms);
-    return () => { window.removeEventListener("nova:payment-terms-updated", loadTerms); window.removeEventListener("storage", loadTerms); };
+    window.addEventListener("focus", loadTerms);
+    return () => {
+      active = false;
+      window.removeEventListener("nova:payment-terms-updated", loadTerms);
+      window.removeEventListener("storage", loadTerms);
+      window.removeEventListener("focus", loadTerms);
+    };
   }, [company?.id]);
 
   const visibleSuppliers = useMemo(() => suppliers.filter((supplier) => {
