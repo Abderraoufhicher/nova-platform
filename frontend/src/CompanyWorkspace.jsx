@@ -296,6 +296,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   }, []);
 
   function openPurchaseWindow() {
+    if (activeSection === "purchaseOrders") setActiveSection("accounts");
     if (!purchaseWindowPosition) {
       setPurchaseWindowPosition({
         x: Math.max(8, Math.round((window.innerWidth - Math.min(900, window.innerWidth - 32)) / 2)),
