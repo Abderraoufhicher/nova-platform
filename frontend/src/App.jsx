@@ -35,6 +35,8 @@ import {
   resendVerification,
   forgotPassword,
   resetPassword,
+  getUserUIPreferences,
+  saveUserUIPreferences,
 } from "./services/api";
 
 const translations = {
@@ -223,6 +225,7 @@ const translations = {
 };
 
 function App() {
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [language, setLanguage] = useState(() => {
     const saved = localStorage.getItem("nova_language");
     return translations[saved] ? saved : "ar";
@@ -259,6 +262,10 @@ function App() {
     fr: { title: "Couleurs de l’interface", primary: "Principale", primaryDark: "Principale foncée", primarySoft: "Principale douce", background: "Fond de page", surface: "Cartes", surfaceAlt: "Fond des champs", surfaceRaised: "Surface secondaire", text: "Texte", muted: "Texte secondaire", border: "Bordures", success: "Succès", danger: "Danger", sidebarActive: "Navigation active", reset: "Réinitialiser", close: "Fermer la palette" },
   };
   const paletteText = paletteLabels[language] || paletteLabels.en;
+
+  useEffect(() => {
+    if (preferencesReady && getToken()) saveUserUIPreferences({ palette: paletteColors }).catch(() => {});
+  }, [paletteColors, preferencesReady]);
 
   useEffect(() => {
     if (!paletteDragging) return;
@@ -331,15 +338,17 @@ function App() {
 
   useEffect(() => {
     localStorage.setItem("nova_language", language);
+    if (preferencesReady && getToken()) saveUserUIPreferences({ language }).catch(() => {});
     document.documentElement.lang = language;
     document.documentElement.dir = isArabic ? "rtl" : "ltr";
-  }, [language, isArabic]);
+  }, [language, isArabic, preferencesReady]);
 
   useEffect(() => {
     localStorage.setItem("nova_theme", dark ? "dark" : "light");
+    if (preferencesReady && getToken()) saveUserUIPreferences({ theme: dark ? "dark" : "light" }).catch(() => {});
     document.documentElement.dataset.novaTheme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [dark]);
+  }, [dark, preferencesReady]);
 
   useEffect(() => {
     if (!toast) return;
@@ -376,10 +385,27 @@ function App() {
 
     if (getToken()) {
       getCurrentUser()
-        .then(setUser)
+        .then(async (currentUser) => {
+          setUser(currentUser);
+          try {
+            const preferences = await getUserUIPreferences();
+            if (preferences?.language) setLanguage(preferences.language);
+            if (preferences?.theme) setDark(preferences.theme === "dark");
+            if (preferences?.palette && typeof preferences.palette === "object") {
+              setPaletteColors({ ...defaultPalette, ...preferences.palette });
+            } else {
+              await saveUserUIPreferences({
+                language: localStorage.getItem("nova_language") || "ar",
+                theme: localStorage.getItem("nova_theme") || (dark ? "dark" : "light"),
+                palette: paletteColors,
+              });
+            }
+          } catch {}
+        })
         .catch(() => logout())
-        .finally(() => setInitializing(false));
+        .finally(() => { setPreferencesReady(true); setInitializing(false); });
     } else {
+      setPreferencesReady(true);
       setInitializing(false);
     }
   }, []);
@@ -449,7 +475,23 @@ function App() {
 
     try {
       await login(email, password);
-      setUser(await getCurrentUser());
+      const currentUser = await getCurrentUser();
+      setUser(currentUser);
+      try {
+        const preferences = await getUserUIPreferences();
+        if (preferences?.language) setLanguage(preferences.language);
+        if (preferences?.theme) setDark(preferences.theme === "dark");
+        if (preferences?.palette && typeof preferences.palette === "object") {
+          setPaletteColors({ ...defaultPalette, ...preferences.palette });
+        } else {
+          await saveUserUIPreferences({
+            language: localStorage.getItem("nova_language") || language,
+            theme: localStorage.getItem("nova_theme") || (dark ? "dark" : "light"),
+            palette: paletteColors,
+          });
+        }
+      } catch {}
+      setPreferencesReady(true);
       setToast(t.loginSuccess);
     } catch (err) {
       setError(err.message || t.errorGeneric);
@@ -564,6 +606,7 @@ function App() {
 
   async function handleLogout() {
     await logout();
+    setPreferencesReady(false);
     setUser(null);
     setToast("");
     setEmail("");

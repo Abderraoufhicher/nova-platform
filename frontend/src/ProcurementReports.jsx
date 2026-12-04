@@ -3,6 +3,7 @@ import { BarChart3, Download, Printer, LoaderCircle } from "lucide-react";
 import { getSuppliers } from "./services/api";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
+import { loadSharedMaterialCatalog } from "./services/materialCatalog";
 
 const copy = {
   ar: {
@@ -70,6 +71,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
   const rtl = language === "ar";
   const [orders, setOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [catalogItems, setCatalogItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -87,6 +89,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
           loadAll(getPurchaseOrders, company.id),
           loadAll(getManualPurchaseOrders, company.id),
           getSuppliers(company.id, true),
+          loadSharedMaterialCatalog(company.id),
         ]);
         if (!active) return;
         setOrders([
@@ -94,6 +97,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
           ...results[1].map(order => ({ ...order, report_source: "manual" })),
         ]);
         setSuppliers(asList(results[2]));
+        setCatalogItems(Array.isArray(results[3]?.items) ? results[3].items : []);
       } catch (err) {
         if (active) setError(err?.message || t.error);
       } finally {
@@ -106,16 +110,8 @@ export default function ProcurementReports({ company, language = "ar" }) {
     return () => { active = false; window.removeEventListener("nova:items-updated", refresh); };
   }, [company?.id, t.error]);
 
-  const catalog = useMemo(() => {
-    try { return JSON.parse(localStorage.getItem("nova_items_v1_" + company?.id) || "[]"); }
-    catch { return []; }
-  }, [company?.id, orders]);
-  const links = useMemo(() => {
-    try { return JSON.parse(localStorage.getItem("nova_po_item_links_v1_" + company?.id) || "{}"); }
-    catch { return {}; }
-  }, [company?.id, orders]);
-  const catalogById = useMemo(() => new Map(catalog.map(item => [String(item.id), item])), [catalog]);
-  const catalogByNo = useMemo(() => new Map(catalog.map(item => [String(item.item_no || "").toLowerCase(), item])), [catalog]);
+  const catalogById = useMemo(() => new Map(catalogItems.map(item => [String(item.id), item])), [catalogItems]);
+  const catalogByNo = useMemo(() => new Map(catalogItems.map(item => [String(item.item_no || "").toLowerCase(), item])), [catalogItems]);
 
   const filteredOrders = useMemo(() => orders.filter(order => {
     const status = getStatus(order);
@@ -134,12 +130,10 @@ export default function ProcurementReports({ company, language = "ar" }) {
     const totalAmounts = {};
     filteredOrders.forEach((order, orderIndex) => {
       const orderKey = String(order.report_source || "po") + ":" + String(order.id || order.po_number || orderIndex);
-      const refs = links[order.id] || [];
       orderKeys.add(orderKey);
-      getLines(order).forEach((line, lineIndex) => {
-        const ref = refs[lineIndex] || {};
-        const catalogItem = catalogById.get(String(ref.item_id || line.item_id || "")) ||
-          catalogByNo.get(String(ref.item_no || line.item_no || "").toLowerCase());
+      getLines(order).forEach((line) => {
+        const catalogItem = catalogById.get(String(line.catalog_item_id || line.item_id || "")) ||
+          catalogByNo.get(String(line.item_no || "").toLowerCase());
         const category = String(catalogItem?.material_category || catalogItem?.category || line.material_category || line.category || line.item_category || line.category_name || t.uncategorized).trim() || t.uncategorized;
         const quantity = Number(line.quantity ?? line.qty ?? 0) || 0;
         const unitPrice = Number(line.unit_price ?? line.unitPrice ?? line.price ?? 0) || 0;
@@ -160,7 +154,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
         .sort((a, b) => b.quantity - a.quantity),
       orderCount: orderKeys.size, totalQuantity, totalAmounts,
     };
-  }, [filteredOrders, links, catalogById, catalogByNo, company?.currency, t.uncategorized]);
+  }, [filteredOrders, catalogById, catalogByNo, company?.currency, t.uncategorized]);
 
   const maxQuantity = Math.max(1, ...report.rows.map(row => row.quantity));
   const totalChartQuantity = report.rows.reduce((sum, row) => sum + row.quantity, 0);

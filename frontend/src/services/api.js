@@ -610,3 +610,80 @@ export async function executeChequeRequest(companyId, requestId, chequeNumber, n
 export async function getChequeEligibleInvoices(companyId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/eligible-invoices`);
 }
+
+
+// SHARED MATERIAL CATALOG (company-scoped, server-backed)
+export async function getMaterialCatalog(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog`);
+}
+
+export async function importMaterialCatalog(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/import`, payload);
+}
+
+export async function createMaterialCatalogItem(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items`, payload);
+}
+
+export async function updateMaterialCatalogItem(companyId, itemId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items/${encodeURIComponent(itemId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteMaterialCatalogItem(companyId, itemId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function updateMaterialCatalogSettings(companyId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+
+// COMPANY-SCOPED PAYMENT TERMS
+export async function getCompanyPaymentTerms(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms`);
+}
+
+export async function importCompanyPaymentTerms(companyId, terms) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/import`, { terms });
+}
+
+export async function createCompanyPaymentTerm(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms`, payload);
+}
+
+export async function updateCompanyPaymentTerm(companyId, termId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/${encodeURIComponent(termId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCompanyPaymentTerm(companyId, termId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/${encodeURIComponent(termId)}`, { method: "DELETE" });
+}
+
+
+// ACCOUNT-SCOPED INTERFACE PREFERENCES
+export async function getUserUIPreferences() {
+  return request("/users/me/preferences");
+}
+
+export async function saveUserUIPreferences(payload) {
+  return request("/users/me/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+

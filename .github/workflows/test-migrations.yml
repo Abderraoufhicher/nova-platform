@@ -9,6 +9,14 @@ on:
       - ".github/workflows/test-migrations.yml"
       - "migrations/**"
       - "app/**"
+  pull_request:
+    branches:
+      - nova-repair
+    paths:
+      - ".github/workflows/test-migrations.yml"
+      - "migrations/**"
+      - "app/**"
+
   workflow_dispatch:
 
 permissions:
@@ -29,7 +37,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
-          ref: nova-repair
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -117,6 +125,14 @@ jobs:
               "procurement_purchase_orders",
               "procurement_purchase_order_audits",
               "procurement_purchase_order_items",
+              "procurement_manual_purchase_orders",
+              "procurement_manual_purchase_order_items",
+              "procurement_manual_purchase_order_audits",
+              "material_catalog_items",
+              "material_catalog_categories",
+              "material_catalog_units",
+              "company_payment_terms",
+              "user_ui_preferences",
           }
 
           missing = (legacy | procurement) - existing
@@ -129,7 +145,10 @@ jobs:
 
           print("Upgrade verification passed.")
           print("Legacy tables preserved:", len(legacy))
-          print("Procurement tables created:", len(procurement))
+          print("Procurement and shared settings tables created:", len(procurement))
+          manual_columns = {column["name"] for column in inspector.get_columns("procurement_manual_purchase_order_items")}
+          if not {"catalog_item_id", "item_no"}.issubset(manual_columns):
+              raise SystemExit("Manual purchase order catalog reference columns are missing.")
 
           engine.dispose()
           PY
@@ -189,7 +208,7 @@ jobs:
 
           print("Rollback verification passed.")
           print("All five legacy tables survived.")
-          print("All 16 procurement tables were removed.")
+          print("All procurement and shared settings tables were removed.")
 
           engine.dispose()
           PY

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, X, Save, ArrowUpDown, LoaderCircle } from "lucide-react";
+import { createCompanyPaymentTerm, updateCompanyPaymentTerm, deleteCompanyPaymentTerm } from "./services/api";
+import { loadSharedPaymentTerms } from "./services/sharedSettings";
 
 export const paymentTermsStorageKey = (companyId) => `nova-payment-terms-v1-${companyId || "default"}`;
 
@@ -26,13 +28,50 @@ export default function PaymentTermsWorkspace({ company, language="ar", variant=
   const title=ar?(variant==="term"?"شرط الدفع":"شروط الدفع"):fr?(variant==="term"?"Condition de paiement":"Conditions de paiement"):(variant==="term"?"Payment Term":"Payment Terms");
   const labels=ar?{name:"اسم الشرط",code:"الرمز",description:"الوصف",add:"إضافة شرط",save:"حفظ",cancel:"إلغاء",edit:"تعديل",remove:"حذف",empty:"لا توجد شروط دفع بعد",loading:"جارٍ تحميل شروط الدفع...",required:"أدخل اسم الشرط أو رمزه.",confirm:"هل تريد حذف شرط الدفع؟"}:fr?{name:"Nom",code:"Code",description:"Description",add:"Ajouter",save:"Enregistrer",cancel:"Annuler",edit:"Modifier",remove:"Supprimer",empty:"Aucune condition de paiement.",loading:"Chargement...",required:"Saisissez un nom ou un code.",confirm:"Supprimer cette condition ?"}:{name:"Name",code:"Code",description:"Description",add:"Add payment term",save:"Save",cancel:"Cancel",edit:"Edit",remove:"Delete",empty:"No payment terms yet.",loading:"Loading payment terms...",required:"Enter a name or code.",confirm:"Delete this payment term?"};
 
-  function load(){setLoading(true);setRows(readPaymentTerms(company?.id));setLoading(false);}
-  useEffect(()=>{load();const refresh=()=>setRows(readPaymentTerms(company?.id));window.addEventListener("storage",refresh);window.addEventListener("nova:payment-terms-updated",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("nova:payment-terms-updated",refresh);};},[key]);
+  async function load(){
+    if (!company?.id) { setRows([]); setLoading(false); return; }
+    setLoading(true);
+    try { setRows(await loadSharedPaymentTerms(company.id)); setError(""); }
+    catch (err) { setError(err?.message || (ar ? "تعذر تحميل شروط الدفع من الخادم." : "Could not load payment terms from the server.")); }
+    finally { setLoading(false); }
+  }
+  useEffect(()=>{
+    load();
+    const refresh=()=>load();
+    window.addEventListener("storage",refresh);
+    window.addEventListener("nova:payment-terms-updated",refresh);
+    window.addEventListener("focus",refresh);
+    return()=>{
+      window.removeEventListener("storage",refresh);
+      window.removeEventListener("nova:payment-terms-updated",refresh);
+      window.removeEventListener("focus",refresh);
+    };
+  },[key]);
   const sorted=useMemo(()=>[...rows].sort((a,b)=>String(a[sort]||"").localeCompare(String(b[sort]||""),undefined,{numeric:true,sensitivity:"base"})*(direction==="asc"?1:-1)),[rows,sort,direction]);
   function reset(){setEditing("");setName("");setCode("");setDescription("");setError("");}
-  function save(event){event.preventDefault();if(!name.trim()&&!code.trim()){setError(labels.required);return;}const now=new Date().toISOString();const record={id:(editing && editing !== "new") ? editing : (globalThis.crypto?.randomUUID?.()||("term-"+Date.now())),name:name.trim()||code.trim(),code:code.trim(),description:description.trim(),updated_at:now};const next=editing && editing !== "new" ? rows.map(x=>x.id===editing?record:x) : [record,...rows];try{localStorage.setItem(key,JSON.stringify(next));setRows(next);window.dispatchEvent(new CustomEvent("nova:payment-terms-updated",{detail:{companyId:company?.id}}));reset();}catch{setError(ar?"تعذر حفظ شروط الدفع في هذا المتصفح.":"Could not save payment terms in this browser.");}}
+  async function save(event){
+    event.preventDefault();
+    if(!name.trim()&&!code.trim()){setError(labels.required);return;}
+    if(!company?.id){setError(ar?"اختر الشركة أولاً.":"Select a company first.");return;}
+    const payload={name:name.trim()||code.trim(),code:code.trim()||null,description:description.trim()||null};
+    try{
+      if(editing && editing!=="new") await updateCompanyPaymentTerm(company.id,editing,payload);
+      else await createCompanyPaymentTerm(company.id,payload);
+      setRows(await loadSharedPaymentTerms(company.id));
+      window.dispatchEvent(new CustomEvent("nova:payment-terms-updated",{detail:{companyId:company.id}}));
+      reset();
+    }catch(err){setError(err?.message||(ar?"تعذر حفظ شروط الدفع على الخادم.":"Could not save payment terms to the server."));}
+  }
   function edit(row){setEditing(row.id);setName(row.name||"");setCode(row.code||"");setDescription(row.description||"");setError("");}
-  function remove(id){if(!window.confirm(labels.confirm))return;const next=rows.filter(x=>x.id!==id);localStorage.setItem(key,JSON.stringify(next));setRows(next);window.dispatchEvent(new CustomEvent("nova:payment-terms-updated",{detail:{companyId:company?.id}}));if(editing===id)reset();}
+  async function remove(id){
+    if(!window.confirm(labels.confirm)||!company?.id)return;
+    try{
+      await deleteCompanyPaymentTerm(company.id,id);
+      setRows(await loadSharedPaymentTerms(company.id));
+      window.dispatchEvent(new CustomEvent("nova:payment-terms-updated",{detail:{companyId:company.id}}));
+      if(editing===id)reset();
+    }catch(err){setError(err?.message||(ar?"تعذر حذف شرط الدفع من الخادم.":"Could not delete payment term from the server."));}
+  }
   function toggleSort(field){if(sort===field)setDirection(x=>x==="asc"?"desc":"asc");else{setSort(field);setDirection("asc");}}
   return <section className="nova-payment-terms" dir={rtl?"rtl":"ltr"}>
     <header className="npt-head"><div><h2>{title}</h2><p>{ar?"إدارة قائمة موحدة مرتبطة بنموذج أوامر الشراء.":fr?"Gérer une liste partagée avec le formulaire des bons de commande.":"Manage the shared list used by the purchase order form."}</p></div><button type="button" onClick={()=>{reset();setEditing("new");}} className="npt-primary"><Plus size={15}/>{labels.add}</button></header>
