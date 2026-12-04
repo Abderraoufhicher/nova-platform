@@ -134,7 +134,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
         link.click();
         link.remove();
       } else {
-        const popup = window.open(url, "_blank", "noopener,noreferrer");
+        const popup = mode === "print" ? window.open(url, "_blank") : window.open(url, "_blank", "noopener,noreferrer");
         if (mode === "print" && popup) popup.addEventListener("load", () => popup.print(), { once: true });
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
