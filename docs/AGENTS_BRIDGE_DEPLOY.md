@@ -1,17 +1,16 @@
 # ربط منصة NOVA بفريق الوكلاء الستة على Render — دليل التشغيل الفعلي
 
-النشر في مستودع الوكلاء جاهز: `AbderraoufHicher/nova-procurement-agents` يحتوي الآن على
-`render.yaml` + `docs/DEPLOY_RENDER.md` (commit `ffcc5bd9`) ينشران:
+يحتوي مستودع `AbderraoufHicher/nova-procurement-agents` على Blueprint وخدمات النشر:
+- **nova-agents-bridge**: جسر API محمي يستقبل مهام المنصة.
+- **nova-agents-team**: عامل دائم يشغّل وكلاء uAgents الستة في Agentverse Mailbox.
 
-- **nova-agents-bridge** (web service): `uvicorn agents.api_bridge:app` — الجسر المُصادق الذي يستدعيه `app/procurement/agent_control.py` عبر `POST /api/tasks/{task}` و `POST /api/rfq-team/start`.
-- **nova-agents-team** (worker): الوكلاء الستة في وضع Agentverse Mailbox عبر `agents/run_procurement_team.py`.
+## 1) نشر Blueprint
+Render → New → Blueprint → `AbderraoufHicher/nova-procurement-agents`.
+راجع التكلفة قبل Apply: ملف Blueprint يحدد خطة `starter` للخدمتين.
 
-## 1) النشر من لوحة Render
+أضف متغيرات `sync: false` المطلوبة في Render فقط، ولا تضع الأسرار في GitHub أو المحادثة. يجب أن تتضمن البذور الستة الفريدة، عناوين Agentverse الستة، JWT المنصة، رمز الجسر، وأسرار الحسابات وبيانات الاختبار كما في `docs/DEPLOY_RENDER.md`.
 
-Render → New → Blueprint → مستودع `AbderraoufHicher/nova-procurement-agents` → املأ كل متغيرات `sync: false` (بذور الوكلاء، العناوين، التوكنات، الأسرار) → Apply.
-
-## 2) الربط من جهة المنصة (nova-api على Render)
-
+## 2) الربط من جهة منصة NOVA
 في خدمة `nova-api` → Environment:
 
 ```
@@ -19,18 +18,15 @@ PROCUREMENT_AGENT_GATEWAY_URL=https://<رابط nova-agents-bridge بعد الن
 PROCUREMENT_AGENT_GATEWAY_TOKEN=<نفس قيمة NOVA_BRIDGE_API_TOKEN في الجسر>
 ```
 
-ثم **Deploy** لخدمة nova-api. هذان المتغيران فقط هما ما يفتح مسار
-`/procurement/companies/{id}/.../agent-tasks` في `agent_control.py`، وبدونهما كل مهمة تعود
-"agent bridge is not connected to NOVA Platform".
+ثم انشر خدمة nova-api.
 
 ## 3) التحقق النهائي
-
-1. `GET https://<bridge>/api/health` → 200
-2. واجهة NOVA → صفحة Agent Control → الوكلاء الستة وحالة الجسر
-3. أرسل مهمة اختبارية (request_id إلزامي) → `{"task": ..., "status": "completed", "result": {...}}`
-4. عند إصدار RFQ بوضع `ai_assisted`: يجب أن تعود `RFQAgentRun` بحالات `active/waiting_*` بدل `not_configured`
+1. `GET https://<bridge>/health` → 200. المسار الفعلي في `agents/api_bridge.py` هو `/health` وليس `/api/health`.
+2. تحقق من اتصال Backend بالجسر.
+3. اختبر المهام الستة وتأكد من عودة الردود وحفظ تقارير الأحداث.
+4. لا تعتبر نجاح CI أو Health Check وحده دليلاً على تشغيل الفريق كاملاً.
 
 ## الأمان
-
-- `NOVA_BRIDGE_API_TOKEN` = `PROCUREMENT_AGENT_GATEWAY_TOKEN` — نفس القيمة في الطرفين، لا تُنشر في أي ملف.
-- `NOVA_API_TOKEN` في الجسر = JWT لمستخدم عضو فعّال في شركة على المنصة.
+- `NOVA_BRIDGE_API_TOKEN` يساوي `PROCUREMENT_AGENT_GATEWAY_TOKEN` في nova-api.
+- `NOVA_API_TOKEN` في الجسر JWT صالح لمستخدم عضو في شركة.
+- لا تُرسل رسائل بريد حقيقية ولا تعتمد أوامر شراء تلقائياً أثناء الاختبارات.
