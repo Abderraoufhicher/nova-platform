@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
-import { getAgentControl, getAgentReports, updateAgentInstructions } from "./services/api";
+import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask } from "./services/api";
 
 const labels = {
   ar: {
@@ -13,7 +13,11 @@ const labels = {
     sync: "تُدار المهام عبر وحدات المشتريات الحالية", noReports: "لا توجد تقارير مسجلة بعد",
     report: "التقرير", agent: "الوكيل", time: "الوقت", status: "الحالة",
     noAccess: "تحتاج صلاحية مدير الشركة أو مدير المشتريات لتعديل التعليمات.",
-    error: "تعذر تحميل مركز التحكم.", saveError: "تعذر حفظ التعليمات."
+    error: "تعذر تحميل مركز التحكم.", saveError: "تعذر حفظ التعليمات.",
+    testAgents: "اختبار وظائف الوكلاء", testing: "جارٍ الاختبار...",
+    testSuccess: "نجح اختبار وظائف الاختصاصيين الخمسة وحُفظت التقارير في NOVA.",
+    testPartial: "اكتمل الاختبار جزئياً؛ بعض النتائج لم تُحفظ. راجع التقارير.",
+    testHint: "يستخدم الاختبار بيانات اصطناعية فقط؛ لا يرسل رسائل ولا ينشئ أوامر شراء فعلية."
   },
   fr: {
     title: "Centre de contrôle des agents", subtitle: "Suivi des six agents, rapports et consignes opérationnelles",
@@ -25,7 +29,11 @@ const labels = {
     sync: "Les tâches passent par les flux achats existants", noReports: "Aucun rapport enregistré",
     report: "Rapport", agent: "Agent", time: "Date", status: "État",
     noAccess: "Le rôle administrateur ou responsable achats est requis pour modifier les consignes.",
-    error: "Impossible de charger le centre.", saveError: "Impossible d'enregistrer."
+    error: "Impossible de charger le centre.", saveError: "Impossible d'enregistrer.",
+    testAgents: "Tester les agents", testing: "Test en cours...",
+    testSuccess: "Les cinq spécialistes ont réussi le test et les rapports ont été enregistrés dans NOVA.",
+    testPartial: "Test partiellement terminé ; certains résultats n'ont pas été enregistrés.",
+    testHint: "Le test utilise uniquement des données fictives ; aucun message n'est envoyé et aucun bon de commande réel n'est créé."
   },
   en: {
     title: "Agent Control Center", subtitle: "Monitor the six agents, reports and operating instructions",
@@ -37,7 +45,11 @@ const labels = {
     sync: "Tasks are handled by the existing procurement workflows", noReports: "No reports recorded yet",
     report: "Report", agent: "Agent", time: "Time", status: "Status",
     noAccess: "Company Admin or Procurement Manager permission is required to edit instructions.",
-    error: "Could not load the control center.", saveError: "Could not save instructions."
+    error: "Could not load the control center.", saveError: "Could not save instructions.",
+    testAgents: "Test agent functions", testing: "Testing...",
+    testSuccess: "All five specialist functions passed and their reports were saved in NOVA.",
+    testPartial: "The test completed partially; some results were not persisted. Check the reports.",
+    testHint: "This test uses synthetic data only; it sends no messages and creates no real purchase orders."
   }
 };
 
@@ -60,6 +72,7 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState("");
+  const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -82,6 +95,74 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   }, [company?.id, t.error]);
 
   useEffect(() => { load(); }, [load]);
+
+  async function testAgentTeam() {
+    if (!company?.id || testing) return;
+    setTesting(true); setError(""); setNotice("");
+    const testId = "NOVA-AGENT-CHECK-" + Date.now();
+    const checks = [
+      ["quotes", "quotation_analysis", {
+        request_id: testId + "-QUOTES", quantity: 10,
+        quotations: [
+          { supplier_name: "NOVA Test Supplier A", unit_price: 100, currency: "AED", delivery_days: 20, payment_terms: "30 days", quotation_reference: "TEST-Q-001" },
+          { supplier_name: "NOVA Test Supplier B", unit_price: 105, currency: "AED", delivery_days: 15, payment_terms: "30 days", quotation_reference: "TEST-Q-002" }
+        ]
+      }],
+      ["negotiation", "negotiation", {
+        request_id: testId + "-NEGOTIATION", supplier_name: "NOVA Test Supplier",
+        current_unit_price: 100, target_unit_price: 95, currency: "AED",
+        quantity: 10, delivery_days: 20, payment_terms: "30 days",
+        objectives: ["Connectivity test only"], constraints: ["No supplier contact"]
+      }],
+      ["po", "purchase_orders", {
+        request_id: testId + "-PO", supplier_name: "NOVA Test Supplier",
+        supplier_address: "Synthetic test data", quotation_reference: "TEST-Q-001",
+        material: "Structural steel", specification: "S355", quantity: 1,
+        unit: "MT", unit_price: 100, currency: "AED",
+        delivery_location: "Synthetic test location", required_delivery_date: "",
+        payment_terms: "30 days", incoterm: "DAP",
+        notes: "Internal connectivity test only. Do not send or release."
+      }],
+      ["followup", "supplier_follow_up", {
+        request_id: testId + "-FOLLOWUP", po_reference: "TEST-PO-001",
+        supplier_name: "NOVA Test Supplier", update_status: "confirmed",
+        promised_delivery_date: "", actual_delivery_date: "",
+        tracking_reference: "", notes: "Synthetic connectivity test only; no supplier contact."
+      }],
+      ["inventory", "inventory_demand_forecasting", {
+        request_id: testId + "-INVENTORY", item_code: "TEST-ST-001",
+        material: "Structural steel", location: "TEST-WH",
+        on_hand: 5, minimum_stock: 10, reorder_quantity: 8, unit: "MT"
+      }],
+      ["forecast", "inventory_demand_forecasting", {
+        request_id: testId + "-FORECAST", material: "Structural steel",
+        monthly_consumption: [10, 20, 30], lead_time_days: 30,
+        safety_stock: 5, current_stock: 10, unit: "MT"
+      }]
+    ];
+    const results = [];
+    try {
+      for (const [task, role, payload] of checks) {
+        try {
+          const response = await submitAgentTask(company.id, task, payload);
+          const persisted = response?.result?.platform_event_status === "persisted";
+          results.push({ role, persisted });
+        } catch (e) {
+          results.push({ role, persisted: false, error: e.message || "Task failed" });
+        }
+      }
+      await load();
+      const failed = results.filter(item => !item.persisted);
+      if (failed.length) {
+        const details = failed.map(item => item.role + (item.error ? ": " + item.error : "")).join("; ");
+        setNotice(t.testPartial + " " + details);
+      } else {
+        setNotice(t.testSuccess + " " + t.testHint);
+      }
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function save(agentKey) {
     setSavingKey(agentKey); setError(""); setNotice("");
@@ -139,6 +220,7 @@ export default function AgentControlCenter({ company, language = "ar" }) {
         .nova-agent-status{display:inline-block;padding:3px 7px;border-radius:6px;background:var(--surface-2,rgba(130,130,150,.1));font-size:10px;margin-bottom:8px}
         .nova-agent-card textarea{width:100%;min-height:84px;resize:vertical;margin-top:8px;padding:9px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface,transparent);color:inherit;font:inherit;line-height:1.6}
         .nova-agent-card button:disabled{opacity:.5;cursor:wait}
+        .nova-agent-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         .nova-agent-section-title{font-size:14px;margin:18px 0 10px}
         .nova-agent-report{border-bottom:1px solid var(--border,rgba(130,130,150,.15));padding:10px 0;display:grid;gap:4px}
         .nova-agent-report:last-child{border-bottom:0}
@@ -149,7 +231,10 @@ export default function AgentControlCenter({ company, language = "ar" }) {
 
       <div className="nova-agent-head">
         <div><h2>{t.title}</h2><p>{t.subtitle}</p></div>
-        <button className="nova-agent-btn" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>
+        <div className="nova-agent-actions">
+          <button className="nova-agent-btn" onClick={testAgentTeam} disabled={testing || loading || !company?.id}><BrainCircuit size={14}/>{testing ? t.testing : t.testAgents}</button>
+          <button className="nova-agent-btn" onClick={load} disabled={loading || testing}><RefreshCw size={14}/>{t.refresh}</button>
+        </div>
       </div>
 
       {error && <div className="nova-agent-alert">{error}</div>}
