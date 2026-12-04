@@ -57,7 +57,7 @@ const text = {
     supplierRequired: "اسم المورد مطلوب (حرفان على الأقل).",
     itemsRequired: "أكمل وصف الصنف والكمية والوحدة لكل صنف.",
     itemCount: "عدد الأصناف", active: "نشط", company: "الشركة",
-    search: "ابحث برقم الطلب أو القسم أو الوصف...",
+    search: "ابحث برقم الطلب أو المورد أو الجهة...", 
     allStatuses: "جميع الحالات", noResults: "لا توجد نتائج مطابقة.",
     clearSearch: "مسح البحث", showing: "الطلبات المعروضة",
     requestNumber: "رقم الطلب", details: "تفاصيل الطلب",
@@ -96,7 +96,7 @@ const text = {
     supplierRequired: "Le nom du fournisseur est obligatoire (2 caractères minimum).",
     itemsRequired: "Complétez la description, la quantité et l'unité de chaque article.",
     itemCount: "Articles", active: "Actif", company: "Entreprise",
-    search: "Rechercher par numéro, département ou description...",
+    search: "Rechercher par numéro, fournisseur ou entité...", 
     allStatuses: "Tous les statuts", noResults: "Aucun résultat correspondant.",
     clearSearch: "Effacer", showing: "Demandes affichées",
     requestNumber: "Numéro", details: "Détails",
@@ -135,7 +135,7 @@ const text = {
     supplierRequired: "Supplier name is required (at least 2 characters).",
     itemsRequired: "Complete the description, quantity and unit for each item.",
     itemCount: "Items", active: "Active", company: "Company",
-    search: "Search by request number, department or description...",
+    search: "Search by request number, supplier or entity...", 
     allStatuses: "All statuses", noResults: "No matching results.",
     clearSearch: "Clear search", showing: "Requests shown",
     requestNumber: "Request number", details: "Request details",
@@ -250,8 +250,18 @@ export default function ProcurementWorkspace({ company, language = "ar", request
         item.department,
         item.description,
         item.priority,
-        ...(item.items || []).map((line) => line.item_description),
-      ].filter(Boolean).join(" ").toLowerCase();
+        item.supplier_name,
+        item.supplier_name_snapshot,
+        item.organization_name,
+        item.requested_for,
+        item.requester_name,
+        item.supplier?.name,
+        item.supplier?.company_name,
+        ...(item.items || []).flatMap((line) => [
+          line.item_description,
+          line.specification,
+        ]),
+      ].filter(Boolean).join(" ").toLocaleLowerCase();
 
       return matchesStatus && (!term || searchable.includes(term));
     });
