@@ -132,14 +132,14 @@ html,body,#root{min-height:100%;margin:0}
   --shadow:0 2px 8px rgba(0,0,0,.05);
 }
 .app-shell.dark{
-  --bg:#101827;
-  --surface:#172235;
-  --surface-2:#1D2B42;
-  --surface-3:#263750;
-  --text:#E8EEF8;
-  --muted:#A5B2C5;
-  --border:rgba(174,195,224,.14);
-  --input:#121D2E;
+  --bg:#0A1020;
+  --surface:#111A2D;
+  --surface-2:#17233A;
+  --surface-3:#1C2A42;
+  --text:#F2F6FF;
+  --muted:#98A8C0;
+  --border:rgba(174,195,224,.12);
+  --input:#0D1628;
   --shadow:0 2px 8px rgba(0,0,0,.18);
 }
 .app-shell .brand-symbol,
