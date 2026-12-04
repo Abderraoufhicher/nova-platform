@@ -199,6 +199,11 @@ export default function ProcurementWorkspace({ company, language = "ar", request
   const [requestFormOpen, setRequestFormOpen] = useState(false);
   const [supplier, setSupplier] = useState(blankSupplier);
   const [searchTerm, setSearchTerm] = useState("");
+  const [requestFiltersOpen, setRequestFiltersOpen] = useState(false);
+  const [requestFilters, setRequestFilters] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("nova-request-filters") || "{}"); }
+    catch { return {}; }
+  });
   const [statusFilter, setStatusFilter] = useState("all");
   const [previewRecord, setPreviewRecord] = useState(null);
   const [selectedRequestId, setSelectedRequestId] = useState("");
@@ -239,6 +244,9 @@ export default function ProcurementWorkspace({ company, language = "ar", request
     if (requestsOnly && tab !== "requests") setTab("requests");
     loadCurrentTab();
   }, [company?.id, tab, requestsOnly]);
+  useEffect(() => {
+    try { localStorage.setItem("nova-request-filters", JSON.stringify(requestFilters)); } catch {}
+  }, [requestFilters]);
 
   const filteredRequests = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -250,6 +258,8 @@ export default function ProcurementWorkspace({ company, language = "ar", request
 
       const searchable = [
         item.request_number,
+        item.purchase_order_number,
+        item.po_number,
         item.department,
         item.description,
         item.priority,
@@ -258,17 +268,21 @@ export default function ProcurementWorkspace({ company, language = "ar", request
         item.organization_name,
         item.requested_for,
         item.requester_name,
+        item.project_name,
+        item.project_subcontractor,
+        item.project?.name,
         item.supplier?.name,
         item.supplier?.company_name,
-        ...(item.items || []).flatMap((line) => [
-          line.item_description,
-          line.specification,
-        ]),
+        ...(item.items || []).flatMap((line) => [line.item_description, line.specification]),
       ].filter(Boolean).join(" ").toLocaleLowerCase();
-
-      return matchesStatus && (!term || searchable.includes(term));
+      const fieldMatches = [
+        ["number", item.request_number || item.purchase_order_number || item.po_number],
+        ["vendor", item.supplier_name || item.supplier_name_snapshot || item.supplier?.name || item.supplier?.company_name || item.organization_name],
+        ["project", item.project_name || item.project_subcontractor || item.project?.name || item.requested_for],
+      ].every(([key,value]) => !requestFilters[key] || String(value || "").normalize("NFKC").toLocaleLowerCase().includes(String(requestFilters[key]).normalize("NFKC").toLocaleLowerCase()));
+      return matchesStatus && fieldMatches && (!term || searchable.includes(term));
     });
-  }, [requests, searchTerm, statusFilter]);
+  }, [requests, searchTerm, statusFilter, requestFilters]);
 
   const selectedRequest = filteredRequests.find((item) => String(item.id) === String(selectedRequestId));
 
@@ -431,6 +445,14 @@ export default function ProcurementWorkspace({ company, language = "ar", request
     .nova-proc-search svg{position:absolute;top:50%;inset-inline-start:12px;transform:translateY(-50%);opacity:.55}
     .nova-proc-filter{width:100%;padding:10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:9px;background:var(--card-bg,transparent);color:inherit;font:inherit;font-size:13px}
     .nova-proc-count{font-size:12px;opacity:.7}
+    .nova-proc-request-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;padding:12px;border:1px solid #D1D5DB;border-radius:4px;margin:8px 0}
+    .nova-proc-request-filters label{display:flex;flex-direction:column;gap:5px;font-size:11px;min-width:0}
+    .nova-proc-request-filters label div{position:relative}
+    .nova-proc-request-filters label svg{position:absolute;top:50%;inset-inline-start:10px;transform:translateY(-50%);opacity:.55}
+    .nova-proc-request-filters input{height:40px;width:100%;min-width:0;padding:0 10px 0 32px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}
+    .nova-proc-request-filters input::placeholder{color:#9CA3AF}
+    .nova-proc-search input{height:40px;border:1px solid #D1D5DB;border-radius:4px}
+    .nova-proc-search input::placeholder{color:#9CA3AF}
     .nova-proc-empty{text-align:center;padding:32px 12px}
     .nova-proc-empty h3{margin:8px 0}
     .nova-proc-alert{display:flex;gap:8px;padding:11px 13px;border-radius:10px;margin:12px 0;font-size:13px;line-height:1.6}
@@ -652,21 +674,9 @@ export default function ProcurementWorkspace({ company, language = "ar", request
             <div className="nova-proc-searchbar">
               <div className="nova-proc-search">
                 <Search size={16} />
-                <input
-                  type="search"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder={t.search}
-                  aria-label={t.search}
-                />
+                <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={t.search} aria-label={t.search}/>
               </div>
-
-              <select
-                className="nova-proc-filter"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label={t.status}
-              >
+              <select className="nova-proc-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={t.status}>
                 <option value="all">{t.allStatuses}</option>
                 <option value="draft">{t.draft}</option>
                 <option value="submitted">{t.submitted}</option>
@@ -674,7 +684,17 @@ export default function ProcurementWorkspace({ company, language = "ar", request
                 <option value="rejected">{t.rejected}</option>
                 <option value="cancelled">{t.cancelled}</option>
               </select>
+              <button type="button" className="nova-proc-btn" aria-expanded={requestFiltersOpen} onClick={() => setRequestFiltersOpen(v=>!v)}>{rtl?"الفلاتر":language==="fr"?"Filtres":"Filters"}</button>
+              <span className="nova-proc-count">{rtl?"النتائج":language==="fr"?"Résultats":"Results"}: {filteredRequests.length}</span>
             </div>
+            {requestFiltersOpen && <div className="nova-proc-request-filters" dir={rtl?"rtl":"ltr"}>
+              {[
+                ["number",rtl?"رقم طلب الشراء":language==="fr"?"N° demande d'achat":"Purchase request number"],
+                ["vendor",rtl?"اسم المورد":language==="fr"?"Fournisseur":"Vendor name"],
+                ["project",rtl?"اسم المشروع":language==="fr"?"Projet":"Project name"]
+              ].map(([key,label])=><label key={key}><span>{label}</span><div><Search size={13}/><input type="search" value={requestFilters[key]||""} placeholder={label} onChange={e=>setRequestFilters(v=>({...v,[key]:e.target.value}))}/></div></label>)}
+              <button type="button" className="nova-proc-clear" onClick={()=>{setSearchTerm("");setStatusFilter("all");setRequestFilters({});}}>{rtl?"مسح":"Clear"}</button>
+            </div>}
 
             {requestFormOpen && (
               <form className="nova-proc-panel" onSubmit={submitRequest}>
