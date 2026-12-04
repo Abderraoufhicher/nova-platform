@@ -1,16 +1,16 @@
 
+import { getToken, clearToken } from "./api";
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   "https://nova-api-xpv0.onrender.com"
 ).replace(/\/+$/, "");
 
-const TOKEN_KEY = "nova_access_token";
-
 function getHeaders(json = false) {
   const headers = { Accept: "application/json" };
   if (json) headers["Content-Type"] = "application/json";
 
-  const token = sessionStorage.getItem(TOKEN_KEY);
+  const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   return headers;
@@ -52,6 +52,16 @@ async function request(path, options = {}) {
 
     if (data && typeof data === "object") {
       detail = data.detail || data.message;
+    }
+
+    if (response.status === 401) {
+      clearToken();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("nova:session-expired"));
+      throw new Error("انتهت جلسة NOVA أو لم تعد صالحة. يرجى تسجيل الدخول مجدداً (HTTP 401)");
+    }
+
+    if (response.status === 503) {
+      throw new Error("الخدمة تستيقظ، حاول بعد دقيقة (HTTP 503)");
     }
 
     if (Array.isArray(detail)) {
