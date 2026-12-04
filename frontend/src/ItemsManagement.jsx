@@ -51,9 +51,6 @@ const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLoca
 export default function ItemsManagement({ company, language = "ar" }) {
   const t = copy[language] || copy.ar;
   const rtl = language === "ar";
-  const storageKey = `nova_items_v1_${company?.id || "default"}`;
-  const unitsKey = storageKey + "_units";
-  const categoriesKey = "nova_material_categories_v1_" + (company?.id || "default");
   const [items, setItems] = useState([]);
   const [units, setUnits] = useState(BASE_UNITS);
   const [loading, setLoading] = useState(true);
