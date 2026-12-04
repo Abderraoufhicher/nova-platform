@@ -546,6 +546,20 @@ export default function PurchaseOrdersDirectory({
   const [issueFormSource, setIssueFormSource] = useState("");
   const [issueComment, setIssueComment] = useState("");
 
+  function hydrateManualOrder(order) {
+    if (!order) return order;
+    let catalog = [], links = {};
+    try { catalog = JSON.parse(localStorage.getItem("nova_items_v1_" + company.id) || "[]"); } catch {}
+    try { links = JSON.parse(localStorage.getItem("nova_po_item_links_v1_" + company.id) || "{}"); } catch {}
+    const refs = links[order.id] || [];
+    return { ...order, items: (order.items || []).map((line,index) => {
+      const ref = refs[index] || {};
+      const itemId = ref.item_id || line.item_id || null;
+      const item = itemId ? catalog.find(entry => String(entry.id) === String(itemId)) : null;
+      return { ...line, item_id: itemId, item_no: ref.item_no || line.item_no || item?.item_no || "", item_description: item?.description || line.item_description, unit: item?.unit || line.unit };
+    }) };
+  }
+
   const loadOrders = useCallback(async () => {
     if (!company?.id) {
       setLegacyOrders([]);
@@ -585,7 +599,7 @@ export default function PurchaseOrdersDirectory({
         setManualOrders(
           Array.isArray(manualResult.value)
             ? manualResult.value.map((order) => ({
-                ...order,
+                ...hydrateManualOrder(order),
                 source: "manual",
               }))
             : []
@@ -622,6 +636,11 @@ export default function PurchaseOrdersDirectory({
 
   useEffect(() => {
     loadOrders();
+  }, [loadOrders]);
+
+  useEffect(() => {
+    window.addEventListener("nova:items-updated", loadOrders);
+    return () => window.removeEventListener("nova:items-updated", loadOrders);
   }, [loadOrders]);
 
   useEffect(() => {
@@ -796,7 +815,7 @@ export default function PurchaseOrdersDirectory({
       if (order.source === "manual") {
         const freshOrders = await getManualPurchaseOrders(company.id);
         details = Array.isArray(freshOrders)
-          ? freshOrders.find((item) => String(item.id) === String(order.id))
+          ? hydrateManualOrder(freshOrders.find((item) => String(item.id) === String(order.id)))
           : null;
       } else {
         details = await getPurchaseOrder(company.id, order.id);
