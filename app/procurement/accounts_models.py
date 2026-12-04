@@ -50,3 +50,33 @@ class AccountsInstallment(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class ChequeRequest(Base):
+    """Company-scoped cheque request routed from procurement approval to accounts execution."""
+    __tablename__ = "accounts_cheque_requests"
+    __table_args__ = (
+        UniqueConstraint("company_id", "request_number", name="uq_cheque_request_company_number"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("accounts_invoices.id"), nullable=False, index=True)
+    installment_id: Mapped[str | None] = mapped_column(ForeignKey("accounts_installments.id"), index=True)
+    request_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    supplier_name_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
+    invoice_number_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
+    purchase_order_number_snapshot: Mapped[str | None] = mapped_column(String(80))
+    amount: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default="pending_procurement_approval", index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    executed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cheque_number: Mapped[str | None] = mapped_column(String(100))
+    execution_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
