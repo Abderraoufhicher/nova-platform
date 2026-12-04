@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
-import RFQWorkspace from "./RFQWorkspace";
 import EmployeeManagement from "./EmployeeManagement";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
@@ -50,7 +49,6 @@ const translations = {
     success: "تم إنشاء الشركة بنجاح.",
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
     procurement: "المشتريات",
-    rfq: "طلبات عروض الأسعار",
     purchaseOrders: "أوامر الشراء",
     vendors: "الموردون",
     accounts: "الحسابات",
@@ -97,7 +95,6 @@ const translations = {
     success: "Entreprise créée avec succès.",
     error: "Impossible de terminer l'opération. Réessayez.",
     procurement: "Achats",
-    rfq: "Demandes de prix",
     purchaseOrders: "Bons de commande",
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
@@ -144,7 +141,6 @@ const translations = {
     success: "Company created successfully.",
     error: "The operation could not be completed. Please try again.",
     procurement: "Procurement",
-    rfq: "Requests for Quotation",
     purchaseOrders: "Purchase Orders",
     vendors: "Vendors",
     accounts: "Accounts",
@@ -189,27 +185,6 @@ const currencies = [
 
 const sections = [
   { id: "dashboard", icon: LayoutDashboard, label: "dashboard", mobile: true },
-  { id: "tenders", target: "rfq", icon: FileText, label: "tenders" },
-  { id: "tasks", target: "employees", icon: Users, label: "tasks" },
-  { id: "partners", target: "vendors", icon: Users, label: "partners" },
-  { id: "contracts", target: "accounts", icon: FileCheck, label: "contracts" },
-  { id: "analytics", target: "dashboard", icon: LayoutDashboard, label: "analytics" },
-  { id: "catalogs", target: "inventory", icon: Boxes, label: "catalogs" },
-  { id: "requests", target: "rfq", icon: FileText, label: "requests" },
-  { id: "orders", target: "purchaseOrders", icon: FileCheck, label: "orders" },
-  { id: "payable", target: "accounts", icon: Calculator, label: "payable" },
-  { id: "projects", target: "employees", icon: Building2, label: "projects" },
-  { id: "assets", target: "inventory", icon: Boxes, label: "assets" },
-  { id: "warehouses", target: "inventory", icon: Boxes, label: "warehouses" },
-  { id: "documents", target: "accounts", icon: FileText, label: "documents" },
-  { id: "messages", target: "email", icon: Mail, label: "messages" },
-  { id: "settings", target: "email", icon: Mail, label: "settings" },
-  {
-    id: "rfq",
-    icon: FileText,
-    label: "rfq",
-    mobile: true,
-  },
   {
     id: "inventory",
     icon: Boxes,
@@ -366,7 +341,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
   const mobileItems = [
     { id: "dashboard", label: t.dashboard, icon: LayoutDashboard },
-    { id: "rfq", label: t.rfq, icon: FileText },
     { id: "purchaseOrders", label: t.purchaseOrders, icon: FileCheck },
     { id: "agents", label: t.agents, icon: Bot },
     { id: "more", label: t.more, icon: MoreHorizontal },
@@ -1124,13 +1098,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
               <section className="nova-company-content">
                 {activeSection === "dashboard" && <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />}
-                {activeSection === "rfq" && (
-                  <RFQWorkspace
-                    company={selectedCompany}
-                    language={language}
-                  />
-                )}
-
                 {activeSection === "vendors" && (
                   <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />
                 )}
