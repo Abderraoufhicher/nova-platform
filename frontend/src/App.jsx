@@ -739,9 +739,10 @@ function App() {
           }
         }
       `}</style>
-      <style>{".app-shell .nova-color-tools{position:fixed;z-index:1200;top:14px;inset-inline-start:14px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}\n.app-shell .nova-color-tools-trigger{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;color:var(--accent);background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.08);cursor:pointer}\n.app-shell .nova-color-tools-trigger:hover{color:var(--accent-strong);border-color:var(--accent);background:var(--surface-2)}\n.app-shell .nova-color-panel{width:min(316px,calc(100vw - 28px));max-height:min(72vh,590px);overflow:auto;padding:13px;border:1px solid var(--border);border-radius:12px;color:var(--text);background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.14)}\n.app-shell .nova-color-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px}\n.app-shell .nova-color-panel-heading button{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;color:var(--muted);background:var(--surface-2);cursor:pointer}\n.app-shell .nova-color-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}\n.app-shell .nova-color-option{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:11px}\n.app-shell .nova-color-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.app-shell .nova-color-option input[type=color]{flex:0 0 28px;width:28px;height:25px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer}\n.app-shell .nova-color-reset{width:100%;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:10px;border:1px solid var(--border);border-radius:8px;color:var(--accent);background:var(--surface);font-size:11px;cursor:pointer}\n.app-shell .nova-color-reset:hover{background:var(--accent-soft);border-color:var(--accent)}\n@media(max-width:520px){.app-shell .nova-color-tools{top:10px;inset-inline-start:10px}.app-shell .nova-color-panel{max-height:68vh}}"}</style>
+      <style>{".app-shell .nova-brand-cluster{display:flex;align-items:center;gap:14px;direction:ltr;flex:0 0 auto}.app-shell .nova-color-tools{position:relative;z-index:121;display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:0 0 auto}\n.app-shell .nova-color-tools-trigger{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;color:var(--accent);background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.08);cursor:pointer}\n.app-shell .nova-color-tools-trigger:hover{color:var(--accent-strong);border-color:var(--accent);background:var(--surface-2)}\n.app-shell .nova-color-panel{width:min(316px,calc(100vw - 28px));max-height:min(72vh,590px);overflow:auto;padding:13px;border:1px solid var(--border);border-radius:12px;color:var(--text);background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.14)}\n.app-shell .nova-color-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px}\n.app-shell .nova-color-panel-heading button{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;color:var(--muted);background:var(--surface-2);cursor:pointer}\n.app-shell .nova-color-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}\n.app-shell .nova-color-option{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:11px}\n.app-shell .nova-color-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.app-shell .nova-color-option input[type=color]{flex:0 0 28px;width:28px;height:25px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer}\n.app-shell .nova-color-reset{width:100%;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:10px;border:1px solid var(--border);border-radius:8px;color:var(--accent);background:var(--surface);font-size:11px;cursor:pointer}\n.app-shell .nova-color-reset:hover{background:var(--accent-soft);border-color:var(--accent)}\n@media(max-width:520px){.app-shell .nova-brand-cluster{gap:9px}.app-shell .nova-color-panel{max-height:68vh}}"}</style>
 
       <header className="topbar">
+        <div className="nova-brand-cluster">
         <a
           className="brand"
           href="/"
@@ -756,105 +757,7 @@ function App() {
           <span className="brand-symbol">N</span>
           <span className="brand-name">NOVA</span>
         </a>
-
-        {user ? (
-          <details className="nova-user-menu">
-            <summary className="nova-user-trigger">
-              <span className="nova-user-avatar">
-                {(user.full_name || user.email || "N").charAt(0).toUpperCase()}
-              </span>
-
-              <span className="nova-user-name">
-                {user.full_name || user.email}
-              </span>
-
-              <ChevronDown size={16} />
-            </summary>
-
-            <div className="nova-user-dropdown">
-              <div className="nova-user-details">
-                <strong>{user.full_name || t.account}</strong>
-                <span>{user.email}</span>
-              </div>
-
-              <button
-                className="nova-menu-action"
-                type="button"
-                onClick={changeLanguage}
-              >
-                <Globe size={17} />
-                <span>{t.language}: {languageLabels[language]}</span>
-              </button>
-
-              <button
-                className="nova-menu-action"
-                type="button"
-                onClick={() => setDark((value) => !value)}
-              >
-                {dark ? <Sun size={17} /> : <Moon size={17} />}
-                <span>{dark ? t.light : t.dark}</span>
-              </button>
-
-              <button
-                className="nova-menu-action nova-menu-logout"
-                type="button"
-                onClick={handleLogout}
-              >
-                <LogOut size={17} />
-                <span>{t.logout}</span>
-              </button>
-            </div>
-          </details>
-        ) : (
-          <div className="top-actions nova-auth-top-actions">
-            <button
-              className="icon-button"
-              type="button"
-              title={t.theme}
-              aria-label={t.theme}
-              onClick={() => setDark((value) => !value)}
-            >
-              {dark ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-
-            <button
-              className="language-button"
-              type="button"
-              onClick={changeLanguage}
-              title={t.language}
-              aria-label={t.language}
-            >
-              <Globe size={16} />
-              {languageLabels[language]}
-            </button>
-          </div>
-        )}
-      </header>
-
-      <div className="nova-color-tools">
-        <button type="button" className="nova-color-tools-trigger" aria-label={paletteText.title} title={paletteText.title} aria-expanded={paletteOpen} onClick={() => setPaletteOpen((open) => !open)}>
-          {paletteOpen ? <X size={17} /> : <Palette size={17} />}
-        </button>
-        {paletteOpen && (
-          <section className="nova-color-panel" aria-label={paletteText.title}>
-            <div className="nova-color-panel-heading">
-              <strong>{paletteText.title}</strong>
-              <button type="button" onClick={() => setPaletteOpen(false)} aria-label={paletteText.close}><X size={15}/></button>
-            </div>
-            <div className="nova-color-grid">
-              {Object.entries(defaultPalette).map(([key]) => (
-                <label className="nova-color-option" key={key}>
-                  <span>{paletteText[key]}</span>
-                  <input type="color" value={paletteColors[key]} onChange={(event) => updatePaletteColor(key, event.target.value)} />
-                </label>
-              ))}
-            </div>
-            <button type="button" className="nova-color-reset" onClick={resetPalette}><RotateCcw size={14}/>{paletteText.reset}</button>
-          </section>
-        )}
-      </div>
-
-      {toast && (
+        {toast && (
         <div className="nova-toast" role="status" aria-live="polite">
           <CheckCircle2 size={18} />
           <span>{toast}</span>
