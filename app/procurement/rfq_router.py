@@ -23,6 +23,8 @@ from app.procurement.models import (
     SupplierContact,
     RFQAgentRun,
     RFQCommunicationLog,
+    EmailSenderProfile,
+    EmailSenderAudit,
     PurchaseRequest,
     PurchaseRequestItem,
 )
@@ -33,6 +35,7 @@ from app.procurement.schemas import (
     ProcurementRFQSupplierOut,
 )
 from app.security import get_current_user
+from app.config import settings
 from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_whatsapp_rfq, start_agent_team
 from app.procurement.email_fallback import send_rfq_email
 
@@ -416,6 +419,15 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
     if not items or not invitations: raise HTTPException(status_code=409, detail="RFQ must contain at least one item and one supplier")
     validate_closing_date(rfq.closing_at)
     failures = []
+    sender_profiles = db.scalars(select(EmailSenderProfile).where(
+        EmailSenderProfile.company_id == company_id,
+        EmailSenderProfile.is_active.is_(True),
+        EmailSenderProfile.verification_status == "verified",
+    )).all()
+    selected_sender = next((p for p in sender_profiles if p.assignment_key == "rfq"), None)
+    if selected_sender is None:
+        selected_sender = next((p for p in sender_profiles if p.is_default), None)
+    effective_sender_email = selected_sender.email if selected_sender else (settings.ms_graph_sender_email or settings.smtp_from_email or "unconfigured")
     for invitation in invitations:
         key = "rfq:{}:supplier:{}:channel:{}".format(rfq.id, invitation.supplier_id, invitation.communication_channel)
         log = db.scalar(select(RFQCommunicationLog).where(RFQCommunicationLog.idempotency_key == key))
@@ -445,12 +457,18 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
         try:
             if channel == "email":
                 body = "Dear {},\n\nPlease submit your quotation for {}: {}.\nClosing date: {}.\nDelivery location: {}.\nPayment terms: {}.\n\nPlease reply with your technical and commercial offer.".format(supplier.name, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "As stated in the RFQ", rfq.delivery_location or "To be confirmed", rfq.payment_terms or "Please state your terms")
-                provider_id = send_rfq_email(recipient, "Request for Quotation {} - {}".format(rfq.rfq_number, rfq.title), body)
+                provider_id = send_rfq_email(recipient, "Request for Quotation {} - {}".format(rfq.rfq_number, rfq.title), body, sender_email=(selected_sender.email if selected_sender else None), sender_name=(selected_sender.sender_name if selected_sender else None))
             else:
                 provider_id = send_whatsapp_rfq(recipient, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "")
-            log.status = "sent"; log.provider_message_id = provider_id; log.sent_at = utc_now(); invitation.invitation_status = "sent"; invitation.invited_at = utc_now(); db.commit()
+            log.status = "sent"; log.provider_message_id = provider_id; log.sent_at = utc_now(); invitation.invitation_status = "sent"; invitation.invited_at = utc_now()
+            if channel == "email":
+                db.add(EmailSenderAudit(company_id=company_id, rfq_id=rfq.id, sender_profile_id=(selected_sender.id if selected_sender else None), sender_email=effective_sender_email, recipient_email=recipient, status="sent", sent_at=utc_now()))
+            db.commit()
         except (DeliveryNotConfigured, DeliveryFailed) as exc:
-            log.status = "failed"; log.error_summary = str(exc); invitation.invitation_status = "failed"; db.commit(); failures.append(str(exc))
+            log.status = "failed"; log.error_summary = str(exc); invitation.invitation_status = "failed"
+            if channel == "email":
+                db.add(EmailSenderAudit(company_id=company_id, rfq_id=rfq.id, sender_profile_id=(selected_sender.id if selected_sender else None), sender_email=effective_sender_email, recipient_email=recipient, status="failed"))
+            db.commit(); failures.append(str(exc))
     if failures:
         rfq.status = "partially_issued"
         db.commit()
