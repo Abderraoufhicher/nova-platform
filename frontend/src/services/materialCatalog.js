@@ -33,18 +33,23 @@ export async function loadSharedMaterialCatalog(companyId) {
     const units = readArray("nova_items_v1_" + suffix + "_units");
     const categories = readArray("nova_material_categories_v1_" + suffix);
     if (items.length || units.length || categories.length) {
-      await importMaterialCatalog(companyId, {
-        items: items.map((item) => ({
-          id: item.id ? String(item.id).slice(0, 36) : undefined,
-          item_no: String(item.item_no || "").trim(),
-          description: String(item.description || "").trim(),
-          unit: String(item.unit || "pcs").trim(),
-          material_category: String(item.material_category || item.category || "").trim() || null,
-          is_active: item.is_active !== false,
-        })).filter((item) => item.item_no && item.description && item.unit),
-        units: [...new Set([...BASE_UNITS, ...units.map(String)])],
-        categories: categories.map(String),
-      });
+      try {
+        await importMaterialCatalog(companyId, {
+          items: items.map((item) => ({
+            id: item.id ? String(item.id).slice(0, 36) : undefined,
+            item_no: String(item.item_no || "").trim(),
+            description: String(item.description || "").trim(),
+            unit: String(item.unit || "pcs").trim(),
+            material_category: String(item.material_category || item.category || "").trim() || null,
+            is_active: item.is_active !== false,
+          })).filter((item) => item.item_no && item.description && item.unit),
+          units: [...new Set([...BASE_UNITS, ...units.map(String)])],
+          categories: categories.map(String),
+        });
+      } catch (err) {
+        // Read-only company members may still load the server catalog.
+        if (!String(err?.message || "").includes("HTTP 403")) throw err;
+      }
     }
     localStorage.setItem(migrationKey, "1");
   }
