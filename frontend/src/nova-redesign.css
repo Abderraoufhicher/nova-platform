@@ -84,3 +84,20 @@ html,body,#root{min-height:100%;margin:0}
  .nova-mobile-nav{display:none!important}
 }
 @media(prefers-reduced-motion:reduce){.nova-dash-spinner{animation:none}.nova-company-sidebar{transition:none}}
+
+/* Full-viewport workspace: remove the legacy centered dashboard container */
+.app-shell{width:100%;min-width:320px;min-height:100vh}
+.app-shell .topbar{width:100%;padding-inline:22px}
+.app-shell .dashboard-page{
+  display:flex!important;flex:1 0 auto!important;flex-direction:column!important;
+  width:100%!important;max-width:none!important;min-width:0!important;
+  margin:0!important;padding:0!important;
+}
+.app-shell .dashboard-page>.dashboard-welcome{display:none!important}
+.app-shell .nova-company{width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important}
+.app-shell .nova-company-layout{width:100%!important;max-width:none!important;min-width:0!important}
+.app-shell .nova-company-content{width:100%!important;max-width:none!important;min-width:0!important}
+@media(max-width:760px){
+  .app-shell .topbar{padding-inline:12px}
+  .app-shell .dashboard-page{width:100%!important;margin:0!important}
+}
