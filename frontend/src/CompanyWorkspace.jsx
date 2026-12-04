@@ -241,7 +241,6 @@ const sections = [
   },
   { id: "procurementReports", icon: BarChart3, label: "procurementReports", mobile: false },
   { id: "paymentTerms", icon: FileText, label: "paymentTerms", mobile: false },
-  { id: "paymentTerm", icon: FileText, label: "paymentTerm", mobile: false },
   {
     id: "accounts",
     icon: Calculator,
