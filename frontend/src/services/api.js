@@ -505,3 +505,25 @@ export async function scheduleInvoiceInstallments(companyId, invoiceId, installm
 export async function recordInvoiceInstallmentPayment(companyId, invoiceId, installmentId, externalPaymentReference) {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments/${encodeURIComponent(installmentId)}/record-payment`, { external_payment_reference: externalPaymentReference });
 }
+
+
+// COMPANY EMAIL SENDER SETTINGS
+export async function getEmailSenders(companyId) {
+  return request("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders");
+}
+export async function createEmailSender(companyId, data) {
+  return postJson("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders", {
+    email: data.email.trim().toLowerCase(),
+    sender_name: data.sender_name.trim(),
+    assignment_key: data.assignment_key ? data.assignment_key.trim() : null,
+  });
+}
+export async function verifyEmailSender(companyId, senderId) {
+  return postJson("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders/" + encodeURIComponent(senderId) + "/verify", {});
+}
+export async function updateEmailSender(companyId, senderId, data) {
+  return patchJson("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders/" + encodeURIComponent(senderId), data);
+}
+export async function deleteEmailSender(companyId, senderId) {
+  return request("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders/" + encodeURIComponent(senderId), { method: "DELETE" });
+}
