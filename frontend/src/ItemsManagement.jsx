@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import LastPurchasePrices from "./LastPurchasePrices";
 import { Boxes, Plus, Search, Pencil, Trash2, X, ArrowUpDown, LoaderCircle } from "lucide-react";
 
 const BASE_UNITS = [
@@ -17,7 +18,7 @@ const copy = {
     loading: "جارٍ تحميل البنود...", required: "يرجى إدخال رقم البند والوصف والوحدة.",
     confirmDelete: "هل تريد حذف هذا البند؟", custom: "إضافة وحدة جديدة...",
     customPlaceholder: "اكتب الوحدة الجديدة", duplicate: "رقم البند مستخدم بالفعل.",
-    active: "نشط", count: "عدد البنود", storageError: "تعذر حفظ البنود في التخزين المحلي لهذا المتصفح.",
+    active: "نشط", count: "عدد البنود", lastPrice: "آخر سعر للمنتج", catalog: "المنتجات", storageError: "تعذر حفظ البنود في التخزين المحلي لهذا المتصفح.",
   },
   en: {
     title: "Items / Materials", subtitle: "Manage your item and material catalog",
@@ -28,7 +29,7 @@ const copy = {
     loading: "Loading items...", required: "Enter item number, description and unit.",
     confirmDelete: "Delete this item?", custom: "Add a new unit...",
     customPlaceholder: "Enter new unit", duplicate: "This item number already exists.",
-    active: "Active", count: "Items", storageError: "Could not save items to this browser's local storage.",
+    active: "Active", count: "Items", lastPrice: "Last Purchase Price", catalog: "Products", storageError: "Could not save items to this browser's local storage.",
   },
   fr: {
     title: "Articles / Matériaux", subtitle: "Gérer le catalogue des articles et matériaux",
@@ -39,7 +40,7 @@ const copy = {
     loading: "Chargement des articles...", required: "Saisissez le numéro, la description et l'unité.",
     confirmDelete: "Supprimer cet article ?", custom: "Ajouter une unité...",
     customPlaceholder: "Saisir la nouvelle unité", duplicate: "Ce numéro d'article existe déjà.",
-    active: "Actif", count: "Articles", storageError: "Impossible d'enregistrer dans le stockage local du navigateur.",
+    active: "Actif", count: "Articles", lastPrice: "Dernier prix d'achat", catalog: "Produits", storageError: "Impossible d'enregistrer dans le stockage local du navigateur.",
   },
 };
 
@@ -63,6 +64,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
   const [sortBy, setSortBy] = useState("item_no");
   const [sortDirection, setSortDirection] = useState("asc");
   const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState("catalog");
 
   useEffect(() => {
     setLoading(true);
@@ -175,6 +177,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
     .nova-items th,.nova-items td{height:48px;padding:7px 12px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.15));text-align:start}
     .nova-items th{background:var(--surface-2,#f3f4f6);font-weight:750;white-space:nowrap}
     .nova-items tbody tr:nth-child(even){background:#F9FAFB;color:#1f2937}
+    .nova-items-tabs{display:flex;gap:6px;margin:14px 0 10px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));padding-bottom:7px}.nova-items-tabs button{padding:7px 12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:5px;background:transparent;color:inherit;font:inherit;cursor:pointer}.nova-items-tabs button.active{background:var(--accent,#6752d5);border-color:var(--accent,#6752d5);color:#fff;font-weight:750}
     .nova-items-badge{display:inline-flex;padding:4px 8px;border-radius:14px;background:rgba(16,185,129,.12);color:#059669;font-weight:700;font-size:10px}
     .nova-items-empty{text-align:center;padding:28px;color:var(--muted,#888)}
     .nova-items-error{margin:10px 0;padding:10px;border-radius:6px;background:rgba(220,65,65,.1);color:#d65b5b}
@@ -191,6 +194,11 @@ export default function ItemsManagement({ company, language = "ar" }) {
           <div><h2>{t.title}</h2><p>{t.subtitle} · {items.length} {t.count}</p></div>
           <button type="button" className="nova-items-btn primary" onClick={() => { resetForm(); setFormOpen(true); }}><Plus size={15}/>{t.create}</button>
         </div>
+        <div className="nova-items-tabs" role="tablist" aria-label={rtl ? "قسم المنتجات" : "Product views"}>
+          <button type="button" role="tab" aria-selected={activeTab === "catalog"} className={activeTab === "catalog" ? "active" : ""} onClick={() => setActiveTab("catalog")}>{t.catalog}</button>
+          <button type="button" role="tab" aria-selected={activeTab === "last-price"} className={activeTab === "last-price" ? "active" : ""} onClick={() => setActiveTab("last-price")}>{t.lastPrice}</button>
+        </div>
+        {activeTab === "last-price" ? <LastPurchasePrices company={company} items={items} language={language}/> : <>
         {error && <div className="nova-items-error" role="alert">{error}</div>}
         <div className="nova-items-search"><Search size={16}/><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} aria-label={t.search}/></div>
         {formOpen && <form className="nova-items-form" onSubmit={saveItem}>
@@ -223,6 +231,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
             </tr>)}</tbody>
           </table></div>
         )}
+        </>}
       </section>
     </>
   );
