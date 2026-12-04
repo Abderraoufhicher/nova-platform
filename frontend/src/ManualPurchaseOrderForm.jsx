@@ -421,11 +421,10 @@ export default function ManualPurchaseOrderForm({
       font-weight: 700;
     }
 
-    .nova-manual-po-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
+    .nova-manual-po-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .nova-manual-po-setup-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
+    .nova-manual-po-setup-row>.nova-manual-po-field{flex:1 1 190px;min-width:170px}
+    .nova-po-supplier-filters{display:flex;gap:5px;flex-wrap:wrap}.nova-po-supplier-filters select{min-width:0;flex:1 1 100px;padding:5px;font-size:10px}
 
     .nova-manual-po-field {
       display: flex;
@@ -594,9 +593,8 @@ export default function ManualPurchaseOrderForm({
       }
 
       .nova-manual-po-grid,
-      .nova-manual-po-item-grid {
-        grid-template-columns: 1fr;
-      }
+      .nova-manual-po-item-grid { grid-template-columns: 1fr; }
+      .nova-manual-po-setup-row>.nova-manual-po-field{flex-basis:100%;min-width:0}
 
       .nova-manual-po-field.full {
         grid-column: auto;
@@ -633,25 +631,13 @@ export default function ManualPurchaseOrderForm({
           </div>
         )}
 
-        <div className="nova-manual-po-grid">
+        <div className="nova-manual-po-grid nova-manual-po-setup-row">
           <div className="nova-manual-po-field">
             <label>{t.supplier} *</label>
-            <select
-              value={supplierId}
-              onChange={(event) => setSupplierId(event.target.value)}
-              required
-              disabled={loadingSuppliers}
-            >
-              <option value="">
-                {loadingSuppliers ? "..." : t.selectSupplier}
-              </option>
-
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
+            <input list="nova-po-supplier-options" value={supplierSearch} onChange={(event) => selectSupplierFromSearch(event.target.value)} placeholder={loadingSuppliers ? "..." : t.selectSupplier} disabled={loadingSuppliers} required aria-label={t.supplier}/>
+            <datalist id="nova-po-supplier-options">{visibleSuppliers.map((supplier) => <option key={supplier.id} value={[supplier.supplier_code,supplier.name,supplier.email].filter(Boolean).join(" · ")}/>)}</datalist>
+            <div className="nova-po-supplier-filters"><select value={supplierStatus} onChange={e=>setSupplierStatus(e.target.value)}><option value="active">{rtl?"النشط فقط":"Active only"}</option><option value="all">{rtl?"كل الموردين":"All vendors"}</option><option value="blocked">{rtl?"الموقوفون":"Blocked"}</option></select>{supplierGroups.length>0&&<select value={supplierGroup} onChange={e=>setSupplierGroup(e.target.value)}><option value="">{rtl?"كل المجموعات":"All groups"}</option>{supplierGroups.map(group=><option key={group} value={group}>{group}</option>)}</select>}</div>
+            {supplierId && <span className="nova-manual-po-hint">{rtl?"تم اختيار المورد":"Supplier selected"}: {suppliers.find(s=>String(s.id)===String(supplierId))?.name}</span>}
 
             {!loadingSuppliers && suppliers.length === 0 && (
               <span className="nova-manual-po-hint">
@@ -699,12 +685,7 @@ export default function ManualPurchaseOrderForm({
 
           <div className="nova-manual-po-field">
             <label>{t.paymentTerms}</label>
-            <textarea
-              value={paymentTerms}
-              onChange={(event) => setPaymentTerms(event.target.value)}
-              placeholder={t.paymentPlaceholder}
-              maxLength={4000}
-            />
+            <select value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)}><option value="">{t.paymentPlaceholder}</option>{paymentTermsList.map(term => <option key={term.id} value={term.name}>{term.code ? term.code + " — " : ""}{term.name}{term.description ? " · " + term.description : ""}</option>)}{paymentTerms && !paymentTermsList.some(term => term.name === paymentTerms) && <option value={paymentTerms}>{paymentTerms}</option>}</select>
           </div>
 
           <div className="nova-manual-po-field">
@@ -759,16 +740,14 @@ export default function ManualPurchaseOrderForm({
 
             <div className="nova-manual-po-item-grid">
               <div className="nova-manual-po-field">
+                <label>{rtl ? "رقم البند / SKU" : "Item No. / SKU"}</label>
+                <input list={"nova-item-options-" + index} value={item.item_no || ""} onChange={event => chooseCatalogItem(index,event.target.value)} placeholder={rtl?"اكتب رقم البند أو الوصف":"Search item number or description"}/>
+                <datalist id={"nova-item-options-" + index}>{itemCatalog.map(entry=><option key={entry.id} value={entry.item_no}>{entry.description} · {entry.unit}</option>)}</datalist>
+                {item.item_no && !item.item_id && <span className="nova-manual-po-hint">{rtl?"بند غير موجود في قائمة المنتوجات":"Item not found in product catalog"} <button type="button" className="nova-manual-po-btn" onClick={()=>quickAddCatalogItem(index)}>{rtl?"إضافة سريعاً":"Quick add"}</button></span>}
+              </div>
+              <div className="nova-manual-po-field">
                 <label>{t.description} *</label>
-                <input
-                  value={item.item_description}
-                  onChange={(event) =>
-                    updateItem(index, "item_description", event.target.value)
-                  }
-                  minLength={2}
-                  maxLength={2000}
-                  required
-                />
+                <input value={item.item_description} onChange={event => updateItem(index,"item_description",event.target.value)} minLength={2} maxLength={2000} required/>
               </div>
 
               <div className="nova-manual-po-field">
