@@ -65,17 +65,34 @@ def upgrade():
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 
-    # Nullable scalar reference avoids rebuilding this legacy table on SQLite;
-    # the API validates that every referenced catalog item belongs to the company.
-    op.add_column("procurement_manual_purchase_order_items", sa.Column("catalog_item_id", sa.String(36), nullable=True))
-    op.add_column("procurement_manual_purchase_order_items", sa.Column("item_no", sa.String(80), nullable=True))
-    op.create_index("ix_manual_po_item_catalog_item_id", "procurement_manual_purchase_order_items", ["catalog_item_id"])
+    # The earlier manual-PO table migration uses current SQLAlchemy metadata,
+    # so fresh databases may already contain these columns. Existing production
+    # databases may not. Add only what is missing.
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    po_table = "procurement_manual_purchase_order_items"
+    columns = {column["name"] for column in inspector.get_columns(po_table)}
+    if "catalog_item_id" not in columns:
+        op.add_column(po_table, sa.Column("catalog_item_id", sa.String(36), nullable=True))
+    if "item_no" not in columns:
+        op.add_column(po_table, sa.Column("item_no", sa.String(80), nullable=True))
+    indexes = {index["name"] for index in sa.inspect(bind).get_indexes(po_table)}
+    if "ix_manual_po_item_catalog_item_id" not in indexes:
+        op.create_index("ix_manual_po_item_catalog_item_id", po_table, ["catalog_item_id"])
 
 
 def downgrade():
-    op.drop_index("ix_manual_po_item_catalog_item_id", table_name="procurement_manual_purchase_order_items")
-    op.drop_column("procurement_manual_purchase_order_items", "item_no")
-    op.drop_column("procurement_manual_purchase_order_items", "catalog_item_id")
+    bind = op.get_bind()
+    po_table = "procurement_manual_purchase_order_items"
+    inspector = sa.inspect(bind)
+    columns = {column["name"] for column in inspector.get_columns(po_table)}
+    indexes = {index["name"] for index in inspector.get_indexes(po_table)}
+    if "ix_manual_po_item_catalog_item_id" in indexes:
+        op.drop_index("ix_manual_po_item_catalog_item_id", table_name=po_table)
+    if "item_no" in columns:
+        op.drop_column(po_table, "item_no")
+    if "catalog_item_id" in columns:
+        op.drop_column(po_table, "catalog_item_id")
     op.drop_table("user_ui_preferences")
     op.drop_index("ix_company_payment_terms_company_id", table_name="company_payment_terms")
     op.drop_table("company_payment_terms")
