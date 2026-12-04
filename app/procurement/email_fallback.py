@@ -44,12 +44,26 @@ def available_channels() -> dict:
     }
 
 
-def send_rfq_email(recipient: str, subject: str, body: str) -> str:
+def send_rfq_email(recipient: str, subject: str, body: str, sender_email: str | None = None, sender_name: str | None = None) -> str:
     """Send an RFQ email via Outlook, falling back to Brevo.
 
     Returns the provider reference string on success.
     """
     channels = available_channels()
+
+    # An explicitly selected company sender must be used through Brevo.
+    if sender_email:
+        if not settings.brevo_api_key:
+            raise DeliveryNotConfigured("Brevo is required for company-selected sender addresses")
+        try:
+            send_brevo_email(
+                recipient=recipient, subject=subject, text_body=body,
+                html_body=body.replace("\\n", "<br>"),
+                sender_email=sender_email, sender_name=sender_name,
+            )
+            return "brevo-accepted"
+        except RuntimeError as exc:
+            raise DeliveryFailed(str(exc)) from exc
 
     if channels["outlook"]:
         try:
