@@ -262,17 +262,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [activeSection, setActiveSection] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [purchaseWindowOpen, setPurchaseWindowOpen] = useState(false);
-  const [purchaseWindowMinimized, setPurchaseWindowMinimized] = useState(false);
-  const [purchaseWindowMaximized, setPurchaseWindowMaximized] = useState(false);
-  const [purchaseWindowPosition, setPurchaseWindowPosition] = useState(null);
-  const purchaseWindowRef = useRef(null);
-  const purchaseWindowDrag = useRef(null);
+  const [floatingWindowSection, setFloatingWindowSection] = useState("");
+  const [floatingWindowMinimized, setFloatingWindowMinimized] = useState(false);
+  const [floatingWindowMaximized, setFloatingWindowMaximized] = useState(false);
+  const [floatingWindowPosition, setFloatingWindowPosition] = useState(null);
+  const floatingWindowRef = useRef(null);
+  const floatingWindowDrag = useRef(null);
 
   useEffect(() => {
     const moveWindow = (event) => {
-      const drag = purchaseWindowDrag.current;
-      const panel = purchaseWindowRef.current;
+      const drag = floatingWindowDrag.current;
+      const panel = floatingWindowRef.current;
       if (!drag || !panel || event.pointerId !== drag.pointerId) return;
       const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
       const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
@@ -282,8 +282,8 @@ export default function CompanyWorkspace({ language = "ar" }) {
       });
     };
     const stopWindowDrag = (event) => {
-      if (purchaseWindowDrag.current?.pointerId !== event.pointerId) return;
-      purchaseWindowDrag.current = null;
+      if (floatingWindowDrag.current?.pointerId !== event.pointerId) return;
+      floatingWindowDrag.current = null;
     };
     window.addEventListener("pointermove", moveWindow);
     window.addEventListener("pointerup", stopWindowDrag);
@@ -295,24 +295,24 @@ export default function CompanyWorkspace({ language = "ar" }) {
     };
   }, []);
 
-  function openPurchaseWindow() {
-    if (activeSection === "purchaseOrders") setActiveSection("accounts");
-    if (!purchaseWindowPosition) {
-      setPurchaseWindowPosition({
+  function openFloatingWindow(sectionId = activeSection) {
+    if (!sectionId || !selectedCompany) return;
+    setFloatingWindowSection(sectionId);
+    if (!floatingWindowPosition) {
+      setFloatingWindowPosition({
         x: Math.max(8, Math.round((window.innerWidth - Math.min(900, window.innerWidth - 32)) / 2)),
         y: Math.max(8, Math.round((window.innerHeight - Math.min(window.innerHeight * 0.78, window.innerHeight - 32)) / 2)),
       });
     }
-    setPurchaseWindowMinimized(false);
-    setPurchaseWindowMaximized(false);
-    setPurchaseWindowOpen(true);
+    setFloatingWindowMinimized(false);
+    setFloatingWindowMaximized(false);
   }
 
-  function startPurchaseWindowDrag(event) {
+  function startFloatingWindowDrag(event) {
     if (event.target.closest("button, a, input, select, textarea")) return;
-    if (purchaseWindowMaximized) return;
+    if (floatingWindowMaximized) return;
     const rect = event.currentTarget.parentElement.getBoundingClientRect();
-    purchaseWindowDrag.current = {
+    floatingWindowDrag.current = {
       offsetX: event.clientX - rect.left,
       offsetY: event.clientY - rect.top,
       pointerId: event.pointerId,
@@ -419,6 +419,22 @@ export default function CompanyWorkspace({ language = "ar" }) {
     setActiveSection(section);
     setMoreOpen(false);
     setSidebarOpen(false);
+  }
+
+  function renderSectionContent(sectionId) {
+    switch (sectionId) {
+      case "dashboard": return <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />;
+      case "vendors": return <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />;
+      case "items": return <ItemsManagement company={selectedCompany} language={language} />;
+      case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
+      case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
+      case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
+      case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
+      case "agents": return <AgentControlCenter company={selectedCompany} language={language} />;
+      case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
+      case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
+      default: return null;
+    }
   }
 
   const mobileItems = [
@@ -779,7 +795,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font-size: 12px;
     }
 
-    .nova-purchase-window-launch {
+    .nova-floating-window-launch {
       min-height: 40px;
       display: inline-flex;
       align-items: center;
@@ -797,7 +813,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       white-space: nowrap;
     }
 
-    .nova-purchase-window {
+    .nova-floating-window {
       position: fixed;
       z-index: 1400;
       display: flex;
@@ -817,7 +833,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       box-shadow: 0 22px 70px rgba(0,0,0,.28);
     }
 
-    .nova-purchase-window.maximized {
+    .nova-floating-window.maximized {
       inset: 8px !important;
       width: auto !important;
       height: auto !important;
@@ -826,14 +842,14 @@ export default function CompanyWorkspace({ language = "ar" }) {
       resize: none;
     }
 
-    .nova-purchase-window.minimized {
+    .nova-floating-window.minimized {
       height: 52px !important;
       min-height: 52px;
       resize: none;
       overflow: hidden;
     }
 
-    .nova-purchase-window-bar {
+    .nova-floating-window-bar {
       min-height: 50px;
       display: flex;
       align-items: center;
@@ -848,9 +864,9 @@ export default function CompanyWorkspace({ language = "ar" }) {
       flex: 0 0 auto;
     }
 
-    .nova-purchase-window-bar:active { cursor: grabbing; }
+    .nova-floating-window-bar:active { cursor: grabbing; }
 
-    .nova-purchase-window-title {
+    .nova-floating-window-title {
       display: flex;
       align-items: center;
       gap: 9px;
@@ -859,14 +875,14 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font-weight: 800;
     }
 
-    .nova-purchase-window-controls {
+    .nova-floating-window-controls {
       display: flex;
       align-items: center;
       gap: 5px;
       flex: 0 0 auto;
     }
 
-    .nova-purchase-window-controls button {
+    .nova-floating-window-controls button {
       width: 31px;
       height: 31px;
       display: grid;
@@ -878,14 +894,14 @@ export default function CompanyWorkspace({ language = "ar" }) {
       cursor: pointer;
     }
 
-    .nova-purchase-window-body {
+    .nova-floating-window-body {
       min-height: 0;
       flex: 1 1 auto;
       overflow: auto;
       padding: 12px;
     }
 
-    .nova-purchase-window-body > * { min-width: 0; }
+    .nova-floating-window-body > * { min-width: 0; }
 
     .nova-mobile-nav {
       display: none;
@@ -1005,7 +1021,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
         flex-wrap: wrap;
       }
 
-      .nova-purchase-window {
+      .nova-floating-window {
         inset: 8px !important;
         width: auto !important;
         height: auto !important;
@@ -1016,7 +1032,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
         resize: none;
       }
 
-      .nova-purchase-window-body { padding: 8px; }
+      .nova-floating-window-body { padding: 8px; }
 
       .nova-company-picker {
         flex: 1;
@@ -1138,12 +1154,12 @@ export default function CompanyWorkspace({ language = "ar" }) {
             {selectedCompany && (
               <button
                 type="button"
-                className="nova-purchase-window-launch"
-                onClick={openPurchaseWindow}
-                title={language === "ar" ? "فتح أوامر الشراء في نافذة مستقلة" : language === "fr" ? "Ouvrir les commandes dans une fenêtre" : "Open purchase orders in a floating window"}
+                className="nova-floating-window-launch"
+                onClick={() => openFloatingWindow(activeSection)}
+                title={language === "ar" ? "فتح القسم الحالي في نافذة عائمة" : language === "fr" ? "Ouvrir le module actuel dans une fenêtre" : "Open current section in a floating window"}
               >
-                <FileCheck size={16} />
-                {language === "ar" ? "فتح أوامر الشراء كنافذة" : language === "fr" ? "Commandes en fenêtre" : "Purchase orders window"}
+                {(() => { const ActiveIcon = sections.find((item) => item.id === activeSection)?.icon || LayoutDashboard; return <ActiveIcon size={16} />; })()}
+                {language === "ar" ? "فتح القسم كنافذة" : language === "fr" ? "Ouvrir en fenêtre" : "Open section in window"}
               </button>
             )}
             {companies.length > 1 && (
@@ -1312,53 +1328,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
               </aside>
 
               <section className="nova-company-content">
-                {activeSection === "dashboard" && <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />}
-                {activeSection === "vendors" && (
-                  <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />
-                )}
-
-                {activeSection === "items" && (
-                  <ItemsManagement company={selectedCompany} language={language} />
-                )}
-
-                {activeSection === "purchaseOrders" && (
-                  <PurchaseOrdersDirectory
-                    company={selectedCompany}
-                    language={language}
-                    onOpenAccounts={() => setActiveSection("accounts")}
-                    onOpenInventory={() => setActiveSection("inventory")}
-                  />
-                )}
-
-                {activeSection === "accounts" && (
-                  <AccountsWorkspace company={selectedCompany} language={language} />
-                )}
-
-                {activeSection === "chequeRequests" && (
-                  <ChequeRequestsWorkspace company={selectedCompany} language={language} />
-                )}
-
-                {activeSection === "email" && (
-                  <EmailSendersWorkspace company={selectedCompany} language={language} />
-                )}
-
-                {activeSection === "agents" && (
-                  <AgentControlCenter company={selectedCompany} language={language} />
-                )}
-
-                {activeSection === "employees" && (
-                  <EmployeeManagement
-                    company={selectedCompany}
-                    language={language}
-                  />
-                )}
-
-                {activeSection === "inventory" && (
-                  <InventoryWorkspace
-                    company={selectedCompany}
-                    language={language}
-                  />
-                )}
+                {renderSectionContent(activeSection)}
               </section>
             </div>
 
@@ -1393,42 +1363,32 @@ export default function CompanyWorkspace({ language = "ar" }) {
               })}
             </nav>
 
-            {purchaseWindowOpen && selectedCompany && (
+            {floatingWindowSection && selectedCompany && (
               <section
-                ref={purchaseWindowRef}
-                className={`nova-purchase-window${purchaseWindowMaximized ? " maximized" : ""}${purchaseWindowMinimized ? " minimized" : ""}`}
-                style={!purchaseWindowMaximized ? {
-                  left: purchaseWindowPosition?.x ?? 24,
-                  top: purchaseWindowPosition?.y ?? 24,
-                } : undefined}
+                ref={floatingWindowRef}
+                className={`nova-floating-window${floatingWindowMaximized ? " maximized" : ""}${floatingWindowMinimized ? " minimized" : ""}`}
+                style={!floatingWindowMaximized ? { left: floatingWindowPosition?.x ?? 24, top: floatingWindowPosition?.y ?? 24 } : undefined}
                 role="dialog"
-                aria-label={t.purchaseOrders}
+                aria-label={t[sections.find((item) => item.id === floatingWindowSection)?.label] || t.title}
               >
-                <header className="nova-purchase-window-bar" onPointerDown={startPurchaseWindowDrag}>
-                  <div className="nova-purchase-window-title">
-                    <FileCheck size={17} />
-                    <span>{t.purchaseOrders}</span>
+                <header className="nova-floating-window-bar" onPointerDown={startFloatingWindowDrag}>
+                  <div className="nova-floating-window-title">
+                    {(() => { const WindowIcon = sections.find((item) => item.id === floatingWindowSection)?.icon || LayoutDashboard; return <WindowIcon size={17} />; })()}
+                    <span>{t[sections.find((item) => item.id === floatingWindowSection)?.label] || t.title}</span>
                   </div>
-                  <div className="nova-purchase-window-controls">
-                    <button type="button" title={language === "ar" ? "تصغير" : "Minimize"} aria-label={language === "ar" ? "تصغير" : "Minimize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowMinimized(v => !v)}>
-                      {purchaseWindowMinimized ? <Maximize2 size={15} /> : <Minus size={15} />}
+                  <div className="nova-floating-window-controls">
+                    <button type="button" title={language === "ar" ? "تصغير" : "Minimize"} aria-label={language === "ar" ? "تصغير" : "Minimize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setFloatingWindowMinimized(v => !v)}>
+                      {floatingWindowMinimized ? <Maximize2 size={15} /> : <Minus size={15} />}
                     </button>
-                    <button type="button" title={purchaseWindowMaximized ? (language === "ar" ? "استعادة الحجم" : "Restore") : (language === "ar" ? "تكبير" : "Maximize")} aria-label={purchaseWindowMaximized ? "Restore" : "Maximize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowMaximized(v => !v)}>
-                      {purchaseWindowMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                    <button type="button" title={floatingWindowMaximized ? (language === "ar" ? "استعادة الحجم" : "Restore") : (language === "ar" ? "تكبير" : "Maximize")} aria-label={floatingWindowMaximized ? "Restore" : "Maximize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setFloatingWindowMaximized(v => !v)}>
+                      {floatingWindowMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                     </button>
-                    <button type="button" title={t.close} aria-label={t.close} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowOpen(false)}>
-                      <X size={15} />
-                    </button>
+                    <button type="button" title={t.close} aria-label={t.close} onPointerDown={(event) => event.stopPropagation()} onClick={() => setFloatingWindowSection("")}><X size={15} /></button>
                   </div>
                 </header>
-                {!purchaseWindowMinimized && (
-                  <div className="nova-purchase-window-body" dir={rtl ? "rtl" : "ltr"}>
-                    <PurchaseOrdersDirectory
-                      company={selectedCompany}
-                      language={language}
-                      onOpenAccounts={() => setActiveSection("accounts")}
-                      onOpenInventory={() => setActiveSection("inventory")}
-                    />
+                {!floatingWindowMinimized && (
+                  <div className="nova-floating-window-body" dir={rtl ? "rtl" : "ltr"}>
+                    {renderSectionContent(floatingWindowSection)}
                   </div>
                 )}
               </section>
