@@ -208,12 +208,15 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
     setLoading(true);
     setError("");
     try {
-      const [requestRows, invoiceRows] = await Promise.all([
+      const [requestResult, invoiceResult] = await Promise.allSettled([
         getChequeRequests(company.id),
         getChequeEligibleInvoices(company.id),
       ]);
-      setRequests(Array.isArray(requestRows) ? requestRows : []);
-      setInvoices(Array.isArray(invoiceRows) ? invoiceRows : []);
+      if (requestResult.status === "rejected") throw requestResult.reason;
+      setRequests(Array.isArray(requestResult.value) ? requestResult.value : []);
+      // Accounts users can read and execute approved requests but are not allowed
+      // to query the procurement-only invoice picker.
+      setInvoices(invoiceResult.status === "fulfilled" && Array.isArray(invoiceResult.value) ? invoiceResult.value : []);
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -337,7 +340,7 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
       {error && <div className="nova-cheques-alert" role="alert">{error}</div>}
       {notice && <div className="nova-cheques-alert success" role="status">{notice}</div>}
 
-      <form className="nova-cheques-panel" onSubmit={createRequest}>
+      {invoices.length > 0 && <form className="nova-cheques-panel" onSubmit={createRequest}>
         <strong>{t.create}</strong>
         <div className="nova-cheques-form">
           <label className="nova-cheques-field full">{t.invoice}
@@ -368,7 +371,7 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
           <button type="submit" className="primary" disabled={busy || !selectedInvoice}><Send size={14}/>{busy ? t.saving : t.submit}</button>
         </div>
         {!invoices.length && !loading && <p style={{ marginTop: 10 }}>{t.noInvoices}</p>}
-      </form>
+      </form>}
 
       <div className="nova-cheques-panel">
         <strong>{t.history}</strong>
