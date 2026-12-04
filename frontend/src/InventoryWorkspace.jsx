@@ -25,7 +25,10 @@ import {
   getInventoryMovements,
   receivePurchaseOrder,
   getPurchaseOrderReceivedQuantities,
+  getInventoryReceipts,
 } from "./services/inventory";
+import DocumentActionBar from "./DocumentActionBar";
+import { openDocumentWindow } from "./documentPrint";
 
 import InventoryOperations from "./InventoryOperations";
 import InventoryAdjustment from "./InventoryAdjustment";
@@ -41,6 +44,8 @@ const words = {
     items: "الأصناف",
     movements: "حركة المخزون",
     receiving: "استلام المشتريات",
+    receiptHistory: "سجل سندات الاستلام",
+    noReceipts: "لا توجد سندات استلام مسجلة بعد.",
     operations: "الصرف والتحويل",
     adjustments: "الجرد والتسويات",
     addWarehouse: "إضافة مستودع",
@@ -122,6 +127,8 @@ const words = {
     items: "Articles",
     movements: "Mouvements",
     receiving: "Réception",
+    receiptHistory: "Historique des réceptions",
+    noReceipts: "Aucun bon de réception enregistré.",
     operations: "Sorties et transferts",
     adjustments: "Inventaire et ajustements",
     addWarehouse: "Ajouter un entrepôt",
@@ -203,6 +210,8 @@ const words = {
     items: "Items",
     movements: "Movements",
     receiving: "Receiving",
+    receiptHistory: "Goods receipt history",
+    noReceipts: "No goods receipts have been recorded yet.",
     operations: "Issues and transfers",
     adjustments: "Stock count and adjustments",
     addWarehouse: "Add warehouse",
@@ -604,6 +613,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [items, setItems] = useState([]);
   const [balances, setBalances] = useState([]);
   const [movements, setMovements] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [orders, setOrders] = useState([]);
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [selectedOrder, setSelectedOrder] = useState("");
@@ -629,6 +640,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     [orders]
   );
 
+  const selectedReceipt = receipts.find((receipt) => String(receipt.id) === String(selectedReceiptId));
+
   const currentOrder = issuedOrders.find(
     (order) => String(order.id) === String(selectedOrder)
   );
@@ -645,6 +658,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         movementData,
         orderData,
         manualOrderData,
+        receiptData,
       ] = await Promise.all([
         getWarehouses(company.id),
         getInventoryItems(company.id),
@@ -652,12 +666,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         getInventoryMovements(company.id, warehouseFilter),
         getPurchaseOrders(company.id),
         getManualPurchaseOrders(company.id),
+        getInventoryReceipts(company.id),
       ]);
 
       setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
       setItems(Array.isArray(itemData) ? itemData : []);
       setBalances(Array.isArray(balanceData) ? balanceData : []);
       setMovements(Array.isArray(movementData) ? movementData : []);
+      setReceipts(Array.isArray(receiptData) ? receiptData : []);
       const rfqOrders = (Array.isArray(orderData) ? orderData : []).map(
         (order) => ({ ...order, source: "rfq" })
       );
@@ -885,6 +901,18 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
   }
 
+  function printSelectedReceipt(autoPrint) {
+    if (!selectedReceipt) return;
+    openDocumentWindow({
+      title: selectedReceipt.receipt_number || t.receipt,
+      language,
+      autoPrint,
+      fields: [[t.receiptNumber, selectedReceipt.receipt_number], [t.purchaseOrder, selectedReceipt.purchase_order_number], [t.supplier, selectedReceipt.supplier_name], [t.warehouse, selectedReceipt.warehouse_name], [t.deliveryNote, selectedReceipt.supplier_delivery_note], [t.date, selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—"], [t.status, selectedReceipt.status], [t.notes, selectedReceipt.notes]],
+      columns: [t.itemName, t.sku, t.quantity, t.unit, t.notes],
+      rows: (selectedReceipt.lines || []).map((line) => [line.item_name, line.sku, line.quantity, line.unit, line.notes]),
+    });
+  }
+
   function openPreview(title, fields) {
     setPreviewRecord({ title, fields });
   }
@@ -1053,6 +1081,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {t.adjustments}
           </button>
         </nav>
+
+        {section === "receiving" && <DocumentActionBar language={language} selectedLabel={selectedReceipt ? (t.receiptNumber + ": " + selectedReceipt.receipt_number) : ""} onView={selectedReceipt ? () => openPreview(t.receipt, [[t.receiptNumber, selectedReceipt.receipt_number], [t.purchaseOrder, selectedReceipt.purchase_order_number], [t.supplier, selectedReceipt.supplier_name], [t.warehouse, selectedReceipt.warehouse_name], [t.deliveryNote, selectedReceipt.supplier_delivery_note], [t.date, selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—"], [t.status, selectedReceipt.status], [t.notes, selectedReceipt.notes]]) : undefined} onDownload={selectedReceipt ? () => printSelectedReceipt(true) : undefined} onPrint={selectedReceipt ? () => printSelectedReceipt(true) : undefined} />}
 
         {loading ? (
           <div className="inv-panel inv-empty">{t.loading}</div>
@@ -1454,6 +1484,16 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <div className="inv-panel">
                 <div className="inv-head">
                   <h2>{t.receipt}</h2>
+                </div>
+                <div className="inv-panel" style={{ marginBottom: 14 }}>
+                  <div className="inv-head"><h3>{t.receiptHistory}</h3><span className="inv-muted">{receipts.length} · {t.resultCount}</span></div>
+                  {receipts.length === 0 ? <div className="inv-empty">{t.noReceipts}</div> : <div className="inv-table-wrap"><table>
+                    <thead><tr><th></th><th>{t.receiptNumber}</th><th>{t.purchaseOrder}</th><th>{t.supplier}</th><th>{t.warehouse}</th><th>{t.date}</th><th>{t.status}</th></tr></thead>
+                    <tbody>{receipts.map((receipt) => <tr key={receipt.id}>
+                      <td><input type="checkbox" aria-label={receipt.receipt_number} checked={String(selectedReceiptId) === String(receipt.id)} onChange={(event) => setSelectedReceiptId(event.target.checked ? receipt.id : "")}/></td>
+                      <td><strong>{receipt.receipt_number}</strong></td><td>{receipt.purchase_order_number || "—"}</td><td>{receipt.supplier_name || "—"}</td><td>{receipt.warehouse_name || "—"}</td><td>{receipt.received_at ? new Date(receipt.received_at).toLocaleString() : "—"}</td><td>{receipt.status}</td>
+                    </tr>)}</tbody>
+                  </table></div>}
                 </div>
 
                 {warehouses.length === 0 ? (
