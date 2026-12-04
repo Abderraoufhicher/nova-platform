@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
-import { getAgentControl, getAgentReports, updateAgentInstructions } from "./services/api";
+import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask } from "./services/api";
 
 const labels = {
   ar: {
@@ -62,6 +62,10 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   const [savingKey, setSavingKey] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [commandTask, setCommandTask] = useState("quotes");
+  const [commandJson, setCommandJson] = useState('{\n  "request_id": "NOVA-TEST-001"\n}');
+  const [commandBusy, setCommandBusy] = useState(false);
+  const [commandResult, setCommandResult] = useState(null);
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -94,6 +98,22 @@ export default function AgentControlCenter({ company, language = "ar" }) {
     } finally {
       setSavingKey("");
     }
+  }
+
+
+  async function runCommand() {
+    setError(""); setNotice(""); setCommandResult(null);
+    let payload;
+    try { payload = JSON.parse(commandJson); }
+    catch { setError("Invalid JSON"); return; }
+    setCommandBusy(true);
+    try {
+      const result = await submitAgentTask(company.id, commandTask, payload);
+      setCommandResult(result);
+      setNotice(language === "ar" ? "تم تنفيذ المهمة عبر الجسر." : "Task completed through the bridge.");
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setCommandBusy(false); }
   }
 
   const statusLabel = (status) => {
@@ -166,6 +186,26 @@ export default function AgentControlCenter({ company, language = "ar" }) {
           ))}
         </div>
       )}
+
+
+      <h3 className="nova-agent-section-title">{language === "ar" ? "إصدار أمر للوكيل" : "Issue an agent command"}</h3>
+      <section className="nova-agent-card">
+        <div className="nova-agent-meta">{language === "ar" ? "تُرسل المهام عبر مدير المشتريات إلى الوكيل المختص. أوامر الشراء تنشئ مسودة فقط، ولا يتم إرسال رسائل للموردين." : "Tasks are routed through the Procurement Manager. Purchase-order tasks create drafts only; no supplier emails are sent."}</div>
+        <select className="nova-agent-btn" value={commandTask} onChange={e => setCommandTask(e.target.value)} style={{marginTop:10}}>
+          <option value="rfq_team_start">Procurement Manager — Start team</option>
+          <option value="quotes">Quotation Analysis</option>
+          <option value="negotiation">Negotiation</option>
+          <option value="po">Purchase Orders — Draft only</option>
+          <option value="followup">Supplier Follow-up</option>
+          <option value="inventory">Inventory</option>
+          <option value="forecast">Demand Forecasting</option>
+        </select>
+        <label className="nova-agent-meta" style={{display:"block",marginTop:10}}>{language === "ar" ? "بيانات الأمر بصيغة JSON" : "Task data (JSON)"}</label>
+        <textarea value={commandJson} onChange={e => setCommandJson(e.target.value)} style={{minHeight:120,fontFamily:"monospace"}} />
+        <button className="nova-agent-btn" onClick={runCommand} disabled={commandBusy || !control?.runtime?.configured}><Activity size={13}/>{commandBusy ? "…" : (language === "ar" ? "تنفيذ الأمر" : "Run task")}</button>
+        {!control?.runtime?.configured && <div className="nova-agent-meta" style={{marginTop:8}}>{t.notConfigured}</div>}
+        {commandResult && <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:10,marginTop:10}}>{JSON.stringify(commandResult,null,2)}</pre>}
+      </section>
 
       <h3 className="nova-agent-section-title">{t.reports}</h3>
       <section className="nova-agent-card">
