@@ -33,6 +33,7 @@ from app.procurement.inventory import router as inventory_router
 from app.procurement.accounts import router as accounts_router
 from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
+from app.procurement.materials import router as material_catalog_router
 from app.procurement.accounts_models import AccountsInvoice, ChequeRequest, ChequeRequestAttachment  # noqa: F401
 
 from app.config import settings
@@ -76,6 +77,7 @@ app.include_router(inventory_router)
 app.include_router(accounts_router)
 app.include_router(email_senders_router)
 app.include_router(agent_control_router)
+app.include_router(material_catalog_router)
 
 # Supplier award decisions and approval workflow
 app.include_router(awards_router, prefix="/procurement")
