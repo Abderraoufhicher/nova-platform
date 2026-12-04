@@ -15,6 +15,8 @@ import {
 import {
   getSuppliers,
   getPurchaseRequests,
+  submitPurchaseRequest,
+  approvePurchaseRequest,
   getRFQs,
   createRFQ,
   issueRFQ,
@@ -45,6 +47,16 @@ const translations = {
     refresh: "تحديث",
     empty: "لا توجد طلبات عروض أسعار حتى الآن.",
     noRequests: "لا توجد طلبات شراء متاحة.",
+    noApprovedRequests: "لا توجد طلبات شراء معتمدة. أرسل الطلب للموافقة ثم اعتمده مسؤول المشتريات.",
+    requestWorkflow: "حالة طلبات الشراء",
+    requestDraft: "مسودة",
+    requestSubmitted: "بانتظار الموافقة",
+    requestApproved: "معتمد",
+    requestRejected: "مرفوض",
+    submitForApproval: "إرسال للموافقة",
+    approveRequest: "اعتماد طلب الشراء",
+    requestSubmittedSuccess: "تم إرسال طلب الشراء للموافقة.",
+    requestApprovedSuccess: "تم اعتماد طلب الشراء.",
     noSuppliers: "أضف الموردين أولاً قبل إنشاء RFQ.",
     selectRequest: "اختر طلب شراء",
     selectSuppliers: "اختر الموردين",
@@ -88,6 +100,16 @@ const translations = {
     refresh: "Actualiser",
     empty: "Aucune demande de prix.",
     noRequests: "Aucune demande d'achat disponible.",
+    noApprovedRequests: "Aucune demande approuvée. Soumettez la demande puis faites-la approuver par le responsable des achats.",
+    requestWorkflow: "Statut des demandes d'achat",
+    requestDraft: "Brouillon",
+    requestSubmitted: "En attente d'approbation",
+    requestApproved: "Approuvée",
+    requestRejected: "Rejetée",
+    submitForApproval: "Soumettre pour approbation",
+    approveRequest: "Approuver la demande",
+    requestSubmittedSuccess: "La demande a été soumise pour approbation.",
+    requestApprovedSuccess: "La demande d'achat a été approuvée.",
     noSuppliers: "Ajoutez d'abord des fournisseurs.",
     selectRequest: "Choisir une demande d'achat",
     selectSuppliers: "Choisir les fournisseurs",
@@ -132,6 +154,16 @@ const translations = {
     refresh: "Refresh",
     empty: "No RFQs available yet.",
     noRequests: "No purchase requests available.",
+    noApprovedRequests: "No approved purchase requests. Submit a request for approval, then have a procurement manager approve it.",
+    requestWorkflow: "Purchase request status",
+    requestDraft: "Draft",
+    requestSubmitted: "Pending approval",
+    requestApproved: "Approved",
+    requestRejected: "Rejected",
+    submitForApproval: "Submit for approval",
+    approveRequest: "Approve purchase request",
+    requestSubmittedSuccess: "Purchase request submitted for approval.",
+    requestApprovedSuccess: "Purchase request approved.",
     noSuppliers: "Add suppliers before creating an RFQ.",
     selectRequest: "Select a purchase request",
     selectSuppliers: "Select suppliers",
@@ -162,6 +194,13 @@ const statusLabel = (status, t) => {
   if (status === "issued") return t.issued;
   if (status === "closed") return t.closed;
   return t.draft;
+};
+
+const purchaseRequestStatusLabel = (status, t) => {
+  if (status === "submitted") return t.requestSubmitted;
+  if (status === "approved") return t.requestApproved;
+  if (status === "rejected") return t.requestRejected;
+  return t.requestDraft;
 };
 
 export default function RFQWorkspace({
@@ -340,6 +379,37 @@ export default function RFQWorkspace({
       await loadData();
 
       setNotice(t.success);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSubmitRequest(requestId) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await submitPurchaseRequest(company.id, requestId);
+      await loadData();
+      setNotice(t.requestSubmittedSuccess);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleApproveRequest(requestId) {
+    if (!window.confirm(t.approveRequest + "?")) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await approvePurchaseRequest(company.id, requestId);
+      await loadData();
+      setNotice(t.requestApprovedSuccess);
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -607,6 +677,36 @@ export default function RFQWorkspace({
           </div>
         )}
 
+        <section className="nova-rfq-panel">
+          <h3>{t.requestWorkflow}</h3>
+          {requests.length === 0 && <p>{t.noRequests}</p>}
+          {requests.map((requestItem) => (
+            <div className="nova-rfq-card" key={requestItem.id}>
+              <div className="nova-rfq-top">
+                <div>
+                  <strong>{requestItem.request_number || requestItem.id}</strong>
+                  <p>{requestItem.description || requestItem.department || ""}</p>
+                </div>
+                <span className="nova-rfq-tag">{purchaseRequestStatusLabel(requestItem.status, t)}</span>
+              </div>
+              <div className="nova-rfq-meta">
+                <span>{t.items}: {requestItem.items?.length || 0}</span>
+                {requestItem.rejection_reason && <span>{requestItem.rejection_reason}</span>}
+              </div>
+              {requestItem.status === "draft" && (
+                <div className="nova-rfq-actions">
+                  <button type="button" className="nova-rfq-btn primary" disabled={saving} onClick={() => handleSubmitRequest(requestItem.id)}>{t.submitForApproval}</button>
+                </div>
+              )}
+              {requestItem.status === "submitted" && (
+                <div className="nova-rfq-actions">
+                  <button type="button" className="nova-rfq-btn primary" disabled={saving} onClick={() => handleApproveRequest(requestItem.id)}><CheckCircle2 size={15} /> {t.approveRequest}</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+
         {formOpen && (
           <form
             className="nova-rfq-panel"
@@ -626,6 +726,9 @@ export default function RFQWorkspace({
               <div className="nova-rfq-field full">
                 <label>{t.requests} *</label>
 
+                {requests.length > 0 && !requests.some((requestItem) => requestItem.status === "approved") && (
+                  <p>{t.noApprovedRequests}</p>
+                )}
                 <select
                   value={form.purchase_request_id}
                   onChange={(event) =>
@@ -640,7 +743,7 @@ export default function RFQWorkspace({
                     {t.selectRequest}
                   </option>
 
-                  {requests.map((requestItem) => (
+                  {requests.filter((requestItem) => requestItem.status === "approved").map((requestItem) => (
                     <option
                       key={requestItem.id}
                       value={requestItem.id}
@@ -781,7 +884,7 @@ export default function RFQWorkspace({
                 className="nova-rfq-btn primary"
                 disabled={
                   saving ||
-                  requests.length === 0 ||
+                  !requests.some((requestItem) => requestItem.status === "approved") ||
                   suppliers.length === 0
                 }
               >
