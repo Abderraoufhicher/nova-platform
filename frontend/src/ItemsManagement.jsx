@@ -99,6 +99,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
       localStorage.setItem(unitsKey, JSON.stringify(nextUnits.filter((value) => !BASE_UNITS.includes(value))));
       setItems(nextItems);
       setUnits(nextUnits);
+      window.dispatchEvent(new CustomEvent("nova:items-updated", { detail: { companyId: company?.id } }));
       setError("");
       return true;
     } catch {
