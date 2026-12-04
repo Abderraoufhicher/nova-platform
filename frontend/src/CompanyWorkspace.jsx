@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Building2,
   Plus,
@@ -18,6 +18,9 @@ import {
   Bot,
   LayoutDashboard,
   Menu,
+  Minus,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -259,6 +262,63 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [activeSection, setActiveSection] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [purchaseWindowOpen, setPurchaseWindowOpen] = useState(false);
+  const [purchaseWindowMinimized, setPurchaseWindowMinimized] = useState(false);
+  const [purchaseWindowMaximized, setPurchaseWindowMaximized] = useState(false);
+  const [purchaseWindowPosition, setPurchaseWindowPosition] = useState(null);
+  const purchaseWindowRef = useRef(null);
+  const purchaseWindowDrag = useRef(null);
+
+  useEffect(() => {
+    const moveWindow = (event) => {
+      const drag = purchaseWindowDrag.current;
+      const panel = purchaseWindowRef.current;
+      if (!drag || !panel || event.pointerId !== drag.pointerId) return;
+      const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
+      const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
+      setPurchaseWindowPosition({
+        x: Math.min(maxX, Math.max(8, event.clientX - drag.offsetX)),
+        y: Math.min(maxY, Math.max(8, event.clientY - drag.offsetY)),
+      });
+    };
+    const stopWindowDrag = (event) => {
+      if (purchaseWindowDrag.current?.pointerId !== event.pointerId) return;
+      purchaseWindowDrag.current = null;
+    };
+    window.addEventListener("pointermove", moveWindow);
+    window.addEventListener("pointerup", stopWindowDrag);
+    window.addEventListener("pointercancel", stopWindowDrag);
+    return () => {
+      window.removeEventListener("pointermove", moveWindow);
+      window.removeEventListener("pointerup", stopWindowDrag);
+      window.removeEventListener("pointercancel", stopWindowDrag);
+    };
+  }, []);
+
+  function openPurchaseWindow() {
+    if (!purchaseWindowPosition) {
+      setPurchaseWindowPosition({
+        x: Math.max(8, Math.round((window.innerWidth - Math.min(900, window.innerWidth - 32)) / 2)),
+        y: Math.max(8, Math.round((window.innerHeight - Math.min(window.innerHeight * 0.78, window.innerHeight - 32)) / 2)),
+      });
+    }
+    setPurchaseWindowMinimized(false);
+    setPurchaseWindowMaximized(false);
+    setPurchaseWindowOpen(true);
+  }
+
+  function startPurchaseWindowDrag(event) {
+    if (event.target.closest("button, a, input, select, textarea")) return;
+    if (purchaseWindowMaximized) return;
+    const rect = event.currentTarget.parentElement.getBoundingClientRect();
+    purchaseWindowDrag.current = {
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      pointerId: event.pointerId,
+    };
+    setPurchaseWindowPosition({ x: rect.left, y: rect.top });
+    event.preventDefault();
+  }
 
   const [name, setName] = useState("");
   const [legalName, setLegalName] = useState("");
@@ -718,6 +778,114 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font-size: 12px;
     }
 
+    .nova-purchase-window-launch {
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 12px;
+      border: 1px solid var(--accent, #3B82F6);
+      border-radius: 9px;
+      color: var(--accent, #3B82F6);
+      background: var(--accent-soft, rgba(59,130,246,.1));
+      font: inherit;
+      font-size: 12px;
+      font-weight: 750;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .nova-purchase-window {
+      position: fixed;
+      z-index: 1400;
+      display: flex;
+      flex-direction: column;
+      width: min(900px, calc(100vw - 32px));
+      height: min(78vh, calc(100vh - 32px));
+      min-width: min(360px, calc(100vw - 16px));
+      min-height: 260px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100vh - 16px);
+      overflow: auto;
+      resize: both;
+      border: 1px solid var(--border, rgba(130,130,150,.25));
+      border-radius: 13px;
+      color: var(--text, inherit);
+      background: var(--surface, #fff);
+      box-shadow: 0 22px 70px rgba(0,0,0,.28);
+    }
+
+    .nova-purchase-window.maximized {
+      inset: 8px !important;
+      width: auto !important;
+      height: auto !important;
+      max-width: none;
+      max-height: none;
+      resize: none;
+    }
+
+    .nova-purchase-window.minimized {
+      height: 52px !important;
+      min-height: 52px;
+      resize: none;
+      overflow: hidden;
+    }
+
+    .nova-purchase-window-bar {
+      min-height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border, rgba(130,130,150,.2));
+      background: var(--surface-2, rgba(120,120,140,.06));
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      flex: 0 0 auto;
+    }
+
+    .nova-purchase-window-bar:active { cursor: grabbing; }
+
+    .nova-purchase-window-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .nova-purchase-window-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 0 0 auto;
+    }
+
+    .nova-purchase-window-controls button {
+      width: 31px;
+      height: 31px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border, rgba(130,130,150,.2));
+      border-radius: 7px;
+      color: inherit;
+      background: var(--surface, #fff);
+      cursor: pointer;
+    }
+
+    .nova-purchase-window-body {
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow: auto;
+      padding: 12px;
+    }
+
+    .nova-purchase-window-body > * { min-width: 0; }
+
     .nova-mobile-nav {
       display: none;
     }
@@ -833,7 +1001,21 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
       .nova-company-header-actions {
         width: 100%;
+        flex-wrap: wrap;
       }
+
+      .nova-purchase-window {
+        inset: 8px !important;
+        width: auto !important;
+        height: auto !important;
+        min-width: 0;
+        min-height: 0;
+        max-width: none;
+        max-height: none;
+        resize: none;
+      }
+
+      .nova-purchase-window-body { padding: 8px; }
 
       .nova-company-picker {
         flex: 1;
@@ -952,6 +1134,17 @@ export default function CompanyWorkspace({ language = "ar" }) {
           </div>
 
           <div className="nova-company-header-actions">
+            {selectedCompany && (
+              <button
+                type="button"
+                className="nova-purchase-window-launch"
+                onClick={openPurchaseWindow}
+                title={language === "ar" ? "فتح أوامر الشراء في نافذة مستقلة" : language === "fr" ? "Ouvrir les commandes dans une fenêtre" : "Open purchase orders in a floating window"}
+              >
+                <FileCheck size={16} />
+                {language === "ar" ? "فتح أوامر الشراء كنافذة" : language === "fr" ? "Commandes en fenêtre" : "Purchase orders window"}
+              </button>
+            )}
             {companies.length > 1 && (
               <div className="nova-company-picker">
                 <select
@@ -1198,6 +1391,47 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 );
               })}
             </nav>
+
+            {purchaseWindowOpen && selectedCompany && (
+              <section
+                ref={purchaseWindowRef}
+                className={`nova-purchase-window${purchaseWindowMaximized ? " maximized" : ""}${purchaseWindowMinimized ? " minimized" : ""}`}
+                style={!purchaseWindowMaximized ? {
+                  left: purchaseWindowPosition?.x ?? 24,
+                  top: purchaseWindowPosition?.y ?? 24,
+                } : undefined}
+                role="dialog"
+                aria-label={t.purchaseOrders}
+              >
+                <header className="nova-purchase-window-bar" onPointerDown={startPurchaseWindowDrag}>
+                  <div className="nova-purchase-window-title">
+                    <FileCheck size={17} />
+                    <span>{t.purchaseOrders}</span>
+                  </div>
+                  <div className="nova-purchase-window-controls">
+                    <button type="button" title={language === "ar" ? "تصغير" : "Minimize"} aria-label={language === "ar" ? "تصغير" : "Minimize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowMinimized(v => !v)}>
+                      {purchaseWindowMinimized ? <Maximize2 size={15} /> : <Minus size={15} />}
+                    </button>
+                    <button type="button" title={purchaseWindowMaximized ? (language === "ar" ? "استعادة الحجم" : "Restore") : (language === "ar" ? "تكبير" : "Maximize")} aria-label={purchaseWindowMaximized ? "Restore" : "Maximize"} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowMaximized(v => !v)}>
+                      {purchaseWindowMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                    </button>
+                    <button type="button" title={t.close} aria-label={t.close} onPointerDown={(event) => event.stopPropagation()} onClick={() => setPurchaseWindowOpen(false)}>
+                      <X size={15} />
+                    </button>
+                  </div>
+                </header>
+                {!purchaseWindowMinimized && (
+                  <div className="nova-purchase-window-body" dir={rtl ? "rtl" : "ltr"}>
+                    <PurchaseOrdersDirectory
+                      company={selectedCompany}
+                      language={language}
+                      onOpenAccounts={() => setActiveSection("accounts")}
+                      onOpenInventory={() => setActiveSection("inventory")}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
 
             {moreOpen && (
               <div
