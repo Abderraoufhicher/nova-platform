@@ -882,7 +882,7 @@ export default function PurchaseOrdersDirectory({
     .nova-po-filter-field select,.nova-po-date-range input{width:100%;min-width:0;height:38px;padding:0 9px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}
     .nova-po-date-range{display:flex;gap:6px}
     .nova-po-date-range input{min-width:0}
-    .nova-po-directory-empty .nova-po-filter-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nova-po-spin .7s linear infinite;vertical-align:middle;margin-inline-end:7px}
+    .nova-po-filter-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nova-po-spin .7s linear infinite;vertical-align:middle;margin-inline-end:7px}
     @keyframes nova-po-spin{to{transform:rotate(360deg)}}
     .nova-po-directory-card{padding:11px;margin:8px 0;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:10px;background:var(--card-bg,rgba(120,120,140,.04));font-size:11px}
     .nova-po-directory-card .nova-po-directory-meta{justify-content:flex-start;gap:7px 12px;margin:7px 0;font-size:10px;opacity:.82}
@@ -1095,7 +1095,7 @@ export default function PurchaseOrdersDirectory({
             ["cancelled", t.cancelled, baseFilteredOrders.filter(o=>["cancelled","canceled"].includes(o.status)).length],
           ].map(([value,label,count])=><button key={value} type="button" className={filter===value?"nova-po-directory-btn active":"nova-po-directory-btn"} onClick={()=>setFilter(value)}>{label} ({count})</button>)}
         </div>
-        {loading && <p>{t.loading}</p>}
+        {loading && <p><span className="nova-po-filter-spinner" aria-hidden="true"/> {t.loading}</p>}
 
         {!loading && filteredOrders.length === 0 && (
           <div className="nova-po-directory-empty">
