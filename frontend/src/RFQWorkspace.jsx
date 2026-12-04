@@ -1,5 +1,7 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import DocumentActionBar from "./DocumentActionBar";
+import { openDocumentWindow } from "./documentPrint";
 import {
   FileText,
   Plus,
@@ -216,6 +218,7 @@ export default function RFQWorkspace({
   const [requests, setRequests] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [rfqs, setRfqs] = useState([]);
+  const [selectedRfqId, setSelectedRfqId] = useState("");
 
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -273,6 +276,20 @@ export default function RFQWorkspace({
   useEffect(() => {
     loadData();
   }, [company?.id]);
+
+  const selectedRfq = useMemo(() => rfqs.find((item) => String(item.id) === String(selectedRfqId)), [rfqs, selectedRfqId]);
+
+  function printSelectedRfq(autoPrint) {
+    if (!selectedRfq) return;
+    openDocumentWindow({
+      title: selectedRfq.rfq_number || t.number,
+      language,
+      autoPrint,
+      fields: [[t.number, selectedRfq.rfq_number || selectedRfq.id], [t.rfqTitle, selectedRfq.title], [t.status, statusLabel(selectedRfq.status, t)], [t.currency, selectedRfq.currency], [t.description, selectedRfq.description], [t.location, selectedRfq.delivery_location], [t.delivery, selectedRfq.delivery_terms], [t.payment, selectedRfq.payment_terms], [t.deadline, selectedRfq.closing_at ? new Date(selectedRfq.closing_at).toLocaleString() : "—"]],
+      columns: [t.item, t.description, t.quantity, t.currency],
+      rows: (selectedRfq.items || []).map((item) => [item.item_description, item.specification || "—", item.quantity, selectedRfq.currency]),
+    });
+  }
 
   function updateField(field, value) {
     setForm((current) => ({
@@ -669,6 +686,8 @@ export default function RFQWorkspace({
             </button>
           </div>
         </div>
+
+        <DocumentActionBar language={language} selectedLabel={selectedRfq ? (selectedRfq.rfq_number || t.number) : ""} onView={selectedRfq ? () => printSelectedRfq(false) : undefined} onDownload={selectedRfq ? () => printSelectedRfq(true) : undefined} onPrint={selectedRfq ? () => printSelectedRfq(true) : undefined} />
 
         {error && (
           <div className="nova-rfq-alert error">
