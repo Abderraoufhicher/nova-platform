@@ -192,7 +192,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
       <section className="nova-items" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-items-head">
           <div><h2>{t.title}</h2><p>{t.subtitle} · {items.length} {t.count}</p></div>
-          <button type="button" className="nova-items-btn primary" onClick={() => { resetForm(); setFormOpen(true); }}><Plus size={15}/>{t.create}</button>
+          {activeTab === "catalog" && <button type="button" className="nova-items-btn primary" onClick={() => { resetForm(); setFormOpen(true); }}><Plus size={15}/>{t.create}</button>}
         </div>
         <div className="nova-items-tabs" role="tablist" aria-label={rtl ? "قسم المنتجات" : "Product views"}>
           <button type="button" role="tab" aria-selected={activeTab === "catalog"} className={activeTab === "catalog" ? "active" : ""} onClick={() => setActiveTab("catalog")}>{t.catalog}</button>
