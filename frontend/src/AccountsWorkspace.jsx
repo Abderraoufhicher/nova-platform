@@ -123,6 +123,11 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   }
 
   async function openFile(invoice, mode = "view") {
+    const popup = mode === "download" ? null : window.open("about:blank", "_blank");
+    if (mode !== "download" && !popup) {
+      setError(language === "ar" ? "يرجى السماح بالنوافذ المنبثقة لعرض الفاتورة." : "Please allow pop-ups to view the invoice.");
+      return;
+    }
     try {
       const blob = await getAccountsInvoiceFile(company.id, invoice.id);
       const url = URL.createObjectURL(blob);
@@ -133,12 +138,15 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
         document.body.appendChild(link);
         link.click();
         link.remove();
-      } else {
-        const popup = mode === "print" ? window.open(url, "_blank") : window.open(url, "_blank", "noopener,noreferrer");
-        if (mode === "print" && popup) popup.addEventListener("load", () => popup.print(), { once: true });
+      } else if (popup) {
+        popup.location.href = url;
+        if (mode === "print") popup.onload = () => popup.print();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch(e) { setError(e.message || t.error); }
+    } catch(e) {
+      if (popup && !popup.closed) popup.close();
+      setError(e.message || t.error);
+    }
   }
 
   const selectedInvoice = invoices.find((invoice) => String(invoice.id) === String(selectedInvoiceId));
