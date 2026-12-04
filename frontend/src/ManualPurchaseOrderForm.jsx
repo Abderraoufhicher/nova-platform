@@ -220,7 +220,7 @@ export default function ManualPurchaseOrderForm({
       setLoadingSuppliers(true);
 
       try {
-        const result = await getSuppliers(company.id);
+        const result = await getSuppliers(company.id, true);
 
         if (active) {
           const list = Array.isArray(result) ? result : [];
