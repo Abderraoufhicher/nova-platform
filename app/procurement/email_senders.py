@@ -85,7 +85,7 @@ def _out(profile: EmailSenderProfile):
 @router.get("/companies/{company_id}/email-senders")
 def list_email_senders(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     membership = _membership(db, company_id, user)
-    profiles =(select(EmailSenderProfile).where(
+    profiles = db.scalars(select(EmailSenderProfile).where(
         EmailSenderProfile.company_id == company_id
     ).order_by(EmailSenderProfile.is_default.desc(), EmailSenderProfile.created_at)).all()
     # Surface the existing server-configured sender as a manageable profile on first use.
