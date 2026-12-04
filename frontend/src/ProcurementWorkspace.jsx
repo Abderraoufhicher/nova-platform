@@ -814,7 +814,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
                     </div>
                     <div className="nova-proc-bar">
                       <span className="nova-proc-muted">{t.created}: {formatDate(item.created_at, language)}</span>
-                      <button type="button" className="nova-proc-btn" onClick={() => setPreviewRecord({ type: "request", data: item })}><Eye size={14} /> {t.preview}</button>
+                      
                       {item.status === "submitted" && <button type="button" className="nova-proc-btn primary" disabled={saving} onClick={async () => { setSaving(true); setError(""); try { await approvePurchaseRequest(company.id, item.id); await loadCurrentTab(); setNotice(rtl ? "تمت الموافقة على الطلب." : language === "fr" ? "Demande approuvée." : "Purchase request approved."); } catch (err) { setError(err.message || t.saveError); } finally { setSaving(false); } }}>{rtl ? "موافقة المدير" : language === "fr" ? "Approuver" : "Manager approve"}</button>}
                       {item.status === "submitted" && <button type="button" className="nova-proc-btn" disabled={saving} onClick={async () => { const reason = window.prompt(rtl ? "سبب الرفض (إلزامي)" : language === "fr" ? "Motif du rejet (obligatoire)" : "Rejection reason (required)"); if (!reason || reason.trim().length < 3) return; setSaving(true); setError(""); try { await rejectPurchaseRequest(company.id, item.id, reason); await loadCurrentTab(); } catch (err) { setError(err.message || t.saveError); } finally { setSaving(false); } }}>{rtl ? "رفض" : language === "fr" ? "Rejeter" : "Reject"}</button>}
                     </div>
