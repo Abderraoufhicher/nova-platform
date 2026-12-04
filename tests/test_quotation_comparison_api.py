@@ -23,6 +23,10 @@ def mock_supplier_rfq_delivery(monkeypatch):
         "app.procurement.rfq_router.send_whatsapp_rfq",
         lambda recipient, rfq_number, title, closing_date: "test-whatsapp-message",
     )
+    monkeypatch.setattr(
+        "app.procurement.rfq_router.send_rfq_email",
+        lambda *args, **kwargs: "test-email-message",
+    )
 from app.models import User
 from app.procurement.models import CompanyMembership
 from app.security import get_current_user
