@@ -672,3 +672,17 @@ export async function updateCompanyPaymentTerm(companyId, termId, payload) {
 export async function deleteCompanyPaymentTerm(companyId, termId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/${encodeURIComponent(termId)}`, { method: "DELETE" });
 }
+
+
+// ACCOUNT-SCOPED INTERFACE PREFERENCES
+export async function getUserUIPreferences() {
+  return request("/users/me/preferences");
+}
+
+export async function saveUserUIPreferences(payload) {
+  return request("/users/me/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
