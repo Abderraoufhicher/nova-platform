@@ -499,6 +499,19 @@ export default function PurchaseOrdersDirectory({
 }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
+  const filterLabels = language === "ar" ? {
+    filters:"الفلاتر",clear:"مسح",po:"رقم أمر الشراء",vendor:"اسم المورد",project:"مقاولة المشروع",vendorAccount:"حساب المورد",
+    invoice:"حساب الفاتورة",type:"نوع الشراء",approval:"حالة الموافقة",status:"حالة أمر الشراء",currency:"العملة",
+    receipt:"تاريخ الاستلام المطلوب",mode:"طريقة التسليم",terms:"شروط التسليم",quality:"حالة فحص الجودة",direct:"تسليم مباشر",from:"من تاريخ",to:"إلى تاريخ"
+  } : language === "fr" ? {
+    filters:"Filtres",clear:"Effacer",po:"N° bon de commande",vendor:"Fournisseur",project:"Sous-traitant du projet",vendorAccount:"Compte fournisseur",
+    invoice:"Compte facture",type:"Type d'achat",approval:"Statut d'approbation",status:"Statut du bon",currency:"Devise",
+    receipt:"Date de réception demandée",mode:"Mode de livraison",terms:"Conditions de livraison",quality:"Statut qualité",direct:"Livraison directe",from:"Du",to:"Au"
+  } : {
+    filters:"Filters",clear:"Clear",po:"Purchase order",vendor:"Vendor name",project:"Project subcontractor",vendorAccount:"Vendor account",
+    invoice:"Invoice account",type:"Purchase type",approval:"Approval status",status:"Purchase order status",currency:"Currency",
+    receipt:"Requested receipt date",mode:"Mode of delivery",terms:"Delivery terms",quality:"Quality order status",direct:"Direct delivery",from:"From",to:"To"
+  };
 
   const [legacyOrders, setLegacyOrders] = useState([]);
   const [manualOrders, setManualOrders] = useState([]);
@@ -668,6 +681,16 @@ export default function PurchaseOrdersDirectory({
       ];
       const textMatch = !query || values.some((value) => normalizeSearch(value).includes(query));
       if (!textMatch) return false;
+      const textFields = [
+        ["poNumberText", order.po_number],
+        ["vendorText", filterValue(order, "vendorName")],
+        ["projectText", filterValue(order, "project")],
+        ["vendorAccountText", filterValue(order, "vendorAccount")],
+      ];
+      for (const [key, value] of textFields) {
+        const term = normalizeSearch(advancedFilters[key]);
+        if (term && !normalizeSearch(value).includes(term)) return false;
+      }
       const exactFields = [
         ["purchaseType", "purchaseType"], ["approvalStatus", "approvalStatus"],
         ["currency", "currency"], ["deliveryMode", "deliveryMode"],
@@ -1016,6 +1039,12 @@ export default function PurchaseOrdersDirectory({
           <span className="nova-po-results-count">{t.results}: {filteredOrders.length}</span>
         </div>
         {filtersOpen && <div className="nova-po-advanced-filters" dir={rtl ? "rtl" : "ltr"}>
+          {[
+            ["poNumberText",filterLabels.po],["vendorText",filterLabels.vendor],
+            ["projectText",filterLabels.project],["vendorAccountText",filterLabels.vendorAccount]
+          ].map(([key,label]) => <label className="nova-po-filter-field" key={key}><span>{label}</span>
+            <div className="nova-po-search-box nova-po-main-search"><Search size={14}/><input type="search" value={advancedFilters[key] || ""} placeholder={label} onChange={e=>setAdvancedFilters(v=>({...v,[key]:e.target.value}))}/></div>
+          </label>)}
           {[
             ["vendorAccount",filterLabels.vendorAccount],["vendorName",filterLabels.vendor],["project",filterLabels.project],
             ["invoiceAccount",filterLabels.invoice],["purchaseType",filterLabels.type],["approvalStatus",filterLabels.approval],
