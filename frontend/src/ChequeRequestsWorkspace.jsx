@@ -275,7 +275,17 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
       setNotice(t.success);
       await load();
     } catch (err) {
-      setError(err.message || t.error);
+      if (err.requestCreated) {
+        setInvoiceId("");
+        setInstallmentId("");
+        setAmount("");
+        setReason("");
+        setAttachmentFile(null);
+        setNotice(t.attachmentFailed);
+        await load();
+      } else {
+        setError(err.message || t.error);
+      }
     } finally {
       setBusy(false);
     }
