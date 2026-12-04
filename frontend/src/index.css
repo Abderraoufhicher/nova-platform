@@ -1000,3 +1000,65 @@ a {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* NOVA complete dark theme tokens and component surfaces */
+.app-shell.dark{
+  --bg:#0F172A!important;--surface:#1E293B!important;--surface-2:#172338!important;--surface-3:#24344D!important;
+  --text:#E2E8F0!important;--muted:#A7B4C7!important;--border:#334155!important;--input:#172338!important;
+  --nova-page:#0F172A!important;--nova-text:#E2E8F0!important;--nova-muted:#A7B4C7!important;--nova-line:#334155!important;
+  --text-primary:#E2E8F0!important;--card-bg:#1E293B!important;--input-bg:#172338!important;--border-color:#334155!important;
+  --nova-ink:#0B1220!important;background:#0F172A!important;color:#E2E8F0!important;
+}
+.app-shell.dark .nova-company-header,.app-shell.dark .nova-company-content,.app-shell.dark .dashboard-page{background:#0F172A!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-panel,.app-shell.dark .nova-agent-card,.app-shell.dark .nova-agent-runtime,.app-shell.dark .nova-dash-card,
+.app-shell.dark .nova-company-content [class*="card"],.app-shell.dark .nova-company-content [class*="panel"],
+.app-shell.dark .nova-floating-window,.app-shell.dark .nova-user-dropdown,.app-shell.dark .nova-user-trigger,
+.app-shell.dark .nova-manual-po,.app-shell.dark .nova-po-directory-card,.app-shell.dark .nova-proc-card,
+.app-shell.dark .nv-detail,.app-shell.dark .nova-payment-terms .npt-form,.app-shell.dark .nova-payment-terms .npt-table-wrap{
+  background:#1E293B!important;color:#E2E8F0!important;border-color:#334155!important;
+}
+.app-shell.dark input,.app-shell.dark select,.app-shell.dark textarea,
+.app-shell.dark .nova-company-content input,.app-shell.dark .nova-company-content select,.app-shell.dark .nova-company-content textarea{
+  background:#172338!important;color:#E2E8F0!important;border-color:#334155!important;
+}
+.app-shell.dark table th{background:#24344D!important;color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark table td,.app-shell.dark table tr{color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content table tbody tr:nth-child(even),
+.app-shell.dark .nova-dash-row:nth-child(odd){background:#172338!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content button:not(.primary):not(.nova-po-directory-btn.primary),
+.app-shell.dark .nova-company-content [role="tab"]:not(.active){color:#E2E8F0}
+.app-shell.dark .nova-sidebar-brand span{color:#CBD5E1!important}
+.app-shell.dark .nova-sidebar-item{color:#E2E8F0!important}
+.app-shell.dark .nova-sidebar-item.active{background:#334155!important}
+.app-shell.dark .nova-floating-window-bar{background:#172338!important;border-color:#334155!important}
+.app-shell.dark .nova-proc-preview-dialog,.app-shell.dark .nova-po-preview,.app-shell.dark .nova-modal,
+.app-shell.dark .nova-company-content [role="dialog"]{background:#1E293B!important;color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content .nv-table tbody tr:nth-child(even){background:#172338!important}
+.app-shell.dark .nova-company-content .nova-ai-search{background:#1E293B!important;border-color:#475569!important}
+.app-shell.dark .nova-company-content .nova-ai-search input{background:#172338!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-items-tabs button{color:#E2E8F0}
+.app-shell.dark .nova-company-content .nova-items-tabs button.active{color:#fff!important}
+.app-shell.dark .nova-company-content .nova-po-directory-table-wrap thead th{background:#24344D!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-proc-tag{filter:brightness(.9)}
+.app-shell.dark .nova-company-content .nova-dash-quick{background:#1E293B!important;color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-proc-preview-body,.app-shell.dark .nova-company-content .nv-detail{color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-items tbody tr:nth-child(even){background:#172338!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-items th{background:#24344D!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-items-form{background:#1E293B!important}
+.app-shell.dark .nova-company-content .nova-items-btn{color:#E2E8F0}
+.app-shell.dark .nova-company-content .nova-po-advanced-filters,
+.app-shell.dark .nova-company-content .nova-proc-request-filters,
+.app-shell.dark .nova-company-content .nv-filter-panel{background:#1E293B!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-po-filter-field select,
+.app-shell.dark .nova-company-content .nova-po-date-range input{background:#172338!important;color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-company-refresh{background:#1E293B!important;color:#E2E8F0!important;border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-dash-request-row,.app-shell.dark .nova-company-content .nova-dash-row{border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-proc-preview-table th{background:#24344D!important}
+.app-shell.dark .nova-company-content .nova-proc-preview-table td{border-color:#334155!important}
+.app-shell.dark .nova-company-content .nova-po-directory-tag,.app-shell.dark .nova-company-content .npt-badge{color:#A7F3D0!important}
+.app-shell.dark .nova-company-content .nova-company-alert.error{background:rgba(198,93,106,.15)!important}
+.app-shell.dark .nova-company-content .nova-company-alert.success{background:rgba(37,139,99,.15)!important}
+.app-shell.dark .nova-company-content .nova-company-picker select{background:#172338!important;color:#E2E8F0!important}
+.app-shell.dark .nova-company-content .nova-company-content{background:#0F172A!important}
+.app-shell,.app-shell *{transition:background-color .18s ease,color .18s ease,border-color .18s ease}
