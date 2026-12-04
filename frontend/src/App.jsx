@@ -757,7 +757,105 @@ function App() {
           <span className="brand-symbol">N</span>
           <span className="brand-name">NOVA</span>
         </a>
-        {toast && (
+        <div className="nova-color-tools">
+          <button type="button" className="nova-color-tools-trigger" aria-label={paletteText.title} title={paletteText.title} aria-expanded={paletteOpen} onClick={() => setPaletteOpen((open) => !open)}>
+            {paletteOpen ? <X size={17} /> : <Palette size={17} />}
+          </button>
+          {paletteOpen && (
+            <section className="nova-color-panel" aria-label={paletteText.title}>
+              <div className="nova-color-panel-heading">
+                <strong>{paletteText.title}</strong>
+                <button type="button" onClick={() => setPaletteOpen(false)} aria-label={paletteText.close}><X size={15}/></button>
+              </div>
+              <div className="nova-color-grid">
+                {Object.entries(defaultPalette).map(([key]) => (
+                  <label className="nova-color-option" key={key}>
+                    <span>{paletteText[key]}</span>
+                    <input type="color" value={paletteColors[key]} onChange={(event) => updatePaletteColor(key, event.target.value)} />
+                  </label>
+                ))}
+              </div>
+              <button type="button" className="nova-color-reset" onClick={resetPalette}><RotateCcw size={14}/>{paletteText.reset}</button>
+            </section>
+          )}
+        </div>
+        </div>
+
+        {user ? (
+          <details className="nova-user-menu">
+            <summary className="nova-user-trigger">
+              <span className="nova-user-avatar">
+                {(user.full_name || user.email || "N").charAt(0).toUpperCase()}
+              </span>
+
+              <span className="nova-user-name">
+                {user.full_name || user.email}
+              </span>
+
+              <ChevronDown size={16} />
+            </summary>
+
+            <div className="nova-user-dropdown">
+              <div className="nova-user-details">
+                <strong>{user.full_name || t.account}</strong>
+                <span>{user.email}</span>
+              </div>
+
+              <button
+                className="nova-menu-action"
+                type="button"
+                onClick={changeLanguage}
+              >
+                <Globe size={17} />
+                <span>{t.language}: {languageLabels[language]}</span>
+              </button>
+
+              <button
+                className="nova-menu-action"
+                type="button"
+                onClick={() => setDark((value) => !value)}
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+                <span>{dark ? t.light : t.dark}</span>
+              </button>
+
+              <button
+                className="nova-menu-action nova-menu-logout"
+                type="button"
+                onClick={handleLogout}
+              >
+                <LogOut size={17} />
+                <span>{t.logout}</span>
+              </button>
+            </div>
+          </details>
+        ) : (
+          <div className="top-actions nova-auth-top-actions">
+            <button
+              className="icon-button"
+              type="button"
+              title={t.theme}
+              aria-label={t.theme}
+              onClick={() => setDark((value) => !value)}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            <button
+              className="language-button"
+              type="button"
+              onClick={changeLanguage}
+              title={t.language}
+              aria-label={t.language}
+            >
+              <Globe size={16} />
+              {languageLabels[language]}
+            </button>
+          </div>
+        )}
+      </header>
+
+      {toast && (
         <div className="nova-toast" role="status" aria-live="polite">
           <CheckCircle2 size={18} />
           <span>{toast}</span>
