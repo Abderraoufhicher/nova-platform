@@ -282,7 +282,7 @@ export default function ManualPurchaseOrderForm({
     const term = value.trim().toLocaleLowerCase();
     const match = itemCatalog.find(entry => String(entry.item_no || "").toLocaleLowerCase() === term || String(entry.description || "").toLocaleLowerCase() === term);
     updateItem(index, "item_no", match?.item_no || value); updateItem(index, "item_id", match?.id || "");
-    if (match) { updateItem(index, "item_description", match.description || ""); updateItem(index, "unit", match.unit || "pcs"); } else updateItem(index, "item_description", value);
+    if (match) { updateItem(index, "item_description", match.description || ""); updateItem(index, "unit", match.unit || "pcs"); updateItem(index, "category", match.material_category || match.category || ""); } else updateItem(index, "item_description", value);
   }
 
   function quickAddCatalogItem(index) {
