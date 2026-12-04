@@ -78,7 +78,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
       const storedCategories = JSON.parse(localStorage.getItem(categoriesKey) || "[]");
       setItems(Array.isArray(stored) ? stored : []);
       setUnits([...new Set([...BASE_UNITS, ...(Array.isArray(storedUnits) ? storedUnits : [])])]);
-      setCategories(Array.isArray(storedCategories) ? storedCategories : []);
+      setCategories([...new Set([...(Array.isArray(storedCategories) ? storedCategories : []), ...(Array.isArray(stored) ? stored.map((item) => item.material_category || item.category).filter(Boolean) : [])])]);
       setError("");
     } catch {
       setItems([]);
