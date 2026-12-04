@@ -57,7 +57,7 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
   const field = { display:"flex", flexDirection:"column", gap:6, minWidth:0 };
   const input = { width:"100%", boxSizing:"border-box", padding:10, border:"1px solid var(--border,rgba(130,130,150,.25))", borderRadius:8, background:"var(--surface,transparent)", color:"inherit", fontSize:12 };
   return <section dir={rtl ? "rtl" : "ltr"} style={{padding:18,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:14,background:"var(--surface,transparent)",color:"inherit"}}>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+    <div className="nova-email-head" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
       <div><h2 style={{fontSize:17,margin:"0 0 5px"}}><Mail size={18} style={{verticalAlign:"middle"}}/> {t.title}</h2><p style={{fontSize:12,opacity:.7}}>{t.subtitle} · {items.length}/{limit}</p></div>
       <button type="button" style={button} onClick={load} disabled={loading || saving}><RefreshCw size={14}/>{t.refresh}</button>
     </div>
