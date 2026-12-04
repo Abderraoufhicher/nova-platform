@@ -17,13 +17,18 @@ export async function loadSharedPaymentTerms(companyId) {
       legacy = [];
     }
     if (legacy.length) {
-      await importCompanyPaymentTerms(companyId, legacy.map((term) => ({
-        id: term.id ? String(term.id).slice(0, 36) : undefined,
-        name: String(term.name || term.code || "").trim(),
-        code: String(term.code || "").trim() || null,
-        description: String(term.description || "").trim() || null,
-        is_active: term.is_active !== false,
-      })).filter((term) => term.name));
+      try {
+        await importCompanyPaymentTerms(companyId, legacy.map((term) => ({
+          id: term.id ? String(term.id).slice(0, 36) : undefined,
+          name: String(term.name || term.code || "").trim(),
+          code: String(term.code || "").trim() || null,
+          description: String(term.description || "").trim() || null,
+          is_active: term.is_active !== false,
+        })).filter((term) => term.name));
+      } catch (err) {
+        // Read-only company members may still load the server payment terms.
+        if (!String(err?.message || "").includes("HTTP 403")) throw err;
+      }
     }
     localStorage.setItem(migrationKey, "1");
   }
