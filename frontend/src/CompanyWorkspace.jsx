@@ -13,6 +13,7 @@ import {
   X,
   FileCheck,
   Calculator,
+  Mail,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -22,6 +23,7 @@ import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
 import VendorsDirectory from "./VendorsDirectory";
+import EmailSendersWorkspace from "./EmailSendersWorkspace";
 
 const translations = {
   ar: {
@@ -47,6 +49,7 @@ const translations = {
     purchaseOrders: "أوامر الشراء",
     vendors: "الموردون",
     accounts: "الحسابات",
+    email: "إعدادات البريد الإلكتروني",
     employees: "الموظفون",
     inventory: "المخزون",
     more: "المزيد",
@@ -91,6 +94,7 @@ const translations = {
     purchaseOrders: "Bons de commande",
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
+    email: "Paramètres e-mail",
     employees: "Employés",
     inventory: "Stocks",
     more: "Plus",
@@ -135,6 +139,7 @@ const translations = {
     purchaseOrders: "Purchase Orders",
     vendors: "Vendors",
     accounts: "Accounts",
+    email: "Email Settings",
     employees: "Employees",
     inventory: "Inventory",
     more: "More",
@@ -206,6 +211,12 @@ const sections = [
     id: "accounts",
     icon: Calculator,
     label: "accounts",
+    mobile: false,
+  },
+  {
+    id: "email",
+    icon: Mail,
+    label: "email",
     mobile: false,
   },
 ];
@@ -1095,6 +1106,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
                 {activeSection === "accounts" && (
                   <AccountsWorkspace company={selectedCompany} language={language} />
+                )}
+
+                {activeSection === "email" && (
+                  <EmailSendersWorkspace company={selectedCompany} language={language} />
                 )}
 
                 {activeSection === "employees" && (
