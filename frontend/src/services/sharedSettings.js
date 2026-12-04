@@ -9,6 +9,7 @@ export async function loadSharedPaymentTerms(companyId) {
   if (!companyId) throw new Error("A company must be selected before loading payment terms.");
   const migrationKey = "nova_payment_terms_cloud_migrated_v1_" + String(companyId);
   if (localStorage.getItem(migrationKey) !== "1") {
+    let migrationCompleted = true;
     let legacy = [];
     try {
       const value = JSON.parse(localStorage.getItem(paymentTermsStorageKey(companyId)) || "[]");
@@ -28,9 +29,10 @@ export async function loadSharedPaymentTerms(companyId) {
       } catch (err) {
         // Read-only company members may still load the server payment terms.
         if (!String(err?.message || "").includes("HTTP 403")) throw err;
+        migrationCompleted = false;
       }
     }
-    localStorage.setItem(migrationKey, "1");
+    if (migrationCompleted) localStorage.setItem(migrationKey, "1");
   }
   const rows = await getCompanyPaymentTerms(companyId);
   return Array.isArray(rows) ? rows.filter((term) => term.is_active !== false) : [];
