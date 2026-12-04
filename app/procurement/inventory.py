@@ -753,3 +753,51 @@ def receive_purchase_order(
 # Register stock issue and warehouse transfer endpoints.
 from app.procurement import inventory_operations
 from app.procurement import inventory_adjustments
+
+
+@router.get("/companies/{company_id}/inventory/receipts")
+def list_inventory_receipts(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    records = []
+    for receipt_model, line_model, order_model, order_type in (
+        (InventoryReceipt, InventoryReceiptLine, PurchaseOrder, "rfq"),
+        (ManualInventoryReceipt, ManualInventoryReceiptLine, ManualPurchaseOrder, "manual"),
+    ):
+        receipts = db.scalars(
+            select(receipt_model)
+            .where(receipt_model.company_id == company_id)
+            .order_by(receipt_model.received_at.desc())
+        ).all()
+        for receipt in receipts:
+            order = db.get(order_model, receipt.purchase_order_id)
+            warehouse = db.get(InventoryWarehouse, receipt.warehouse_id)
+            lines = db.scalars(
+                select(line_model).where(line_model.receipt_id == receipt.id)
+            ).all()
+            records.append({
+                "id": receipt.id,
+                "receipt_number": receipt.receipt_number,
+                "purchase_order_id": receipt.purchase_order_id,
+                "purchase_order_number": getattr(order, "po_number", None),
+                "purchase_order_type": order_type,
+                "supplier_name": getattr(order, "supplier_name_snapshot", None) or "—",
+                "warehouse_name": warehouse.name if warehouse else "—",
+                "supplier_delivery_note": receipt.supplier_delivery_note,
+                "notes": receipt.notes,
+                "status": receipt.status,
+                "received_by": receipt.received_by,
+                "received_at": receipt.received_at,
+                "lines": [{
+                    "item_id": line.item_id,
+                    "item_name": (db.get(InventoryItem, line.item_id).name if db.get(InventoryItem, line.item_id) else "—"),
+                    "sku": (db.get(InventoryItem, line.item_id).sku if db.get(InventoryItem, line.item_id) else "—"),
+                    "quantity": line.quantity,
+                    "unit": line.unit,
+                    "notes": line.notes,
+                } for line in lines],
+            })
+    return sorted(records, key=lambda item: item["received_at"], reverse=True)
