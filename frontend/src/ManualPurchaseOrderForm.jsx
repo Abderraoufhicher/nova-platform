@@ -249,7 +249,8 @@ export default function ManualPurchaseOrderForm({
     loadCatalog();
     const onStorage = (event) => { if (!event.key || event.key === key) loadCatalog(); };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("nova:items-updated", loadCatalog);
+    return () => { window.removeEventListener("storage", onStorage); window.removeEventListener("nova:items-updated", loadCatalog); };
   }, [company?.id]);
 
   useEffect(() => {
@@ -290,7 +291,7 @@ export default function ManualPurchaseOrderForm({
     const unit = window.prompt(rtl ? "أدخل الوحدة (مثال: pcs)" : "Enter the unit (e.g. pcs)", "pcs") || "pcs";
     const record = { id: globalThis.crypto?.randomUUID?.() || ("item-" + Date.now()), item_no: number, description: description.trim(), unit: unit.trim(), created_at: new Date().toISOString() };
     const next = [...itemCatalog, record];
-    try { localStorage.setItem("nova_items_v1_" + (company?.id || "default"), JSON.stringify(next)); setItemCatalog(next); updateItem(index, "item_id", record.id); updateItem(index, "item_description", record.description); updateItem(index, "unit", record.unit); } catch { setError(rtl ? "تعذر حفظ البند." : "Could not save the item."); }
+    try { localStorage.setItem("nova_items_v1_" + (company?.id || "default"), JSON.stringify(next)); setItemCatalog(next); window.dispatchEvent(new CustomEvent("nova:items-updated", {detail:{companyId:company?.id}})); updateItem(index, "item_id", record.id); updateItem(index, "item_description", record.description); updateItem(index, "unit", record.unit); } catch { setError(rtl ? "تعذر حفظ البند." : "Could not save the item."); }
   }
 
   const supplierGroups = [...new Set(suppliers.map(s => s.vendor_group || s.supplier_group || s.group_name || s.group || s.category).filter(Boolean))];
