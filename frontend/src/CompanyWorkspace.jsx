@@ -1318,7 +1318,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             <div className="nova-company-layout">
               {sidebarOpen && <button className="nova-sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
               <aside className={sidebarOpen ? "nova-company-sidebar is-open" : "nova-company-sidebar"}>
-                <div className="nova-sidebar-brand"><strong>NOVA</strong></div>
+                
                 <div className="nova-sidebar-caption">
                   {t.modules}
                 </div>
