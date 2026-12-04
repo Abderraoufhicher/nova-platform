@@ -18,6 +18,9 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronDown,
+  Palette,
+  RotateCcw,
+  X,
 } from "lucide-react";
 
 import CompanyWorkspace from "./CompanyWorkspace";
@@ -228,6 +231,50 @@ function App() {
   const [dark, setDark] = useState(
     () => localStorage.getItem("nova_theme") !== "light"
   );
+
+  const defaultPalette = {
+    primary: "#3B82F6", primaryDark: "#2563EB", primarySoft: "#EAF2FF",
+    background: "#F8F9FA", surface: "#FFFFFF", surfaceAlt: "#F4F7FB",
+    surfaceRaised: "#EAF0F8", text: "#1F2937", muted: "#6B7280",
+    border: "#DEE2E6", success: "#258B63", danger: "#C65D6A",
+    sidebarActive: "#2B3A4D",
+  };
+  const [paletteColors, setPaletteColors] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nova_custom_palette") || "null");
+      return saved && typeof saved === "object" ? { ...defaultPalette, ...saved } : defaultPalette;
+    } catch { return defaultPalette; }
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteLabels = {
+    ar: { title: "ألوان الواجهة", primary: "اللون الأساسي", primaryDark: "الأساسي الداكن", primarySoft: "الأساسي الفاتح", background: "خلفية الصفحة", surface: "البطاقات", surfaceAlt: "خلفية الحقول", surfaceRaised: "السطح الثانوي", text: "النصوص", muted: "النص الثانوي", border: "الحدود", success: "النجاح", danger: "الخطر", sidebarActive: "القائمة النشطة", reset: "استعادة الافتراضي", close: "إغلاق لوحة الألوان" },
+    en: { title: "Interface colors", primary: "Primary", primaryDark: "Primary dark", primarySoft: "Primary soft", background: "Page background", surface: "Cards", surfaceAlt: "Input background", surfaceRaised: "Secondary surface", text: "Text", muted: "Muted text", border: "Borders", success: "Success", danger: "Danger", sidebarActive: "Active navigation", reset: "Reset defaults", close: "Close color panel" },
+    fr: { title: "Couleurs de l’interface", primary: "Principale", primaryDark: "Principale foncée", primarySoft: "Principale douce", background: "Fond de page", surface: "Cartes", surfaceAlt: "Fond des champs", surfaceRaised: "Surface secondaire", text: "Texte", muted: "Texte secondaire", border: "Bordures", success: "Succès", danger: "Danger", sidebarActive: "Navigation active", reset: "Réinitialiser", close: "Fermer la palette" },
+  };
+  const paletteText = paletteLabels[language] || paletteLabels.en;
+  const paletteStyle = {
+    "--accent": paletteColors.primary, "--accent-strong": paletteColors.primaryDark,
+    "--accent-soft": paletteColors.primarySoft, "--nova-blue": paletteColors.primary,
+    "--nova-green": paletteColors.primary, "--nova-active": paletteColors.sidebarActive,
+    "--bg": paletteColors.background, "--nova-page": paletteColors.background,
+    "--surface": paletteColors.surface, "--surface-2": paletteColors.surfaceAlt,
+    "--surface-3": paletteColors.surfaceRaised, "--text": paletteColors.text,
+    "--nova-text": paletteColors.text, "--muted": paletteColors.muted,
+    "--nova-muted": paletteColors.muted, "--border": paletteColors.border,
+    "--nova-line": paletteColors.border, "--success": paletteColors.success,
+    "--danger": paletteColors.danger,
+  };
+  function updatePaletteColor(key, value) {
+    setPaletteColors((current) => {
+      const next = { ...current, [key]: value };
+      localStorage.setItem("nova_custom_palette", JSON.stringify(next));
+      return next;
+    });
+  }
+  function resetPalette() {
+    setPaletteColors(defaultPalette);
+    localStorage.removeItem("nova_custom_palette");
+  }
 
   const [mode, setMode] = useState("login");
   const [user, setUser] = useState(null);
@@ -489,7 +536,7 @@ function App() {
 
   if (initializing) {
     return (
-      <div className={`app-shell ${dark ? "dark" : "light"}`}>
+      <div className={`app-shell ${dark ? "dark" : "light"}`} style={paletteStyle}>
         <div className="loading-screen">
           <div className="nova-mark">N</div>
           <span>NOVA</span>
@@ -782,6 +829,29 @@ function App() {
           </div>
         )}
       </header>
+
+      <div className="nova-color-tools">
+        <button type="button" className="nova-color-tools-trigger" aria-label={paletteText.title} title={paletteText.title} aria-expanded={paletteOpen} onClick={() => setPaletteOpen((open) => !open)}>
+          {paletteOpen ? <X size={17} /> : <Palette size={17} />}
+        </button>
+        {paletteOpen && (
+          <section className="nova-color-panel" aria-label={paletteText.title}>
+            <div className="nova-color-panel-heading">
+              <strong>{paletteText.title}</strong>
+              <button type="button" onClick={() => setPaletteOpen(false)} aria-label={paletteText.close}><X size={15}/></button>
+            </div>
+            <div className="nova-color-grid">
+              {Object.entries(defaultPalette).map(([key]) => (
+                <label className="nova-color-option" key={key}>
+                  <span>{paletteText[key]}</span>
+                  <input type="color" value={paletteColors[key]} onChange={(event) => updatePaletteColor(key, event.target.value)} />
+                </label>
+              ))}
+            </div>
+            <button type="button" className="nova-color-reset" onClick={resetPalette}><RotateCcw size={14}/>{paletteText.reset}</button>
+          </section>
+        )}
+      </div>
 
       {toast && (
         <div className="nova-toast" role="status" aria-live="polite">
