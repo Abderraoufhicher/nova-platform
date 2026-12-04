@@ -325,6 +325,7 @@ export async function createSupplierCategory(companyId, data) { return postJson(
 export async function getSupplierCategoryAssignments(companyId, supplierId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/categories`); }
 export async function assignSupplierCategories(companyId, supplierId, categoryIds) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/suppliers/${encodeURIComponent(supplierId)}/categories`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category_ids: categoryIds }) }); }
 export async function getSuppliersInCategory(companyId, categoryId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/supplier-categories/${encodeURIComponent(categoryId)}/suppliers`); }
+export async function submitPurchaseRequest(companyId, requestId) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests/${encodeURIComponent(requestId)}/submit`, {}); }
 export async function approvePurchaseRequest(companyId, requestId) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests/${encodeURIComponent(requestId)}/approve`, {}); }
 export async function rejectPurchaseRequest(companyId, requestId, reason) { return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/purchase-requests/${encodeURIComponent(requestId)}/reject`, { reason }); }
 
