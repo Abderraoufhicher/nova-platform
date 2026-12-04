@@ -133,3 +133,7 @@ export function getPurchaseOrderReceivedQuantities(
     )}/received-quantities?purchase_order_type=${encodeURIComponent(purchaseOrderType)}`
   );
 }
+
+export function getInventoryReceipts(companyId) {
+  return inventoryRequest(`${base(companyId)}/receipts`);
+}
