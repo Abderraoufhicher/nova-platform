@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DocumentActionBar from "./DocumentActionBar";
+import AISmartSearch, { matchesSmartFilters } from "./AISmartSearch";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
   Search, ArrowUpDown, Eye, FileClock, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
@@ -523,6 +524,7 @@ export default function PurchaseOrdersDirectory({
 
   const [filter, setFilter] = useState("all");
   const [searchText, setSearchText] = useState("");
+  const [smartFilters, setSmartFilters] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState(() => {
     try { return JSON.parse(localStorage.getItem("nova-po-advanced-filters") || "{}"); }
@@ -661,6 +663,7 @@ export default function PurchaseOrdersDirectory({
   const baseFilteredOrders = useMemo(() => {
     const query = normalizeSearch(searchText);
     return allOrders.filter((order) => {
+      if (!matchesSmartFilters(order, smartFilters)) return false;
       const values = [
         order.po_number,
         filterValue(order, "vendorAccount"),
@@ -716,7 +719,7 @@ export default function PurchaseOrdersDirectory({
       }
       return true;
     });
-  }, [allOrders, searchText, advancedFilters, supplierById]);
+  }, [allOrders, searchText, advancedFilters, supplierById, smartFilters]);
 
   const filteredOrders = useMemo(() => {
     return baseFilteredOrders
@@ -997,6 +1000,7 @@ export default function PurchaseOrdersDirectory({
           <button type="button" className="nova-po-directory-btn" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(v => !v)}>{filterLabels.filters} <ChevronDown size={13}/></button>
           <span className="nova-po-results-count">{t.results}: {filteredOrders.length}</span>
         </div>
+        <AISmartSearch rows={allOrders} kind="orders" language={language} onFiltersChange={setSmartFilters}/>
         {filtersOpen && <div className="nova-po-advanced-filters" dir={rtl ? "rtl" : "ltr"}>
           {[
             ["poNumberText",filterLabels.po],["vendorText",filterLabels.vendor],
