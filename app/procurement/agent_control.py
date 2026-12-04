@@ -97,7 +97,7 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
         agents.append({
             "agent_key": key,
             "name": label,
-            "status": str(payload.get("status") or "not_reported") if latest else "not_reported",
+            "status": str(payload.get("status") or payload.get("activation") or payload.get("phase") or "reported") if latest else "not_reported",
             "status_detail": str(payload.get("detail") or payload.get("message") or "") if latest else "",
             "last_seen_at": latest["created_at"] if latest else None,
             "instructions": instructions.get(key, ""),
