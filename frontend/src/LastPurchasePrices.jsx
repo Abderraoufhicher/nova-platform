@@ -66,7 +66,7 @@ const labels = {
   },
 };
 
-const normalize = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase();
+const normalize = (value) => String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
 function formatDate(value, language) {
   if (!value) return "—";
@@ -105,8 +105,8 @@ export default function LastPurchasePrices({ company, items = [], language = "ar
     setError("");
     try {
       const results = await Promise.allSettled([
-        getPurchaseOrders(company.id),
-        getManualPurchaseOrders(company.id),
+        getPurchaseOrders(company.id, 200, 0),
+        getManualPurchaseOrders(company.id, 200, 0),
       ]);
       const failed = results.every((result) => result.status === "rejected");
       if (failed) throw results[0].reason || results[1].reason || new Error(t.error);
