@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import DocumentActionBar from "./DocumentActionBar";
+import { openDocumentWindow } from "./documentPrint";
 import {
   AlertCircle,
   CheckCircle2,
@@ -199,6 +201,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [previewRecord, setPreviewRecord] = useState(null);
+  const [selectedRequestId, setSelectedRequestId] = useState("");
 
   const [request, setRequest] = useState({
     department: "",
@@ -266,6 +269,21 @@ export default function ProcurementWorkspace({ company, language = "ar", request
       return matchesStatus && (!term || searchable.includes(term));
     });
   }, [requests, searchTerm, statusFilter]);
+
+  const selectedRequest = filteredRequests.find((item) => String(item.id) === String(selectedRequestId));
+
+  function printSelectedRequest(autoPrint) {
+    if (!selectedRequest) return;
+    const item = selectedRequest;
+    openDocumentWindow({
+      title: (item.request_number || t.requestNumber) + " — " + t.requestDetails,
+      language,
+      autoPrint,
+      fields: [[t.requestNumber, item.request_number || item.id], [t.status, t[item.status] || item.status], [t.department, item.department || t.noDepartment], [t.priority, t[item.priority] || item.priority], [t.created, formatDate(item.created_at, language)], [t.requiredBy, formatDate(item.required_date, language)], [t.description, item.description || "—"]],
+      columns: [t.item, t.specification, t.quantity, t.unit, t.unitPrice],
+      rows: (item.items || []).map((line) => [line.item_description, line.specification, line.quantity, line.unit, line.estimated_unit_price ?? "—"]),
+    });
+  }
 
   function setSupplierField(field, value) {
     setSupplier((current) => ({ ...current, [field]: value }));
@@ -457,6 +475,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
       <style>{styles}</style>
 
       <section className="nova-proc" dir={rtl ? "rtl" : "ltr"}>
+        <DocumentActionBar language={language} selectedLabel={selectedRequest ? (selectedRequest.request_number || t.requestNumber + " #" + selectedRequest.id) : ""} onView={selectedRequest ? () => setPreviewRecord({ type: "request", data: selectedRequest }) : undefined} onDownload={selectedRequest ? () => printSelectedRequest(false) : undefined} onPrint={selectedRequest ? () => printSelectedRequest(true) : undefined} />
         {!requestsOnly && <div className="nova-proc-head">
           <div>
             <h2>{t.title}</h2>
@@ -594,6 +613,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
                   <article className="nova-proc-card" key={item.id}>
                     <div className="nova-proc-card-top">
                       <div>
+                        <input type="checkbox" aria-label={item.request_number || t.requestNumber} checked={String(selectedRequestId) === String(item.id)} onChange={(event) => setSelectedRequestId(event.target.checked ? item.id : "")} style={{ marginInlineEnd: 8 }} />
                         <strong className="nova-proc-card-title">{item.name}</strong>
                         <span className="nova-proc-reference">{item.supplier_code || "—"} · {item.country || "—"}</span>
                       </div>
