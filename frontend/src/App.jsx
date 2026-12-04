@@ -268,6 +268,16 @@ function App() {
   }, [toast]);
 
   useEffect(() => {
+    const onSessionExpired = () => {
+      setUser(null);
+      setMode("login");
+      setToast("");
+    };
+    window.addEventListener("nova:session-expired", onSessionExpired);
+    return () => window.removeEventListener("nova:session-expired", onSessionExpired);
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
     const path = window.location.pathname;
