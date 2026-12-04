@@ -164,7 +164,7 @@ def update_agent_instructions(company_id: str, agent_key: str, payload: AgentIns
     }
 
 
-TASKS = {"quotes", "negotiation", "po", "followup", "inventory", "forecast"}
+TASKS = {"rfq_team_start", "quotes", "negotiation", "po", "followup", "inventory", "forecast"}
 
 
 class AgentTaskRequest(BaseModel):
@@ -188,7 +188,7 @@ def submit_agent_task(company_id: str, task: str, request: AgentTaskRequest, db:
     if len(encoded) > 24000:
         raise HTTPException(status_code=413, detail="Agent task payload exceeds 24 KB")
     req = urllib.request.Request(
-        bridge_url + "/api/tasks/" + task,
+        bridge_url + ("/api/rfq-team/start" if task == "rfq_team_start" else "/api/tasks/" + task),
         data=encoded,
         headers={"Authorization": "Bearer " + bridge_token, "Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
