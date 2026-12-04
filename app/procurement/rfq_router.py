@@ -486,7 +486,15 @@ def get_rfq_agent_status(company_id: str, rfq_id: str, db: Session = Depends(get
 def get_rfq_communications(company_id: str, rfq_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_company_access(db, company_id, user); rfq = get_rfq_or_404(db, company_id, rfq_id)
     logs = list(db.scalars(select(RFQCommunicationLog).where(RFQCommunicationLog.rfq_id == rfq.id).order_by(RFQCommunicationLog.created_at.desc())).all())
-    return [{"id": x.id, "rfq_supplier_id": x.rfq_supplier_id, "channel": x.channel, "recipient": x.recipient, "status": x.status, "provider_message_id": x.provider_message_id, "error_summary": x.error_summary, "created_at": x.created_at, "sent_at": x.sent_at} for x in logs]
+    audits = list(db.scalars(select(EmailSenderAudit).where(EmailSenderAudit.rfq_id == rfq.id).order_by(EmailSenderAudit.created_at.desc())).all())
+    sender_by_recipient = {}
+    for audit in audits:
+        sender_by_recipient.setdefault(audit.recipient_email, {
+            "sender_email": audit.sender_email,
+            "sender_profile_id": audit.sender_profile_id,
+            "sender_delivery_status": audit.status,
+        })
+    return [{"id": x.id, "rfq_supplier_id": x.rfq_supplier_id, "channel": x.channel, "recipient": x.recipient, "sender_email": sender_by_recipient.get(x.recipient, {}).get("sender_email"), "sender_profile_id": sender_by_recipient.get(x.recipient, {}).get("sender_profile_id"), "status": x.status, "provider_message_id": x.provider_message_id, "error_summary": x.error_summary, "created_at": x.created_at, "sent_at": x.sent_at} for x in logs]
 
 @router.get("/companies/{company_id}/integration-readiness")
 def get_integration_readiness(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
