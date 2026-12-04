@@ -646,3 +646,29 @@ export async function updateMaterialCatalogSettings(companyId, payload) {
     body: JSON.stringify(payload),
   });
 }
+
+
+// COMPANY-SCOPED PAYMENT TERMS
+export async function getCompanyPaymentTerms(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms`);
+}
+
+export async function importCompanyPaymentTerms(companyId, terms) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/import`, { terms });
+}
+
+export async function createCompanyPaymentTerm(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms`, payload);
+}
+
+export async function updateCompanyPaymentTerm(companyId, termId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/${encodeURIComponent(termId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCompanyPaymentTerm(companyId, termId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/payment-terms/${encodeURIComponent(termId)}`, { method: "DELETE" });
+}
