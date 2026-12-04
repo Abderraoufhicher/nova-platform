@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import User
-from app.procurement.models import Company, CompanyMembership, EmailSenderProfile
+from app.procurement.models import Company, CompanyMembership, EmailSenderProfile, EmailSenderAudit, ProcurementRFQ
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Email Settings"])
@@ -202,3 +202,20 @@ def delete_email_sender(company_id: str, sender_id: str, db: Session = Depends(g
     db.delete(profile)
     db.commit()
     return {"deleted": True}
+
+
+@router.get("/companies/{company_id}/email-sender-audit")
+def list_email_sender_audit(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _membership(db, company_id, user)
+    rows = db.execute(
+        select(EmailSenderAudit, ProcurementRFQ.rfq_number)
+        .join(ProcurementRFQ, ProcurementRFQ.id == EmailSenderAudit.rfq_id)
+        .where(EmailSenderAudit.company_id == company_id)
+        .order_by(EmailSenderAudit.created_at.desc())
+        .limit(100)
+    ).all()
+    return [{
+        "id": audit.id, "rfq_number": rfq_number,
+        "sender_email": audit.sender_email, "recipient_email": audit.recipient_email,
+        "status": audit.status, "created_at": audit.created_at, "sent_at": audit.sent_at,
+    } for audit, rfq_number in rows]
