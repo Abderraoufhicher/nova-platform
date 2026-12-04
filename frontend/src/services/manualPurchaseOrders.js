@@ -1,5 +1,5 @@
 
-import { getToken } from "./api";
+import { getToken, clearToken } from "./api";
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
@@ -50,6 +50,16 @@ async function request(path, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearToken();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("nova:session-expired"));
+      throw new Error("انتهت جلسة NOVA أو لم تعد صالحة. يرجى تسجيل الدخول مجدداً (HTTP 401)");
+    }
+
+    if (response.status === 503) {
+      throw new Error("الخدمة تستيقظ، حاول بعد دقيقة (HTTP 503)");
+    }
+
     const detail =
       data && typeof data === "object"
         ? data.detail || data.message
