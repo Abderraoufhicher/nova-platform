@@ -33,7 +33,8 @@ from app.procurement.schemas import (
     ProcurementRFQSupplierOut,
 )
 from app.security import get_current_user
-from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_outlook_rfq, send_whatsapp_rfq, start_agent_team
+from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_whatsapp_rfq, start_agent_team
+from app.procurement.email_fallback import send_rfq_email
 
 router = APIRouter(prefix="/procurement", tags=["Procurement RFQs"])
 
@@ -444,7 +445,7 @@ def issue_rfq(company_id: str, rfq_id: str, db: Session = Depends(get_db), user:
         try:
             if channel == "email":
                 body = "Dear {},\n\nPlease submit your quotation for {}: {}.\nClosing date: {}.\nDelivery location: {}.\nPayment terms: {}.\n\nPlease reply with your technical and commercial offer.".format(supplier.name, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "As stated in the RFQ", rfq.delivery_location or "To be confirmed", rfq.payment_terms or "Please state your terms")
-                provider_id = send_outlook_rfq(recipient, "Request for Quotation {} - {}".format(rfq.rfq_number, rfq.title), body)
+                provider_id = send_rfq_email(recipient, "Request for Quotation {} - {}".format(rfq.rfq_number, rfq.title), body)
             else:
                 provider_id = send_whatsapp_rfq(recipient, rfq.rfq_number, rfq.title, rfq.closing_at.isoformat() if rfq.closing_at else "")
             log.status = "sent"; log.provider_message_id = provider_id; log.sent_at = utc_now(); invitation.invitation_status = "sent"; invitation.invited_at = utc_now(); db.commit()
@@ -472,7 +473,7 @@ def get_rfq_communications(company_id: str, rfq_id: str, db: Session = Depends(g
 @router.get("/companies/{company_id}/integration-readiness")
 def get_integration_readiness(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_company_access(db, company_id, user); ready = integration_readiness()
-    return {"outlook": {"configured": ready["outlook"], "provider": "Microsoft Graph"}, "whatsapp": {"configured": ready["whatsapp"], "provider": "WhatsApp Business Cloud API", "template_required": True}, "agents": {"configured": ready["agents"], "provider": "Private NOVA agent gateway"}}
+    return {"outlook": {"configured": ready["outlook"], "provider": "Microsoft Graph"}, "brevo": {"configured": ready["brevo"], "provider": "Brevo Transactional Email"}, "whatsapp": {"configured": ready["whatsapp"], "provider": "WhatsApp Business Cloud API", "template_required": True}, "agents": {"configured": ready["agents"], "provider": "Private NOVA agent gateway"}}
 
 @router.post(
     "/companies/{company_id}/rfqs/{rfq_id}/close",
