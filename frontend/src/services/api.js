@@ -576,7 +576,13 @@ export async function createChequeRequest(companyId, data) {
   if (data.file) {
     const form = new FormData();
     form.append("file", data.file);
-    await request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(created.id)}/attachment`, { method: "POST", body: form });
+    try {
+      await request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/${encodeURIComponent(created.id)}/attachment`, { method: "POST", body: form });
+    } catch (error) {
+      error.requestCreated = true;
+      error.createdRequest = created;
+      throw error;
+    }
   }
   return created;
 }
