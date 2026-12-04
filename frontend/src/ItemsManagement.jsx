@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import LastPurchasePrices from "./LastPurchasePrices";
+import { createMaterialCatalogItem, updateMaterialCatalogItem, deleteMaterialCatalogItem, updateMaterialCatalogSettings, getMaterialCatalog } from "./services/api";
+import { loadSharedMaterialCatalog } from "./services/materialCatalog";
 import { Boxes, Plus, Search, Pencil, Trash2, X, ArrowUpDown, LoaderCircle } from "lucide-react";
 
 const BASE_UNITS = [
@@ -18,7 +20,7 @@ const copy = {
     loading: "جارٍ تحميل البنود...", required: "يرجى إدخال رقم البند والوصف والوحدة.",
     confirmDelete: "هل تريد حذف هذا البند؟", custom: "إضافة وحدة جديدة...",
     customPlaceholder: "اكتب الوحدة الجديدة", duplicate: "رقم البند مستخدم بالفعل.",
-    active: "نشط", count: "عدد البنود", lastPrice: "آخر سعر للمنتج", catalog: "المنتجات", storageError: "تعذر حفظ البنود في التخزين المحلي لهذا المتصفح.",
+    active: "نشط", count: "عدد البنود", lastPrice: "آخر سعر للمنتج", catalog: "المنتجات", storageError: "تعذر الاتصال بالخادم أو حفظ دليل المواد المشترك.",
   },
   en: {
     title: "Items / Materials", subtitle: "Manage your item and material catalog", materialCategory: "Material Category", addCategory: "Add category", categoryPlaceholder: "Select or add a category",
@@ -29,7 +31,7 @@ const copy = {
     loading: "Loading items...", required: "Enter item number, description and unit.",
     confirmDelete: "Delete this item?", custom: "Add a new unit...",
     customPlaceholder: "Enter new unit", duplicate: "This item number already exists.",
-    active: "Active", count: "Items", lastPrice: "Last Purchase Price", catalog: "Products", storageError: "Could not save items to this browser's local storage.",
+    active: "Active", count: "Items", lastPrice: "Last Purchase Price", catalog: "Products", storageError: "Could not connect to the server or save the shared material catalog.",
   },
   fr: {
     title: "Articles / Matériaux", subtitle: "Gérer le catalogue des articles et matériaux", materialCategory: "Catégorie de matériau", addCategory: "Ajouter une catégorie", categoryPlaceholder: "Choisir ou ajouter une catégorie",
@@ -40,7 +42,7 @@ const copy = {
     loading: "Chargement des articles...", required: "Saisissez le numéro, la description et l'unité.",
     confirmDelete: "Supprimer cet article ?", custom: "Ajouter une unité...",
     customPlaceholder: "Saisir la nouvelle unité", duplicate: "Ce numéro d'article existe déjà.",
-    active: "Actif", count: "Articles", lastPrice: "Dernier prix d'achat", catalog: "Produits", storageError: "Impossible d'enregistrer dans le stockage local du navigateur.",
+    active: "Actif", count: "Articles", lastPrice: "Dernier prix d'achat", catalog: "Produits", storageError: "Impossible de joindre le serveur ou d'enregistrer le catalogue partagé.",
   },
 };
 
@@ -71,23 +73,33 @@ export default function ItemsManagement({ company, language = "ar" }) {
   const [activeTab, setActiveTab] = useState("catalog");
 
   useEffect(() => {
-    setLoading(true);
-    try {
-      const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      const storedUnits = JSON.parse(localStorage.getItem(unitsKey) || "[]");
-      const storedCategories = JSON.parse(localStorage.getItem(categoriesKey) || "[]");
-      setItems(Array.isArray(stored) ? stored : []);
-      setUnits([...new Set([...BASE_UNITS, ...(Array.isArray(storedUnits) ? storedUnits : [])])]);
-      setCategories([...new Set([...(Array.isArray(storedCategories) ? storedCategories : []), ...(Array.isArray(stored) ? stored.map((item) => item.material_category || item.category).filter(Boolean) : [])])]);
-      setError("");
-    } catch {
-      setItems([]);
-      setUnits(BASE_UNITS);
-      setError(t.storageError);
-    } finally {
-      setLoading(false);
-    }
-  }, [storageKey, unitsKey, categoriesKey, t.storageError]);
+    let active = true;
+    const load = async () => {
+      if (!company?.id) { setItems([]); setLoading(false); return; }
+      setLoading(true);
+      try {
+        const catalog = await loadSharedMaterialCatalog(company.id);
+        if (!active) return;
+        setItems(catalog.items.filter((item) => item.is_active !== false));
+        setUnits(catalog.units);
+        setCategories(catalog.categories);
+        setError("");
+      } catch (err) {
+        if (active) setError(err?.message || t.storageError);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    const refresh = () => load();
+    window.addEventListener("nova:items-updated", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("nova:items-updated", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [company?.id, t.storageError]);
 
   const filteredItems = useMemo(() => {
     const term = normalize(search);
@@ -99,19 +111,37 @@ export default function ItemsManagement({ company, language = "ar" }) {
       });
   }, [items, search, sortBy, sortDirection]);
 
-  function persist(nextItems, nextUnits = units, nextCategories = categories) {
+  async function persist(nextItems, nextUnits = units, nextCategories = categories) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(nextItems));
-      localStorage.setItem(unitsKey, JSON.stringify(nextUnits.filter((value) => !BASE_UNITS.includes(value))));
-      localStorage.setItem(categoriesKey, JSON.stringify(nextCategories));
-      setItems(nextItems);
-      setUnits(nextUnits);
-      setCategories(nextCategories);
-      window.dispatchEvent(new CustomEvent("nova:items-updated", { detail: { companyId: company?.id } }));
+      const previousById = new Map(items.map((item) => [String(item.id), item]));
+      const nextIds = new Set(nextItems.map((item) => String(item.id)));
+      for (const item of nextItems) {
+        const previous = previousById.get(String(item.id));
+        const payload = {
+          item_no: item.item_no,
+          description: item.description,
+          unit: item.unit,
+          material_category: item.material_category || item.category || null,
+          is_active: item.is_active !== false,
+        };
+        if (!previous) await createMaterialCatalogItem(company.id, payload);
+        else if (["item_no", "description", "unit", "material_category", "category", "is_active"].some((key) => (previous[key] || "") !== (item[key] || ""))) {
+          await updateMaterialCatalogItem(company.id, item.id, payload);
+        }
+      }
+      for (const previous of items) {
+        if (!nextIds.has(String(previous.id))) await deleteMaterialCatalogItem(company.id, previous.id);
+      }
+      await updateMaterialCatalogSettings(company.id, { categories: nextCategories, units: nextUnits });
+      const catalog = await getMaterialCatalog(company.id);
+      setItems((catalog.items || []).filter((item) => item.is_active !== false));
+      setUnits([...new Set([...BASE_UNITS, ...(catalog.units || [])])]);
+      setCategories(catalog.categories || []);
+      window.dispatchEvent(new CustomEvent("nova:items-updated", { detail: { companyId: company.id } }));
       setError("");
       return true;
-    } catch {
-      setError(t.storageError);
+    } catch (err) {
+      setError(err?.message || t.storageError);
       return false;
     }
   }
@@ -139,7 +169,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
     setError("");
   }
 
-  function saveItem(event) {
+  async function saveItem(event) {
     event.preventDefault();
     const number = itemNo.trim();
     const details = description.trim();
@@ -160,12 +190,12 @@ export default function ItemsManagement({ company, language = "ar" }) {
       ? items.map((item) => item.id === editingId ? record : item)
       : [{ ...record, created_at: now }, ...items];
     const nextCategories = [...new Set([...categories, selectedCategory].filter(Boolean))];
-    if (persist(nextItems, nextUnits, nextCategories)) resetForm();
+    if (await persist(nextItems, nextUnits, nextCategories)) resetForm();
   }
 
-  function deleteItem(id) {
+  async function deleteItem(id) {
     if (!window.confirm(t.confirmDelete)) return;
-    persist(items.filter((item) => item.id !== id));
+    await persist(items.filter((item) => item.id !== id));
   }
 
   function toggleSort(column) {
