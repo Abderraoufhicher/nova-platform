@@ -80,3 +80,16 @@ class ChequeRequest(Base):
     cheque_number: Mapped[str | None] = mapped_column(String(100))
     execution_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class ChequeRequestAttachment(Base):
+    """A single company-scoped PDF/image attachment for a cheque request."""
+    __tablename__ = "accounts_cheque_request_attachments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    cheque_request_id: Mapped[str] = mapped_column(ForeignKey("accounts_cheque_requests.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(nullable=False)
+    file_data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
