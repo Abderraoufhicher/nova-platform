@@ -83,6 +83,39 @@ class CompanyMembership(Base):
     )
 
 
+class EmailSenderProfile(Base):
+    """Company-scoped verified sender identities; provider credentials stay server-side."""
+    __tablename__ = "email_sender_profiles"
+    __table_args__ = (UniqueConstraint("company_id", "email", name="uq_email_sender_company_email"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    sender_name: Mapped[str] = mapped_column(String(120), nullable=False, default="NOVA Platform")
+    assignment_key: Mapped[str | None] = mapped_column(String(100))
+    verification_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    provider_sender_id: Mapped[int | None] = mapped_column()
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class EmailSenderAudit(Base):
+    """Immutable record of sender identity used for each RFQ email attempt."""
+    __tablename__ = "email_sender_audits"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    rfq_id: Mapped[str] = mapped_column(ForeignKey("procurement_rfqs.id"), nullable=False, index=True)
+    sender_profile_id: Mapped[str | None] = mapped_column(ForeignKey("email_sender_profiles.id"))
+    sender_email: Mapped[str] = mapped_column(String(254), nullable=False)
+    recipient_email: Mapped[str] = mapped_column(String(254), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ProcurementSupplier(Base):
     __tablename__ = "procurement_suppliers"
 
