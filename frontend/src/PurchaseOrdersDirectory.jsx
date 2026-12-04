@@ -510,6 +510,11 @@ export default function PurchaseOrdersDirectory({
 
   const [filter, setFilter] = useState("all");
   const [searchText, setSearchText] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("nova-po-advanced-filters") || "{}"); }
+    catch { return {}; }
+  });
   const [sortOrder, setSortOrder] = useState("newest");
   const [showForm, setShowForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
@@ -604,6 +609,10 @@ export default function PurchaseOrdersDirectory({
     loadOrders();
   }, [loadOrders]);
 
+  useEffect(() => {
+    try { localStorage.setItem("nova-po-advanced-filters", JSON.stringify(advancedFilters)); } catch {}
+  }, [advancedFilters]);
+
   const allOrders = useMemo(() => {
     return [...manualOrders, ...legacyOrders].sort(
       (a, b) =>
@@ -616,11 +625,85 @@ export default function PurchaseOrdersDirectory({
     [suppliers]
   );
 
-  const filteredOrders = useMemo(() => {
-    const query = normalizeSearch(searchText);
+  const filterValue = (order, key) => {
+    const supplier = supplierById.get(order.supplier_id) || {};
+    const aliases = {
+      vendorAccount: [supplier.supplier_code, supplier.supplier_code, order.supplier_account, order.vendor_account],
+      vendorName: [order.supplier_name_snapshot, supplier.name, order.vendor_name],
+      project: [order.project_subcontractor, order.project_name, order.project, order.subcontractor_name],
+      invoiceAccount: [order.invoice_account, order.invoice_account_number],
+      purchaseType: [order.purchase_type, order.source === "manual" ? "Manual" : order.source === "rfq" ? "RFQ" : ""],
+      approvalStatus: [order.approval_status, order.approval_state],
+      poStatus: [order.purchase_order_status, order.status],
+      currency: [order.currency],
+      receiptDate: [order.requested_receipt_date, order.requested_delivery_date, order.required_date, order.delivery_date],
+      deliveryMode: [order.mode_of_delivery, order.delivery_mode],
+      deliveryTerms: [order.delivery_terms_snapshot, order.delivery_terms],
+      qualityStatus: [order.quality_order_status, order.quality_status],
+      directDelivery: [order.direct_delivery, order.is_direct_delivery],
+    };
+    return (aliases[key] || [order[key]]).find((value) => value !== undefined && value !== null && value !== "");
+  };
 
-    return allOrders
+  const baseFilteredOrders = useMemo(() => {
+    const query = normalizeSearch(searchText);
+    return allOrders.filter((order) => {
+      const values = [
+        order.po_number,
+        filterValue(order, "vendorAccount"),
+        filterValue(order, "vendorName"),
+        filterValue(order, "project"),
+        order.invoice_account,
+        filterValue(order, "purchaseType"),
+        filterValue(order, "approvalStatus"),
+        filterValue(order, "poStatus"),
+        filterValue(order, "currency"),
+        filterValue(order, "receiptDate"),
+        filterValue(order, "deliveryMode"),
+        filterValue(order, "deliveryTerms"),
+        filterValue(order, "qualityStatus"),
+        filterValue(order, "directDelivery"),
+        order.customer_reference,
+        order.created_by,
+      ];
+      const textMatch = !query || values.some((value) => normalizeSearch(value).includes(query));
+      if (!textMatch) return false;
+      const exactFields = [
+        ["purchaseType", "purchaseType"], ["approvalStatus", "approvalStatus"],
+        ["currency", "currency"], ["deliveryMode", "deliveryMode"],
+        ["deliveryTerms", "deliveryTerms"], ["qualityStatus", "qualityStatus"],
+        ["directDelivery", "directDelivery"], ["vendorAccount", "vendorAccount"],
+        ["vendorName", "vendorName"], ["project", "project"],
+        ["invoiceAccount", "invoiceAccount"],
+      ];
+      for (const [filterKey, valueKey] of exactFields) {
+        const selectedValue = advancedFilters[filterKey];
+        if (selectedValue && normalizeSearch(filterValue(order, valueKey)) !== normalizeSearch(selectedValue)) return false;
+      }
+      const statusValue = advancedFilters.poStatus;
+      if (statusValue && normalizeSearch(filterValue(order, "poStatus")) !== normalizeSearch(statusValue)) return false;
+      const receiptDate = filterValue(order, "receiptDate");
+      if (advancedFilters.receiptFrom || advancedFilters.receiptTo) {
+        if (!receiptDate) return false;
+        const date = new Date(receiptDate);
+        if (Number.isNaN(date.getTime())) return false;
+        const day = date.toISOString().slice(0, 10);
+        if (advancedFilters.receiptFrom && day < advancedFilters.receiptFrom) return false;
+        if (advancedFilters.receiptTo && day > advancedFilters.receiptTo) return false;
+      }
+      return true;
+    });
+  }, [allOrders, searchText, advancedFilters, supplierById]);
+
+  const filteredOrders = useMemo(() => {
+    return baseFilteredOrders
       .filter((order) => {
+        const status = String(order.status || "").toLowerCase();
+        if (filter === "draft" && status !== "draft") return false;
+        if (filter === "issued" && status !== "issued") return false;
+        if (filter === "cancelled" && status !== "cancelled" && status !== "canceled") return false;
+        return true;
+      })
         const status = String(order.status || "").toLowerCase();
 
         if (filter === "draft" && status !== "draft") return false;
@@ -674,7 +757,7 @@ export default function PurchaseOrdersDirectory({
         }
         return new Date(b.created_at || 0) - new Date(a.created_at || 0);
       });
-  }, [allOrders, filter, searchText, sortOrder, sortColumn, sortDirection, supplierById]);
+  }, [baseFilteredOrders, filter, sortOrder, sortColumn, sortDirection, supplierById]);
 
   async function handleIssue(order) {
     setError("");
@@ -808,6 +891,17 @@ export default function PurchaseOrdersDirectory({
     .nova-po-sort select{max-width:175px;padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:8px;background:var(--card-bg,transparent);color:inherit;font:inherit;font-size:11px}
     .nova-po-results-count{font-size:10px;opacity:.75;white-space:nowrap}
     .nova-po-directory-filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+    .nova-po-filter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+    .nova-po-main-search{min-width:240px;flex:1;height:40px;border:1px solid #D1D5DB;border-radius:4px;background:transparent}
+    .nova-po-main-search input{height:38px;font-size:12px}
+    .nova-po-main-search input::placeholder{color:#9CA3AF}
+    .nova-po-advanced-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;padding:12px;margin:8px 0;border:1px solid #D1D5DB;border-radius:4px}
+    .nova-po-filter-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:11px}
+    .nova-po-filter-field select,.nova-po-date-range input{width:100%;min-width:0;height:38px;padding:0 9px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}
+    .nova-po-date-range{display:flex;gap:6px}
+    .nova-po-date-range input{min-width:0}
+    .nova-po-directory-empty .nova-po-filter-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nova-po-spin .7s linear infinite;vertical-align:middle;margin-inline-end:7px}
+    @keyframes nova-po-spin{to{transform:rotate(360deg)}}
     .nova-po-directory-card{padding:11px;margin:8px 0;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:10px;background:var(--card-bg,rgba(120,120,140,.04));font-size:11px}
     .nova-po-directory-card .nova-po-directory-meta{justify-content:flex-start;gap:7px 12px;margin:7px 0;font-size:10px;opacity:.82}
     .nova-po-directory-card .nova-po-directory-source{display:none}
@@ -913,7 +1007,38 @@ export default function PurchaseOrdersDirectory({
           {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex===1&&itemIndex===0){handleIssueSelected();}else if(groupIndex===1&&itemIndex===1){handleCancelSelected();}else if(groupIndex===2&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===2&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
         <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
-        <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
+        <div className="nova-po-filter-row">
+          <div className="nova-po-search-box nova-po-main-search">
+            <Search size={15}/>
+            <input id="nova-po-filter" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
+          </div>
+          <button type="button" className="nova-po-directory-btn" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(v => !v)}>{filterLabels.filters} <ChevronDown size={13}/></button>
+          <span className="nova-po-results-count">{t.results}: {filteredOrders.length}</span>
+        </div>
+        {filtersOpen && <div className="nova-po-advanced-filters" dir={rtl ? "rtl" : "ltr"}>
+          {[
+            ["vendorAccount",filterLabels.vendorAccount],["vendorName",filterLabels.vendor],["project",filterLabels.project],
+            ["invoiceAccount",filterLabels.invoice],["purchaseType",filterLabels.type],["approvalStatus",filterLabels.approval],
+            ["poStatus",filterLabels.status],["currency",filterLabels.currency],["deliveryMode",filterLabels.mode],
+            ["deliveryTerms",filterLabels.terms],["qualityStatus",filterLabels.quality],["directDelivery",filterLabels.direct]
+          ].map(([key,label]) => {
+            const optionRows = key === "vendorAccount" || key === "vendorName" || key === "project" || key === "invoiceAccount"
+              ? baseFilteredOrders.map(order => filterValue(order,key))
+              : allOrders.map(order => filterValue(order,key));
+            const options = [...new Set(optionRows.filter(value => value !== undefined && value !== null && value !== "").map(String))].sort((a,b)=>a.localeCompare(b));
+            return <label className="nova-po-filter-field" key={key}><span>{label}</span>
+              <select value={advancedFilters[key] || ""} onChange={e=>setAdvancedFilters(v=>({...v,[key]:e.target.value}))}>
+                <option value="">{language==="ar"?"الكل":"All"}</option>
+                {options.map(value=><option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>;
+          })}
+          <label className="nova-po-filter-field"><span>{filterLabels.receipt}</span><span className="nova-po-date-range">
+            <input type="date" aria-label={filterLabels.from} value={advancedFilters.receiptFrom || ""} onChange={e=>setAdvancedFilters(v=>({...v,receiptFrom:e.target.value}))}/>
+            <input type="date" aria-label={filterLabels.to} value={advancedFilters.receiptTo || ""} onChange={e=>setAdvancedFilters(v=>({...v,receiptTo:e.target.value}))}/>
+          </span></label>
+          <button type="button" className="nova-po-directory-btn" onClick={()=>{setSearchText("");setAdvancedFilters({});setFilter("all");}}>{filterLabels.clear}</button>
+        </div>}
         {error && (
           <div className="nova-po-directory-alert error" role="alert">
             {error}
@@ -976,12 +1101,11 @@ export default function PurchaseOrdersDirectory({
 
         <div className="nova-po-directory-filters">
           {[
-            ["all", t.all, allOrders.length],
-            ["draft", t.drafts, allOrders.filter(o=>o.status==="draft").length],
-            ["issued", t.issuedOrders, allOrders.filter(o=>o.status==="issued").length],
-            ["cancelled", t.cancelled, allOrders.filter(o=>["cancelled","canceled"].includes(o.status)).length],
+            ["all", t.all, baseFilteredOrders.length],
+            ["draft", t.drafts, baseFilteredOrders.filter(o=>o.status==="draft").length],
+            ["issued", t.issuedOrders, baseFilteredOrders.filter(o=>o.status==="issued").length],
+            ["cancelled", t.cancelled, baseFilteredOrders.filter(o=>["cancelled","canceled"].includes(o.status)).length],
           ].map(([value,label,count])=><button key={value} type="button" className={filter===value?"nova-po-directory-btn active":"nova-po-directory-btn"} onClick={()=>setFilter(value)}>{label} ({count})</button>)}
-          <span className="nova-po-results-count">{t.results}: {filteredOrders.length}</span>
         </div>
         {loading && <p>{t.loading}</p>}
 
