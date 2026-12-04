@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest, ChequeRequestAttachment
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder
 from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
@@ -423,6 +423,14 @@ def _cheque_member(db: Session, company_id: str, user: User, roles):
     return member
 
 
+
+def _cheque_attachment_out(db: Session, request_id: str):
+    attachment = db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == request_id))
+    if attachment is None:
+        return None
+    return {"filename": attachment.original_filename, "content_type": attachment.content_type, "file_size": attachment.file_size}
+
+
 def _cheque_out(db: Session, row: ChequeRequest):
     return {
         "id": row.id,
@@ -445,9 +453,50 @@ def _cheque_out(db: Session, row: ChequeRequest):
         "executed_at": row.executed_at,
         "cheque_number": row.cheque_number,
         "execution_note": row.execution_note,
+        "attachment": _cheque_attachment_out(db, row.id),
         "created_at": row.created_at,
     }
 
+
+
+
+@router.post("/cheque-requests/{request_id}/attachment", status_code=201)
+async def upload_cheque_request_attachment(company_id: str, request_id: str, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    row = db.scalar(select(ChequeRequest).where(ChequeRequest.id == request_id, ChequeRequest.company_id == company_id))
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.created_by != user.id or row.status != "pending_procurement_approval":
+        raise HTTPException(403, "Only the request creator can attach a file before review")
+    if db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == row.id)) is not None:
+        raise HTTPException(409, "A file is already attached to this cheque request")
+    filename = (file.filename or "attachment").replace(chr(92), "/").split("/")[-1].replace(chr(34), "")[:255]
+    content_type = (file.content_type or "").lower()
+    if content_type not in ("application/pdf", "image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP file")
+    payload = await file.read(MAX_FILE_SIZE + 1)
+    if not payload or len(payload) > MAX_FILE_SIZE:
+        raise HTTPException(413, "File must be between 1 byte and 10 MB")
+    valid = ((content_type == "application/pdf" and payload.startswith(b"%PDF-")) or (content_type == "image/jpeg" and payload.startswith(bytes([255,216,255]))) or (content_type == "image/png" and payload.startswith(bytes([137,80,78,71,13,10,26,10]))) or (content_type == "image/webp" and payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"))
+    if not valid:
+        raise HTTPException(415, "File content does not match its declared format")
+    attachment = ChequeRequestAttachment(id=str(uuid4()), cheque_request_id=row.id, original_filename=filename, content_type=content_type, file_size=len(payload), file_data=payload, uploaded_by=user.id)
+    db.add(attachment)
+    db.commit()
+    return {"filename": filename, "content_type": content_type, "file_size": len(payload)}
+
+
+@router.get("/cheque-requests/{request_id}/attachment")
+def download_cheque_request_attachment(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_READ_ROLES)
+    row = db.scalar(select(ChequeRequest).where(ChequeRequest.id == request_id, ChequeRequest.company_id == company_id))
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    attachment = db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == row.id))
+    if attachment is None:
+        raise HTTPException(404, "No file is attached to this cheque request")
+    safe_name = attachment.original_filename.replace(chr(34), "")
+    return StreamingResponse(BytesIO(attachment.file_data), media_type=attachment.content_type, headers={"Content-Disposition": "attachment; filename=" + chr(34) + safe_name + chr(34)})
 
 
 @router.get("/cheque-requests/eligible-invoices")
