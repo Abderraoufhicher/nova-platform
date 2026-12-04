@@ -382,6 +382,14 @@ export default function ManualPurchaseOrderForm({
         ? await updateManualPurchaseOrder(company.id, initialOrder.id, payload, changeReason)
         : await createManualPurchaseOrder(company.id, payload);
 
+      if (created?.id) {
+        try {
+          const linkKey = "nova_po_item_links_v1_" + company.id;
+          const links = JSON.parse(localStorage.getItem(linkKey) || "{}");
+          links[created.id] = items.map(item => ({ item_id: item.item_id || null, item_no: item.item_no || null }));
+          localStorage.setItem(linkKey, JSON.stringify(links));
+        } catch {}
+      }
       setNotice(initialOrder ? (language === "ar" ? "تم تحديث المسودة." : language === "fr" ? "Brouillon mis à jour." : "Draft updated.") : t.saved);
 
       if (onCreated) {
