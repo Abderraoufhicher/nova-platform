@@ -15,6 +15,7 @@ import {
   Calculator,
   Mail,
   Bot,
+  LayoutDashboard,
 } from "lucide-react";
 
 import { getCompanies, createCompany } from "./services/api";
@@ -26,6 +27,7 @@ import AccountsWorkspace from "./AccountsWorkspace";
 import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
+import DashboardOverview from "./DashboardOverview";
 
 const translations = {
   ar: {
@@ -53,6 +55,7 @@ const translations = {
     accounts: "الحسابات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
+    dashboard: "لوحة التحكم",
     employees: "الموظفون",
     inventory: "المخزون",
     more: "المزيد",
@@ -99,6 +102,7 @@ const translations = {
     accounts: "Comptabilité",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
+    dashboard: "Tableau de bord",
     employees: "Employés",
     inventory: "Stocks",
     more: "Plus",
@@ -145,6 +149,7 @@ const translations = {
     accounts: "Accounts",
     email: "Email Settings",
     agents: "Agent Control Center",
+    dashboard: "Dashboard",
     employees: "Employees",
     inventory: "Inventory",
     more: "More",
@@ -182,6 +187,7 @@ const currencies = [
 ];
 
 const sections = [
+  { id: "dashboard", icon: LayoutDashboard, label: "dashboard", mobile: true },
   {
     id: "rfq",
     icon: FileText,
@@ -238,7 +244,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
 
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [activeSection, setActiveSection] = useState("purchaseOrders");
+  const [activeSection, setActiveSection] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -324,7 +330,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             : ""
       );
 
-      setActiveSection("purchaseOrders");
+      setActiveSection("dashboard");
       setName("");
       setLegalName("");
       setNotice(t.success);
@@ -341,9 +347,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
   }
 
   const mobileItems = [
+    { id: "dashboard", label: t.dashboard, icon: LayoutDashboard },
     { id: "rfq", label: t.rfq, icon: FileText },
-    { id: "inventory", label: t.inventory, icon: Boxes },
-    { id: "employees", label: t.employees, icon: Users },
+    { id: "purchaseOrders", label: t.purchaseOrders, icon: FileCheck },
+    { id: "agents", label: t.agents, icon: Bot },
     { id: "more", label: t.more, icon: MoreHorizontal },
   ];
 
@@ -1095,6 +1102,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
               </aside>
 
               <section className="nova-company-content">
+                {activeSection === "dashboard" && <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />}
                 {activeSection === "rfq" && (
                   <RFQWorkspace
                     company={selectedCompany}
