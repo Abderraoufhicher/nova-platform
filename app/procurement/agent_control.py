@@ -1,7 +1,8 @@
-"""Company-scoped NOVA procurement agent control and reporting API.
+"""Company-scoped NOVA procurement workflow control and reporting API.
 
-Instructions are stored as durable operating playbooks. They are not represented
-as live agent training until the private agent bridge is connected and confirms sync.
+The six cards represent workflow roles in NOVA, not independent agent processes.
+Operating instructions are persisted as company-scoped guidance; they are not
+claimed to be active in workflow execution until an execution adapter consumes them.
 """
 from __future__ import annotations
 
@@ -39,6 +40,17 @@ AGENTS = {
     "supplier_follow_up": "Supplier Follow-up Agent",
     "inventory_demand_forecasting": "Inventory & Demand Forecasting Agent",
 }
+SOURCE_AGENT_ALIASES = {
+    "procurement_manager": "procurement_manager",
+    "quotation_analysis": "quotation_analysis",
+    "negotiation": "negotiation",
+    "purchase_orders": "purchase_orders",
+    "purchase_order": "purchase_orders",
+    "supplier_follow_up": "supplier_follow_up",
+    "supplier_followup": "supplier_follow_up",
+    "inventory_demand_forecasting": "inventory_demand_forecasting",
+    "inventory_forecast": "inventory_demand_forecasting",
+}
 
 
 class AgentInstructionUpdate(BaseModel):
@@ -74,6 +86,36 @@ def _event_out(event: AgentEvent):
     }
 
 
+def _timestamp(value: datetime | None) -> float:
+    """Compare SQLite naive and PostgreSQL aware timestamps consistently."""
+    if value is None:
+        return 0.0
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.timestamp()
+
+
+def _event_status(event: AgentEvent) -> str:
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    return str(
+        payload.get("status")
+        or payload.get("activation")
+        or payload.get("phase")
+        or event.event_type
+        or "reported"
+    )
+
+
+def _event_detail(event: AgentEvent) -> str:
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    for field in ("summary", "result_summary", "detail", "message", "explanation"):
+        value = payload.get(field)
+        if value:
+            return str(value)
+    # Preserve useful payload information when the event has no prose summary.
+    return json.dumps(payload, ensure_ascii=False, default=str) if payload else event.event_type
+
+
 @router.get("/companies/{company_id}/agent-control")
 def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     membership = _membership(db, company_id, user)
@@ -87,14 +129,17 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
         AgentEvent.company_id == company_id
     ).order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc()).limit(250)).all())
 
-    latest_status = {}
+    # Event names are not uniform: specialist workflows emit event types such as
+    # quotation_analysis and request_status, not only agent_status. Match by the
+    # source role and use the newest event of ANY type for each workflow card.
+    latest_events = {}
     for event in events:
-        if event.source_agent not in latest_status and event.event_type == "agent_status":
-            latest_status[event.source_agent] = _event_out(event)
+        key = SOURCE_AGENT_ALIASES.get(event.source_agent)
+        if key and key not in latest_events:
+            latest_events[key] = event
 
-    # These are NOVA procurement workflow roles, not six independently running
-    # agent processes. Report only executions recorded by the existing RFQ
-    # workflow or AgentEvent log; never infer that an agent is active.
+    # RFQ-native executions remain a second source of status. The newer of the
+    # event log and RFQ run wins; old activation events must not mask later runs.
     workflow_runs = db.execute(
         select(RFQAgentRun, ProcurementRFQ.rfq_number)
         .join(ProcurementRFQ, ProcurementRFQ.id == RFQAgentRun.rfq_id)
@@ -103,13 +148,22 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
     ).all()
     latest_runs = {}
     for run, rfq_number in workflow_runs:
-        if run.agent_key not in latest_runs:
+        if run.agent_key in AGENTS and run.agent_key not in latest_runs:
             latest_runs[run.agent_key] = {
                 "status": run.status,
                 "detail": run.result_summary or "",
                 "updated_at": run.updated_at,
                 "rfq_number": rfq_number,
             }
+
+    rfq_numbers = {
+        rfq_id: rfq_number
+        for rfq_id, rfq_number in db.execute(
+            select(ProcurementRFQ.id, ProcurementRFQ.rfq_number).where(
+                ProcurementRFQ.company_id == company_id
+            )
+        ).all()
+    }
 
     workflow_areas = {
         "procurement_manager": "Purchase requests and RFQ orchestration",
@@ -121,24 +175,44 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
     }
     agents = []
     for key, label in AGENTS.items():
-        latest = latest_status.get(key)
+        event = latest_events.get(key)
         run = latest_runs.get(key)
-        payload = latest["payload"] if latest else {}
-        status_value = (
-            str(payload.get("status") or payload.get("activation") or payload.get("phase") or "reported")
-            if latest else (run["status"] if run else "not_run")
+        event_is_newer = event is not None and (
+            run is None or _timestamp(event.created_at) >= _timestamp(run["updated_at"])
         )
-        detail = (
-            str(payload.get("detail") or payload.get("message") or "")
-            if latest else (run["detail"] if run else "No execution record is available for this role yet.")
-        )
+        if event_is_newer:
+            status_value = _event_status(event)
+            detail = _event_detail(event)
+            last_seen_at = event.created_at
+            last_rfq_number = rfq_numbers.get(event.rfq_id) if event.rfq_id else None
+            if not last_rfq_number and run:
+                last_rfq_number = run["rfq_number"]
+            last_event_type = event.event_type
+            last_request_id = event.request_id
+        elif run:
+            status_value = run["status"] or "reported"
+            detail = run["detail"] or "RFQ workflow execution recorded."
+            last_seen_at = run["updated_at"]
+            last_rfq_number = run["rfq_number"]
+            last_event_type = None
+            last_request_id = None
+        else:
+            status_value = "not_run"
+            detail = "No execution record is available for this role yet."
+            last_seen_at = None
+            last_rfq_number = None
+            last_event_type = None
+            last_request_id = None
+
         agents.append({
             "agent_key": key,
             "name": label,
             "status": status_value,
             "status_detail": detail,
-            "last_seen_at": latest["created_at"] if latest else (run["updated_at"] if run else None),
-            "last_rfq_number": run["rfq_number"] if run else None,
+            "last_seen_at": last_seen_at,
+            "last_rfq_number": last_rfq_number,
+            "last_event_type": last_event_type,
+            "last_request_id": last_request_id,
             "workflow_area": workflow_areas[key],
             "execution_mode": "native_procurement_workflow",
             "is_independent_agent_process": False,
@@ -199,8 +273,8 @@ def update_agent_instructions(company_id: str, agent_key: str, payload: AgentIns
         "agent_key": profile.agent_key,
         "instructions": profile.instructions,
         "updated_at": profile.updated_at,
-        "sync_status": "pending_bridge_connection",
-        "message": "Saved in NOVA Platform. It will not affect the running uAgent until bridge synchronization is implemented and confirmed.",
+        "sync_status": "saved_in_platform_only",
+        "message": "Instructions saved in NOVA. They are visible as operating guidance but are not injected into procurement decisions or external actions. Human review remains required.",
     }
 
 
