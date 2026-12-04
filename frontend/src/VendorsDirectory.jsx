@@ -27,6 +27,11 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("nova-vendor-filters") || "{}"); }
+    catch { return {}; }
+  });
   const [selected, setSelected] = useState([]);
   const [active, setActive] = useState(0);
   const [view, setView] = useState("all");
@@ -52,14 +57,17 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
     try {
       const data = await getSuppliers(company.id, view !== "active");
       setRows(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []);
-    } catch {
-      setError(t.notReady);
+    } catch (err) {
+      setError(err.message || t.notReady);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => { load(); }, [company?.id, view]);
+  useEffect(() => {
+    try { localStorage.setItem("nova-vendor-filters", JSON.stringify(advancedFilters)); } catch {}
+  }, [advancedFilters]);
 
   async function openContacts(supplier) {
     if (!supplier?.id || !company?.id) return;
@@ -192,15 +200,53 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
     }
   }
 
+  const vendorValue = (row, key) => {
+    const aliases = {
+      account: [row.supplier_code, row.vendor_account, row.account_number],
+      name: [row.name, row.vendor_name],
+      group: [row.vendor_group, row.group_name, row.group, row.category_name],
+      phone: [row.phone],
+      email: [row.email],
+      currency: [row.currency, row.default_currency],
+      paymentTerms: [row.payment_terms, row.payment_term],
+      deliveryMode: [row.delivery_mode, row.mode_of_delivery],
+      registeredDate: [row.registered_at, row.created_at, row.registration_date],
+      status: [row.is_active === false ? "blocked" : "active", row.status],
+      type: [row.vendor_type, row.type],
+    };
+    return (aliases[key] || [row[key]]).find(value => value !== undefined && value !== null && value !== "");
+  };
+  const normalized = value => String(value ?? "").normalize("NFKC").toLocaleLowerCase().trim();
   const filtered = useMemo(() => rows.filter((x) => {
-    const matches = [x.supplier_code, x.name, x.phone, x.email, x.country, x.address]
-      .some((v) => String(v || "").toLowerCase().includes(query.toLowerCase()));
+    const searchable = [x.supplier_code,x.vendor_account,x.account_number,x.name,x.vendor_name,x.vendor_group,x.group_name,x.group,x.category_name,x.phone,x.email,x.country,x.address,x.project_name,x.project_subcontractor]
+      .some((value) => normalized(value).includes(normalized(query)));
+    if (query && !searchable) return false;
     const activeMatch = view === "active" ? x.is_active !== false : view === "hold" ? x.is_active === false : true;
-    return matches && activeMatch;
-  }), [rows, query, view]);
+    if (!activeMatch) return false;
+    const textFields = [["accountText","account"],["nameText","name"],["projectText","project"]];
+    for (const [key,field] of textFields) {
+      const term = normalized(advancedFilters[key]);
+      const value = field === "project" ? (x.project_name || x.project_subcontractor || x.project_group) : vendorValue(x,field);
+      if (term && !normalized(value).includes(term)) return false;
+    }
+    for (const key of ["group","status","currency","paymentTerms","deliveryMode","type"]) {
+      const selectedValue = advancedFilters[key];
+      if (selectedValue && normalized(vendorValue(x,key)) !== normalized(selectedValue)) return false;
+    }
+    const registered = vendorValue(x,"registeredDate");
+    if (advancedFilters.dateFrom || advancedFilters.dateTo) {
+      if (!registered) return false;
+      const date = new Date(registered);
+      if (Number.isNaN(date.getTime())) return false;
+      const day = date.toISOString().slice(0,10);
+      if (advancedFilters.dateFrom && day < advancedFilters.dateFrom) return false;
+      if (advancedFilters.dateTo && day > advancedFilters.dateTo) return false;
+    }
+    return true;
+  }), [rows, query, view, advancedFilters]);
 
   const groups = t.groups;
-  const styles = `.nova-vendors{font-size:12px;margin:14px 0;color:var(--text-primary,inherit)}.nova-vendors *{box-sizing:border-box}.nv-command,.nv-groups,.nv-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nv-command{padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-command button,.nv-command select{padding:7px 9px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:6px;background:transparent;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:5px}.nv-spacer{flex:1}.nv-groups{gap:18px;padding:12px 8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}.nv-group strong{display:block;font-size:10px;opacity:.65;margin-bottom:6px}.nv-group button{display:block;border:0;background:transparent;color:inherit;padding:4px 0;text-align:start;cursor:pointer;font:inherit}.nv-title{margin:16px 0 8px}.nv-title h2{font-size:17px;margin:0}.nv-filter{width:100%;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit}.nv-table-wrap{overflow:auto;max-height:65vh;margin-top:12px}.nv-table{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0}.nv-table th{position:sticky;top:0;background:#292544;color:#fff;z-index:2;white-space:nowrap}.nv-table th,.nv-table td{padding:9px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;white-space:nowrap}.nv-table tbody tr.selected{background:rgba(65,125,190,.18)}.nv-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit}.nv-detail{margin:12px 0;padding:12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-note{opacity:.7;font-size:11px;margin-top:10px}`;
+  const styles = `.nova-vendors{font-size:12px;margin:14px 0;color:var(--text-primary,inherit)}.nova-vendors *{box-sizing:border-box}.nv-command,.nv-groups,.nv-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nv-command{padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-command button,.nv-command select{padding:7px 9px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:6px;background:transparent;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:5px}.nv-spacer{flex:1}.nv-groups{gap:18px;padding:12px 8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}.nv-group strong{display:block;font-size:10px;opacity:.65;margin-bottom:6px}.nv-group button{display:block;border:0;background:transparent;color:inherit;padding:4px 0;text-align:start;cursor:pointer;font:inherit}.nv-title{margin:16px 0 8px}.nv-title h2{font-size:17px;margin:0}.nv-filter{width:100%;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit}.nv-filter::placeholder{color:#9CA3AF}.nv-filter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.nv-filter-row .nv-filter{height:40px;border:1px solid #D1D5DB;border-radius:4px;flex:1;min-width:220px}.nv-filter-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:12px;border:1px solid #D1D5DB;border-radius:4px;margin:8px 0}.nv-filter-field{display:flex;flex-direction:column;gap:5px;min-width:0}.nv-filter-field span{font-size:11px}.nv-filter-field input,.nv-filter-field select{height:38px;width:100%;min-width:0;padding:0 9px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}.nv-filter-actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.nv-results{font-size:11px;opacity:.75;white-space:nowrap}.nv-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nv-spin .7s linear infinite;vertical-align:middle}@keyframes nv-spin{to{transform:rotate(360deg)}}.nv-table-wrap{overflow:auto;max-height:65vh;margin-top:12px}.nv-table{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0}.nv-table th{position:sticky;top:0;background:#292544;color:#fff;z-index:2;white-space:nowrap}.nv-table th,.nv-table td{padding:9px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;white-space:nowrap}.nv-table tbody tr.selected{background:rgba(65,125,190,.18)}.nv-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit}.nv-detail{margin:12px 0;padding:12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-note{opacity:.7;font-size:11px;margin-top:10px}`;
   return <section className="nova-vendors" dir={rtl ? "rtl" : "ltr"}>
     <style>{styles}</style>
     <div className="nv-command" role="toolbar" aria-label="Vendor commands">
@@ -234,9 +280,36 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
     </div>}
     {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => runVendorAction(item)}>{item}</button>)}</div>)}</div>}
     <div className="nv-title"><h2>{t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
-    <input id="nv-filter" className="nv-filter" placeholder={t.filter} value={query} onChange={e => setQuery(e.target.value)}/>
+    <div className="nv-filter-row">
+      <div style={{position:"relative",flex:"1 1 240px",minWidth:220}}>
+        <Search size={14} style={{position:"absolute",top:"50%",insetInlineStart:11,transform:"translateY(-50%)",opacity:.55}}/>
+        <input id="nv-filter" className="nv-filter" style={{paddingInlineStart:34}} placeholder={t.filter} value={query} onChange={e => setQuery(e.target.value)}/>
+      </div>
+      <button type="button" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}>{rtl?"الفلاتر":language==="fr"?"Filtres":"Filters"} <ChevronDown size={13}/></button>
+      <span className="nv-results">{rtl?"النتائج":language==="fr"?"Résultats":"Results"}: {filtered.length}</span>
+    </div>
+    {filtersOpen && <div className="nv-filter-panel" dir={rtl?"rtl":"ltr"}>
+      {[
+        ["accountText",rtl?"رقم حساب المورد":language==="fr"?"Compte fournisseur":"Vendor account","text"],
+        ["nameText",rtl?"اسم المورد":language==="fr"?"Nom du fournisseur":"Vendor name","text"],
+        ["projectText",rtl?"المشروع / المجموعة":language==="fr"?"Projet / groupe":"Project / group","text"],
+      ].map(([key,label])=><label className="nv-filter-field" key={key}><span>{label}</span><div style={{position:"relative"}}><Search size={13} style={{position:"absolute",top:"50%",insetInlineStart:9,transform:"translateY(-50%)",opacity:.55}}/><input type="search" style={{paddingInlineStart:29}} placeholder={label} value={advancedFilters[key]||""} onChange={e=>setAdvancedFilters(v=>({...v,[key]:e.target.value}))}/></div></label>)}
+      {[
+        ["group",rtl?"المجموعة":language==="fr"?"Groupe":"Vendor group"],
+        ["status",rtl?"الحالة":language==="fr"?"Statut":"Status"],
+        ["currency",rtl?"العملة":language==="fr"?"Devise":"Currency"],
+        ["paymentTerms",rtl?"شروط الدفع":language==="fr"?"Conditions de paiement":"Payment terms"],
+        ["deliveryMode",rtl?"طريقة التسليم":language==="fr"?"Mode de livraison":"Delivery mode"],
+        ["type",rtl?"النوع":language==="fr"?"Type":"Type"],
+      ].map(([key,label])=>{
+        const options=[...new Set(rows.map(row=>vendorValue(row,key)).filter(v=>v!==undefined&&v!==null&&v!=="").map(String))].sort((a,b)=>a.localeCompare(b));
+        return <label className="nv-filter-field" key={key}><span>{label}</span><select value={advancedFilters[key]||""} onChange={e=>setAdvancedFilters(v=>({...v,[key]:e.target.value}))}><option value="">{rtl?"الكل":"All"}</option>{options.map(option=><option key={option} value={option}>{option}</option>)}</select></label>;
+      })}
+      <label className="nv-filter-field"><span>{rtl?"تاريخ التسجيل":language==="fr"?"Date d'inscription":"Registration date"}</span><span style={{display:"flex",gap:5}}><input aria-label="From" type="date" value={advancedFilters.dateFrom||""} onChange={e=>setAdvancedFilters(v=>({...v,dateFrom:e.target.value}))}/><input aria-label="To" type="date" value={advancedFilters.dateTo||""} onChange={e=>setAdvancedFilters(v=>({...v,dateTo:e.target.value}))}/></span></label>
+      <div className="nv-filter-actions"><button type="button" onClick={()=>{setQuery("");setAdvancedFilters({});setView("all");}}>{rtl?"مسح":"Clear"}</button></div>
+    </div>}
     {error && <p role="alert">{error}</p>}
-    {loading ? <p>{t.loading}</p> : <div className="nv-table-wrap"><table className="nv-table"><thead><tr>
+    {loading ? <p><span className="nv-spinner" aria-hidden="true"/> {t.loading}</p> : <div className="nv-table-wrap"><table className="nv-table"><thead><tr>
       <th><input type="checkbox" checked={filtered.length > 0 && selected.length === filtered.length} onChange={e => setSelected(e.target.checked ? filtered.map(x => x.id) : [])}/></th>
       {[t.account,t.name,t.org,t.hold,t.phone,t.email,t.country,t.address,t.contacts].map(x => <th key={x}>{x}</th>)}
     </tr></thead><tbody>{filtered.map(x => <tr key={x.id} className={selected.includes(x.id) ? "selected" : ""}>
