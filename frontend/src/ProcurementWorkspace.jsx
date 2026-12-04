@@ -26,6 +26,7 @@ import {
   rejectPurchaseRequest,
 } from "./services/api";
 import RFQComposer from "./RFQComposer";
+import AISmartSearch, { matchesSmartFilters } from "./AISmartSearch";
 
 const text = {
   ar: {
@@ -199,6 +200,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
   const [requestFormOpen, setRequestFormOpen] = useState(false);
   const [supplier, setSupplier] = useState(blankSupplier);
   const [searchTerm, setSearchTerm] = useState("");
+  const [smartFilters, setSmartFilters] = useState({});
   const [requestFiltersOpen, setRequestFiltersOpen] = useState(false);
   const [requestFilters, setRequestFilters] = useState(() => {
     try { return JSON.parse(localStorage.getItem("nova-request-filters") || "{}"); }
@@ -252,6 +254,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
     const term = searchTerm.trim().toLowerCase();
 
     return requests.filter((item) => {
+      if (!matchesSmartFilters(item, smartFilters)) return false;
       const matchesStatus =
         statusFilter === "all" ||
         String(item.status || "").toLowerCase() === statusFilter;
@@ -282,7 +285,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
       ].every(([key,value]) => !requestFilters[key] || String(value || "").normalize("NFKC").toLocaleLowerCase().includes(String(requestFilters[key]).normalize("NFKC").toLocaleLowerCase()));
       return matchesStatus && fieldMatches && (!term || searchable.includes(term));
     });
-  }, [requests, searchTerm, statusFilter, requestFilters]);
+  }, [requests, searchTerm, statusFilter, requestFilters, smartFilters]);
 
   const selectedRequest = filteredRequests.find((item) => String(item.id) === String(selectedRequestId));
 
@@ -689,6 +692,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
               <button type="button" className="nova-proc-btn" aria-expanded={requestFiltersOpen} onClick={() => setRequestFiltersOpen(v=>!v)}>{rtl?"الفلاتر":language==="fr"?"Filtres":"Filters"}</button>
               <span className="nova-proc-count">{rtl?"النتائج":language==="fr"?"Résultats":"Results"}: {filteredRequests.length}</span>
             </div>
+            <AISmartSearch rows={requests} kind="requests" language={language} onFiltersChange={setSmartFilters}/>
             {requestFiltersOpen && <div className="nova-proc-request-filters" dir={rtl?"rtl":"ltr"}>
               {[
                 ["number",rtl?"رقم طلب الشراء":language==="fr"?"N° demande d'achat":"Purchase request number"],
