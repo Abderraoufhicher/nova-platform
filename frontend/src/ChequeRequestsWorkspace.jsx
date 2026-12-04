@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, Check, Clock3, FileText, RefreshCw, Send, X } from "lucide-react";
+import { Banknote, Check, Clock3, FileText, RefreshCw, Send, X, Paperclip, Download } from "lucide-react";
 import {
   createChequeRequest,
+  downloadChequeRequestAttachment,
   executeChequeRequest,
   getChequeEligibleInvoices,
   getChequeRequests,
@@ -23,6 +24,7 @@ const words = {
     noInstallment: "بدون ربط بدفعة محددة",
     reason: "سبب طلب الشيك",
     reasonHint: "اكتب سبب إصدار الشيك أو مرجع الاستحقاق",
+    attachment: "إرفاق PDF أو صورة (اختياري)", attachmentHint: "PDF أو JPG أو PNG أو WEBP — حتى 10 MB", attachmentFailed: "تم إنشاء الطلب، لكن تعذر رفع المرفق.", openAttachment: "تحميل المرفق",
     submit: "إرسال لمدير المشتريات",
     refresh: "تحديث",
     loading: "جارٍ تحميل الطلبات...",
@@ -74,6 +76,7 @@ const words = {
     noInstallment: "Sans échéance spécifique",
     reason: "Motif",
     reasonHint: "Motif du chèque ou référence d'échéance",
+    attachment: "Joindre un PDF ou une image (facultatif)", attachmentHint: "PDF, JPG, PNG ou WEBP — 10 Mo maximum", attachmentFailed: "La demande a été créée, mais le fichier n'a pas pu être téléversé.", openAttachment: "Télécharger la pièce jointe",
     submit: "Soumettre au responsable des achats",
     refresh: "Actualiser",
     loading: "Chargement...",
@@ -125,6 +128,7 @@ const words = {
     noInstallment: "No specific installment",
     reason: "Request reason",
     reasonHint: "Explain the cheque request or payment due",
+    attachment: "Attach PDF or image (optional)", attachmentHint: "PDF, JPG, PNG or WEBP — up to 10 MB", attachmentFailed: "The request was created, but its attachment could not be uploaded.", openAttachment: "Download attachment",
     submit: "Submit to procurement manager",
     refresh: "Refresh",
     loading: "Loading requests...",
@@ -187,6 +191,7 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
   const [installmentId, setInstallmentId] = useState("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [attachmentFile, setAttachmentFile] = useState(null);
   const [reviewNotes, setReviewNotes] = useState({});
   const [execution, setExecution] = useState({});
   const [loading, setLoading] = useState(true);
@@ -260,11 +265,13 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
         installment_id: installmentId || null,
         amount,
         reason,
+        file: attachmentFile,
       });
       setInvoiceId("");
       setInstallmentId("");
       setAmount("");
       setReason("");
+      setAttachmentFile(null);
       setNotice(t.success);
       await load();
     } catch (err) {
@@ -272,6 +279,20 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function downloadAttachment(request) {
+    try {
+      const blob = await downloadChequeRequestAttachment(company.id, request.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = request.attachment?.filename || "cheque-request-attachment";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) { setError(err.message || t.error); }
   }
 
   async function review(request, decision) {
@@ -319,6 +340,8 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
     .nova-cheques-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:14px}
     .nova-cheques-field{display:grid;gap:6px;font-size:12px}.nova-cheques-field input,.nova-cheques-field select,.nova-cheques-field textarea{width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:7px;background:var(--surface-2,transparent);color:inherit;font:inherit}
     .nova-cheques-field textarea{min-height:72px;resize:vertical}.nova-cheques-field.full{grid-column:1/-1}
+    .nova-cheques-field input[type=file]{min-height:42px;padding:7px;background:var(--surface-2,transparent)}
+    .nova-cheques-attachment{display:inline-flex;align-items:center;gap:6px;margin-top:6px;color:var(--accent,#3B82F6);font-size:11px}
     .nova-cheques button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:6px;padding:8px 11px;background:var(--surface-2,transparent);color:inherit;font:inherit;font-size:12px;cursor:pointer}
     .nova-cheques button.primary{background:var(--accent,#6752d5);color:#fff;border-color:transparent}.nova-cheques button:disabled{opacity:.55;cursor:wait}
     .nova-cheques-note{padding:10px 12px;border-radius:8px;background:rgba(110,130,170,.1);font-size:12px;line-height:1.7}
@@ -365,6 +388,10 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
             <label className="nova-cheques-field full">{t.reason}
               <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t.reasonHint} minLength={5} maxLength={2000} required/>
             </label>
+            <label className="nova-cheques-field full">{t.attachment}
+              <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => setAttachmentFile(event.target.files?.[0] || null)}/>
+              <small>{attachmentFile ? attachmentFile.name : t.attachmentHint}</small>
+            </label>
           </>}
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
@@ -385,7 +412,9 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
               <td>{item.purchase_order_number || "—"}</td>
               <td>{Number(item.amount).toLocaleString()} {item.currency}</td>
               <td><span className="nova-cheques-status">{statusText(item.status, t)}</span>{item.cheque_number && <div style={{ marginTop: 5 }}>{t.chequeNo}: {item.cheque_number}</div>}</td>
-              <td>{dateLabel(item.created_at, language)}</td>
+              <td>{dateLabel(item.created_at, language)}
+                {item.attachment && <div className="nova-cheques-attachment"><Paperclip size={12}/>{item.attachment.filename}</div>}
+              </td>
               <td>
                 {item.status === "pending_procurement_approval" && <div className="nova-cheques-inline">
                   <input value={reviewNotes[item.id] || ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder={t.reviewHint}/>
@@ -399,6 +428,7 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
                   <input value={execution[item.id]?.note || ""} onChange={(event) => setExecution((current) => ({ ...current, [item.id]: { ...current[item.id], note: event.target.value } }))} placeholder={t.executionNote}/>
                   <button type="button" className="primary" disabled={busy} onClick={() => execute(item)}><Check size={13}/>{t.execute}</button>
                 </div>}
+                {item.attachment && <button type="button" onClick={() => downloadAttachment(item)}><Download size={13}/>{t.openAttachment}</button>}
                 {item.status === "rejected" && <span>{item.review_note || "—"}</span>}
                 {item.status === "executed" && <span>{item.execution_note || "—"}</span>}
               </td>
