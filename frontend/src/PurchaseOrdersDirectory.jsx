@@ -831,7 +831,7 @@ export default function PurchaseOrdersDirectory({
     .nova-po-command button,.nova-po-command select{border:1px solid var(--border-color,rgba(130,130,150,.2));background:transparent;color:inherit;border-radius:6px;padding:7px 9px;font-size:11px;display:inline-flex;gap:5px;align-items:center}
     .nova-po-command .spacer{flex:1}
     .nova-po-top-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    .nova-po-command .nova-po-top-btn{height:32px;padding:0 10px;border:1px solid transparent;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+    .nova-po-directory .nova-po-top-btn{height:32px;padding:0 10px;border:1px solid transparent;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .nova-po-top-btn.view{background:#3B82F6;color:#fff}
     .nova-po-top-btn.download{background:#10B981;color:#fff}
     .nova-po-top-btn:disabled{opacity:.55;cursor:wait}
