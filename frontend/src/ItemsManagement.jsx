@@ -10,7 +10,7 @@ const BASE_UNITS = [
 
 const copy = {
   ar: {
-    title: "المواد / البنود", subtitle: "إدارة دليل المواد والبنود",
+    title: "المواد / البنود", subtitle: "إدارة دليل المواد والبنود", materialCategory: "فئة الصنف", addCategory: "إضافة فئة", categoryPlaceholder: "اختر الفئة أو أضف فئة جديدة",
     create: "إضافة بند", itemNo: "رقم البند / SKU", description: "الوصف",
     unit: "الوحدة", search: "ابحث برقم البند أو الوصف...",
     save: "حفظ", cancel: "إلغاء", edit: "تعديل", remove: "حذف",
@@ -21,7 +21,7 @@ const copy = {
     active: "نشط", count: "عدد البنود", lastPrice: "آخر سعر للمنتج", catalog: "المنتجات", storageError: "تعذر حفظ البنود في التخزين المحلي لهذا المتصفح.",
   },
   en: {
-    title: "Items / Materials", subtitle: "Manage your item and material catalog",
+    title: "Items / Materials", subtitle: "Manage your item and material catalog", materialCategory: "Material Category", addCategory: "Add category", categoryPlaceholder: "Select or add a category",
     create: "Create item", itemNo: "Item No. / SKU", description: "Description",
     unit: "Unit", search: "Search by item number or description...",
     save: "Save", cancel: "Cancel", edit: "Edit", remove: "Delete",
@@ -32,7 +32,7 @@ const copy = {
     active: "Active", count: "Items", lastPrice: "Last Purchase Price", catalog: "Products", storageError: "Could not save items to this browser's local storage.",
   },
   fr: {
-    title: "Articles / Matériaux", subtitle: "Gérer le catalogue des articles et matériaux",
+    title: "Articles / Matériaux", subtitle: "Gérer le catalogue des articles et matériaux", materialCategory: "Catégorie de matériau", addCategory: "Ajouter une catégorie", categoryPlaceholder: "Choisir ou ajouter une catégorie",
     create: "Créer un article", itemNo: "N° d'article / SKU", description: "Description",
     unit: "Unité", search: "Rechercher par numéro ou description...",
     save: "Enregistrer", cancel: "Annuler", edit: "Modifier", remove: "Supprimer",
@@ -50,7 +50,8 @@ export default function ItemsManagement({ company, language = "ar" }) {
   const t = copy[language] || copy.ar;
   const rtl = language === "ar";
   const storageKey = `nova_items_v1_${company?.id || "default"}`;
-  const unitsKey = `${storageKey}_units`;
+  const unitsKey = storageKey + "_units";
+  const categoriesKey = "nova_material_categories_v1_" + (company?.id || "default");
   const [items, setItems] = useState([]);
   const [units, setUnits] = useState(BASE_UNITS);
   const [loading, setLoading] = useState(true);
@@ -60,6 +61,9 @@ export default function ItemsManagement({ company, language = "ar" }) {
   const [itemNo, setItemNo] = useState("");
   const [description, setDescription] = useState("");
   const [unit, setUnit] = useState("pcs");
+  const [materialCategory, setMaterialCategory] = useState("");
+  const [customCategory, setCustomCategory] = useState("");
+  const [categories, setCategories] = useState([]);
   const [customUnit, setCustomUnit] = useState("");
   const [sortBy, setSortBy] = useState("item_no");
   const [sortDirection, setSortDirection] = useState("asc");
@@ -71,8 +75,10 @@ export default function ItemsManagement({ company, language = "ar" }) {
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const storedUnits = JSON.parse(localStorage.getItem(unitsKey) || "[]");
+      const storedCategories = JSON.parse(localStorage.getItem(categoriesKey) || "[]");
       setItems(Array.isArray(stored) ? stored : []);
       setUnits([...new Set([...BASE_UNITS, ...(Array.isArray(storedUnits) ? storedUnits : [])])]);
+      setCategories(Array.isArray(storedCategories) ? storedCategories : []);
       setError("");
     } catch {
       setItems([]);
@@ -81,7 +87,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
     } finally {
       setLoading(false);
     }
-  }, [storageKey, unitsKey, t.storageError]);
+  }, [storageKey, unitsKey, categoriesKey, t.storageError]);
 
   const filteredItems = useMemo(() => {
     const term = normalize(search);
@@ -93,12 +99,14 @@ export default function ItemsManagement({ company, language = "ar" }) {
       });
   }, [items, search, sortBy, sortDirection]);
 
-  function persist(nextItems, nextUnits = units) {
+  function persist(nextItems, nextUnits = units, nextCategories = categories) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(nextItems));
       localStorage.setItem(unitsKey, JSON.stringify(nextUnits.filter((value) => !BASE_UNITS.includes(value))));
+      localStorage.setItem(categoriesKey, JSON.stringify(nextCategories));
       setItems(nextItems);
       setUnits(nextUnits);
+      setCategories(nextCategories);
       window.dispatchEvent(new CustomEvent("nova:items-updated", { detail: { companyId: company?.id } }));
       setError("");
       return true;
@@ -115,6 +123,8 @@ export default function ItemsManagement({ company, language = "ar" }) {
     setDescription("");
     setUnit("pcs");
     setCustomUnit("");
+    setMaterialCategory("");
+    setCustomCategory("");
   }
 
   function openEdit(item) {
@@ -123,6 +133,8 @@ export default function ItemsManagement({ company, language = "ar" }) {
     setDescription(item.description);
     setUnit(item.unit);
     setCustomUnit("");
+    setMaterialCategory(item.material_category || item.category || "");
+    setCustomCategory("");
     setFormOpen(true);
     setError("");
   }
@@ -132,6 +144,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
     const number = itemNo.trim();
     const details = description.trim();
     const selectedUnit = (customUnit.trim() || unit).trim();
+    const selectedCategory = (customCategory.trim() || materialCategory).trim();
     if (!number || !details || !selectedUnit) {
       setError(t.required);
       return;
@@ -142,11 +155,12 @@ export default function ItemsManagement({ company, language = "ar" }) {
     }
     const nextUnits = [...new Set([...units, selectedUnit])];
     const now = new Date().toISOString();
-    const record = { id: editingId || (globalThis.crypto?.randomUUID?.() || `item-${Date.now()}`), item_no: number, description: details, unit: selectedUnit, updated_at: now };
+    const record = { id: editingId || (globalThis.crypto?.randomUUID?.() || "item-" + Date.now()), item_no: number, description: details, unit: selectedUnit, material_category: selectedCategory, category: selectedCategory, updated_at: now };
     const nextItems = editingId
       ? items.map((item) => item.id === editingId ? record : item)
       : [{ ...record, created_at: now }, ...items];
-    if (persist(nextItems, nextUnits)) resetForm();
+    const nextCategories = [...new Set([...categories, selectedCategory].filter(Boolean))];
+    if (persist(nextItems, nextUnits, nextCategories)) resetForm();
   }
 
   function deleteItem(id) {
@@ -170,11 +184,11 @@ export default function ItemsManagement({ company, language = "ar" }) {
     .nova-items-search{display:flex;align-items:center;gap:8px;margin:14px 0;padding:0 11px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:6px;background:var(--input-bg,transparent)}
     .nova-items-search input{width:100%;height:38px;border:0;outline:0;background:transparent;color:inherit;font:inherit}
     .nova-items-form{padding:15px;margin:12px 0;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px;background:var(--card-bg,rgba(120,120,140,.04))}
-    .nova-items-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .nova-items-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
     .nova-items-field{display:flex;flex-direction:column;gap:6px;min-width:0}.nova-items-field label{font-weight:700}
     .nova-items-field input,.nova-items-field select{height:37px;padding:0 10px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:5px;background:var(--input-bg,transparent);color:inherit;font:inherit}
     .nova-items-table-wrap{overflow:auto;margin-top:12px;border:1px solid var(--border-color,rgba(130,130,150,.2));border-radius:7px}
-    .nova-items table{width:100%;min-width:620px;border-collapse:collapse}
+    .nova-items table{width:100%;min-width:760px;border-collapse:collapse}
     .nova-items th,.nova-items td{height:48px;padding:7px 12px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.15));text-align:start}
     .nova-items th{background:var(--surface-2,#f3f4f6);font-weight:750;white-space:nowrap}
     .nova-items tbody tr:nth-child(even){background:#F9FAFB;color:#1f2937}
@@ -213,6 +227,14 @@ export default function ItemsManagement({ company, language = "ar" }) {
               </select>
               {unit === "__custom__" && <input value={customUnit} onChange={(event) => setCustomUnit(event.target.value)} placeholder={t.customPlaceholder} maxLength={30} required/>}
             </div>
+            <div className="nova-items-field"><label>{t.materialCategory}</label>
+              <select value={materialCategory} onChange={(event) => { setMaterialCategory(event.target.value); setCustomCategory(""); }}>
+                <option value="">{t.categoryPlaceholder}</option>
+                {categories.map((value) => <option key={value} value={value}>{value}</option>)}
+                <option value="__custom__">{t.addCategory}</option>
+              </select>
+              {materialCategory === "__custom__" && <input value={customCategory} onChange={(event) => setCustomCategory(event.target.value)} placeholder={t.categoryPlaceholder} maxLength={120} required/>}
+            </div>
           </div>
           <div className="nova-items-actions" style={{justifyContent:"flex-end",marginTop:12}}>
             <button type="button" className="nova-items-btn" onClick={resetForm}><X size={14}/>{t.cancel}</button>
@@ -224,10 +246,10 @@ export default function ItemsManagement({ company, language = "ar" }) {
             <thead><tr>
               <th><button type="button" className="nova-items-btn" onClick={() => toggleSort("item_no")}>{t.itemNo}<ArrowUpDown size={12}/></button></th>
               <th><button type="button" className="nova-items-btn" onClick={() => toggleSort("description")}>{t.description}<ArrowUpDown size={12}/></button></th>
-              <th>{t.unit}</th><th>{t.active}</th><th>{t.edit}</th>
+              <th>{t.unit}</th><th>{t.materialCategory}</th><th>{t.active}</th><th>{t.edit}</th>
             </tr></thead>
             <tbody>{filteredItems.map((item) => <tr key={item.id}>
-              <td><strong>{item.item_no}</strong></td><td>{item.description}</td><td><span className="nova-items-badge">{item.unit}</span></td><td><span className="nova-items-badge">{t.active}</span></td>
+              <td><strong>{item.item_no}</strong></td><td>{item.description}</td><td><span className="nova-items-badge">{item.unit}</span></td><td>{item.material_category || item.category || "—"}</td><td><span className="nova-items-badge">{t.active}</span></td>
               <td><div className="nova-items-actions"><button type="button" className="nova-items-btn" onClick={() => openEdit(item)}><Pencil size={13}/>{t.edit}</button><button type="button" className="nova-items-btn danger" onClick={() => deleteItem(item.id)}><Trash2 size={13}/>{t.remove}</button></div></td>
             </tr>)}</tbody>
           </table></div>
