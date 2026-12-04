@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import DocumentActionBar from "./DocumentActionBar";
 import {
   Plus, RefreshCw, FileText, X, Printer, Download,
   Search, ArrowUpDown, Eye, FileClock, Bell, RefreshCw as RefreshIcon, ChevronDown, Save, Trash2,
@@ -95,7 +96,7 @@ const translations = {
       save:"تعديل المسودة", new:"جديد", del:"إلغاء المحدد", purchase:"شراء", purchaseRfq:"شراء (RFQ)", menu:["أمر الشراء","الشراء","إدارة","استلام","فاتورة","المستودع","عام","خيارات"],
       search:"بحث", attachments:"سجل النشاط", counter:"العداد", allOrders:"كل أوامر الشراء", myView:"عرضي", allView:"جميع الأوامر", draftView:"أوامر المسودة", issuedView:"الأوامر الصادرة", filter:"تصفية",
       columns:["","أمر الشراء","حساب المورد","حساب الفاتورة","اسم المورد","نوع الشراء","حالة الموافقة","حالة أمر الشراء","العملة","تاريخ الاستلام المطلوب","طريقة التسليم","شروط التسليم","حالة فحص الجودة","تسليم مباشر","مقاولة المشروع","مرجع العميل","أنشئ بواسطة","تاريخ ووقت الإنشاء","معرّف المشروع"],
-      groups:[["إنشاء","أمر شراء جديد"],["الرسوم","تعديل الرسوم والضريبة","تطبيق الخصم"],["الضريبة","تعديل الضريبة"],["الحساب","إعادة حساب الإجماليات"],["الإجراءات","إصدار المحدد","إلغاء المحدد"],["المورد","إرسال للمورد بالبريد","الأوامر الصادرة"]],
+      groups:[["إنشاء","أمر شراء جديد"],["الإجراءات","إصدار المحدد","إلغاء المحدد"],["المورد","إرسال للمورد بالبريد","الأوامر الصادرة"]],
       pending:"هذا الإجراء غير متاح بعد في النظام."
     },
   },
@@ -913,22 +914,15 @@ export default function PurchaseOrdersDirectory({
           {["Purchase order","Purchase","Manage","Receive","Invoice","Warehouse","General","Options"].map((key,i)=><button type="button" key={key} onClick={()=>{if(key==="Invoice" && onOpenAccounts){onOpenAccounts();return;}if((key==="Receive"||key==="Warehouse")&&onOpenInventory){onOpenInventory();return;}if(key==="General"){setNotice(language==="ar"?"الإجمالي: "+allOrders.length+" | المسودات: "+allOrders.filter(o=>o.status==="draft").length+" | الصادرة: "+allOrders.filter(o=>o.status==="issued").length+" | الملغاة: "+allOrders.filter(o=>o.status==="cancelled").length:language==="fr"?"Total : "+allOrders.length+" | Brouillons : "+allOrders.filter(o=>o.status==="draft").length+" | Émis : "+allOrders.filter(o=>o.status==="issued").length+" | Annulés : "+allOrders.filter(o=>o.status==="cancelled").length:"Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length);return;}if(key==="Options"){setSortOrder("newest");setSortColumn("po_number");setSortDirection("asc");setSearchText("");setFilter("all");}setActiveCommandTab(key);}} aria-pressed={activeCommandTab===key}>{t.erp.menu[i]}<ChevronDown size={11}/></button>)}
           <span className="spacer"/>
           <button type="button" onClick={()=>document.getElementById("nova-po-filter")?.focus()} aria-label={t.erp.search}><Search size={15}/></button>
-          <button type="button" title={t.erp.attachments} onClick={()=>{const chosen=selectedOrders();if(chosen.length===1)setPreviewOrder(chosen[0]);else setNotice(language==="ar"?"حدد أمراً واحداً لعرض سجل نشاطه.":language==="fr"?"Sélectionnez un bon pour afficher son historique.":"Select one purchase order to view its activity history.");}}><FileClock size={14}/></button><button type="button" title={t.erp.counter} onClick={()=>setNotice("Total: "+allOrders.length+" | Drafts: "+allOrders.filter(o=>o.status==="draft").length+" | Issued: "+allOrders.filter(o=>o.status==="issued").length+" | Cancelled: "+allOrders.filter(o=>o.status==="cancelled").length)}><Bell size={14}/></button>
+          
           <button type="button" onClick={loadOrders} disabled={loading} title={t.refresh}><RefreshIcon size={14}/></button>
-          {selectedOrders().length === 1 && (() => {
-            const selectedOrder = selectedOrders()[0];
-            return <div className="nova-po-top-actions">
-              <span className="nova-po-status">{statusLabel(selectedOrder.status)}</span>
-              <button type="button" className="nova-po-top-btn view" onClick={() => handleViewOrder(selectedOrder)} disabled={viewLoadingId === selectedOrder.id}><Eye size={14}/>{viewLoadingId === selectedOrder.id ? (language === "ar" ? "جارٍ العرض..." : "Loading...") : t.view}</button>
-              <button type="button" className="nova-po-top-btn download" onClick={() => printPurchaseOrder(selectedOrder, company, language, true)}><Download size={14}/>{t.download}</button>
-              <button type="button" className="nova-po-top-btn print" onClick={() => printPurchaseOrder(selectedOrder, company, language, false)}><Printer size={14}/>{t.print}</button>
-            </div>;
-          })()}
+
         </div>
+        <DocumentActionBar language={language} selectedLabel={selectedOrders().length === 1 ? (selectedOrders()[0].po_number || "") : ""} onView={selectedOrders().length === 1 ? () => handleViewOrder(selectedOrders()[0]) : undefined} onDownload={selectedOrders().length === 1 ? () => printPurchaseOrder(selectedOrders()[0], company, language, true) : undefined} onPrint={selectedOrders().length === 1 ? () => printPurchaseOrder(selectedOrders()[0], company, language, false) : undefined} disabled={selectedOrders().length !== 1 || Boolean(viewLoadingId)} />
         {activeCommandTab==="Purchase order" && <div className="nova-po-subcommand"><button type="button" onClick={()=>{setEditingOrder(null);setShowForm(true);}}>{t.erp.new}</button><button type="button" onClick={handleEditSelected}>{t.erp.save}</button><button type="button" onClick={handleIssueSelected}>{t.issue}</button><button type="button" onClick={handleCancelSelected}>{t.erp.del}</button></div>}
         {activeCommandTab==="Manage" && <div className="nova-po-subcommand"><button type="button" onClick={()=>setFilter("all")}>{t.erp.allView}</button><button type="button" onClick={()=>setFilter("draft")}>{t.erp.draftView}</button><button type="button" onClick={()=>setFilter("issued")}>{t.erp.issuedView}</button><button type="button" onClick={()=>setFilter("cancelled")}>{t.cancelled}</button></div>}
         {activeCommandTab==="Purchase" && <div className="nova-po-subcommand">
-          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex>=1&&groupIndex<=3){handleEditSelected();}else if(groupIndex===4&&itemIndex===0){handleIssueSelected();}else if(groupIndex===4&&itemIndex===1){handleCancelSelected();}else if(groupIndex===5&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===5&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
+          {t.erp.groups.map(([heading,...items],groupIndex)=><div key={heading}><strong>{heading}</strong>{items.map((item,itemIndex)=><button type="button" key={item} onClick={()=>{if(groupIndex===0){setEditingOrder(null);setShowForm(true);}else if(groupIndex===1&&itemIndex===0){handleIssueSelected();}else if(groupIndex===1&&itemIndex===1){handleCancelSelected();}else if(groupIndex===2&&itemIndex===0){handleSendSupplierConfirmation();}else if(groupIndex===2&&itemIndex===1){setFilter("issued");setViewName("Issued orders");}}}>{item}</button>)}</div>)}
         </div>}
         <div className="nova-po-list-title"><h2>{t.erp.allOrders}</h2><select value={viewName} onChange={e=>{const value=e.target.value;setViewName(value);setFilter(value==="Draft orders"?"draft":value==="Issued orders"?"issued":"all");}}><option value="My view">{t.erp.myView}</option><option value="All orders">{t.erp.allView}</option><option value="Draft orders">{t.erp.draftView}</option><option value="Issued orders">{t.erp.issuedView}</option></select></div>
         <input id="nova-po-filter" className="nova-po-filter-input" type="search" value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder={t.erp.filter} aria-label={t.erp.filter}/>
