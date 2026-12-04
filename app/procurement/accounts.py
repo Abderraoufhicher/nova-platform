@@ -449,6 +449,48 @@ def _cheque_out(db: Session, row: ChequeRequest):
     }
 
 
+
+@router.get("/cheque-requests/eligible-invoices")
+def list_cheque_eligible_invoices(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    invoices = db.scalars(
+        select(AccountsInvoice)
+        .where(AccountsInvoice.company_id == company_id, AccountsInvoice.status == "approved")
+        .order_by(AccountsInvoice.created_at.desc())
+    ).all()
+    result = []
+    for invoice in invoices:
+        supplier = db.get(ProcurementSupplier, invoice.supplier_id)
+        po_number = None
+        if invoice.purchase_order_id:
+            po = db.get(PurchaseOrder, invoice.purchase_order_id)
+            po_number = po.po_number if po else None
+        elif invoice.manual_purchase_order_id:
+            po = db.get(ManualPurchaseOrder, invoice.manual_purchase_order_id)
+            po_number = po.po_number if po else None
+        installments = db.scalars(
+            select(AccountsInstallment)
+            .where(AccountsInstallment.invoice_id == invoice.id, AccountsInstallment.status == "planned")
+            .order_by(AccountsInstallment.due_date)
+        ).all()
+        result.append({
+            "id": invoice.id,
+            "invoice_number": invoice.invoice_number,
+            "supplier_id": invoice.supplier_id,
+            "supplier_name": supplier.name if supplier else "—",
+            "purchase_order_number": po_number,
+            "total_amount": invoice.total_amount,
+            "currency": invoice.currency,
+            "installments": [{
+                "id": item.id,
+                "amount": item.amount,
+                "due_date": item.due_date,
+                "status": item.status,
+            } for item in installments],
+        })
+    return result
+
+
 @router.get("/cheque-requests")
 def list_cheque_requests(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _cheque_member(db, company_id, user, CHEQUE_READ_ROLES)
