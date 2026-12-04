@@ -610,3 +610,39 @@ export async function executeChequeRequest(companyId, requestId, chequeNumber, n
 export async function getChequeEligibleInvoices(companyId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/cheque-requests/eligible-invoices`);
 }
+
+
+// SHARED MATERIAL CATALOG (company-scoped, server-backed)
+export async function getMaterialCatalog(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog`);
+}
+
+export async function importMaterialCatalog(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/import`, payload);
+}
+
+export async function createMaterialCatalogItem(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items`, payload);
+}
+
+export async function updateMaterialCatalogItem(companyId, itemId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items/${encodeURIComponent(itemId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteMaterialCatalogItem(companyId, itemId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function updateMaterialCatalogSettings(companyId, payload) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/material-catalog/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
