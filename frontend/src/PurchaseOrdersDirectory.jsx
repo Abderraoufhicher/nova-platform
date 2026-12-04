@@ -556,7 +556,7 @@ export default function PurchaseOrdersDirectory({
       const ref = refs[index] || {};
       const itemId = ref.item_id || line.item_id || null;
       const item = itemId ? catalog.find(entry => String(entry.id) === String(itemId)) : null;
-      return { ...line, item_id: itemId, item_no: ref.item_no || line.item_no || item?.item_no || "", item_description: item?.description || line.item_description, unit: item?.unit || line.unit };
+      return { ...line, item_id: itemId, item_no: ref.item_no || line.item_no || item?.item_no || "", item_description: item?.description || line.item_description, unit: item?.unit || line.unit, category: item?.material_category || item?.category || line.category || line.material_category || "" };
     }) };
   }
 
