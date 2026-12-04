@@ -122,8 +122,10 @@ function normalizePayload(payload) {
   };
 }
 
-export function getManualPurchaseOrders(companyId) {
-  return request(companyPath(companyId));
+export function getManualPurchaseOrders(companyId, limit = 50, offset = 0) {
+  const pageSize = Math.max(1, Math.min(200, Number(limit) || 50));
+  const pageOffset = Math.max(0, Number(offset) || 0);
+  return request(`${companyPath(companyId)}?limit=${pageSize}&offset=${pageOffset}`);
 }
 
 export function createManualPurchaseOrder(companyId, payload) {
