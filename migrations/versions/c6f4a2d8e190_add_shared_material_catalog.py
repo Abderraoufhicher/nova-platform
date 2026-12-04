@@ -65,25 +65,17 @@ def upgrade():
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 
-    with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
-        batch_op.add_column(sa.Column("catalog_item_id", sa.String(36), nullable=True))
-        batch_op.add_column(sa.Column("item_no", sa.String(80), nullable=True))
-        batch_op.create_foreign_key(
-            "fk_manual_po_item_catalog_item",
-            "material_catalog_items",
-            ["catalog_item_id"],
-            ["id"],
-            ondelete="SET NULL",
-        )
-        batch_op.create_index("ix_manual_po_item_catalog_item_id", ["catalog_item_id"])
+    # Nullable scalar reference avoids rebuilding this legacy table on SQLite;
+    # the API validates that every referenced catalog item belongs to the company.
+    op.add_column("procurement_manual_purchase_order_items", sa.Column("catalog_item_id", sa.String(36), nullable=True))
+    op.add_column("procurement_manual_purchase_order_items", sa.Column("item_no", sa.String(80), nullable=True))
+    op.create_index("ix_manual_po_item_catalog_item_id", "procurement_manual_purchase_order_items", ["catalog_item_id"])
 
 
 def downgrade():
-    with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
-        batch_op.drop_index("ix_manual_po_item_catalog_item_id")
-        batch_op.drop_constraint("fk_manual_po_item_catalog_item", type_="foreignkey")
-        batch_op.drop_column("item_no")
-        batch_op.drop_column("catalog_item_id")
+    op.drop_index("ix_manual_po_item_catalog_item_id", table_name="procurement_manual_purchase_order_items")
+    op.drop_column("procurement_manual_purchase_order_items", "item_no")
+    op.drop_column("procurement_manual_purchase_order_items", "catalog_item_id")
     op.drop_table("user_ui_preferences")
     op.drop_index("ix_company_payment_terms_company_id", table_name="company_payment_terms")
     op.drop_table("company_payment_terms")
