@@ -131,7 +131,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
     filteredOrders.forEach((order, orderIndex) => {
       const orderKey = String(order.report_source || "po") + ":" + String(order.id || order.po_number || orderIndex);
       orderKeys.add(orderKey);
-      getLines(order).forEach((line, lineIndex) => {
+      getLines(order).forEach((line) => {
         const catalogItem = catalogById.get(String(line.catalog_item_id || line.item_id || "")) ||
           catalogByNo.get(String(line.item_no || "").toLowerCase());
         const category = String(catalogItem?.material_category || catalogItem?.category || line.material_category || line.category || line.item_category || line.category_name || t.uncategorized).trim() || t.uncategorized;
