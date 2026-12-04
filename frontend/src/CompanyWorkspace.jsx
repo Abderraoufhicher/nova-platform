@@ -56,7 +56,7 @@ const translations = {
     accounts: "الحسابات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
-    dashboard: "لوحة التحكم",
+    dashboard: "لوحة التحكم", tenders:"المناقصات", tasks:"المهام", partners:"الشركاء", contracts:"العقود", analytics:"التحليلات", catalogs:"الكتالوجات", requests:"الطلبات", orders:"أوامر الشراء", payable:"الحسابات الدائنة", projects:"المشاريع", assets:"الأصول الثابتة", warehouses:"المستودعات", documents:"المستندات", messages:"الرسائل", settings:"الإعدادات",
     employees: "الموظفون",
     inventory: "المخزون",
     more: "المزيد",
@@ -103,7 +103,7 @@ const translations = {
     accounts: "Comptabilité",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
-    dashboard: "Tableau de bord",
+    dashboard: "Tableau de bord", tenders:"Appels d’offres", tasks:"Tâches", partners:"Partenaires", contracts:"Contrats", analytics:"Analytique", catalogs:"Catalogues", requests:"Demandes", orders:"Commandes", payable:"Comptes fournisseurs", projects:"Projets", assets:"Immobilisations", warehouses:"Entrepôts", documents:"Documents", messages:"Messages", settings:"Paramètres",
     employees: "Employés",
     inventory: "Stocks",
     more: "Plus",
@@ -150,7 +150,7 @@ const translations = {
     accounts: "Accounts",
     email: "Email Settings",
     agents: "Agent Control Center",
-    dashboard: "Dashboard",
+    dashboard: "Dashboard", tenders:"Tenders", tasks:"Tasks", partners:"Partners", contracts:"Contracts", analytics:"Analytics", catalogs:"Catalogs", requests:"Requests", orders:"Orders", payable:"Accounts payable", projects:"Projects", assets:"Fixed assets", warehouses:"Warehouses", documents:"Documents", messages:"Messages", settings:"Settings",
     employees: "Employees",
     inventory: "Inventory",
     more: "More",
@@ -189,6 +189,21 @@ const currencies = [
 
 const sections = [
   { id: "dashboard", icon: LayoutDashboard, label: "dashboard", mobile: true },
+  { id: "tenders", target: "rfq", icon: FileText, label: "tenders" },
+  { id: "tasks", target: "employees", icon: Users, label: "tasks" },
+  { id: "partners", target: "vendors", icon: Users, label: "partners" },
+  { id: "contracts", target: "accounts", icon: FileCheck, label: "contracts" },
+  { id: "analytics", target: "dashboard", icon: LayoutDashboard, label: "analytics" },
+  { id: "catalogs", target: "inventory", icon: Boxes, label: "catalogs" },
+  { id: "requests", target: "rfq", icon: FileText, label: "requests" },
+  { id: "orders", target: "purchaseOrders", icon: FileCheck, label: "orders" },
+  { id: "payable", target: "accounts", icon: Calculator, label: "payable" },
+  { id: "projects", target: "employees", icon: Building2, label: "projects" },
+  { id: "assets", target: "inventory", icon: Boxes, label: "assets" },
+  { id: "warehouses", target: "inventory", icon: Boxes, label: "warehouses" },
+  { id: "documents", target: "accounts", icon: FileText, label: "documents" },
+  { id: "messages", target: "email", icon: Mail, label: "messages" },
+  { id: "settings", target: "email", icon: Mail, label: "settings" },
   {
     id: "rfq",
     icon: FileText,
@@ -1094,11 +1109,11 @@ export default function CompanyWorkspace({ language = "ar" }) {
                       type="button"
                       key={section.id}
                       className={
-                        activeSection === section.id
+                        activeSection === (section.target || section.id)
                           ? "nova-sidebar-item active"
                           : "nova-sidebar-item"
                       }
-                      onClick={() => selectSection(section.id)}
+                      onClick={() => selectSection(section.target || section.id)}
                     >
                       <Icon size={17} />
                       <span>{t[section.label]}</span>
