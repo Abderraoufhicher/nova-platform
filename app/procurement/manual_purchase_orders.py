@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import CompanyMembership, ProcurementSupplier
+from app.procurement.materials import MaterialCatalogItem
 from app.procurement.quotations import require_company_access
 from app.procurement.po_numbering import generate_purchase_order_number
 from app.security import get_current_user
@@ -100,6 +101,8 @@ class ManualPurchaseOrderItem(Base):
         index=True,
     )
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
+    catalog_item_id: Mapped[str | None] = mapped_column(ForeignKey("material_catalog_items.id", ondelete="SET NULL"))
+    item_no: Mapped[str | None] = mapped_column(String(80))
     specification: Mapped[str | None] = mapped_column(Text)
     category: Mapped[str | None] = mapped_column(String(120))
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
@@ -133,6 +136,8 @@ class ManualPurchaseOrderAudit(Base):
 
 
 class ManualPurchaseOrderItemCreate(BaseModel):
+    catalog_item_id: str | None = Field(default=None, max_length=36)
+    item_no: str | None = Field(default=None, max_length=80)
     item_description: str = Field(min_length=2, max_length=2000)
     specification: str | None = Field(default=None, max_length=2000)
     category: str | None = Field(default=None, max_length=120)
@@ -315,6 +320,9 @@ def order_response(db: Session, order: ManualPurchaseOrder) -> dict:
             {
                 "id": item.id,
                 "item_description": item.item_description,
+                "catalog_item_id": item.catalog_item_id,
+                "item_id": item.catalog_item_id,
+                "item_no": item.item_no,
                 "specification": item.specification,
                 "category": item.category,
                 "quantity": item.quantity,
@@ -341,6 +349,20 @@ def create_manual_purchase_order(
     db: Session = Depends(get_db),
 ):
     require_po_role(db, company_id, user, CREATE_ROLES)
+
+    for line in payload.items:
+        if line.catalog_item_id:
+            catalog_item = db.scalar(
+                select(MaterialCatalogItem).where(
+                    MaterialCatalogItem.id == line.catalog_item_id,
+                    MaterialCatalogItem.company_id == company_id,
+                    MaterialCatalogItem.is_active.is_(True),
+                )
+            )
+            if catalog_item is None:
+                raise HTTPException(422, "Selected catalog item is not active in this company")
+            if line.item_no and line.item_no.casefold() != catalog_item.item_no.casefold():
+                raise HTTPException(422, "Catalog item number does not match the selected item")
 
     supplier = db.scalar(
         select(ProcurementSupplier).where(
@@ -409,6 +431,8 @@ def create_manual_purchase_order(
             ManualPurchaseOrderItem(
                 purchase_order_id=order.id,
                 item_description=item.item_description,
+                catalog_item_id=item.catalog_item_id,
+                item_no=item.item_no,
                 specification=item.specification,
                 category=item.category,
                 quantity=item.quantity,
