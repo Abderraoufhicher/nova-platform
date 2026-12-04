@@ -34,6 +34,7 @@ import AgentControlCenter from "./AgentControlCenter";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
+import PaymentTermsWorkspace from "./PaymentTermsWorkspace";
 
 const translations = {
   ar: {
@@ -65,6 +66,8 @@ const translations = {
     employees: "الموظفون",
     inventory: "المخزون",
     items: "المواد",
+    paymentTerms: "شروط الدفع",
+    paymentTerm: "شرط الدفع",
     more: "المزيد",
     close: "إغلاق",
     modules: "وحدات النظام",
@@ -113,6 +116,8 @@ const translations = {
     employees: "Employés",
     inventory: "Stocks",
     items: "Articles",
+    paymentTerms: "Conditions de paiement",
+    paymentTerm: "Condition de paiement",
     more: "Plus",
     close: "Fermer",
     modules: "Modules",
@@ -161,6 +166,8 @@ const translations = {
     employees: "Employees",
     inventory: "Inventory",
     items: "Items",
+    paymentTerms: "Payment Terms",
+    paymentTerm: "Payment Term",
     more: "More",
     close: "Close",
     modules: "Modules",
@@ -227,6 +234,8 @@ const sections = [
     label: "items",
     mobile: false,
   },
+  { id: "paymentTerms", icon: FileText, label: "paymentTerms", mobile: false },
+  { id: "paymentTerm", icon: FileText, label: "paymentTerm", mobile: false },
   {
     id: "accounts",
     icon: Calculator,
@@ -426,6 +435,8 @@ export default function CompanyWorkspace({ language = "ar" }) {
       case "dashboard": return <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "vendors": return <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />;
       case "items": return <ItemsManagement company={selectedCompany} language={language} />;
+      case "paymentTerms": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="terms" />;
+      case "paymentTerm": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="term" />;
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
       case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
