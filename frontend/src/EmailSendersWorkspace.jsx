@@ -13,6 +13,7 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
   const rtl = language === "ar";
   const [items, setItems] = useState([]);
   const [limit, setLimit] = useState(20);
+  const [canManage, setCanManage] = useState(false);
   const [email, setEmail] = useState("");
   const [senderName, setSenderName] = useState("");
   const [assignment, setAssignment] = useState("");
@@ -29,6 +30,7 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
       const data = await getEmailSenders(company.id);
       setItems(Array.isArray(data?.items) ? data.items : []);
       setLimit(data?.limit || 20);
+      setCanManage(Boolean(data?.can_manage));
     } catch (e) { setError(e.message || t.error); }
     finally { setLoading(false); }
   }
@@ -60,12 +62,12 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
     {error && <p role="alert" style={{padding:10,borderRadius:8,background:"rgba(220,65,65,.1)",fontSize:12}}><AlertCircle size={14}/> {error}</p>}
     {notice && <p role="status" style={{padding:10,borderRadius:8,background:"rgba(35,165,110,.1)",fontSize:12}}><CheckCircle2 size={14}/> {notice}</p>}
     <p style={{fontSize:12,lineHeight:1.7,opacity:.75}}>{t.note}</p>
-    <form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10,margin:"18px 0"}}>
+    {canManage && <form onSubmit={add} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10,margin:"18px 0"}}>
       <label style={field}>{t.email}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} maxLength={254} required style={input}/></label>
       <label style={field}>{t.name}<input value={senderName} onChange={e=>setSenderName(e.target.value)} minLength={2} maxLength={120} required style={input}/></label>
       <label style={field}>{t.assignment}<input value={assignment} onChange={e=>setAssignment(e.target.value)} maxLength={100} placeholder="rfq / procurement / sales / agent name" style={input}/></label>
       <div style={{display:"flex",alignItems:"end"}}><button type="submit" style={{...button,background:"var(--accent,#7865dc)",color:"#fff"}} disabled={saving || items.length >= limit}><Plus size={14}/>{t.add}</button></div>
-    </form>
+    </form>}
     {loading ? <p>...</p> : items.length === 0 ? <p style={{fontSize:12,opacity:.7}}>{t.empty}</p> : items.map(item=><article key={item.id} style={card}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
         <div><strong>{item.sender_name}</strong><p style={{fontSize:12,margin:"4px 0"}}>{item.email}</p>{item.assignment_key && <p style={{fontSize:11,opacity:.7,margin:0}}>{t.assignment}: {item.assignment_key}</p>}</div>
@@ -73,12 +75,12 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
       </div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:12}}>
         <span style={{fontSize:11}}>{item.is_default ? <><Star size={12}/> {t.default}</> : item.is_active ? t.active : t.inactive}</span>
-        <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
+        {canManage && <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
           {item.verification_status !== "verified" && <button type="button" style={button} disabled={saving} onClick={()=>run(()=>verifyEmailSender(company.id,item.id))}>{t.verify}</button>}
           {item.verification_status === "verified" && !item.is_default && <button type="button" style={button} disabled={saving} onClick={()=>run(()=>updateEmailSender(company.id,item.id,{is_default:true}))}><Star size={13}/>{t.makeDefault}</button>}
           {item.verification_status === "verified" && !item.is_default && <button type="button" style={button} disabled={saving} onClick={()=>run(()=>updateEmailSender(company.id,item.id,{is_active:!item.is_active}))}><Power size={13}/>{item.is_active ? t.disable : t.enable}</button>}
           {!item.is_default && <button type="button" style={button} disabled={saving} onClick={()=>{if(window.confirm(t.remove+"?")) run(()=>deleteEmailSender(company.id,item.id));}}><Trash2 size={13}/>{t.remove}</button>}
-        </div>
+        </div>}
       </div>
     </article>)}
   </section>;
