@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier, getSupplierContacts, createSupplierContact, updateSupplierContact } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
 import SupplierCategoriesPanel from "./SupplierCategoriesPanel";
+import AISmartSearch, { matchesSmartFilters } from "./AISmartSearch";
 
 const copy = {
   ar: {
@@ -27,6 +28,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
+  const [smartFilters, setSmartFilters] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState(() => {
     try { return JSON.parse(localStorage.getItem("nova-vendor-filters") || "{}"); }
@@ -218,6 +220,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
   };
   const normalized = value => String(value ?? "").normalize("NFKC").toLocaleLowerCase().trim();
   const filtered = useMemo(() => rows.filter((x) => {
+    if (!matchesSmartFilters(x, smartFilters)) return false;
     const searchable = [x.supplier_code,x.vendor_account,x.account_number,x.name,x.vendor_name,x.vendor_group,x.group_name,x.group,x.category_name,x.phone,x.email,x.country,x.address,x.project_name,x.project_subcontractor]
       .some((value) => normalized(value).includes(normalized(query)));
     if (query && !searchable) return false;
@@ -243,7 +246,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
       if (advancedFilters.dateTo && day > advancedFilters.dateTo) return false;
     }
     return true;
-  }), [rows, query, view, advancedFilters]);
+  }), [rows, query, view, advancedFilters, smartFilters]);
 
   const groups = t.groups;
   const styles = `.nova-vendors{font-size:12px;margin:14px 0;color:var(--text-primary,inherit)}.nova-vendors *{box-sizing:border-box}.nv-command,.nv-groups,.nv-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nv-command{padding:8px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-command button,.nv-command select{padding:7px 9px;border:1px solid var(--border-color,rgba(130,130,150,.22));border-radius:6px;background:transparent;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:5px}.nv-spacer{flex:1}.nv-groups{gap:18px;padding:12px 8px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2))}.nv-group strong{display:block;font-size:10px;opacity:.65;margin-bottom:6px}.nv-group button{display:block;border:0;background:transparent;color:inherit;padding:4px 0;text-align:start;cursor:pointer;font:inherit}.nv-title{margin:16px 0 8px}.nv-title h2{font-size:17px;margin:0}.nv-filter{width:100%;padding:9px;border:1px solid var(--border-color,rgba(130,130,150,.3));border-radius:7px;background:transparent;color:inherit}.nv-filter::placeholder{color:#9CA3AF}.nv-filter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.nv-filter-row .nv-filter{height:40px;border:1px solid #D1D5DB;border-radius:4px;flex:1;min-width:220px}.nv-filter-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:12px;border:1px solid #D1D5DB;border-radius:4px;margin:8px 0}.nv-filter-field{display:flex;flex-direction:column;gap:5px;min-width:0}.nv-filter-field span{font-size:11px}.nv-filter-field input,.nv-filter-field select{height:38px;width:100%;min-width:0;padding:0 9px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}.nv-filter-actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.nv-results{font-size:11px;opacity:.75;white-space:nowrap}.nv-status-tabs{display:flex;gap:4px;flex-wrap:wrap}.nv-status-tabs button{padding:6px 9px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer}.nv-status-tabs button.active{border-color:#6752d5;background:#6752d5;color:#fff}.nv-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nv-spin .7s linear infinite;vertical-align:middle}@keyframes nv-spin{to{transform:rotate(360deg)}}.nv-table-wrap{overflow:auto;max-height:65vh;margin-top:12px}.nv-table{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0}.nv-table th{position:sticky;top:0;background:#292544;color:#fff;z-index:2;white-space:nowrap}.nv-table th,.nv-table td{padding:9px;border-bottom:1px solid var(--border-color,rgba(130,130,150,.2));text-align:start;white-space:nowrap}.nv-table tbody tr.selected{background:rgba(65,125,190,.18)}.nv-link{border:0;background:transparent;color:#8d7ce2;text-decoration:underline;cursor:pointer;font:inherit}.nv-detail{margin:12px 0;padding:12px;border:1px solid var(--border-color,rgba(130,130,150,.25));border-radius:8px}.nv-note{opacity:.7;font-size:11px;margin-top:10px}`;
@@ -291,6 +294,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
       </div>
       <span className="nv-results">{rtl?"النتائج":language==="fr"?"Résultats":"Results"}: {filtered.length}</span>
     </div>
+    <AISmartSearch rows={rows} kind="vendors" language={language} onFiltersChange={setSmartFilters}/>
     {filtersOpen && <div className="nv-filter-panel" dir={rtl?"rtl":"ltr"}>
       {[
         ["accountText",rtl?"رقم حساب المورد":language==="fr"?"Compte fournisseur":"Vendor account","text"],
