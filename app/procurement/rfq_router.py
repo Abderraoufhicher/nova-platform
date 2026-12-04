@@ -37,6 +37,8 @@ from app.procurement.schemas import (
 from app.security import get_current_user
 from app.config import settings
 from app.procurement.communications import DeliveryNotConfigured, DeliveryFailed, integration_readiness, send_whatsapp_rfq, start_agent_team
+# Compatibility export retained for existing delivery tests and integrations.
+from app.procurement.communications import send_outlook_rfq
 from app.procurement.email_fallback import send_rfq_email
 
 router = APIRouter(prefix="/procurement", tags=["Procurement RFQs"])
