@@ -135,12 +135,12 @@ export default function ProcurementReports({ company, language = "ar" }) {
     filteredOrders.forEach((order, orderIndex) => {
       const orderKey = String(order.report_source || "po") + ":" + String(order.id || order.po_number || orderIndex);
       const refs = links[order.id] || [];
+      orderKeys.add(orderKey);
       getLines(order).forEach((line, lineIndex) => {
         const ref = refs[lineIndex] || {};
         const catalogItem = catalogById.get(String(ref.item_id || line.item_id || "")) ||
           catalogByNo.get(String(ref.item_no || line.item_no || "").toLowerCase());
-        const category = String(line.material_category || line.category || line.item_category || line.category_name ||
-          catalogItem?.material_category || catalogItem?.category || t.uncategorized).trim() || t.uncategorized;
+        const category = String(catalogItem?.material_category || catalogItem?.category || line.material_category || line.category || line.item_category || line.category_name || t.uncategorized).trim() || t.uncategorized;
         const quantity = Number(line.quantity ?? line.qty ?? 0) || 0;
         const unitPrice = Number(line.unit_price ?? line.unitPrice ?? line.price ?? 0) || 0;
         const lineValue = Number(line.line_total ?? line.total_price ?? line.amount ?? (quantity * unitPrice)) || 0;
@@ -152,7 +152,6 @@ export default function ProcurementReports({ company, language = "ar" }) {
         group.amounts[currency] = (group.amounts[currency] || 0) + lineValue;
         totalQuantity += quantity;
         totalAmounts[currency] = (totalAmounts[currency] || 0) + lineValue;
-        orderKeys.add(orderKey);
       });
     });
     return {
@@ -245,7 +244,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
           <div className="nova-proc-report-field"><label>{t.supplier}</label><select value={supplierId} onChange={e => setSupplierId(e.target.value)}><option value="">{t.allSuppliers}</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name || s.supplier_code || s.id}</option>)}</select></div>
         </div>
         {error && <div className="nova-proc-report-error" role="alert">{error}</div>}
-        {loading ? <div className="nova-proc-report-loading"><LoaderCircle size={20}/> {t.loading}</div> : report.rows.length === 0 ? <div className="nova-proc-report-empty"><FileBarChart2 size={28}/><p>{t.empty}</p></div> : <>
+        {loading ? <div className="nova-proc-report-loading"><LoaderCircle size={20}/> {t.loading}</div> : <>
           <div className="nova-proc-report-summary">
             <div className="nova-proc-report-card"><span>{t.orders}</span><strong>{report.orderCount.toLocaleString()}</strong></div>
             <div className="nova-proc-report-card"><span>{t.quantity}</span><strong>{report.totalQuantity.toLocaleString(undefined,{maximumFractionDigits:3})}</strong></div>
@@ -253,14 +252,14 @@ export default function ProcurementReports({ company, language = "ar" }) {
           </div>
           <div className="nova-proc-report-charts">
             <section className="nova-proc-report-panel"><h3><BarChart3 size={15} style={{verticalAlign:"middle",marginInlineEnd:6}}/>{t.barTitle}</h3>
-              <div className="nova-proc-bars">{report.rows.map(row => <div className="nova-proc-bar-row" key={row.category}><span className="nova-proc-bar-label" title={row.category}>{row.category}</span><div className="nova-proc-bar-track"><div className="nova-proc-bar-fill" style={{width:(row.quantity/maxQuantity*100)+"%"}}/></div><strong>{row.quantity.toLocaleString(undefined,{maximumFractionDigits:3})}</strong></div>)}</div>
+              {report.rows.length ? <div className="nova-proc-bars">{report.rows.map(row => <div className="nova-proc-bar-row" key={row.category}><span className="nova-proc-bar-label" title={row.category}>{row.category}</span><div className="nova-proc-bar-track"><div className="nova-proc-bar-fill" style={{width:(row.quantity/maxQuantity*100)+"%"}}/></div><strong>{row.quantity.toLocaleString(undefined,{maximumFractionDigits:3})}</strong></div>)}</div> : <div className="nova-proc-report-empty">{t.noData}</div>}
             </section>
             <section className="nova-proc-report-panel"><h3>{t.pieTitle}</h3>
               {totalChartQuantity > 0 ? <div className="nova-proc-donut-wrap"><div className="nova-proc-donut" style={donutStyle}/><div className="nova-proc-legend">{report.rows.map((row,index)=><div className="nova-proc-legend-item" key={row.category}><span className="nova-proc-dot" style={{background:PALETTE[index%PALETTE.length]}}/><span>{row.category} · {(row.quantity/totalChartQuantity*100).toFixed(1)}%</span></div>)}</div></div> : <div className="nova-proc-report-empty">{t.noData}</div>}
             </section>
           </div>
           <div className="nova-proc-table-wrap"><table><thead><tr><th>{t.category}</th><th>{t.orders}</th><th>{t.quantity}</th><th>{t.value}</th></tr></thead>
-            <tbody>{report.rows.map(row=><tr key={row.category}><td>{row.category}</td><td>{row.orderCount.toLocaleString()}</td><td>{row.quantity.toLocaleString(undefined,{maximumFractionDigits:3})}</td><td>{moneyByCurrency(row.amounts) || "—"}</td></tr>)}</tbody>
+            <tbody>{report.rows.length ? report.rows.map(row=><tr key={row.category}><td>{row.category}</td><td>{row.orderCount.toLocaleString()}</td><td>{row.quantity.toLocaleString(undefined,{maximumFractionDigits:3})}</td><td>{moneyByCurrency(row.amounts) || "—"}</td></tr>) : <tr><td colSpan="4" className="nova-proc-report-empty">{t.empty}</td></tr>}</tbody>
             <tfoot><tr><td>{t.total}</td><td>{report.orderCount.toLocaleString()}</td><td>{report.totalQuantity.toLocaleString(undefined,{maximumFractionDigits:3})}</td><td>{moneyByCurrency(report.totalAmounts) || "—"}</td></tr></tfoot>
           </table></div>
           <p className="nova-proc-report-note">{t.currencyNote}</p>
