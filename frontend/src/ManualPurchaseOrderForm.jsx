@@ -26,7 +26,7 @@ const messages = {
     items: "الأصناف والمواد",
     description: "وصف الصنف",
     specification: "المواصفات",
-    category: "تصنيف المادة",
+    category: "فئة الصنف",
     categoryPlaceholder: "مثال: Steel / Electrical / Civil",
     quantity: "الكمية",
     unit: "الوحدة",
@@ -763,6 +763,7 @@ export default function ManualPurchaseOrderForm({
                 <label>{t.category}</label>
                 <input
                   value={item.category}
+                  readOnly={Boolean(item.item_id)}
                   onChange={(event) =>
                     updateItem(index, "category", event.target.value)
                   }
