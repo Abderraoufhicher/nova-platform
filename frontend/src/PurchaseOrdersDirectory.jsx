@@ -439,13 +439,12 @@ tbody tr:nth-child(even) { background:#f7f8fb; }
 .terms { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
 .signs { display:grid; grid-template-columns:1fr 1fr; gap:35px; margin-top:55px; }
 .sign { border-top:1px solid #8790a0; text-align:center; padding-top:8px; min-height:55px; }
-.toolbar { text-align:center; margin-bottom:18px; }
-.toolbar button { padding:10px 18px; background:#6752d5; color:white; border:0; border-radius:6px; font-weight:bold; cursor:pointer; }
-@media print { .toolbar { display:none; } body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+.toolbar { display:none; }
+@media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 </style>
 </head>
 <body>
-<div class="toolbar"><button id="printButton">${safePrintText(saveAsPdf ? labels.savePdf : labels.print)}</button></div>
+
 <header>
   <div><div class="brand">${safePrintText(companyName)}</div><div>${safePrintText(company?.country || "")}</div></div>
   <div><h1>${safePrintText(labels.title)}</h1><div>${safePrintText(order.source === "manual" ? labels.manual : labels.rfq)}</div></div>
@@ -482,20 +481,13 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
   popup.document.open();
   popup.document.write(html);
   popup.document.close();
-
+  // The top-bar action opens the native print dialog directly; no second
+  // in-document button is required. For Download, suggest a PDF filename.
+  if (saveAsPdf) popup.document.title = (order.po_number || labels.title) + ".pdf";
   setTimeout(() => {
     if (popup.closed) return;
-    const printButton = popup.document.getElementById("printButton");
-    if (printButton) {
-      printButton.addEventListener("click", () => {
-        popup.focus();
-        popup.print();
-      });
-    }
-    if (saveAsPdf) {
-      popup.focus();
-      popup.print();
-    }
+    popup.focus();
+    popup.print();
   }, 500);
 }
 
