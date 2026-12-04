@@ -44,24 +44,25 @@ def upgrade():
     )
     op.create_index("ix_material_catalog_units_company_id", "material_catalog_units", ["company_id"])
 
-    op.add_column("procurement_manual_purchase_order_items", sa.Column("catalog_item_id", sa.String(36), nullable=True))
-    op.add_column("procurement_manual_purchase_order_items", sa.Column("item_no", sa.String(80), nullable=True))
-    op.create_foreign_key(
-        "fk_manual_po_item_catalog_item",
-        "procurement_manual_purchase_order_items",
-        "material_catalog_items",
-        ["catalog_item_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_index("ix_manual_po_item_catalog_item_id", "procurement_manual_purchase_order_items", ["catalog_item_id"])
+    with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
+        batch_op.add_column(sa.Column("catalog_item_id", sa.String(36), nullable=True))
+        batch_op.add_column(sa.Column("item_no", sa.String(80), nullable=True))
+        batch_op.create_foreign_key(
+            "fk_manual_po_item_catalog_item",
+            "material_catalog_items",
+            ["catalog_item_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        batch_op.create_index("ix_manual_po_item_catalog_item_id", ["catalog_item_id"])
 
 
 def downgrade():
-    op.drop_index("ix_manual_po_item_catalog_item_id", table_name="procurement_manual_purchase_order_items")
-    op.drop_constraint("fk_manual_po_item_catalog_item", "procurement_manual_purchase_order_items", type_="foreignkey")
-    op.drop_column("procurement_manual_purchase_order_items", "item_no")
-    op.drop_column("procurement_manual_purchase_order_items", "catalog_item_id")
+    with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
+        batch_op.drop_index("ix_manual_po_item_catalog_item_id")
+        batch_op.drop_constraint("fk_manual_po_item_catalog_item", type_="foreignkey")
+        batch_op.drop_column("item_no")
+        batch_op.drop_column("catalog_item_id")
     op.drop_index("ix_material_catalog_units_company_id", table_name="material_catalog_units")
     op.drop_table("material_catalog_units")
     op.drop_index("ix_material_catalog_categories_company_id", table_name="material_catalog_categories")
