@@ -7,15 +7,15 @@ const API_BASE_URL = (
 const TOKEN_KEY = "nova_access_token";
 
 export function getToken() {
-  return sessionStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY);
 }
 
 export function saveToken(token) {
-  sessionStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken() {
-  sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
 }
 
 function formatErrorDetail(detail) {
@@ -100,6 +100,11 @@ async function request(path, options = {}) {
       data && typeof data === "object"
         ? data.detail || data.message
         : data;
+
+    if (response.status === 401 && token) {
+      clearToken();
+      throw new Error("Your NOVA session has expired or is invalid. Please sign in again. (HTTP 401)");
+    }
 
     throw new Error(
       `${formatErrorDetail(detail)} (HTTP ${response.status})`
