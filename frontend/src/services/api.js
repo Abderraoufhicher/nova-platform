@@ -531,3 +531,19 @@ export async function deleteEmailSender(companyId, senderId) {
 export async function getEmailSenderAudit(companyId) {
   return request("/procurement/companies/" + encodeURIComponent(companyId) + "/email-sender-audit");
 }
+
+
+// PROCUREMENT AGENT CONTROL CENTER
+export async function getAgentControl(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-control`);
+}
+export async function getAgentReports(companyId, limit = 100) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-reports?limit=${encodeURIComponent(limit)}`);
+}
+export async function updateAgentInstructions(companyId, agentKey, instructions) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-instructions/${encodeURIComponent(agentKey)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instructions }),
+  });
+}
