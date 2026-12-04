@@ -861,7 +861,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
         min-height: 64px;
         padding: 5px 7px calc(5px + env(safe-area-inset-bottom));
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         border-top: 1px solid var(--border, rgba(130,130,150,.2));
         background: var(--surface, #fff);
         box-shadow: 0 -5px 20px rgba(0,0,0,.07);
