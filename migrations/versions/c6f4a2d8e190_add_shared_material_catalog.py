@@ -43,6 +43,19 @@ def upgrade():
         sa.UniqueConstraint("company_id", "name", name="uq_material_unit_company_name"),
     )
     op.create_index("ix_material_catalog_units_company_id", "material_catalog_units", ["company_id"])
+    op.create_table(
+        "company_payment_terms",
+        sa.Column("id", sa.String(36), primary_key=True),
+        sa.Column("company_id", sa.String(36), sa.ForeignKey("companies.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("name", sa.String(120), nullable=False),
+        sa.Column("code", sa.String(40)),
+        sa.Column("description", sa.Text()),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("company_id", "id", name="uq_payment_term_company_id"),
+    )
+    op.create_index("ix_company_payment_terms_company_id", "company_payment_terms", ["company_id"])
 
     with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
         batch_op.add_column(sa.Column("catalog_item_id", sa.String(36), nullable=True))
@@ -63,6 +76,8 @@ def downgrade():
         batch_op.drop_constraint("fk_manual_po_item_catalog_item", type_="foreignkey")
         batch_op.drop_column("item_no")
         batch_op.drop_column("catalog_item_id")
+    op.drop_index("ix_company_payment_terms_company_id", table_name="company_payment_terms")
+    op.drop_table("company_payment_terms")
     op.drop_index("ix_material_catalog_units_company_id", table_name="material_catalog_units")
     op.drop_table("material_catalog_units")
     op.drop_index("ix_material_catalog_categories_company_id", table_name="material_catalog_categories")
