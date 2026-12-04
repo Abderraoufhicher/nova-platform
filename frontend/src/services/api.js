@@ -687,16 +687,3 @@ export async function saveUserUIPreferences(payload) {
   });
 }
 
-
-// ACCOUNT-SCOPED INTERFACE PREFERENCES
-export async function getUserUIPreferences() {
-  return request("/users/me/preferences");
-}
-
-export async function saveUserUIPreferences(payload) {
-  return request("/users/me/preferences", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
