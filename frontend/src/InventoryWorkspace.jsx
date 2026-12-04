@@ -42,6 +42,7 @@ const words = {
     overview: "الأرصدة",
     warehouses: "المستودعات",
     items: "الأصناف",
+    supplier: "المورد",
     movements: "حركة المخزون",
     receiving: "استلام المشتريات",
     receiptHistory: "سجل سندات الاستلام",
@@ -125,6 +126,7 @@ const words = {
     overview: "Stocks",
     warehouses: "Entrepôts",
     items: "Articles",
+    supplier: "Fournisseur",
     movements: "Mouvements",
     receiving: "Réception",
     receiptHistory: "Historique des réceptions",
@@ -208,6 +210,7 @@ const words = {
     overview: "Balances",
     warehouses: "Warehouses",
     items: "Items",
+    supplier: "Supplier",
     movements: "Movements",
     receiving: "Receiving",
     receiptHistory: "Goods receipt history",
@@ -1082,7 +1085,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           </button>
         </nav>
 
-        {section === "receiving" && <DocumentActionBar language={language} selectedLabel={selectedReceipt ? (t.receiptNumber + ": " + selectedReceipt.receipt_number) : ""} onView={selectedReceipt ? () => openPreview(t.receipt, [[t.receiptNumber, selectedReceipt.receipt_number], [t.purchaseOrder, selectedReceipt.purchase_order_number], [t.supplier, selectedReceipt.supplier_name], [t.warehouse, selectedReceipt.warehouse_name], [t.deliveryNote, selectedReceipt.supplier_delivery_note], [t.date, selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—"], [t.status, selectedReceipt.status], [t.notes, selectedReceipt.notes]]) : undefined} onDownload={selectedReceipt ? () => printSelectedReceipt(true) : undefined} onPrint={selectedReceipt ? () => printSelectedReceipt(true) : undefined} />}
+        {section === "receiving" && <DocumentActionBar language={language} selectedLabel={selectedReceipt ? (t.receiptNumber + ": " + selectedReceipt.receipt_number) : ""} onView={selectedReceipt ? () => openPreview(t.receipt, [{ label: t.receiptNumber, value: selectedReceipt.receipt_number }, { label: t.purchaseOrder, value: selectedReceipt.purchase_order_number }, { label: t.supplier, value: selectedReceipt.supplier_name }, { label: t.warehouse, value: selectedReceipt.warehouse_name }, { label: t.deliveryNote, value: selectedReceipt.supplier_delivery_note }, { label: t.date, value: selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—" }, { label: t.status, value: selectedReceipt.status }, { label: t.notes, value: selectedReceipt.notes }]) : undefined} onDownload={selectedReceipt ? () => printSelectedReceipt(true) : undefined} onPrint={selectedReceipt ? () => printSelectedReceipt(true) : undefined} />}
 
         {loading ? (
           <div className="inv-panel inv-empty">{t.loading}</div>
