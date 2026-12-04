@@ -273,7 +273,7 @@ export default function ManualPurchaseOrderForm({
   function selectSupplierFromSearch(value) {
     setSupplierSearch(value);
     const term = value.trim().toLocaleLowerCase();
-    const match = suppliers.find(supplier => [supplier.supplier_code,supplier.vendor_account,supplier.account_number,supplier.name,supplier.email].some(field => String(field || "").toLocaleLowerCase() === term));
+    const match = suppliers.find(supplier => [supplier.supplier_code,supplier.vendor_account,supplier.account_number,supplier.name,supplier.email,[supplier.supplier_code,supplier.name,supplier.email].filter(Boolean).join(" · ")].some(field => String(field || "").toLocaleLowerCase() === term));
     if (match) { setSupplierId(String(match.id)); setCurrency(match.currency || match.default_currency || company?.currency || "AED"); } else setSupplierId("");
   }
 
@@ -742,7 +742,7 @@ export default function ManualPurchaseOrderForm({
               <div className="nova-manual-po-field">
                 <label>{rtl ? "رقم البند / SKU" : "Item No. / SKU"}</label>
                 <input list={"nova-item-options-" + index} value={item.item_no || ""} onChange={event => chooseCatalogItem(index,event.target.value)} placeholder={rtl?"اكتب رقم البند أو الوصف":"Search item number or description"}/>
-                <datalist id={"nova-item-options-" + index}>{itemCatalog.map(entry=><option key={entry.id} value={entry.item_no}>{entry.description} · {entry.unit}</option>)}</datalist>
+                <datalist id={"nova-item-options-" + index}>{itemCatalog.map(entry=><option key={entry.id} value={entry.item_no}>{entry.description} · {entry.unit}</option>)}{itemCatalog.map(entry=><option key={entry.id + "-description"} value={entry.description}>{entry.item_no} · {entry.unit}</option>)}</datalist>
                 {item.item_no && !item.item_id && <span className="nova-manual-po-hint">{rtl?"بند غير موجود في قائمة المنتوجات":"Item not found in product catalog"} <button type="button" className="nova-manual-po-btn" onClick={()=>quickAddCatalogItem(index)}>{rtl?"إضافة سريعاً":"Quick add"}</button></span>}
               </div>
               <div className="nova-manual-po-field">
