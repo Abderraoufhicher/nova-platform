@@ -56,6 +56,14 @@ def upgrade():
         sa.UniqueConstraint("company_id", "id", name="uq_payment_term_company_id"),
     )
     op.create_index("ix_company_payment_terms_company_id", "company_payment_terms", ["company_id"])
+    op.create_table(
+        "user_ui_preferences",
+        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("language", sa.String(5)),
+        sa.Column("theme", sa.String(10)),
+        sa.Column("palette", sa.JSON()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
 
     with op.batch_alter_table("procurement_manual_purchase_order_items") as batch_op:
         batch_op.add_column(sa.Column("catalog_item_id", sa.String(36), nullable=True))
@@ -76,6 +84,7 @@ def downgrade():
         batch_op.drop_constraint("fk_manual_po_item_catalog_item", type_="foreignkey")
         batch_op.drop_column("item_no")
         batch_op.drop_column("catalog_item_id")
+    op.drop_table("user_ui_preferences")
     op.drop_index("ix_company_payment_terms_company_id", table_name="company_payment_terms")
     op.drop_table("company_payment_terms")
     op.drop_index("ix_material_catalog_units_company_id", table_name="material_catalog_units")
