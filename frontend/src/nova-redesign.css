@@ -161,3 +161,19 @@ html,body,#root{min-height:100%;margin:0}
 .app-shell .nova-po-directory-btn.primary{background:#3B82F6}
 .app-shell .nova-po-directory-btn.primary:hover,
 .app-shell button.primary:hover:not(:disabled){background:#2563EB}
+
+.app-shell .auth-tabs button.active,
+.app-shell .submit-button{
+  color:#FFFFFF!important;
+  background:#3B82F6!important;
+  box-shadow:0 2px 8px rgba(59,130,246,.16)!important;
+}
+.app-shell .submit-button:hover:not(:disabled){background:#2563EB!important}
+.app-shell .visual-core span{background:linear-gradient(135deg,#60A5FA,#2563EB);background-clip:text}
+.app-shell .success-message{color:#237A59;background:rgba(37,139,99,.08);border-color:rgba(37,139,99,.18)}
+.app-shell .error-message{color:#B84E5B;background:rgba(198,93,106,.08);border-color:rgba(198,93,106,.18)}
+.app-shell .nova-company-content [class*="card"],
+.app-shell .nova-company-content [class*="panel"]{
+  border-radius:8px;
+  box-shadow:0 2px 8px rgba(0,0,0,.05);
+}
