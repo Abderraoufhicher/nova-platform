@@ -13,6 +13,7 @@ import {
   X,
   FileCheck,
   Calculator,
+  Banknote,
   Mail,
   Bot,
   LayoutDashboard,
@@ -29,6 +30,7 @@ import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
+import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
 
 const translations = {
   ar: {
@@ -53,6 +55,7 @@ const translations = {
     purchaseOrders: "أوامر الشراء",
     vendors: "الموردون",
     accounts: "الحسابات",
+    chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
     dashboard: "لوحة التحكم",
@@ -100,6 +103,7 @@ const translations = {
     purchaseOrders: "Bons de commande",
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
+    chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
     dashboard: "Tableau de bord",
@@ -147,6 +151,7 @@ const translations = {
     purchaseOrders: "Purchase Orders",
     vendors: "Vendors",
     accounts: "Accounts",
+    chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
     dashboard: "Dashboard",
@@ -223,6 +228,12 @@ const sections = [
     id: "accounts",
     icon: Calculator,
     label: "accounts",
+    mobile: false,
+  },
+  {
+    id: "chequeRequests",
+    icon: Banknote,
+    label: "chequeRequests",
     mobile: false,
   },
   {
@@ -1129,6 +1140,10 @@ export default function CompanyWorkspace({ language = "ar" }) {
                   <AccountsWorkspace company={selectedCompany} language={language} />
                 )}
 
+                {activeSection === "chequeRequests" && (
+                  <ChequeRequestsWorkspace company={selectedCompany} language={language} />
+                )}
+
                 {activeSection === "email" && (
                   <EmailSendersWorkspace company={selectedCompany} language={language} />
                 )}
@@ -1159,7 +1174,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
                 const isMore = item.id === "more";
 
                 const active = isMore
-                  ? moreOpen || activeSection === "purchaseOrders" || activeSection === "items"
+                  ? moreOpen || activeSection === "purchaseOrders" || activeSection === "items" || activeSection === "chequeRequests"
                   : activeSection === item.id;
 
                 return (
