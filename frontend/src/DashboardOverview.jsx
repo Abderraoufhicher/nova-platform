@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, RefreshCw, ShoppingCart, Bot, Boxes, Plus, AlertCircle } from "lucide-react";
+import { ArrowUpRight, RefreshCw, ShoppingCart, Bot, Boxes, FileText, Plus, AlertCircle } from "lucide-react";
 import { getAgentControl, getAccountsInvoices } from "./services/api";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
