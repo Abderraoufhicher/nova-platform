@@ -475,7 +475,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
       <style>{styles}</style>
 
       <section className="nova-proc" dir={rtl ? "rtl" : "ltr"}>
-        <DocumentActionBar language={language} selectedLabel={selectedRequest ? (selectedRequest.request_number || t.requestNumber + " #" + selectedRequest.id) : ""} onView={selectedRequest ? () => setPreviewRecord({ type: "request", data: selectedRequest }) : undefined} onDownload={selectedRequest ? () => printSelectedRequest(false) : undefined} onPrint={selectedRequest ? () => printSelectedRequest(true) : undefined} />
+        <DocumentActionBar language={language} selectedLabel={selectedRequest ? (selectedRequest.request_number || t.requestNumber + " #" + selectedRequest.id) : ""} onView={selectedRequest ? () => setPreviewRecord({ type: "request", data: selectedRequest }) : undefined} onDownload={selectedRequest ? () => printSelectedRequest(true) : undefined} onPrint={selectedRequest ? () => printSelectedRequest(true) : undefined} />
         {!requestsOnly && <div className="nova-proc-head">
           <div>
             <h2>{t.title}</h2>
