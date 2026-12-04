@@ -527,3 +527,7 @@ export async function updateEmailSender(companyId, senderId, data) {
 export async function deleteEmailSender(companyId, senderId) {
   return request("/procurement/companies/" + encodeURIComponent(companyId) + "/email-senders/" + encodeURIComponent(senderId), { method: "DELETE" });
 }
+
+export async function getEmailSenderAudit(companyId) {
+  return request("/procurement/companies/" + encodeURIComponent(companyId) + "/email-sender-audit");
+}
