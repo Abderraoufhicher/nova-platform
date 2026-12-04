@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { Mail, Plus, RefreshCw, CheckCircle2, AlertCircle, Trash2, ShieldCheck, Star, Power } from "lucide-react";
-import { getEmailSenders, createEmailSender, verifyEmailSender, updateEmailSender, deleteEmailSender } from "./services/api";
+import { getEmailSenders, getEmailSenderAudit, createEmailSender, verifyEmailSender, updateEmailSender, deleteEmailSender } from "./services/api";
 
 const labels = {
-  ar: { title:"إعدادات البريد الإلكتروني", subtitle:"إدارة حتى 20 عنوان إرسال لكل شركة", email:"البريد الإلكتروني", name:"اسم المرسل", assignment:"القسم / الوكيل (اختياري)", add:"إضافة بريد", verify:"تحقق من Brevo", verified:"تم التحقق", pending:"بانتظار التحقق", active:"مفعّل", inactive:"معطّل", default:"البريد الافتراضي", makeDefault:"اجعله افتراضياً", enable:"تفعيل", disable:"تعطيل", remove:"حذف", refresh:"تحديث", note:"بعد إضافة العنوان، افتح رسالة التحقق التي يرسلها Brevo إلى هذا البريد، ثم اضغط «تحقق من Brevo». لا يمكن استخدام العنوان قبل التحقق منه.", empty:"لم تتم إضافة عناوين بعد.", error:"تعذر تنفيذ العملية.", success:"تم تحديث إعدادات البريد.", max:"تم بلوغ الحد الأقصى." },
-  fr: { title:"Paramètres e-mail", subtitle:"Jusqu'à 20 adresses par entreprise", email:"Adresse e-mail", name:"Nom de l'expéditeur", assignment:"Service / agent (facultatif)", add:"Ajouter", verify:"Vérifier avec Brevo", verified:"Vérifié", pending:"En attente", active:"Actif", inactive:"Désactivé", default:"Adresse par défaut", makeDefault:"Définir par défaut", enable:"Activer", disable:"Désactiver", remove:"Supprimer", refresh:"Actualiser", note:"Ouvrez l'e-mail de vérification envoyé par Brevo, puis cliquez sur « Vérifier avec Brevo ».", empty:"Aucune adresse ajoutée.", error:"Opération impossible.", success:"Paramètres mis à jour.", max:"Limite atteinte." },
-  en: { title:"Email Settings", subtitle:"Manage up to 20 sender addresses per company", email:"Email address", name:"Sender name", assignment:"Department / agent (optional)", add:"Add sender", verify:"Check with Brevo", verified:"Verified", pending:"Pending verification", active:"Active", inactive:"Disabled", default:"Default sender", makeDefault:"Make default", enable:"Enable", disable:"Disable", remove:"Delete", refresh:"Refresh", note:"After adding an address, open the verification email sent by Brevo, then click “Check with Brevo”. An address cannot be used before verification.", empty:"No sender addresses added yet.", error:"The operation could not be completed.", success:"Email settings updated.", max:"Maximum reached." }
+  ar: { audit:"سجل الإرسال الأخير", recipient:"المستلم", sent:"تم الإرسال", failed:"فشل", date:"التاريخ", rfq:"طلب السعر", title:"إعدادات البريد الإلكتروني", subtitle:"إدارة حتى 20 عنوان إرسال لكل شركة", email:"البريد الإلكتروني", name:"اسم المرسل", assignment:"القسم / الوكيل (اختياري)", add:"إضافة بريد", verify:"تحقق من Brevo", verified:"تم التحقق", pending:"بانتظار التحقق", active:"مفعّل", inactive:"معطّل", default:"البريد الافتراضي", makeDefault:"اجعله افتراضياً", enable:"تفعيل", disable:"تعطيل", remove:"حذف", refresh:"تحديث", note:"بعد إضافة العنوان، افتح رسالة التحقق التي يرسلها Brevo إلى هذا البريد، ثم اضغط «تحقق من Brevo». لا يمكن استخدام العنوان قبل التحقق منه.", empty:"لم تتم إضافة عناوين بعد.", error:"تعذر تنفيذ العملية.", success:"تم تحديث إعدادات البريد.", max:"تم بلوغ الحد الأقصى." },
+  fr: { audit:"Historique récent", recipient:"Destinataire", sent:"Envoyé", failed:"Échec", date:"Date", rfq:"Demande de prix", title:"Paramètres e-mail", subtitle:"Jusqu'à 20 adresses par entreprise", email:"Adresse e-mail", name:"Nom de l'expéditeur", assignment:"Service / agent (facultatif)", add:"Ajouter", verify:"Vérifier avec Brevo", verified:"Vérifié", pending:"En attente", active:"Actif", inactive:"Désactivé", default:"Adresse par défaut", makeDefault:"Définir par défaut", enable:"Activer", disable:"Désactiver", remove:"Supprimer", refresh:"Actualiser", note:"Ouvrez l'e-mail de vérification envoyé par Brevo, puis cliquez sur « Vérifier avec Brevo ».", empty:"Aucune adresse ajoutée.", error:"Opération impossible.", success:"Paramètres mis à jour.", max:"Limite atteinte." },
+  en: { audit:"Recent delivery history", recipient:"Recipient", sent:"Sent", failed:"Failed", date:"Date", rfq:"RFQ", title:"Email Settings", subtitle:"Manage up to 20 sender addresses per company", email:"Email address", name:"Sender name", assignment:"Department / agent (optional)", add:"Add sender", verify:"Check with Brevo", verified:"Verified", pending:"Pending verification", active:"Active", inactive:"Disabled", default:"Default sender", makeDefault:"Make default", enable:"Enable", disable:"Disable", remove:"Delete", refresh:"Refresh", note:"After adding an address, open the verification email sent by Brevo, then click “Check with Brevo”. An address cannot be used before verification.", empty:"No sender addresses added yet.", error:"The operation could not be completed.", success:"Email settings updated.", max:"Maximum reached." }
 };
 
 export default function EmailSendersWorkspace({ company, language = "ar" }) {
   const t = labels[language] || labels.ar;
   const rtl = language === "ar";
   const [items, setItems] = useState([]);
+  const [audit, setAudit] = useState([]);
   const [limit, setLimit] = useState(20);
   const [canManage, setCanManage] = useState(false);
   const [email, setEmail] = useState("");
@@ -27,8 +28,9 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
     setLoading(true);
     setError("");
     try {
-      const data = await getEmailSenders(company.id);
+      const [data, auditData] = await Promise.all([getEmailSenders(company.id), getEmailSenderAudit(company.id)]);
       setItems(Array.isArray(data?.items) ? data.items : []);
+      setAudit(Array.isArray(auditData) ? auditData : []);
       setLimit(data?.limit || 20);
       setCanManage(Boolean(data?.can_manage));
     } catch (e) { setError(e.message || t.error); }
@@ -83,5 +85,6 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
         </div>}
       </div>
     </article>)}
+    <div style={{marginTop:24}}><h3 style={{fontSize:14}}>{t.audit}</h3>{audit.length === 0 ? <p style={{fontSize:12,opacity:.7}}>—</p> : audit.map(row=><article key={row.id} style={card}><div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong>{row.rfq_number}</strong><span style={{fontSize:11}}>{row.status === "sent" ? t.sent : t.failed}</span></div><p style={{fontSize:12,margin:"5px 0"}}>{row.sender_email} → {row.recipient_email}</p><p style={{fontSize:11,opacity:.7,margin:0}}>{row.sent_at || row.created_at ? new Date(row.sent_at || row.created_at).toLocaleString() : "—"}</p></article>)}</div>
   </section>;
 }
