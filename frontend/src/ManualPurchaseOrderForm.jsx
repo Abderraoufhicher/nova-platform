@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Save, X } from "lucide-react";
 import { getSuppliers } from "./services/api";
+import { readPaymentTerms } from "./PaymentTermsWorkspace";
 import { createManualPurchaseOrder, updateManualPurchaseOrder } from "./services/manualPurchaseOrders";
 
 const messages = {
@@ -131,6 +132,8 @@ const messages = {
 };
 
 const blankItem = () => ({
+  item_no: "",
+  item_id: "",
   item_description: "",
   specification: "",
   category: "",
@@ -164,6 +167,11 @@ export default function ManualPurchaseOrderForm({
 
   const [suppliers, setSuppliers] = useState([]);
   const [supplierId, setSupplierId] = useState("");
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const [supplierStatus, setSupplierStatus] = useState("active");
+  const [supplierGroup, setSupplierGroup] = useState("");
+  const [itemCatalog, setItemCatalog] = useState([]);
+  const [paymentTermsList, setPaymentTermsList] = useState([]);
   const [currency, setCurrency] = useState(company?.currency || "AED");
 
   const [projectName, setProjectName] = useState("");
@@ -187,6 +195,7 @@ export default function ManualPurchaseOrderForm({
   useEffect(() => {
     if (!initialOrder) return;
     setSupplierId(initialOrder.supplier_id || "");
+    setSupplierSearch(initialOrder.supplier_name_snapshot || "");
     setCurrency(initialOrder.currency || company?.currency || "AED");
     setProjectName(initialOrder.project_name || "");
     setCostCenter(initialOrder.cost_center || "");
@@ -197,6 +206,7 @@ export default function ManualPurchaseOrderForm({
     setTaxAmount(String(initialOrder.tax_amount || 0));
     setDiscountAmount(String(initialOrder.discount_amount || 0));
     setItems((initialOrder.items || []).map((item) => ({
+      item_no: item.item_no || "", item_id: item.item_id || "",
       item_description: item.item_description || "", specification: item.specification || "",
       category: item.category || "", quantity: String(item.quantity ?? 1),
       unit: item.unit || "pcs", unit_price: String(item.unit_price ?? 0), notes: item.notes || "",
@@ -213,11 +223,10 @@ export default function ManualPurchaseOrderForm({
         const result = await getSuppliers(company.id);
 
         if (active) {
-          setSuppliers(
-            Array.isArray(result)
-              ? result.filter((supplier) => supplier.is_active !== false)
-              : []
-          );
+          const list = Array.isArray(result) ? result : [];
+          setSuppliers(list);
+          const selected = list.find((supplier) => String(supplier.id) === String(supplierId));
+          if (selected) setSupplierSearch([selected.supplier_code, selected.name, selected.email].filter(Boolean).join(" · "));
         }
       } catch (err) {
         if (active) setError(err.message || t.error);
@@ -234,6 +243,57 @@ export default function ManualPurchaseOrderForm({
     };
   }, [company?.id]);
 
+  useEffect(() => {
+    const key = "nova_items_v1_" + (company?.id || "default");
+    const loadCatalog = () => { try { const stored = JSON.parse(localStorage.getItem(key) || "[]"); setItemCatalog(Array.isArray(stored) ? stored : []); } catch { setItemCatalog([]); } };
+    loadCatalog();
+    const onStorage = (event) => { if (!event.key || event.key === key) loadCatalog(); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [company?.id]);
+
+  useEffect(() => {
+    const loadTerms = () => setPaymentTermsList(readPaymentTerms(company?.id));
+    loadTerms();
+    window.addEventListener("nova:payment-terms-updated", loadTerms);
+    window.addEventListener("storage", loadTerms);
+    return () => { window.removeEventListener("nova:payment-terms-updated", loadTerms); window.removeEventListener("storage", loadTerms); };
+  }, [company?.id]);
+
+  const visibleSuppliers = useMemo(() => suppliers.filter((supplier) => {
+    const active = supplier.is_active !== false;
+    if (supplierStatus === "active" && !active) return false;
+    if (supplierStatus === "blocked" && active) return false;
+    const group = supplier.vendor_group || supplier.supplier_group || supplier.group_name || supplier.group || supplier.category || "";
+    if (supplierGroup && String(group) !== supplierGroup) return false;
+    const term = supplierSearch.trim().toLocaleLowerCase();
+    return !term || [supplier.supplier_code,supplier.vendor_account,supplier.account_number,supplier.name,supplier.email].some(value => String(value || "").toLocaleLowerCase().includes(term));
+  }), [suppliers, supplierStatus, supplierGroup, supplierSearch]);
+
+  function selectSupplierFromSearch(value) {
+    setSupplierSearch(value);
+    const term = value.trim().toLocaleLowerCase();
+    const match = suppliers.find(supplier => [supplier.supplier_code,supplier.vendor_account,supplier.account_number,supplier.name,supplier.email].some(field => String(field || "").toLocaleLowerCase() === term));
+    if (match) { setSupplierId(String(match.id)); setCurrency(match.currency || match.default_currency || company?.currency || "AED"); } else setSupplierId("");
+  }
+
+  function chooseCatalogItem(index, value) {
+    const term = value.trim().toLocaleLowerCase();
+    const match = itemCatalog.find(entry => String(entry.item_no || "").toLocaleLowerCase() === term || String(entry.description || "").toLocaleLowerCase() === term);
+    updateItem(index, "item_no", match?.item_no || value); updateItem(index, "item_id", match?.id || "");
+    if (match) { updateItem(index, "item_description", match.description || ""); updateItem(index, "unit", match.unit || "pcs"); } else updateItem(index, "item_description", value);
+  }
+
+  function quickAddCatalogItem(index) {
+    const number = items[index]?.item_no?.trim(); if (!number) return;
+    const description = window.prompt(rtl ? "أدخل وصف البند الجديد" : "Enter the new item description"); if (!description?.trim()) return;
+    const unit = window.prompt(rtl ? "أدخل الوحدة (مثال: pcs)" : "Enter the unit (e.g. pcs)", "pcs") || "pcs";
+    const record = { id: globalThis.crypto?.randomUUID?.() || ("item-" + Date.now()), item_no: number, description: description.trim(), unit: unit.trim(), created_at: new Date().toISOString() };
+    const next = [...itemCatalog, record];
+    try { localStorage.setItem("nova_items_v1_" + (company?.id || "default"), JSON.stringify(next)); setItemCatalog(next); updateItem(index, "item_id", record.id); updateItem(index, "item_description", record.description); updateItem(index, "unit", record.unit); } catch { setError(rtl ? "تعذر حفظ البند." : "Could not save the item."); }
+  }
+
+  const supplierGroups = [...new Set(suppliers.map(s => s.vendor_group || s.supplier_group || s.group_name || s.group || s.category).filter(Boolean))];
   const subtotal = useMemo(
     () =>
       items.reduce(
