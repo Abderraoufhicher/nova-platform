@@ -3,6 +3,7 @@ import { FileUp, RefreshCw, Check, X, Download, AlertTriangle } from "lucide-rea
 import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile, getInvoiceInstallments, scheduleInvoiceInstallments, recordInvoiceInstallmentPayment } from "./services/api";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
+import DocumentActionBar from "./DocumentActionBar";
 
 const copy = {
   ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", supplierSearch:"ابحث عن المورد بالاسم...", noSuppliers:"لا توجد نتائج مطابقة", po:"أمر الشراء", poSearch:"ابحث برقم أمر الشراء...", noPOs:"لا توجد أوامر شراء مطابقة", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات.", awaiting_receipt:"بانتظار سند الاستلام", po_only:"مطابقة أمر شراء فقط - تتطلب ملاحظة المدير", schedule:"جدولة الدفعات", dueDate:"تاريخ الاستحقاق", amount:"المبلغ", addInstallment:"إضافة دفعة", saveSchedule:"حفظ الجدول", installments:"الدفعات", planned:"مجدولة", paid:"مدفوعة", paymentReference:"مرجع التحويل الخارجي", recordPayment:"تسجيل السداد", scheduleSaved:"تم حفظ جدول الدفعات" },
@@ -28,6 +29,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [activeInvoiceId, setActiveInvoiceId] = useState("");
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
   const [installments, setInstallments] = useState([]);
   const [draftInstallments, setDraftInstallments] = useState([{ amount:"", due_date:"" }]);
   const [paymentReferences, setPaymentReferences] = useState({});
@@ -120,14 +122,26 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
     finally { setBusy(false); }
   }
 
-  async function openFile(invoice) {
+  async function openFile(invoice, mode = "view") {
     try {
       const blob = await getAccountsInvoiceFile(company.id, invoice.id);
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (mode === "download") {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = invoice.original_filename || (invoice.invoice_number + ".pdf");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } else {
+        const popup = window.open(url, "_blank", "noopener,noreferrer");
+        if (mode === "print" && popup) popup.addEventListener("load", () => popup.print(), { once: true });
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch(e) { setError(e.message || t.error); }
   }
+
+  const selectedInvoice = invoices.find((invoice) => String(invoice.id) === String(selectedInvoiceId));
 
   return <section className="nova-accounts" dir={language === "ar" ? "rtl" : "ltr"}>
     <style>{`
@@ -152,6 +166,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       @media(max-width:480px){.nova-accounts-form{grid-template-columns:1fr}}
     `}</style>
     <div className="nova-accounts-head"><div><h2>{t.title}</h2><p>{t.subtitle}</p></div><button onClick={load} disabled={loading}><RefreshCw size={14}/> {t.refresh}</button></div>
+    <DocumentActionBar language={language} selectedLabel={selectedInvoice ? (t.invoiceNo + ": " + selectedInvoice.invoice_number) : ""} onView={selectedInvoice ? () => openFile(selectedInvoice, "view") : undefined} onDownload={selectedInvoice ? () => openFile(selectedInvoice, "download") : undefined} onPrint={selectedInvoice ? () => openFile(selectedInvoice, "print") : undefined} />
     {error && <div className="nova-accounts-alert">{error}</div>}
     {notice && <div className="nova-accounts-alert" style={{color:"var(--success,#239c70)",background:"rgba(35,165,110,.09)"}}>{notice}</div>}
     <div className="nova-accounts-panel">
@@ -190,8 +205,8 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       <strong style={{fontSize:14}}>{t.title}</strong>
       <label className="nova-accounts-field" style={{maxWidth:420,marginTop:10}}>{t.note}<input value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} placeholder={t.note}/></label>
       {loading ? <p style={{padding:14}}>{t.loading}</p> : invoices.length === 0 ? <p style={{padding:14}}>{t.empty}</p> :
-        <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
-          {invoices.map(inv=><React.Fragment key={inv.id}><tr><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || !["matched","po_only"].includes(inv.match_status)} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}{inv.status==="approved" && <button onClick={()=>toggleInstallments(inv)}>{t.schedule}</button>}</div></td></tr>{activeInvoiceId===inv.id && <tr><td colSpan="5"><div style={{display:"grid",gap:10,padding:8}}><strong>{t.installments}</strong>{installments.length>0 ? installments.map(item=><div key={item.id} className="nova-accounts-actions" style={{margin:0}}><span>{item.due_date} · {Number(item.amount).toLocaleString()} {inv.currency} · {t[item.status] || item.status}</span>{item.status!=="paid" && <><input style={{minWidth:180,padding:8,borderRadius:8,border:"1px solid var(--border, #888)",background:"transparent",color:"inherit"}} placeholder={t.paymentReference} value={paymentReferences[item.id] || ""} onChange={e=>setPaymentReferences(v=>({...v,[item.id]:e.target.value}))}/><button disabled={busy} onClick={()=>recordPayment(inv,item)}>{t.recordPayment}</button></>}{item.external_payment_reference && <small>{item.external_payment_reference}</small>}</div>) : <><div style={{display:"grid",gap:8}}>{draftInstallments.map((item,i)=><div key={i} className="nova-accounts-actions" style={{margin:0}}><input type="number" min="0.0001" step="0.0001" placeholder={t.amount} value={item.amount} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><input type="date" value={item.due_date} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,due_date:e.target.value}:x))}/>{draftInstallments.length>1 && <button onClick={()=>setDraftInstallments(v=>v.filter((_,j)=>j!==i))}><X size={13}/></button>}</div>)}</div><div className="nova-accounts-actions"><button onClick={()=>setDraftInstallments(v=>[...v,{amount:"",due_date:""}])}>{t.addInstallment}</button><button className="primary" disabled={busy || draftInstallments.some(x=>!x.amount || !x.due_date)} onClick={()=>saveSchedule(inv)}>{t.saveSchedule}</button></div></>}</div></td></tr>}</React.Fragment>)}
+        <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th></th><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
+          {invoices.map(inv=><React.Fragment key={inv.id}><tr><td><input type="checkbox" aria-label={inv.invoice_number} checked={String(selectedInvoiceId) === String(inv.id)} onChange={(event) => setSelectedInvoiceId(event.target.checked ? inv.id : "")}/></td><td><strong>{inv.invoice_number}</strong><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.original_filename}</div></td><td>{Number(inv.total_amount).toLocaleString()} {inv.currency}</td><td><span className="nova-accounts-tag">{t[inv.status === "pending_review" ? "pending" : inv.status] || inv.status}</span></td><td><span className="nova-accounts-tag">{t[inv.match_status] || inv.match_status}</span><div style={{color:"var(--muted,#888)",marginTop:4}}>{inv.match_notes}</div></td><td><div className="nova-accounts-actions" style={{margin:0}}><button onClick={()=>openFile(inv)}><Download size={13}/> {t.download}</button>{inv.status==="pending_review" && <><button disabled={busy || !["matched","po_only"].includes(inv.match_status)} onClick={()=>review(inv,"approve")}><Check size={13}/> {t.approve}</button><button disabled={busy} onClick={()=>review(inv,"reject")}><X size={13}/> {t.reject}</button></>}{inv.status==="approved" && <button onClick={()=>toggleInstallments(inv)}>{t.schedule}</button>}</div></td></tr>{activeInvoiceId===inv.id && <tr><td colSpan="6"><div style={{display:"grid",gap:10,padding:8}}><strong>{t.installments}</strong>{installments.length>0 ? installments.map(item=><div key={item.id} className="nova-accounts-actions" style={{margin:0}}><span>{item.due_date} · {Number(item.amount).toLocaleString()} {inv.currency} · {t[item.status] || item.status}</span>{item.status!=="paid" && <><input style={{minWidth:180,padding:8,borderRadius:8,border:"1px solid var(--border, #888)",background:"transparent",color:"inherit"}} placeholder={t.paymentReference} value={paymentReferences[item.id] || ""} onChange={e=>setPaymentReferences(v=>({...v,[item.id]:e.target.value}))}/><button disabled={busy} onClick={()=>recordPayment(inv,item)}>{t.recordPayment}</button></>}{item.external_payment_reference && <small>{item.external_payment_reference}</small>}</div>) : <><div style={{display:"grid",gap:8}}>{draftInstallments.map((item,i)=><div key={i} className="nova-accounts-actions" style={{margin:0}}><input type="number" min="0.0001" step="0.0001" placeholder={t.amount} value={item.amount} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><input type="date" value={item.due_date} onChange={e=>setDraftInstallments(v=>v.map((x,j)=>j===i?{...x,due_date:e.target.value}:x))}/>{draftInstallments.length>1 && <button onClick={()=>setDraftInstallments(v=>v.filter((_,j)=>j!==i))}><X size={13}/></button>}</div>)}</div><div className="nova-accounts-actions"><button onClick={()=>setDraftInstallments(v=>[...v,{amount:"",due_date:""}])}>{t.addInstallment}</button><button className="primary" disabled={busy || draftInstallments.some(x=>!x.amount || !x.due_date)} onClick={()=>saveSchedule(inv)}>{t.saveSchedule}</button></div></>}</div></td></tr>}</React.Fragment>)}
         </tbody></table></div>}
     </div>
   </section>;
