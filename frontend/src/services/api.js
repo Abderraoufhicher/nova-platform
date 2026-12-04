@@ -103,7 +103,12 @@ async function request(path, options = {}) {
 
     if (response.status === 401 && token) {
       clearToken();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("nova:session-expired"));
       throw new Error("Your NOVA session has expired or is invalid. Please sign in again. (HTTP 401)");
+    }
+
+    if (response.status === 503) {
+      throw new Error("الخدمة تستيقظ، حاول بعد دقيقة (HTTP 503)");
     }
 
     throw new Error(
