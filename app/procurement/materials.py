@@ -60,6 +60,20 @@ class MaterialCatalogUnit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
+class CompanyPaymentTerm(Base):
+    __tablename__ = "company_payment_terms"
+    __table_args__ = (UniqueConstraint("company_id", "id", name="uq_payment_term_company_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    code: Mapped[str | None] = mapped_column(String(40))
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
 router = APIRouter(prefix="/procurement/companies/{company_id}/material-catalog", tags=["Material Catalog"])
 
 
@@ -95,6 +109,32 @@ class CatalogImport(BaseModel):
 class CatalogSettings(BaseModel):
     categories: list[str] = Field(default_factory=list, max_length=500)
     units: list[str] = Field(default_factory=list, max_length=200)
+
+
+class PaymentTermInput(BaseModel):
+    id: str | None = Field(default=None, max_length=36)
+    name: str = Field(min_length=1, max_length=120)
+    code: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=2000)
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def clean_term_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Payment term name cannot be empty")
+        return value
+
+    @field_validator("code", "description")
+    @classmethod
+    def clean_term_optional(cls, value):
+        value = value.strip() if value else None
+        return value or None
+
+
+class PaymentTermImport(BaseModel):
+    terms: list[PaymentTermInput] = Field(default_factory=list, max_length=500)
 
 
 def clean_names(values: list[str], max_length: int) -> list[str]:
@@ -144,6 +184,150 @@ def catalog_response(db: Session, company_id: str) -> dict:
         "categories": list(categories),
         "units": list(units),
     }
+
+
+
+def payment_terms_response(db: Session, company_id: str) -> list[dict]:
+    rows = db.scalars(
+        select(CompanyPaymentTerm)
+        .where(CompanyPaymentTerm.company_id == company_id)
+        .order_by(CompanyPaymentTerm.name)
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "company_id": row.company_id,
+            "name": row.name,
+            "code": row.code,
+            "description": row.description,
+            "is_active": row.is_active,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+        for row in rows
+    ]
+
+
+@router.get("/payment-terms")
+def get_company_payment_terms(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_company_access(db, company_id, user, write=False)
+    return payment_terms_response(db, company_id)
+
+
+@router.post("/payment-terms/import")
+def import_company_payment_terms(
+    company_id: str,
+    payload: PaymentTermImport,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_company_access(db, company_id, user, write=True)
+    existing = db.scalars(
+        select(CompanyPaymentTerm).where(CompanyPaymentTerm.company_id == company_id)
+    ).all()
+    keys = {(row.name.casefold(), (row.code or "").casefold()) for row in existing}
+    imported = 0
+    for term in payload.terms:
+        key = (term.name.casefold(), (term.code or "").casefold())
+        if key in keys:
+            continue
+        candidate_id = term.id if term.id and len(term.id) <= 36 else new_id()
+        if db.get(CompanyPaymentTerm, candidate_id) is not None:
+            candidate_id = new_id()
+        db.add(CompanyPaymentTerm(
+            id=candidate_id,
+            company_id=company_id,
+            name=term.name,
+            code=term.code,
+            description=term.description,
+            is_active=term.is_active,
+        ))
+        keys.add(key)
+        imported += 1
+    db.commit()
+    return {"terms": payment_terms_response(db, company_id), "imported_terms": imported}
+
+
+@router.post("/payment-terms", status_code=201)
+def create_company_payment_term(
+    company_id: str,
+    payload: PaymentTermInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_company_access(db, company_id, user, write=True)
+    duplicate = db.scalar(select(CompanyPaymentTerm).where(
+        CompanyPaymentTerm.company_id == company_id,
+        CompanyPaymentTerm.name.ilike(payload.name),
+        CompanyPaymentTerm.code == payload.code,
+    ))
+    if duplicate:
+        raise HTTPException(409, "This payment term already exists")
+    row = CompanyPaymentTerm(
+        company_id=company_id,
+        name=payload.name,
+        code=payload.code,
+        description=payload.description,
+        is_active=payload.is_active,
+    )
+    db.add(row)
+    db.commit()
+    return payment_terms_response(db, company_id)
+
+
+@router.put("/payment-terms/{term_id}")
+def update_company_payment_term(
+    company_id: str,
+    term_id: str,
+    payload: PaymentTermInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_company_access(db, company_id, user, write=True)
+    row = db.scalar(select(CompanyPaymentTerm).where(
+        CompanyPaymentTerm.id == term_id,
+        CompanyPaymentTerm.company_id == company_id,
+    ))
+    if row is None:
+        raise HTTPException(404, "Payment term not found")
+    duplicate = db.scalar(select(CompanyPaymentTerm).where(
+        CompanyPaymentTerm.company_id == company_id,
+        CompanyPaymentTerm.name.ilike(payload.name),
+        CompanyPaymentTerm.code == payload.code,
+        CompanyPaymentTerm.id != term_id,
+    ))
+    if duplicate:
+        raise HTTPException(409, "This payment term already exists")
+    row.name = payload.name
+    row.code = payload.code
+    row.description = payload.description
+    row.is_active = payload.is_active
+    row.updated_at = utc_now()
+    db.commit()
+    return payment_terms_response(db, company_id)
+
+
+@router.delete("/payment-terms/{term_id}")
+def delete_company_payment_term(
+    company_id: str,
+    term_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_company_access(db, company_id, user, write=True)
+    row = db.scalar(select(CompanyPaymentTerm).where(
+        CompanyPaymentTerm.id == term_id,
+        CompanyPaymentTerm.company_id == company_id,
+    ))
+    if row is None:
+        raise HTTPException(404, "Payment term not found")
+    row.is_active = False
+    db.commit()
+    return {"success": True}
 
 
 def upsert_names(db: Session, model, company_id: str, values: list[str], max_length: int):
