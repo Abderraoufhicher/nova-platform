@@ -287,3 +287,38 @@ html,body,#root{min-height:100%;margin:0}
     margin-bottom: 13px !important;
   }
 }
+
+
+/* Email settings page uses an inline header; align it with the shared style. */
+.app-shell .nova-company-content .nova-email-head {
+  padding: 0 0 12px !important;
+  margin: 0 0 16px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--border, var(--nova-line, rgba(130, 145, 165, .22))) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.app-shell .nova-company-content .nova-email-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  padding-block: 2px !important;
+  padding-inline: 11px 0 !important;
+  border: 0 !important;
+  border-inline-start: 3px solid var(--nova-primary, #3B82F6) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-weight: 650 !important;
+  line-height: 1.45 !important;
+}
+@media (max-width: 700px) {
+  .app-shell .nova-company-content .nova-email-head {
+    align-items: flex-start;
+    gap: 9px;
+    padding-bottom: 10px !important;
+    margin-bottom: 13px !important;
+  }
+}
