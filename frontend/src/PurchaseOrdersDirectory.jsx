@@ -1011,7 +1011,7 @@ export default function PurchaseOrdersDirectory({
             ["deliveryTerms",filterLabels.terms],["qualityStatus",filterLabels.quality],["directDelivery",filterLabels.direct]
           ].map(([key,label]) => {
             const optionRows = key === "vendorAccount" || key === "vendorName" || key === "project" || key === "invoiceAccount"
-              ? baseFilteredOrders.map(order => filterValue(order,key))
+              ? allOrders.map(order => filterValue(order,key))
               : allOrders.map(order => filterValue(order,key));
             const options = [...new Set(optionRows.filter(value => value !== undefined && value !== null && value !== "").map(String))].sort((a,b)=>a.localeCompare(b));
             return <label className="nova-po-filter-field" key={key}><span>{label}</span>
