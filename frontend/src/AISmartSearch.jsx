@@ -12,7 +12,7 @@ const monthRange = (offset = 0) => {
 export function matchesSmartFilters(row, filters = {}) {
   if (filters.status) {
     const status = norm(row.status || (row.is_active === false ? "blocked" : "active"));
-    if (!status.includes(norm(filters.status))) return false;
+    if (filters.status === "pending" ? !["pending","submitted"].includes(status) : !status.includes(norm(filters.status))) return false;
   }
   if (filters.supplier) {
     const supplier = norm(row.supplier_name_snapshot || row.supplier_name || row.vendor_name || row.supplier?.name || row.supplier?.company_name || "");
@@ -23,7 +23,8 @@ export function matchesSmartFilters(row, filters = {}) {
     if (!place.includes(norm(filters.city))) return false;
   }
   if (filters.minAmount != null) {
-    const amount = Number(row.total_amount ?? row.total ?? row.amount ?? row.estimated_total ?? row.total_value ?? 0);
+    const itemTotal = Array.isArray(row.items) ? row.items.reduce((sum,item)=>sum + (Number(item.quantity)||0) * (Number(item.estimated_unit_price ?? item.unit_price)||0),0) : 0;
+    const amount = Number(row.total_amount ?? row.total ?? row.amount ?? row.estimated_total ?? row.total_value ?? itemTotal);
     if (!Number.isFinite(amount) || amount < filters.minAmount) return false;
   }
   const dateValue = row.created_at || row.issued_at || row.requested_date || row.registered_at || row.registration_date;
@@ -34,6 +35,7 @@ export function matchesSmartFilters(row, filters = {}) {
     if (filters.toDate && day > filters.toDate) return false;
   }
   if (filters.activeOnly && row.is_active === false) return false;
+  if (filters.text) { const values = [row.po_number,row.request_number,row.description,row.name,row.supplier_name,row.supplier_name_snapshot,row.vendor_name,row.project_name,row.project_subcontractor,row.status].filter(Boolean).join(" "); if (!norm(values).includes(norm(filters.text))) return false; }
   return true;
 }
 
