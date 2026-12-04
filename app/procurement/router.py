@@ -755,6 +755,26 @@ def suppliers_in_category(company_id: str, category_id: str, db: Session = Depen
     ).order_by(ProcurementSupplier.name)).all())
 
 
+@router.post("/companies/{company_id}/purchase-requests/{request_id}/submit", response_model=PurchaseRequestOut)
+def submit_purchase_request(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    membership = require_membership(company_id, db, user, allowed_roles=("company_admin", "procurement_manager", "procurement_user", "requester"))
+    request = db.scalar(select(PurchaseRequest).where(PurchaseRequest.id == request_id, PurchaseRequest.company_id == company_id).with_for_update())
+    if request is None:
+        raise HTTPException(status_code=404, detail="Purchase request not found")
+    if membership.role == "requester" and request.requested_by != user.id:
+        raise HTTPException(status_code=403, detail="You can only submit your own purchase requests")
+    if request.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft purchase requests can be submitted")
+    request.status = "submitted"
+    request.reviewed_by = None
+    request.reviewed_at = None
+    request.rejection_reason = None
+    db.commit()
+    db.refresh(request)
+    items = list(db.scalars(select(PurchaseRequestItem).where(PurchaseRequestItem.purchase_request_id == request.id)).all())
+    return PurchaseRequestOut(id=request.id, company_id=request.company_id, request_number=request.request_number, requested_by=request.requested_by, department=request.department, description=request.description, priority=request.priority, status=request.status, required_date=request.required_date, created_at=request.created_at, reviewed_by=request.reviewed_by, reviewed_at=request.reviewed_at, rejection_reason=request.rejection_reason, items=[PurchaseRequestItemOut.model_validate(item) for item in items])
+
+
 @router.post("/companies/{company_id}/purchase-requests/{request_id}/approve", response_model=PurchaseRequestOut)
 def approve_purchase_request(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     require_membership(company_id, db, user, allowed_roles=("company_admin", "procurement_manager"))
