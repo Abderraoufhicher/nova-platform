@@ -100,6 +100,18 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   const statusLabel = (status) => {
     const known = {
       active: language === "ar" ? "نشط" : language === "fr" ? "Actif" : "Active",
+      activated: language === "ar" ? "تم التفعيل" : language === "fr" ? "Activé" : "Activated",
+      completed: language === "ar" ? "مكتمل" : language === "fr" ? "Terminé" : "Completed",
+      confirmed: language === "ar" ? "تم التأكيد" : language === "fr" ? "Confirmé" : "Confirmed",
+      pending_human_approval: language === "ar" ? "بانتظار الموافقة البشرية" : language === "fr" ? "En attente d'approbation humaine" : "Pending human approval",
+      draft_prepared: language === "ar" ? "تم إعداد المسودة" : language === "fr" ? "Brouillon préparé" : "Draft prepared",
+      draft_prepared_pending_approval: language === "ar" ? "مسودة بانتظار الموافقة" : language === "fr" ? "Brouillon en attente d'approbation" : "Draft pending approval",
+      negotiation_recommendation: language === "ar" ? "توصية تفاوض" : language === "fr" ? "Recommandation de négociation" : "Negotiation recommendation",
+      inventory_forecast: language === "ar" ? "توقع المخزون" : language === "fr" ? "Prévision de stock" : "Inventory forecast",
+      quotation_analysis: language === "ar" ? "تحليل عروض الأسعار" : language === "fr" ? "Analyse des devis" : "Quotation analysis",
+      request_status: language === "ar" ? "حالة الطلب" : language === "fr" ? "État de la demande" : "Request status",
+      agent_status: language === "ar" ? "تحديث حالة الوكيل" : language === "fr" ? "Mise à jour de l'agent" : "Agent status update",
+      final_report: language === "ar" ? "التقرير النهائي" : language === "fr" ? "Rapport final" : "Final report",
       waiting_for_quotes: language === "ar" ? "بانتظار عروض الأسعار" : "Waiting for quotations",
       waiting_for_analysis: language === "ar" ? "بانتظار التحليل" : "Waiting for analysis",
       waiting_for_human_award: language === "ar" ? "بانتظار اعتماد بشري" : "Waiting for human award",
