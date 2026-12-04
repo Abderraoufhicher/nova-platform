@@ -18,6 +18,8 @@ def send_email(
     subject: str,
     text_body: str,
     html_body: str | None = None,
+    sender_email: str | None = None,
+    sender_name: str | None = None,
 ) -> None:
     """
     Send transactional email through Brevo HTTPS API.
@@ -30,7 +32,7 @@ def send_email(
         )
         raise RuntimeError("BREVO_API_KEY is not configured")
 
-    if not settings.smtp_from_email:
+    if not (sender_email or settings.smtp_from_email):
         logger.error(
             "Email delivery configuration error: SMTP_FROM_EMAIL is missing"
         )
@@ -38,8 +40,8 @@ def send_email(
 
     payload = {
         "sender": {
-            "name": settings.smtp_from_name,
-            "email": settings.smtp_from_email,
+            "name": sender_name or settings.smtp_from_name,
+            "email": sender_email or settings.smtp_from_email,
         },
         "to": [
             {
