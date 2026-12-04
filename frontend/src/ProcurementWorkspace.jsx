@@ -233,8 +233,8 @@ export default function ProcurementWorkspace({ company, language = "ar", request
         const result = await getPurchaseRequests(company.id);
         setRequests(Array.isArray(result) ? result : []);
       }
-    } catch {
-      setError(t.loadError);
+    } catch (err) {
+      setError(err.message || t.loadError);
     } finally {
       setLoading(false);
     }
@@ -449,10 +449,12 @@ export default function ProcurementWorkspace({ company, language = "ar", request
     .nova-proc-request-filters label{display:flex;flex-direction:column;gap:5px;font-size:11px;min-width:0}
     .nova-proc-request-filters label div{position:relative}
     .nova-proc-request-filters label svg{position:absolute;top:50%;inset-inline-start:10px;transform:translateY(-50%);opacity:.55}
-    .nova-proc-request-filters input{height:40px;width:100%;min-width:0;padding:0 10px 0 32px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}
+     .nova-proc-request-filters input{height:40px;width:100%;min-width:0;padding:0 10px;padding-inline-start:32px;border:1px solid #D1D5DB;border-radius:4px;background:transparent;color:inherit;font:inherit}
     .nova-proc-request-filters input::placeholder{color:#9CA3AF}
     .nova-proc-search input{height:40px;border:1px solid #D1D5DB;border-radius:4px}
     .nova-proc-search input::placeholder{color:#9CA3AF}
+    .nova-proc-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nova-proc-spin .7s linear infinite;vertical-align:middle}
+    @keyframes nova-proc-spin{to{transform:rotate(360deg)}}
     .nova-proc-empty{text-align:center;padding:32px 12px}
     .nova-proc-empty h3{margin:8px 0}
     .nova-proc-alert{display:flex;gap:8px;padding:11px 13px;border-radius:10px;margin:12px 0;font-size:13px;line-height:1.6}
@@ -622,7 +624,7 @@ export default function ProcurementWorkspace({ company, language = "ar", request
             )}
 
             {loading ? (
-              <div className="nova-proc-panel nova-proc-empty">{t.loading}</div>
+              <div className="nova-proc-panel nova-proc-empty"><span className="nova-proc-spinner" aria-hidden="true"/> {t.loading}</div>
             ) : suppliers.length === 0 ? (
               <div className="nova-proc-panel nova-proc-empty">
                 <Truck size={25} />
