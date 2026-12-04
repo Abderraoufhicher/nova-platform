@@ -17,6 +17,7 @@ import {
   Mail,
   Bot,
   LayoutDashboard,
+  BarChart3,
   Menu,
   Minus,
   Maximize2,
@@ -35,6 +36,7 @@ import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
 import PaymentTermsWorkspace from "./PaymentTermsWorkspace";
+import ProcurementReports from "./ProcurementReports";
 
 const translations = {
   ar: {
@@ -66,6 +68,7 @@ const translations = {
     employees: "الموظفون",
     inventory: "المخزون",
     items: "المواد",
+    procurementReports: "تقارير المشتريات",
     paymentTerms: "شروط الدفع",
     paymentTerm: "شرط الدفع",
     more: "المزيد",
@@ -116,6 +119,7 @@ const translations = {
     employees: "Employés",
     inventory: "Stocks",
     items: "Articles",
+    procurementReports: "Rapports des achats",
     paymentTerms: "Conditions de paiement",
     paymentTerm: "Condition de paiement",
     more: "Plus",
@@ -166,6 +170,7 @@ const translations = {
     employees: "Employees",
     inventory: "Inventory",
     items: "Items",
+    procurementReports: "Procurement Reports",
     paymentTerms: "Payment Terms",
     paymentTerm: "Payment Term",
     more: "More",
@@ -234,6 +239,7 @@ const sections = [
     label: "items",
     mobile: false,
   },
+  { id: "procurementReports", icon: BarChart3, label: "procurementReports", mobile: false },
   { id: "paymentTerms", icon: FileText, label: "paymentTerms", mobile: false },
   { id: "paymentTerm", icon: FileText, label: "paymentTerm", mobile: false },
   {
@@ -435,6 +441,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       case "dashboard": return <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "vendors": return <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />;
       case "items": return <ItemsManagement company={selectedCompany} language={language} />;
+      case "procurementReports": return <ProcurementReports company={selectedCompany} language={language} />;
       case "paymentTerms": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="terms" />;
       case "paymentTerm": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="term" />;
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
@@ -1312,7 +1319,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             <div className="nova-company-layout">
               {sidebarOpen && <button className="nova-sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
               <aside className={sidebarOpen ? "nova-company-sidebar is-open" : "nova-company-sidebar"}>
-                <div className="nova-sidebar-brand"><strong>NOVA</strong><span>{selectedCompany?.name}</span></div>
+                <div className="nova-sidebar-brand"><strong>NOVA</strong></div>
                 <div className="nova-sidebar-caption">
                   {t.modules}
                 </div>
