@@ -247,6 +247,8 @@ function App() {
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [palettePanelPosition, setPalettePanelPosition] = useState(null);
+  const [paletteDragging, setPaletteDragging] = useState(false);
+  const palettePanelRef = useRef(null);
   const paletteDragOffset = useRef(null);
   const paletteLabels = {
     ar: { title: "ألوان الواجهة", primary: "اللون الأساسي", primaryDark: "الأساسي الداكن", primarySoft: "الأساسي الفاتح", background: "خلفية الصفحة", surface: "البطاقات", surfaceAlt: "خلفية الحقول", surfaceRaised: "السطح الثانوي", text: "النصوص", muted: "النص الثانوي", border: "الحدود", success: "النجاح", danger: "الخطر", sidebarActive: "القائمة النشطة", reset: "استعادة الافتراضي", close: "إغلاق لوحة الألوان" },
@@ -254,6 +256,34 @@ function App() {
     fr: { title: "Couleurs de l’interface", primary: "Principale", primaryDark: "Principale foncée", primarySoft: "Principale douce", background: "Fond de page", surface: "Cartes", surfaceAlt: "Fond des champs", surfaceRaised: "Surface secondaire", text: "Texte", muted: "Texte secondaire", border: "Bordures", success: "Succès", danger: "Danger", sidebarActive: "Navigation active", reset: "Réinitialiser", close: "Fermer la palette" },
   };
   const paletteText = paletteLabels[language] || paletteLabels.en;
+
+  useEffect(() => {
+    if (!paletteDragging) return;
+    const handleMove = (event) => {
+      const drag = paletteDragOffset.current;
+      const panel = palettePanelRef.current;
+      if (!drag || !panel || event.pointerId !== drag.pointerId) return;
+      const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
+      const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
+      setPalettePanelPosition({
+        x: Math.min(maxX, Math.max(8, event.clientX - drag.x)),
+        y: Math.min(maxY, Math.max(8, event.clientY - drag.y)),
+      });
+    };
+    const handleEnd = (event) => {
+      if (paletteDragOffset.current?.pointerId !== event.pointerId) return;
+      paletteDragOffset.current = null;
+      setPaletteDragging(false);
+    };
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleEnd);
+    window.addEventListener("pointercancel", handleEnd);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleEnd);
+      window.removeEventListener("pointercancel", handleEnd);
+    };
+  }, [paletteDragging]);
   const paletteStyle = {
     "--accent": paletteColors.primary, "--accent-strong": paletteColors.primaryDark,
     "--accent-soft": paletteColors.primarySoft, "--nova-blue": paletteColors.primary,
@@ -741,7 +771,7 @@ function App() {
           }
         }
       `}</style>
-      <style>{".app-shell .nova-brand-cluster{display:flex;align-items:center;gap:14px;direction:ltr;flex:0 0 auto}.app-shell .nova-color-tools{position:relative;z-index:121;display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:0 0 auto}\n.app-shell .nova-color-tools-trigger{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;color:var(--accent);background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.08);cursor:pointer}\n.app-shell .nova-color-tools-trigger:hover{color:var(--accent-strong);border-color:var(--accent);background:var(--surface-2)}\n.app-shell .nova-color-panel{position:relative;width:min(316px,calc(100vw - 28px));max-height:min(72vh,590px);overflow:auto;padding:13px;border:1px solid var(--border);border-radius:12px;color:var(--text);background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.14);z-index:1000;cursor:grab;user-select:none;touch-action:none}.app-shell .nova-color-panel:active{cursor:grabbing}.app-shell .nova-color-panel input,.app-shell .nova-color-panel button{cursor:pointer;user-select:auto;touch-action: manipulation}\n.app-shell .nova-color-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px}\n.app-shell .nova-color-panel-heading button{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;color:var(--muted);background:var(--surface-2);cursor:pointer}\n.app-shell .nova-color-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}\n.app-shell .nova-color-option{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:11px}\n.app-shell .nova-color-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.app-shell .nova-color-option input[type=color]{flex:0 0 28px;width:28px;height:25px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer}\n.app-shell .nova-color-reset{width:100%;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:10px;border:1px solid var(--border);border-radius:8px;color:var(--accent);background:var(--surface);font-size:11px;cursor:pointer}\n.app-shell .nova-color-reset:hover{background:var(--accent-soft);border-color:var(--accent)}\n@media(max-width:520px){.app-shell .nova-brand-cluster{gap:9px}.app-shell .nova-color-panel{max-height:68vh}}"}</style>
+      <style>{".app-shell .nova-brand-cluster{display:flex;align-items:center;gap:14px;direction:ltr;flex:0 0 auto}.app-shell .nova-color-tools{position:relative;z-index:121;display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:0 0 auto}\n.app-shell .nova-color-tools-trigger{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);border-radius:10px;color:var(--accent);background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.08);cursor:pointer}\n.app-shell .nova-color-tools-trigger:hover{color:var(--accent-strong);border-color:var(--accent);background:var(--surface-2)}\n.app-shell .nova-color-panel{position:relative;width:min(260px,calc(100vw - 24px));max-height:min(62vh,470px);overflow:auto;padding:10px;border:1px solid var(--border);border-radius:12px;color:var(--text);background:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.14);z-index:1000;cursor:grab;user-select:none;touch-action:none}.app-shell .nova-color-panel:active{cursor:grabbing}.app-shell .nova-color-panel input,.app-shell .nova-color-panel button{cursor:pointer;user-select:auto;touch-action: manipulation}\n.app-shell .nova-color-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px}\n.app-shell .nova-color-panel-heading button{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:7px;color:var(--muted);background:var(--surface-2);cursor:pointer}\n.app-shell .nova-color-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}\n.app-shell .nova-color-option{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 6px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:10px}\n.app-shell .nova-color-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.app-shell .nova-color-option input[type=color]{flex:0 0 24px;width:24px;height:22px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer}\n.app-shell .nova-color-reset{width:100%;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px;margin-top:10px;border:1px solid var(--border);border-radius:8px;color:var(--accent);background:var(--surface);font-size:11px;cursor:pointer}\n.app-shell .nova-color-reset:hover{background:var(--accent-soft);border-color:var(--accent)}\n@media(max-width:520px){.app-shell .nova-brand-cluster{gap:9px}.app-shell .nova-color-panel{max-height:68vh}}"}</style>
 
       <header className="topbar">
         <div className="nova-brand-cluster">
@@ -765,6 +795,7 @@ function App() {
           </button>
           {paletteOpen && (
             <section
+              ref={palettePanelRef}
               className="nova-color-panel"
               aria-label={paletteText.title}
               style={palettePanelPosition ? { position: "fixed", left: palettePanelPosition.x, top: palettePanelPosition.y, right: "auto", zIndex: 1300 } : undefined}
@@ -773,23 +804,9 @@ function App() {
                 const rect = event.currentTarget.getBoundingClientRect();
                 paletteDragOffset.current = { x: event.clientX - rect.left, y: event.clientY - rect.top, pointerId: event.pointerId };
                 setPalettePanelPosition({ x: rect.left, y: rect.top });
-                event.currentTarget.setPointerCapture(event.pointerId);
+                setPaletteDragging(true);
                 event.preventDefault();
               }}
-              onPointerMove={(event) => {
-                if (!paletteDragOffset.current || paletteDragOffset.current.pointerId !== event.pointerId) return;
-                const panel = event.currentTarget;
-                const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
-                const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
-                setPalettePanelPosition({
-                  x: Math.min(maxX, Math.max(8, event.clientX - paletteDragOffset.current.x)),
-                  y: Math.min(maxY, Math.max(8, event.clientY - paletteDragOffset.current.y)),
-                });
-              }}
-              onPointerUp={(event) => {
-                if (paletteDragOffset.current?.pointerId === event.pointerId) paletteDragOffset.current = null;
-              }}
-              onPointerCancel={() => { paletteDragOffset.current = null; }}
             >
               <div className="nova-color-panel-heading">
                 <strong>{paletteText.title}</strong>
