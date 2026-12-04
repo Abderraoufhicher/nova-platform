@@ -88,6 +88,17 @@ def list_email_senders(company_id: str, db: Session = Depends(get_db), user: Use
     profiles = db.scalars(select(EmailSenderProfile).where(
         EmailSenderProfile.company_id == company_id
     ).order_by(EmailSenderProfile.is_default.desc(), EmailSenderProfile.created_at)).all()
+    # Surface the existing server-configured sender as a manageable profile on first use.
+    if not profiles and settings.smtp_from_email:
+        legacy = EmailSenderProfile(
+            company_id=company_id, email=settings.smtp_from_email.strip().lower(),
+            sender_name=settings.smtp_from_name, verification_status="pending",
+            is_active=False, is_default=False,
+        )
+        db.add(legacy)
+        db.commit()
+        db.refresh(legacy)
+        profiles = [legacy]
     return {"limit": MAX_SENDERS_PER_COMPANY, "items": [_out(p) for p in profiles]}
 
 
@@ -109,12 +120,15 @@ def create_email_sender(company_id: str, payload: SenderCreate, db: Session = De
         total = len(db.scalars(select(EmailSenderProfile.id).where(EmailSenderProfile.company_id == company_id)).all())
         if total >= MAX_SENDERS_PER_COMPANY:
             raise HTTPException(status_code=409, detail="The company has reached the 20 sender address limit")
-    # Brevo sends its own sender-verification message to this address; no supplier is contacted.
-    provider = _brevo("POST", {"name": payload.sender_name.strip(), "email": email})
+    # Reuse a sender already registered in this Brevo account; otherwise request verification.
+    provider_list = _brevo("GET")
+    existing_provider = next((s for s in provider_list.get("senders", []) if (s.get("email") or "").lower() == email), None)
+    provider = existing_provider or _brevo("POST", {"name": payload.sender_name.strip(), "email": email})
+    already_verified = bool(existing_provider and existing_provider.get("active", False))
     profile = EmailSenderProfile(
         company_id=company_id, email=email, sender_name=payload.sender_name.strip(),
         assignment_key=(payload.assignment_key or "").strip() or None,
-        verification_status="pending", provider_sender_id=provider.get("id"),
+        verification_status=("verified" if already_verified else "pending"), provider_sender_id=provider.get("id"),
         is_active=False, is_default=False, created_by=user.id,
     )
     db.add(profile)
