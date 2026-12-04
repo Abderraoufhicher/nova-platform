@@ -22,6 +22,8 @@ from app.procurement.models import (
     AgentInstructionProfile,
     Company,
     CompanyMembership,
+    ProcurementRFQ,
+    RFQAgentRun,
 )
 from app.security import get_current_user
 
@@ -90,32 +92,70 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
         if event.source_agent not in latest_status and event.event_type == "agent_status":
             latest_status[event.source_agent] = _event_out(event)
 
+    # These are NOVA procurement workflow roles, not six independently running
+    # agent processes. Report only executions recorded by the existing RFQ
+    # workflow or AgentEvent log; never infer that an agent is active.
+    workflow_runs = db.execute(
+        select(RFQAgentRun, ProcurementRFQ.rfq_number)
+        .join(ProcurementRFQ, ProcurementRFQ.id == RFQAgentRun.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)
+        .order_by(RFQAgentRun.updated_at.desc())
+    ).all()
+    latest_runs = {}
+    for run, rfq_number in workflow_runs:
+        if run.agent_key not in latest_runs:
+            latest_runs[run.agent_key] = {
+                "status": run.status,
+                "detail": run.result_summary or "",
+                "updated_at": run.updated_at,
+                "rfq_number": rfq_number,
+            }
+
+    workflow_areas = {
+        "procurement_manager": "Purchase requests and RFQ orchestration",
+        "quotation_analysis": "Supplier quotation records and comparison workflow",
+        "negotiation": "Commercial review and negotiation workflow",
+        "purchase_orders": "Purchase-order lifecycle",
+        "supplier_follow_up": "Supplier communications and RFQ follow-up",
+        "inventory_demand_forecasting": "Inventory and demand data",
+    }
     agents = []
     for key, label in AGENTS.items():
         latest = latest_status.get(key)
+        run = latest_runs.get(key)
         payload = latest["payload"] if latest else {}
+        status_value = (
+            str(payload.get("status") or payload.get("activation") or payload.get("phase") or "reported")
+            if latest else (run["status"] if run else "not_run")
+        )
+        detail = (
+            str(payload.get("detail") or payload.get("message") or "")
+            if latest else (run["detail"] if run else "No execution record is available for this role yet.")
+        )
         agents.append({
             "agent_key": key,
             "name": label,
-            "status": str(payload.get("status") or payload.get("activation") or payload.get("phase") or "reported") if latest else "not_reported",
-            "status_detail": str(payload.get("detail") or payload.get("message") or "") if latest else "",
-            "last_seen_at": latest["created_at"] if latest else None,
+            "status": status_value,
+            "status_detail": detail,
+            "last_seen_at": latest["created_at"] if latest else (run["updated_at"] if run else None),
+            "last_rfq_number": run["rfq_number"] if run else None,
+            "workflow_area": workflow_areas[key],
+            "execution_mode": "native_procurement_workflow",
+            "is_independent_agent_process": False,
             "instructions": instructions.get(key, ""),
         })
 
-    bridge_url = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip()
-    bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
     return {
         "company_id": company_id,
         "agents": agents,
         "recent_events": [_event_out(event) for event in events[:40]],
         "can_manage": membership.role in WRITE_ROLES,
         "runtime": {
-            "configured": bool(bridge_url and bridge_token),
-            "status": "configured_not_verified" if bridge_url and bridge_token else "not_configured",
-            "message": "Bridge credentials exist; live reachability has not been checked." if bridge_url and bridge_token else "The private uAgents bridge is not connected to NOVA Platform.",
+            "configured": True,
+            "status": "native_workflows",
+            "message": "This center monitors NOVA's existing procurement workflows and recorded events. It does not start or represent six separate AI agent processes.",
         },
-        "instructions_sync": "pending_bridge_connection",
+        "instructions_sync": "saved_in_platform_only",
     }
 
 
