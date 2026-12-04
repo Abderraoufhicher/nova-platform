@@ -276,7 +276,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       if (!drag || !panel || event.pointerId !== drag.pointerId) return;
       const maxX = Math.max(8, window.innerWidth - panel.offsetWidth - 8);
       const maxY = Math.max(8, window.innerHeight - panel.offsetHeight - 8);
-      setPurchaseWindowPosition({
+      setFloatingWindowPosition({
         x: Math.min(maxX, Math.max(8, event.clientX - drag.offsetX)),
         y: Math.min(maxY, Math.max(8, event.clientY - drag.offsetY)),
       });
@@ -317,7 +317,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       offsetY: event.clientY - rect.top,
       pointerId: event.pointerId,
     };
-    setPurchaseWindowPosition({ x: rect.left, y: rect.top });
+    setFloatingWindowPosition({ x: rect.left, y: rect.top });
     event.preventDefault();
   }
 
