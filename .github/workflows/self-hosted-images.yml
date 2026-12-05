@@ -52,6 +52,23 @@ jobs:
           assert "SMTP_PASSWORD" not in env["backup"]
           assert "NOVA_AGENT_BRIDGE_TOKEN" in env["api"]
           assert "NOVA_AGENT_BRIDGE_TOKEN" not in env["connector"]
+          runner_services = json.loads(__import__("subprocess").check_output([
+              "docker", "compose", "--profile", "developer-runner", "--env-file",
+              "deploy/self-hosted/.env", "-f", "deploy/self-hosted/compose.yaml",
+              "config", "--format", "json"
+          ]))["services"]
+          runner = runner_services["developer-runner"]
+          assert runner.get("network_mode") == "none"
+          assert runner.get("read_only") is True
+          assert runner.get("user") == "0:0"
+          assert not runner.get("ports")
+          assert not runner.get("environment")
+          assert len(runner.get("volumes", [])) == 1
+          assert "docker.sock" not in json.dumps(runner.get("volumes", []))
+          assert "SETUID" in runner.get("cap_add", [])
+          assert "SETGID" in runner.get("cap_add", [])
+          assert "DAC_OVERRIDE" not in runner.get("cap_add", [])
+          assert "SETUID" not in runner.get("cap_drop", [])
           assert set(services["connector"].get("networks", {})) == {"connector_net"}
           assert "connector_net" in services["api"].get("networks", {})
           assert "connector_net" not in services["db"].get("networks", {})
@@ -64,6 +81,9 @@ jobs:
 
       - name: Build NOVA API image
         run: docker build --tag nova-api:selfhost-test .
+
+      - name: Build developer runner queue initializer
+        run: docker build --tag nova-developer-runner-queue-init:selfhost-test ./deploy/developer-runner-queue-init
 
       - name: Build encrypted backup image
         run: docker build --tag nova-db-backup:selfhost-test ./deploy/self-hosted/backup
@@ -92,7 +112,11 @@ jobs:
 
       - name: Start self-hosted stack and verify same-origin API
         run: |
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 240
+          if ! docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 240; then
+            docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --no-color api || true
+            docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml ps -a || true
+            exit 1
+          fi
           curl --fail --silent --show-error http://127.0.0.1:8080/health
           BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | head -n 1)"
           test -n "$BACKUP_FILE"

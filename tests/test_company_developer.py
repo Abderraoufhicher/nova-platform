@@ -16,6 +16,8 @@ from app.procurement.hr_workflow import router as hr_workflow_router
 from app.procurement.infrastructure import (
     router as infrastructure_router,
 )
+from app.procurement import developer_runner as developer_runner_module
+from app.procurement.developer_runner import router as developer_runner_router
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -39,6 +41,7 @@ def developer_client():
     application.include_router(developer_extensions_router)
     application.include_router(hr_workflow_router)
     application.include_router(infrastructure_router)
+    application.include_router(developer_runner_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
@@ -1125,3 +1128,65 @@ def test_infrastructure_connector_rejects_unapproved_capabilities(developer_clie
         },
     )
     assert invalid.status_code == 422
+
+
+
+def test_isolated_source_tests_require_owner_approval_and_company_scope(developer_client, monkeypatch):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    request = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a small Python feature test", "language": "en"},
+    )
+    assert request.status_code == 201, request.text
+    request_id = request.json()["id"]
+
+    unapproved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/run-source-tests",
+        json={"files": {"src/main.py": "answer = 42"}},
+    )
+    assert unapproved.status_code == 409
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Approved for isolated test only"},
+    )
+    assert approved.status_code == 200, approved.text
+
+    captured = {}
+    def fake_enqueue(company_id, submitted_request_id, user_id, files):
+        captured.update({
+            "company_id": company_id, "request_id": submitted_request_id,
+            "user_id": user_id, "files": files,
+        })
+        return "a" * 32
+
+    monkeypatch.setattr(developer_runner_module, "enqueue_source_test", fake_enqueue)
+    queued = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/run-source-tests",
+        json={"files": {"src/main.py": "answer = 42"}},
+    )
+    assert queued.status_code == 202, queued.text
+    assert queued.json()["status"] == "queued"
+    assert queued.json()["production_changed"] is False
+    assert captured["company_id"] == ids["a"]
+    assert captured["request_id"] == request_id
+    assert captured["files"] == {"src/main.py": "answer = 42"}
+
+    monkeypatch.setattr(developer_runner_module, "read_source_test_result", lambda job_id: {
+        "job_id": job_id, "status": "passed", "phase": "tests", "exit_code": 0,
+        "stdout": "Ran 1 test", "stderr": "", "duration_ms": 23,
+        "completed_at": "2026-12-06T00:00:00+00:00",
+    })
+    result = client.get(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/source-test-result"
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["status"] == "passed"
+    assert result.json()["production_changed"] is False
+
+    auth(client, tokens["other_owner"])
+    foreign = client.get(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/source-test-result"
+    )
+    assert foreign.status_code == 403
