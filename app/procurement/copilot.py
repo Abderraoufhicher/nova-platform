@@ -278,7 +278,7 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
         conversation_id = str(uuid4())
         history = []
 
-    saved = _refresh_if_changed(request, db, company, membership)
+    saved = _refresh_if_changed(request.app, db, company)
     user_message = CompanyCopilotMessage(company_id=company_id, user_id=user.id,
         conversation_id=conversation_id, role="user", content=payload.message.strip())
     db.add(user_message)
