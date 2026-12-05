@@ -66,7 +66,7 @@ def enqueue_source_test(company_id: str, request_id: str, user_id: int, files: d
             json.dump(payload, stream, ensure_ascii=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.chmod(temporary, 0o600)
+        os.chmod(temporary, 0o644)  # Directory ACL blocks other tenants/users; runner supervisor needs read access.
         os.replace(temporary, inbox / f"{job_id}.json")
     finally:
         try:
