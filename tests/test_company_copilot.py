@@ -140,7 +140,7 @@ def test_copilot_uses_local_fallback_without_provider_credentials(copilot_client
     result = client.post(f"/procurement/companies/{ids['a']}/copilot/chat",
                          json={"message": "How does security work?", "language": "en"})
     assert result.status_code == 200, result.text
-    assert result.json()["mode"] == "local_metadata_fallback"
+    assert result.json()["mode"] == "asi1_unavailable_local_fallback"
     assert "read-only" in result.json()["answer"]
 
 
@@ -370,13 +370,13 @@ def test_copilot_recognizes_native_count_and_security_intents(copilot_client, mo
             json={"message": count_question, "language": language},
         )
         assert count_response.status_code == 200, f"{language}: {count_response.text}"
-        assert count_response.json()["mode"] == "local_metadata_fallback"
+        assert count_response.json()["mode"] == "asi1_unavailable_local_fallback"
         security_response = client.post(
             f"/procurement/companies/{ids['a']}/copilot/chat",
             json={"message": security_question, "language": language},
         )
         assert security_response.status_code == 200, f"{language}: {security_response.text}"
-        assert security_response.json()["mode"] == "local_metadata_fallback"
+        assert security_response.json()["mode"] == "asi1_unavailable_local_fallback"
         assert security_response.json()["answer"].strip()
 
 
