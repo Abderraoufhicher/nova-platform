@@ -201,7 +201,11 @@ export async function getCurrentUser() {
 }
 
 export async function logout() {
-  clearToken();
+  try {
+    await request("/auth/logout", { method: "POST" });
+  } finally {
+    clearToken();
+  }
 }
 
 export async function verifyEmail(token) {
