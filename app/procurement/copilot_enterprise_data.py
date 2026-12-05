@@ -68,6 +68,38 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
         "not_connected": ["Projects", "Sales and CRM", "Payroll", "General ledger", "Budgets and cash-flow forecasts"],
     }
 
+    # Department labels and aggregate headcounts are organizational metadata,
+    # not individual HR records. Make this minimal view available to every
+    # authenticated company member while keeping names, leave reasons, balances,
+    # and other personal HR fields behind the HR role boundary.
+    department_rows = db.execute(
+        select(EmployeeProfile.department, func.count())
+        .where(EmployeeProfile.company_id == company_id)
+        .group_by(EmployeeProfile.department)
+        .order_by(EmployeeProfile.department)
+    ).all()
+    active_members = int(db.scalar(
+        select(func.count()).select_from(CompanyMembership).where(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    ) or 0)
+    named_departments = [
+        {"department": str(name).strip(), "employee_profiles": int(count)}
+        for name, count in department_rows
+        if name and str(name).strip()
+    ]
+    evidence["domains"]["organization_structure"] = {
+        "active_company_members": active_members,
+        "department_count_from_employee_profiles": len(named_departments),
+        "departments": named_departments,
+        "source_note": (
+            "Departments are distinct non-empty labels on this company's employee profiles. "
+            "This is a recorded-data view, not a certified complete organization chart. "
+            "No employee names or individual HR details are included."
+        ),
+    }
+
     if role in PROCUREMENT_ROLES:
         procurement: dict[str, Any] = {
             "active_suppliers": int(db.scalar(select(func.count()).select_from(ProcurementSupplier).where(
