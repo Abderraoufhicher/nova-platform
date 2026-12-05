@@ -278,7 +278,7 @@ const sections = [
   },
 ];
 
-export default function CompanyWorkspace({ language = "ar" }) {
+export default function CompanyWorkspace({ language = "ar", openCreateOnMount = false, onCreateFormOpened }) {
   const t = translations[language] || translations.ar;
   const rtl = language === "ar";
 
@@ -355,7 +355,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(Boolean(openCreateOnMount));
 
   const selectedCompany = companies.find(
     (company) => String(company.id) === String(selectedId)
@@ -391,6 +391,12 @@ export default function CompanyWorkspace({ language = "ar" }) {
   useEffect(() => {
     loadCompanies();
   }, []);
+
+  useEffect(() => {
+    if (!openCreateOnMount) return;
+    setShowCreateForm(true);
+    onCreateFormOpened?.();
+  }, [openCreateOnMount, onCreateFormOpened]);
 
   async function handleCreate(event) {
     event.preventDefault();
@@ -540,27 +546,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font: inherit;
       font-size: 12px;
     }
-
-    .nova-company-create-trigger {
-      min-height: 40px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 0 13px;
-      border: 0;
-      border-radius: 9px;
-      color: #fff;
-      background: var(--accent, #6752d5);
-      font: inherit;
-      font-size: 12px;
-      font-weight: 750;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .nova-company-create-trigger:hover { filter: brightness(1.06); }
-    .nova-company-create-trigger:disabled { opacity: .6; cursor: wait; }
 
     .nova-company-refresh {
       width: 40px;
@@ -1203,15 +1188,6 @@ export default function CompanyWorkspace({ language = "ar" }) {
           </div>
 
           <div className="nova-company-header-actions">
-            <button
-              type="button"
-              className="nova-company-create-trigger"
-              onClick={() => setShowCreateForm((open) => !open)}
-              aria-expanded={showCreateForm}
-            >
-              <Plus size={16} />
-              {t.create}
-            </button>
             {selectedCompany && (
               <button
                 type="button"
