@@ -352,7 +352,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "خریداری کی حکمت عملی", "strategia zakupowa", "inkoopstrategie", "inköpsstrategi",
     )
     domain_terms = (
-        "procurement", "purchasing", "purchase", "sourcing", "buying", "inventory",
+        "procurement", "procuremnet", "purchasing", "purchase", "purcahse", "sourcing", "buying", "inventory", "inventroy",
         "supply chain", "stock", "compras", "approvisionnement", "采购", "खरीद",
         "закуп", "einkauf", "調達", "구매", "acquisti", "satın alma", "pengadaan",
         "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "zakup", "inkoop", "inköp",
