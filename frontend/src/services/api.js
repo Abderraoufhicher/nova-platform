@@ -705,3 +705,12 @@ export async function saveUserUIPreferences(payload) {
   });
 }
 
+
+
+// AI command execution through the existing six-role procurement team.
+export async function executeAgentCommand(companyId, command, agentKey, language = "ar") {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/agent-commands`,
+    { command, agent_key: agentKey, language }
+  );
+}
