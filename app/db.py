@@ -6,7 +6,10 @@ from app.config import settings
 
 
 def normalize_database_url(url: str) -> str:
-    """Use psycopg 3 for PostgreSQL connections."""
+    """Normalize PostgreSQL URLs and tolerate accidental surrounding quotes."""
+    url = (url or "").strip()
+    if len(url) >= 2 and url[0] == url[-1] and url[0] in (chr(39), chr(34)):
+        url = url[1:-1].strip()
     if url.startswith("postgres://"):
         return "postgresql+psycopg://" + url[len("postgres://"):]
 
