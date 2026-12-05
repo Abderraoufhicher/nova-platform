@@ -3,7 +3,7 @@ import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X } from "lucide-react";
 import {
   getCompanyDeveloperModules, createCompanyDeveloperModule, archiveCompanyDeveloperModule,
   getCompanyDeveloperRecords, createCompanyDeveloperRecord, updateCompanyDeveloperRecord,
-  deleteCompanyDeveloperRecord, decideCompanyLeaveRequest,
+  deleteCompanyDeveloperRecord, decideCompanyLeaveRequest, decideCompanyPayrollRecord,
 } from "./services/api";
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
@@ -23,7 +23,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     boolean:"نعم / لا", select:"قائمة اختيار", selectValue:"اختر قيمة",
     requiredError:"أدخل اسم الحقل لكل الحقول المضافة.", nameError:"أدخل اسم الوحدة.",
     approveLeave:"موافقة على الإجازة", rejectLeave:"رفض الإجازة", leaveReviewed:"تم تحديث قرار الإجازة",
-    editRecord:"تعديل", deleteRecord:"حذف السجل", updated:"تم تحديث السجل"
+    editRecord:"تعديل", deleteRecord:"حذف السجل", updated:"تم تحديث السجل",
+    approvePayroll:"اعتماد كشف الراتب", markPaid:"تسجيل الصرف", payrollUpdated:"تم تحديث حالة كشف الراتب"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -36,7 +37,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     boolean:"Oui / Non", select:"Liste", selectValue:"Choisir une valeur",
     requiredError:"Veuillez nommer chaque champ.", nameError:"Veuillez nommer le module.",
     approveLeave:"Approuver le congé", rejectLeave:"Refuser le congé", leaveReviewed:"Décision de congé mise à jour",
-    editRecord:"Modifier", deleteRecord:"Supprimer", updated:"Enregistrement mis à jour"
+    editRecord:"Modifier", deleteRecord:"Supprimer", updated:"Enregistrement mis à jour",
+    approvePayroll:"Approuver la paie", markPaid:"Marquer comme payé", payrollUpdated:"Statut de paie mis à jour"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -49,7 +51,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     boolean:"Yes / No", select:"Select list", selectValue:"Choose a value",
     requiredError:"Please name every field.", nameError:"Please enter a module name.",
     approveLeave:"Approve leave", rejectLeave:"Reject leave", leaveReviewed:"Leave decision updated",
-    editRecord:"Edit", deleteRecord:"Delete record", updated:"Record updated"
+    editRecord:"Edit", deleteRecord:"Delete record", updated:"Record updated",
+    approvePayroll:"Approve payroll", markPaid:"Mark as paid", payrollUpdated:"Payroll status updated"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -160,6 +163,17 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
       setMessage(t.leaveReviewed);
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
+  async function reviewPayroll(recordId, decision){
+    if(!selectedModule)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      await decideCompanyPayrollRecord(company.id,selectedModule.id,recordId,decision);
+      const rows=await getCompanyDeveloperRecords(company.id,selectedModule.id);
+      setRecords(Array.isArray(rows)?rows:[]);
+      setMessage(t.payrollUpdated);
+    }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
+  }
+  const isPayroll=selectedModule?.fields?.some(field=>field.key==="pay_period")&&selectedModule?.fields?.some(field=>field.key==="net_pay");
   const typeLabels={text:t.text,number:t.number,date:t.date,boolean:t.boolean,select:t.select};
 
   return <section className="nova-developer-card" style={{display:"grid",gap:14}}>
@@ -211,7 +225,11 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     {selectedModule&&<div style={{display:"grid",gap:9,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
       <div className="nova-developer-head"><h4>{t.records}: {selectedModule.name}</h4><button type="button" onClick={()=>setSelected(null)}><X size={14}/>{t.close}</button></div>
       <form onSubmit={addRecord} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}>
-        {(selectedModule.fields||[]).filter(field=>!(selectedModule.fields?.some(item=>item.key==="leave_type")&&["status","review_note"].includes(field.key))).map(field=><label key={field.key} style={{display:"grid",gap:5,fontSize:12}}>
+        {(selectedModule.fields||[]).filter(field=>{
+          const leaveSystemField=selectedModule.fields?.some(item=>item.key==="leave_type")&&["status","review_note"].includes(field.key);
+          const payrollSystemField=isPayroll&&["status","gross_pay","net_pay","approval_note"].includes(field.key);
+          return !leaveSystemField&&!payrollSystemField;
+        }).map(field=><label key={field.key} style={{display:"grid",gap:5,fontSize:12}}>
           {field.label}{field.required?" *":""}
           {field.type==="select"?<select required={field.required} value={recordValues[field.key]??""} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.value}))}><option value="">{t.selectValue}</option>{(field.options||[]).map(o=><option key={o} value={o}>{o}</option>)}</select>:
           field.type==="boolean"?<input type="checkbox" checked={Boolean(recordValues[field.key])} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.checked}))}/>:
@@ -231,6 +249,12 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
         {selectedModule.fields?.some(field=>field.key==="status")&&row.data?.status==="Pending"&&selectedModule.fields?.some(field=>field.key==="leave_type")&&<div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
           <button type="button" className="primary" disabled={busy} onClick={()=>reviewLeave(row.id,"Approved")}>{t.approveLeave}</button>
           <button type="button" disabled={busy} onClick={()=>reviewLeave(row.id,"Rejected")}>{t.rejectLeave}</button>
+        </div>}
+        {isPayroll&&row.data?.status==="Draft"&&<div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
+          <button type="button" className="primary" disabled={busy} onClick={()=>reviewPayroll(row.id,"Approved")}>{t.approvePayroll}</button>
+        </div>}
+        {isPayroll&&row.data?.status==="Approved"&&<div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
+          <button type="button" className="primary" disabled={busy} onClick={()=>reviewPayroll(row.id,"Paid")}>{t.markPaid}</button>
         </div>}
       </article>)}
     </div>}
