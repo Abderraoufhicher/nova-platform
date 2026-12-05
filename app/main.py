@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth_router import router as auth_router
+from app.company_registration import router as company_registration_router
 from app.token_router import router as token_router
 from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
@@ -67,6 +68,7 @@ app = FastAPI(
 
 # Authentication
 app.include_router(auth_router)
+app.include_router(company_registration_router)
 app.include_router(token_router)
 
 # Procurement

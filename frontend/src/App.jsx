@@ -26,7 +26,6 @@ import {
 import CompanyWorkspace from "./CompanyWorkspace";
 
 import {
-  register,
   login,
   getCurrentUser,
   logout,
@@ -37,6 +36,8 @@ import {
   resetPassword,
   getUserUIPreferences,
   saveUserUIPreferences,
+  requestCompanyRegistration,
+  approveCompanyRegistration,
 } from "./services/api";
 
 const translations = {
@@ -47,6 +48,18 @@ const translations = {
     login: "تسجيل الدخول",
     register: "إنشاء حساب",
     createCompanyEntry: "إنشاء شركة جديدة",
+    companyRequestTitle: "طلب إنشاء شركة",
+    companyRequestSubtitle: "أدخل بيانات الشركة وبياناتك الشخصية كمدير. سيُرسل الطلب إلى إدارة NOVA للمراجعة والموافقة.",
+    companyName: "اسم الشركة",
+    legalName: "الاسم القانوني للشركة (اختياري)",
+    countryCode: "رمز الدولة (مثال AE)",
+    currencyCode: "رمز العملة (مثال AED)",
+    submitCompanyRequest: "إرسال طلب إنشاء الشركة",
+    companyRequestSubmitted: "تم استلام طلبك بنجاح. سيُراجع من إدارة NOVA، ولن تتمكن من الدخول أو استخدام الوكلاء قبل الموافقة والتحقق من بريدك.",
+    companyApprovalTitle: "مراجعة طلب إنشاء شركة",
+    companyApprovalSubtitle: "اضغط على زر الموافقة لتفعيل الشركة وحساب مديرها. لن يتم تفعيل الحساب قبل هذه الخطوة.",
+    approveCompany: "الموافقة وتفعيل الشركة",
+    companyApproved: "تمت الموافقة على الشركة. أُرسل إلى مقدم الطلب رابط التحقق من بريده الإلكتروني؛ ويمكنه الدخول بعد التحقق.",
     createCompanyLoginHint: "سجّل الدخول أولاً، وبعدها ستظهر لك استمارة إنشاء الشركة.",
     createTitle: "أنشئ حسابك",
     loginTitle: "مرحباً بعودتك",
@@ -110,6 +123,18 @@ const translations = {
     login: "Connexion",
     register: "Créer un compte",
     createCompanyEntry: "Créer une entreprise",
+    companyRequestTitle: "Demande de création d’entreprise",
+    companyRequestSubtitle: "Saisissez les informations de l’entreprise et vos coordonnées en tant qu’administrateur. La demande sera envoyée à NOVA pour approbation.",
+    companyName: "Nom de l’entreprise",
+    legalName: "Raison sociale (facultatif)",
+    countryCode: "Code pays (ex. AE)",
+    currencyCode: "Devise (ex. AED)",
+    submitCompanyRequest: "Envoyer la demande",
+    companyRequestSubmitted: "Votre demande a été reçue. Elle sera examinée par NOVA. Aucun accès à l’entreprise ou aux agents ne sera possible avant l’approbation et la vérification de votre e-mail.",
+    companyApprovalTitle: "Examen de la demande d’entreprise",
+    companyApprovalSubtitle: "Confirmez l’approbation pour activer l’entreprise et le compte de son administrateur.",
+    approveCompany: "Approuver et activer l’entreprise",
+    companyApproved: "Entreprise approuvée. Un lien de vérification a été envoyé au demandeur. Il pourra se connecter après vérification.",
     createCompanyLoginHint: "Connectez-vous d’abord pour accéder au formulaire de création de l’entreprise.",
     createTitle: "Créez votre compte",
     loginTitle: "Heureux de vous revoir",
@@ -173,6 +198,18 @@ const translations = {
     login: "Sign in",
     register: "Create account",
     createCompanyEntry: "Create a company",
+    companyRequestTitle: "Company registration request",
+    companyRequestSubtitle: "Enter the company details and your details as its administrator. NOVA will review the request before activation.",
+    companyName: "Company name",
+    legalName: "Legal company name (optional)",
+    countryCode: "Country code (e.g. AE)",
+    currencyCode: "Currency code (e.g. AED)",
+    submitCompanyRequest: "Submit company request",
+    companyRequestSubmitted: "Your request has been received and is awaiting NOVA approval. You cannot access the company or its agents until approval and email verification are complete.",
+    companyApprovalTitle: "Review company registration",
+    companyApprovalSubtitle: "Confirm approval to activate this company and its administrator account.",
+    approveCompany: "Approve and activate company",
+    companyApproved: "Company approved. A verification link has been sent to the applicant. They can sign in after verifying their email.",
     createCompanyLoginHint: "Sign in first, then the company creation form will open.",
     createTitle: "Create your account",
     loginTitle: "Welcome back",
@@ -334,11 +371,15 @@ function App() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [countryCode, setCountryCode] = useState("AE");
+  const [currencyCode, setCurrencyCode] = useState("AED");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [actionToken, setActionToken] = useState("");
   const [toast, setToast] = useState("");
-  const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(() => sessionStorage.getItem("nova_open_create_company_after_login") === "1");
+  const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(false);
 
   const t = translations[language];
   const isArabic = language === "ar";
@@ -380,9 +421,13 @@ function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
+    const companyApprovalToken = params.get("company_approval_token");
     const path = window.location.pathname;
 
-    if (token && path.includes("reset-password")) {
+    if (companyApprovalToken) {
+      setActionToken(companyApprovalToken);
+      setMode("company-approval");
+    } else if (token && path.includes("reset-password")) {
       setActionToken(token);
       setMode("reset");
     } else if (token && path.includes("verify-email")) {
@@ -390,7 +435,7 @@ function App() {
       setMode("verify");
     }
 
-    if (getToken()) {
+    if (getToken() && !companyApprovalToken) {
       getCurrentUser()
         .then(async (currentUser) => {
           setUser(currentUser);
@@ -445,11 +490,10 @@ function App() {
   }, [mode, actionToken]);
 
   function startCompanyCreation() {
-    sessionStorage.setItem("nova_open_create_company_after_login", "1");
-    setOpenCreateCompanyAfterLogin(true);
-    setNotice(t.createCompanyLoginHint);
-    setError("");
-    setMode("login");
+    sessionStorage.removeItem("nova_open_create_company_after_login");
+    setOpenCreateCompanyAfterLogin(false);
+    clearMessages();
+    setMode("company-request");
   }
 
   function clearMessages() {
@@ -515,33 +559,49 @@ function App() {
     }
   }
 
-  async function handleRegister(event) {
+  async function handleCompanyRequest(event) {
     event.preventDefault();
     clearMessages();
-
-    if (!fullName.trim() || !email.trim() || !password) {
+    if (!companyName.trim() || !fullName.trim() || !email.trim() || !password || !confirm) {
       setError(t.required);
       return;
     }
-
     if (password !== confirm) {
       setError(t.passwordMismatch);
       return;
     }
-
     setLoading(true);
-
     try {
-      await register({ full_name: fullName, email, password, phone });
-      setNotice(t.resendSent);
-      setMode("resend");
+      await requestCompanyRegistration({
+        company_name: companyName, legal_name: legalName,
+        country: countryCode, currency: currencyCode,
+        full_name: fullName, email, phone, password,
+      });
+      setNotice(t.companyRequestSubmitted);
+      setMode("login");
+      setPassword("");
+      setConfirm("");
+      setCompanyName("");
+      setLegalName("");
     } catch (err) {
-      if (err.message?.includes("verification email could not be sent")) {
-        setNotice(t.accountCreated);
-        setMode("resend");
-      } else {
-        setError(err.message || t.errorGeneric);
-      }
+      setError(err.message || t.errorGeneric);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCompanyApproval(event) {
+    event.preventDefault();
+    clearMessages();
+    setLoading(true);
+    try {
+      await approveCompanyRegistration(actionToken);
+      setNotice(t.companyApproved);
+      setMode("login");
+      setActionToken("");
+      window.history.replaceState({}, "", "/");
+    } catch (err) {
+      setError(err.message || t.invalidLink);
     } finally {
       setLoading(false);
     }
@@ -1045,37 +1105,17 @@ function App() {
           </section>
 
           <section className="auth-panel">
-            {(mode === "login" || mode === "register") && (
+            {mode === "login" && (
               <button type="button" className="nova-create-company-entry" onClick={startCompanyCreation}>
                 <Building2 size={18} />
                 {t.createCompanyEntry}
               </button>
             )}
             <div className="auth-card">
-              {mode !== "verify" && (
-                <div className="auth-tabs">
-                  <button
-                    type="button"
-                    className={mode === "login" ? "active" : ""}
-                    onClick={() => changeMode("login")}
-                  >
-                    {t.login}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={mode === "register" ? "active" : ""}
-                    onClick={() => changeMode("register")}
-                  >
-                    {t.register}
-                  </button>
-                </div>
-              )}
-
               <div className="form-heading">
                 <span className="form-icon">
-                  {mode === "register" ? (
-                    <UserRound size={21} />
+                  {mode === "company-request" || mode === "company-approval" ? (
+                    <Building2 size={21} />
                   ) : mode === "reset" ? (
                     <LockKeyhole size={21} />
                   ) : mode === "forgot" ? (
@@ -1088,31 +1128,35 @@ function App() {
                 </span>
 
                 <h2>
-                  {mode === "register"
-                    ? t.createTitle
+                  {mode === "company-request"
+                    ? t.companyRequestTitle
                     : mode === "forgot"
                       ? t.forgotTitle
                       : mode === "resend"
                         ? t.resendTitle
                         : mode === "reset"
                           ? t.resetTitle
-                          : mode === "verify"
-                            ? t.verifyTitle
+                          : mode === "company-approval"
+                            ? t.companyApprovalTitle
+                            : mode === "verify"
+                              ? t.verifyTitle
                             : t.loginTitle}
                 </h2>
 
                 <p>
                   {mode === "login"
                     ? t.loginSubtitle
-                    : mode === "register"
-                      ? t.subtitle
+                    : mode === "company-request"
+                      ? t.companyRequestSubtitle
                       : mode === "forgot"
                         ? t.forgotSubtitle
                         : mode === "resend"
                           ? t.resendSubtitle
-                          : mode === "verify"
-                            ? t.verifying
-                            : t.passwordHint}
+                          : mode === "company-approval"
+                              ? t.companyApprovalSubtitle
+                              : mode === "verify"
+                                ? t.verifying
+                                : t.passwordHint}
                 </p>
               </div>
 
@@ -1141,17 +1185,76 @@ function App() {
                   onSubmit={
                     mode === "login"
                       ? handleLogin
-                      : mode === "register"
-                        ? handleRegister
-                        : mode === "forgot"
+                      : mode === "company-request"
+                        ? handleCompanyRequest
+                        : mode === "company-approval"
+                          ? handleCompanyApproval
+                          : mode === "forgot"
                           ? handleForgot
                           : mode === "resend"
                             ? handleResend
                             : handleReset
                   }
                 >
+                  {mode === "company-request" && (
+                    <>
+                      <div className="field-group">
+                        <label htmlFor="companyName">{t.companyName}</label>
+                        <div className="input-wrap">
+                          <Building2 size={18} />
+                          <input id="companyName" type="text" value={companyName}
+                            onChange={(event) => setCompanyName(event.target.value)}
+                            maxLength={200} required />
+                        </div>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="legalName">{t.legalName}</label>
+                        <div className="input-wrap">
+                          <Building2 size={18} />
+                          <input id="legalName" type="text" value={legalName}
+                            onChange={(event) => setLegalName(event.target.value)}
+                            maxLength={250} />
+                        </div>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="countryCode">{t.countryCode}</label>
+                        <div className="input-wrap">
+                          <input id="countryCode" type="text" value={countryCode}
+                            onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
+                            minLength={2} maxLength={2} required />
+                        </div>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="currencyCode">{t.currencyCode}</label>
+                        <div className="input-wrap">
+                          <input id="currencyCode" type="text" value={currencyCode}
+                            onChange={(event) => setCurrencyCode(event.target.value.toUpperCase())}
+                            minLength={3} maxLength={3} required />
+                        </div>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="fullName">{t.name}</label>
+                        <div className="input-wrap">
+                          <UserRound size={18} />
+                          <input id="fullName" type="text" value={fullName}
+                            onChange={(event) => setFullName(event.target.value)}
+                            autoComplete="name" maxLength={120} required />
+                        </div>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="phone">{t.phone}</label>
+                        <div className="input-wrap">
+                          <UserRound size={18} />
+                          <input id="phone" type="tel" value={phone}
+                            onChange={(event) => setPhone(event.target.value)}
+                            autoComplete="tel" maxLength={20} />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
                   {(mode === "login" ||
-                    mode === "register" ||
+                    mode === "company-request" ||
                     mode === "forgot" ||
                     mode === "resend") && (
                     <div className="field-group">
@@ -1172,7 +1275,7 @@ function App() {
                     </div>
                   )}
 
-                  {mode === "register" && (
+                  {mode === "company-request" && (
                     <>
                       <div className="field-group">
                         <label htmlFor="fullName">{t.name}</label>
@@ -1214,7 +1317,7 @@ function App() {
                   )}
 
                   {(mode === "login" ||
-                    mode === "register" ||
+                    mode === "company-request" ||
                     mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="password">{t.password}</label>
@@ -1261,7 +1364,7 @@ function App() {
                     </div>
                   )}
 
-                  {(mode === "register" || mode === "reset") && (
+                  {(mode === "company-request" || mode === "reset") && (
                     <div className="field-group">
                       <label htmlFor="confirm">{t.confirmPassword}</label>
 
@@ -1320,9 +1423,11 @@ function App() {
                       <>
                         {mode === "login"
                           ? t.loginButton
-                          : mode === "register"
-                            ? t.registerButton
-                            : mode === "forgot"
+                          : mode === "company-request"
+                            ? t.submitCompanyRequest
+                            : mode === "company-approval"
+                              ? t.approveCompany
+                              : mode === "forgot"
                               ? t.sendReset
                               : mode === "resend"
                                 ? t.resend
@@ -1339,34 +1444,12 @@ function App() {
                 </form>
               )}
 
-              {mode === "login" && (
-                <p className="switch-prompt">
-                  {t.noAccount}
-                  <button
-                    type="button"
-                    onClick={() => changeMode("register")}
-                  >
-                    {t.createNow}
-                  </button>
-                </p>
-              )}
-
-              {mode === "register" && (
-                <p className="switch-prompt">
-                  {t.haveAccount}
-                  <button
-                    type="button"
-                    onClick={() => changeMode("login")}
-                  >
-                    {t.loginNow}
-                  </button>
-                </p>
-              )}
-
               {(mode === "forgot" ||
                 mode === "resend" ||
                 mode === "reset" ||
-                mode === "verify") && (
+                mode === "verify" ||
+                mode === "company-request" ||
+                mode === "company-approval") && (
                 <button
                   type="button"
                   className="back-link"
