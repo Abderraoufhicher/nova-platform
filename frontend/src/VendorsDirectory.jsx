@@ -24,7 +24,7 @@ const copy = {
 
 export default function VendorsDirectory({ company, language = "en", onOpenAccounts, onOpenPurchaseOrders }) {
   const t = copy[language] || copy.en;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
