@@ -633,3 +633,27 @@ def test_copilot_recognizes_strategy_without_literal_strategy_keyword(message):
 )
 def test_copilot_does_not_route_unrelated_questions_to_strategy(message):
     assert not _is_purchase_strategy_request(message), message
+
+
+def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
+    from unittest.mock import MagicMock, patch
+
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+    fake_response = MagicMock()
+    fake_response.json.return_value = {"answer": "A practical finance and operations answer."}
+    fake_client = MagicMock()
+    fake_client.__enter__.return_value.post.return_value = fake_response
+
+    with patch("app.procurement.copilot.httpx.Client", return_value=fake_client):
+        answer = _provider_answer(
+            [{"role": "user", "content": "How can our finance team improve cash-flow forecasting?"}],
+            {"company_modules": []}, "en", "finance_manager",
+        )
+
+    assert answer == "A practical finance and operations answer."
+    call = fake_client.__enter__.return_value.post.call_args
+    assert call.args[0].endswith("/api/copilot/answer")
+    assert call.kwargs["json"]["task_type"] == "company_assistant"
+    assert call.kwargs["json"]["role"] == "finance_manager"
+    assert "No additional live records" in call.kwargs["json"]["evidence"]

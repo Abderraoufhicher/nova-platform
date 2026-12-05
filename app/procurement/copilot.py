@@ -388,19 +388,27 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
     # configured ASI:One credential, so no model secret is copied into the platform API.
     bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
     bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
-    if task_type == "procurement_strategy" and bridge_base.startswith("https://") and len(bridge_token) >= 32 and operational_context:
+    if bridge_base.startswith("https://") and len(bridge_token) >= 32:
         try:
             question = messages[-1].get("content", "") if messages else ""
             history = [{"role": item.get("role"), "content": str(item.get("content", ""))[:1000]} for item in (messages[:-1][-4:] if len(messages) > 1 else [])]
+            # Send only evidence already authorized by the platform. Technical catalog
+            # metadata is explicitly labelled as metadata, never as live company records.
+            evidence_parts = []
+            if operational_context:
+                evidence_parts.append(operational_context[:18000])
+            if task_type != "procurement_strategy":
+                evidence_parts.append("No additional live records were supplied for this general question. The platform catalog contains metadata only; do not infer transaction values from it.")
+            gateway_task = task_type or "company_assistant"
             with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
                 response = client.post(
                     bridge_base + "/api/copilot/answer",
                     json={
                         "question": question[:4000],
-                        "evidence": operational_context[:18000],
+                        "evidence": "\\n\\n".join(evidence_parts)[:22000],
                         "language": language,
                         "role": membership_role,
-                        "task_type": task_type,
+                        "task_type": gateway_task,
                         "history": history,
                     },
                     headers={"Authorization": "Bearer " + bridge_token},
@@ -410,8 +418,8 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                 if isinstance(answer, str) and answer.strip():
                     return answer.strip()[:22000]
         except Exception as exc:
-            # Keep secrets and company content out of logs; make silent fallback observable.
-            logger.warning("Copilot private model gateway unavailable; using local evidence report (%s)", type(exc).__name__)
+            # Keep secrets and company content out of logs; make gateway failure observable.
+            logger.warning("Copilot private model gateway unavailable; using safe local fallback (%s)", type(exc).__name__)
 
     base = os.getenv("NOVA_COPILOT_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("NOVA_COPILOT_MODEL", "").strip()
