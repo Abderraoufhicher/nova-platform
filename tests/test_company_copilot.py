@@ -388,13 +388,7 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
     monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
     with Session(engine) as db:
-        db.add_all([
-            InventoryItem(company_id=ids["a"], sku="STEEL-01", name="Steel bar", unit="kg", minimum_stock=100, is_active=True),
-            InventoryBalance(company_id=ids["a"], warehouse_id="warehouse-a", item_id="placeholder", quantity=20),
-        ])
-        db.rollback()
-        item = db.scalar(select(InventoryItem).where(InventoryItem.company_id == ids["a"]))
-        db.add(InventoryBalance(company_id=ids["a"], warehouse_id="warehouse-a", item_id=item.id, quantity=20))
+        db.add(InventoryItem(company_id=ids["a"], sku="STEEL-01", name="Steel bar", unit="kg", minimum_stock=100, is_active=True))
         db.commit()
     auth(client, tokens["a"])
     response = client.post(
@@ -406,7 +400,7 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     assert data["mode"] == "live_data_read_only"
     assert data["data_source"] == "company_purchase_strategy_read_only"
     assert "Procurement & Inventory Strategy" in data["answer"]
-    assert "20 kg" in data["answer"]
+    assert "Steel bar: 0 kg (minimum 100)" in data["answer"]
     assert "30/60/90-day" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
