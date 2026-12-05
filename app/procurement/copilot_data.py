@@ -356,39 +356,241 @@ def _is_purchase_strategy_request(message: str) -> bool:
 
 
 def _purchase_strategy_answer(db, company_id: str, language: str):
-    """Evidence-aware procurement strategy. Read-only and tenant-scoped."""
-    from app.procurement.inventory_models import InventoryBalance, InventoryItem
-    from app.procurement.models import ProcurementSupplier, ProcurementRFQ, ProcurementQuotation, ProcurementRFQSupplier
-    items = db.scalars(select(InventoryItem).where(InventoryItem.company_id == company_id, InventoryItem.is_active.is_(True)).order_by(InventoryItem.name.asc()).limit(1000)).all()
-    balances = db.execute(select(InventoryBalance.item_id, func.sum(InventoryBalance.quantity)).where(InventoryBalance.company_id == company_id).group_by(InventoryBalance.item_id)).all()
-    on_hand = {item_id: float(qty or 0) for item_id, qty in balances}
-    low = [(item.name, on_hand.get(item.id, 0.0), float(item.minimum_stock or 0), item.unit) for item in items if on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)]
-    suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(ProcurementSupplier.company_id == company_id, ProcurementSupplier.is_active.is_(True))) or 0)
-    rfqs = int(db.scalar(select(func.count(ProcurementRFQ.id)).where(ProcurementRFQ.company_id == company_id)) or 0)
-    quotes = int(db.scalar(select(func.count(ProcurementQuotation.id)).join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id).join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id).where(ProcurementRFQ.company_id == company_id)) or 0)
-    if language == "ar":
-        heading = "استراتيجية المشتريات والمخزون — توصيات مبنية على البيانات المتاحة"
-        snapshot = f"لقطة الشركة: {len(items)} صنف مخزون نشط؛ {len(low)} صنف عند الحد الأدنى أو دونه؛ {suppliers} مورد نشط؛ {rfqs} طلب RFQ؛ {quotes} عرض سعر مسجل."
-        steps = ["1. تأمين التوريد: صنّف المواد حسب الأهمية وتأثير توقفها. للمواد الحرجة، اعتمد موردين مؤهلين متعددين حيثما أمكن، وضع خطة بديلة لمخاطر المورد الوحيد.", "2. تحسين المخزون: راجع الأصناف عند الحد الأدنى أولاً. احسب نقطة إعادة الطلب ومخزون الأمان من الاستهلاك الفعلي ومدة التوريد وتذبذبها؛ لا تفترض أرقاماً.", "3. استراتيجية التعاقد: استخدم منافسة دورية وطلبات عروض موحدة للمواد المتاحة، واتفاقيات إطارية أو عقوداً أطول للمواد الحرجة عندما تدعمها بيانات الطلب والسوق.", "4. إدارة الموردين والأسعار: قارن 3–5 عروض متى سمح السوق، ووحّد المواصفات وشروط التسليم والدفع والضمان. قيّم الجودة والالتزام بالتسليم بجانب السعر.", "5. مؤشرات الأداء: تابع وفورات الشراء، التسليم في الموعد، زمن التوريد، نفاد المخزون، دورة أمر الشراء، جودة الموردين ونسبة الإنفاق المغطى بعقود.", "6. خطة 30/60/90 يوماً: أول 30 يوماً لتنظيف بيانات الأصناف والموردين وتحديد المواد الحرجة؛ خلال 60 يوماً لتحليل الاستهلاك والعروض وتأهيل البدائل؛ خلال 90 يوماً لاعتماد مستويات إعادة الطلب ومراجعة المؤشرات."]
-        caveat = "حدود التحليل: لا تتوفر حالياً بيانات استهلاك زمنية أو مدد توريد موثقة أو تقييمات جودة الموردين؛ لذلك لا يمكن حساب ABC/XYZ أو مخزون أمان دقيق أو ترتيب موثوق للموردين. هذه توصيات فقط ولا تنفذ شراءً أو اعتماداً."
-        source = "المصدر: سجلات المخزون والموردين وRFQ وعروض الأسعار التابعة لهذه الشركة فقط."
-    elif language == "fr":
-        heading = "Stratégie achats et stocks — recommandations fondées sur les données disponibles"
-        snapshot = f"Aperçu : {len(items)} articles actifs ; {len(low)} au seuil minimum ou en dessous ; {suppliers} fournisseurs actifs ; {rfqs} RFQ ; {quotes} devis enregistrés."
-        steps = ["1. Sécuriser l’approvisionnement : classer les articles selon leur criticité et qualifier plusieurs sources pour les articles critiques.", "2. Optimiser les stocks : examiner les articles au seuil minimum. Calculer le point de commande et le stock de sécurité à partir de la consommation réelle et des délais vérifiés.", "3. Contrats : mettre en concurrence les articles disponibles ; envisager des accords-cadres pour les articles critiques lorsque la demande et le risque le justifient.", "4. Fournisseurs et prix : comparer 3 à 5 offres comparables ; évaluer qualité, livraison, paiement et garantie, pas seulement le prix.", "5. KPI : économies, livraisons à temps, délai d’approvisionnement, ruptures, cycle des commandes et part des dépenses sous contrat.", "6. Plan 30/60/90 jours : fiabiliser les données ; analyser consommation, offres et sources alternatives ; puis valider les seuils, accords et KPI."]
-        caveat = "Limites : l’historique de consommation, les délais réels et les évaluations qualité ne sont pas disponibles ici. ABC/XYZ et le stock de sécurité ne peuvent donc pas être calculés précisément. Recommandations uniquement ; aucune commande ni approbation n’est exécutée."
-        source = "Source : registres de stock, fournisseurs, RFQ et devis de cette entreprise uniquement."
-    else:
-        heading = "Procurement & Inventory Strategy — evidence-aware action plan"
-        snapshot = f"Company snapshot: {len(items)} active inventory items; {len(low)} at/below minimum; {suppliers} active suppliers; {rfqs} RFQs; {quotes} recorded quotations."
-        steps = ["1. Secure supply: classify materials by criticality and operational impact. Qualify multiple sources for critical items where feasible and document a contingency for single-source exposure.", "2. Optimize inventory: prioritize items at or below minimum. Set reorder points and safety stock from actual consumption, replenishment lead time and variability—never guess numeric thresholds.", "3. Choose sourcing and contracts: use competitive RFQs for readily available items; consider framework or longer-term agreements for critical materials when demand, pricing and risk justify them.", "4. Improve supplier value: compare 3–5 like-for-like quotations when the market allows. Normalize specifications, delivery, payment and warranty terms; assess quality and on-time delivery as well as price.", "5. Manage performance: track savings, on-time-in-full delivery, lead time, stockout rate, PO cycle time, supplier quality and spend under contract.", "6. 30/60/90-day rollout: clean item/supplier data and identify critical materials; analyze consumption, quotes and alternative sources; then validate reorder parameters, sourcing agreements and KPI reviews."]
-        caveat = "Data limits: dated consumption, verified lead times and supplier quality history are not available in this snapshot. ABC/XYZ segmentation, precise safety stock and supplier ranking cannot yet be calculated. Advice only: Copilot does not place orders, approve spend or change records."
-        source = "Source: this company's inventory, supplier, RFQ and quotation registers only."
-    affected = ""
-    if low:
-        affected = "\\nPriority items: " + "; ".join(f"{name}: {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8])
-    return {"answer": "\\n\\n".join([heading, snapshot, *steps, caveat + affected, source]), "source": "company_purchase_strategy_read_only"}
+    """Build a formatted, evidence-based, tenant-scoped procurement strategy (read-only)."""
+    from app.procurement.inventory_models import InventoryBalance, InventoryItem, InventoryReceipt
+    from app.procurement.models import (
+        ProcurementSupplier, ProcurementRFQ, ProcurementQuotation,
+        ProcurementRFQSupplier,
+    )
+    from app.procurement.purchase_orders import PurchaseOrder
 
+    items = db.scalars(
+        select(InventoryItem)
+        .where(
+            InventoryItem.company_id == company_id,
+            InventoryItem.is_active.is_(True),
+        )
+        .order_by(InventoryItem.name.asc())
+        .limit(1000)
+    ).all()
+    balances = db.execute(
+        select(InventoryBalance.item_id, func.sum(InventoryBalance.quantity))
+        .where(InventoryBalance.company_id == company_id)
+        .group_by(InventoryBalance.item_id)
+    ).all()
+    on_hand = {item_id: float(qty or 0) for item_id, qty in balances}
+    low = [
+        (item.name, on_hand.get(item.id, 0.0), float(item.minimum_stock or 0), item.unit)
+        for item in items
+        if on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)
+    ]
+    suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
+        ProcurementSupplier.company_id == company_id,
+        ProcurementSupplier.is_active.is_(True),
+    )) or 0)
+    rfqs = int(db.scalar(select(func.count(ProcurementRFQ.id)).where(
+        ProcurementRFQ.company_id == company_id,
+    )) or 0)
+    quotes = int(db.scalar(
+        select(func.count(ProcurementQuotation.id))
+        .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)
+    ) or 0)
+    orders = int(db.scalar(select(func.count(PurchaseOrder.id)).where(
+        PurchaseOrder.company_id == company_id,
+    )) or 0)
+    receipts = int(db.scalar(select(func.count(InventoryReceipt.id)).where(
+        InventoryReceipt.company_id == company_id,
+    )) or 0)
+
+    if language == "ar":
+        title = "استراتيجية المشتريات والمخزون"
+        intro = "تقرير تحليلي مبني على سجلات الشركة المتاحة. جميع الاستعلامات للقراءة فقط."
+        evidence_heading = "1) ملخص البيانات الحالية"
+        metrics = [
+            f"- أصناف المخزون النشطة: **{len(items)}**",
+            f"- أصناف عند الحد الأدنى أو دونه: **{len(low)}**",
+            f"- الموردون النشطون: **{suppliers}**",
+            f"- طلبات عروض الأسعار (RFQ): **{rfqs}**",
+            f"- عروض الأسعار المسجلة: **{quotes}**",
+            f"- أوامر الشراء: **{orders}**",
+            f"- سجلات الاستلام: **{receipts}**",
+        ]
+        risk_heading = "2) المخاطر وما تعنيه البيانات"
+        risks = []
+        if not items:
+            risks.append("- لا توجد أصناف مخزون نشطة مسجلة؛ لذلك لا يمكن تقييم مستويات المخزون أو تحديد احتياجات إعادة الطلب.")
+        elif low:
+            risks.append(f"- توجد **{len(low)}** أصناف عند الحد الأدنى أو دونه؛ يجب مراجعتها قبل إصدار طلبات شراء جديدة.")
+        else:
+            risks.append("- لا تظهر أصناف عند الحد الأدنى أو دونه وفق أرصدة المخزون المسجلة؛ هذا لا يثبت عدم وجود مخاطر توريد.")
+        if suppliers == 0:
+            risks.append("- لا يوجد موردون نشطون مسجلون؛ لا يمكن تقييم المنافسة أو الاعتماد على مورد بديل من بيانات النظام.")
+        if rfqs == 0:
+            risks.append("- لا توجد طلبات RFQ مسجلة؛ لا تتوفر حالياً قاعدة مقارنة حديثة للعروض.")
+        elif quotes == 0:
+            risks.append("- توجد طلبات RFQ لكن لا توجد عروض مسجلة مرتبطة بها.")
+        if orders == 0:
+            risks.append("- لا توجد أوامر شراء مسجلة يمكن تحليل قيمها أو دورة تنفيذها.")
+        if not risks:
+            risks.append("- لم تظهر إشارة خطر مباشرة في المؤشرات المتاحة؛ يلزم تحليل تاريخ الاستهلاك والتوريد قبل اعتماد قرارات كمية.")
+        action_heading = "3) التوصيات العملية"
+        actions = [
+            "- **تأمين التوريد:** صنّف المواد حسب أثر توقفها، وحدد مورداً بديلاً مؤهلاً للمواد الحرجة حيثما أمكن.",
+            "- **ضبط المخزون:** راجع الأصناف المنخفضة أولاً. احسب نقطة إعادة الطلب ومخزون الأمان من الاستهلاك الفعلي ومدة التوريد وتذبذبها، ولا تفترض أرقاماً.",
+            "- **اختيار أسلوب الشراء:** استخدم المنافسة وطلبات العروض للمواد المتاحة، واتفاقيات إطارية للمواد الحرجة عندما تبررها بيانات الطلب والمخاطر.",
+            "- **مقارنة العروض:** وحّد المواصفات والكميات وشروط الدفع والتسليم والضمان، وقارن التكلفة الكلية والجودة والالتزام، لا السعر وحده.",
+            "- **متابعة الأداء:** راقب الوفورات، والتسليم في الموعد، ومدة التوريد، ونفاد المخزون، وزمن دورة أمر الشراء وجودة المورد.",
+        ]
+        plan_heading = "4) خطة التنفيذ خلال 30 / 60 / 90 يوماً"
+        plan = [
+            "- **أول 30 يوماً:** استكمال بيانات الأصناف والموردين، وتحديد المواد الحرجة والتحقق من الأرصدة.",
+            "- **خلال 60 يوماً:** جمع سجل الاستهلاك والعروض ومدد التوريد، وتأهيل مصادر بديلة ومقارنة الأسعار على أساس موحد.",
+            "- **خلال 90 يوماً:** اعتماد حدود إعادة الطلب المبنية على البيانات، ومراجعة مؤشرات الأداء واتفاقيات التوريد.",
+        ]
+        gap_heading = "5) البيانات الناقصة وحدود التحليل"
+        gaps = [
+            "- لا يظهر في هذا التحليل سجل استهلاك زمني مكتمل أو مدد توريد فعلية موثقة أو تقييمات جودة الموردين.",
+            "- لذلك لا يمكن حساب ABC/XYZ أو مخزون أمان دقيق أو ترتيب موثوق للموردين أو تقدير وفورات رقمية.",
+            "- الصفر يعني عدم العثور على سجل مطابق في سجلات الشركة التي تم الاستعلام عنها، وليس دليلاً على وجود بيانات خارج النظام.",
+        ]
+        source = " **المصادر:** سجلات المخزون والأرصدة والموردين وRFQ والعروض وأوامر الشراء والاستلام التابعة لهذه الشركة فقط."
+        priority_label = "الأصناف ذات الأولوية"
+        safety = "**حدود الصلاحية:** توصيات للقراءة فقط؛ لا ينشئ Copilot طلب شراء ولا يرسل RFQ ولا يعتمد إنفاقاً ولا يعدّل السجلات."
+    elif language == "fr":
+        title = "Stratégie des achats et des stocks"
+        intro = "Analyse fondée sur les registres disponibles de l’entreprise. Toutes les consultations sont en lecture seule."
+        evidence_heading = "1) Situation actuelle"
+        metrics = [
+            f"- Articles actifs en stock : **{len(items)}**",
+            f"- Articles au seuil minimum ou en dessous : **{len(low)}**",
+            f"- Fournisseurs actifs : **{suppliers}**",
+            f"- Demandes RFQ : **{rfqs}**",
+            f"- Devis enregistrés : **{quotes}**",
+            f"- Bons de commande : **{orders}**",
+            f"- Réceptions enregistrées : **{receipts}**",
+        ]
+        risk_heading = "2) Risques et interprétation"
+        risks = []
+        if not items:
+            risks.append("- Aucun article actif n’est enregistré ; les niveaux de stock et besoins de réapprovisionnement ne peuvent pas être évalués.")
+        elif low:
+            risks.append(f"- **{len(low)}** article(s) sont au seuil minimum ou en dessous ; vérifiez-les avant tout nouvel achat.")
+        else:
+            risks.append("- Aucun article au seuil minimum ou en dessous n’apparaît dans les soldes enregistrés ; cela ne garantit pas l’absence de risque fournisseur.")
+        if suppliers == 0:
+            risks.append("- Aucun fournisseur actif n’est enregistré ; la concurrence et les sources alternatives ne peuvent pas être évaluées.")
+        if rfqs == 0:
+            risks.append("- Aucune demande RFQ n’est enregistrée ; aucune base récente de comparaison des offres n’est disponible.")
+        elif quotes == 0:
+            risks.append("- Des RFQ existent, mais aucun devis associé n’est enregistré.")
+        if orders == 0:
+            risks.append("- Aucun bon de commande n’est disponible pour analyser les montants ou les délais d’exécution.")
+        if not risks:
+            risks.append("- Aucun signal direct n’apparaît dans les indicateurs disponibles ; l’historique de consommation et d’approvisionnement reste nécessaire.")
+        action_heading = "3) Recommandations"
+        actions = [
+            "- **Sécuriser l’approvisionnement :** classer les articles selon leur criticité et qualifier une source alternative pour les articles essentiels.",
+            "- **Maîtriser les stocks :** traiter d’abord les articles bas. Calculer le point de commande et le stock de sécurité à partir de la consommation et des délais réels.",
+            "- **Choisir le mode d’achat :** mettre en concurrence les articles disponibles et envisager des accords-cadres pour les articles critiques.",
+            "- **Comparer les offres :** normaliser spécifications, quantités, paiement, livraison et garantie ; comparer le coût total, la qualité et la ponctualité.",
+            "- **Suivre la performance :** économies, livraisons à temps, délais, ruptures, cycle des commandes et qualité fournisseur.",
+        ]
+        plan_heading = "4) Feuille de route à 30 / 60 / 90 jours"
+        plan = [
+            "- **30 jours :** fiabiliser les données articles et fournisseurs, identifier les articles critiques et vérifier les soldes.",
+            "- **60 jours :** réunir consommation, devis et délais réels ; qualifier des sources alternatives et comparer les prix.",
+            "- **90 jours :** valider les seuils de réapprovisionnement fondés sur les données et suivre les indicateurs.",
+        ]
+        gap_heading = "5) Données manquantes et limites"
+        gaps = [
+            "- L’historique daté de consommation, les délais réels vérifiés et les évaluations qualité ne sont pas complets dans cette analyse.",
+            "- ABC/XYZ, le stock de sécurité précis, le classement des fournisseurs et les économies chiffrées ne peuvent donc pas être calculés.",
+            "- Un zéro signifie qu’aucun enregistrement correspondant n’a été trouvé dans les registres interrogés, pas qu’aucune donnée n’existe ailleurs.",
+        ]
+        source = "**Sources :** registres de stock, soldes, fournisseurs, RFQ, devis, commandes et réceptions de cette entreprise uniquement."
+        priority_label = "Articles prioritaires"
+        safety = "**Périmètre :** recommandations en lecture seule ; Copilot ne crée ni commande, ni RFQ, n’approuve aucune dépense et ne modifie aucun registre."
+    else:
+        title = "Procurement & Inventory Strategy"
+        intro = "Evidence-based analysis of the company records available to Copilot. All queries are read-only."
+        evidence_heading = "1) Current company data"
+        metrics = [
+            f"- Active inventory items: **{len(items)}**",
+            f"- Items at or below minimum stock: **{len(low)}**",
+            f"- Active suppliers: **{suppliers}**",
+            f"- RFQs: **{rfqs}**",
+            f"- Recorded quotations: **{quotes}**",
+            f"- Purchase orders: **{orders}**",
+            f"- Recorded receipts: **{receipts}**",
+        ]
+        risk_heading = "2) Risks and what the data means"
+        risks = []
+        if not items:
+            risks.append("- No active inventory items are registered, so stock levels and replenishment needs cannot be assessed.")
+        elif low:
+            risks.append(f"- **{len(low)}** item(s) are at or below minimum stock and should be reviewed before new purchasing.")
+        else:
+            risks.append("- No item is at or below minimum in the recorded balances; this does not prove supply risk is absent.")
+        if suppliers == 0:
+            risks.append("- No active suppliers are registered, so competition and alternative-source coverage cannot be assessed.")
+        if rfqs == 0:
+            risks.append("- No RFQs are recorded, so there is no recent quotation-comparison base.")
+        elif quotes == 0:
+            risks.append("- RFQs exist, but no linked supplier quotations are recorded.")
+        if orders == 0:
+            risks.append("- No purchase orders are recorded for spend or execution-cycle analysis.")
+        if not risks:
+            risks.append("- No direct warning appears in the available indicators; dated consumption and supply history are still needed.")
+        action_heading = "3) Recommended actions"
+        actions = [
+            "- **Secure supply:** classify materials by operational criticality and qualify alternative sources for critical items where feasible.",
+            "- **Control inventory:** review low-stock items first. Calculate reorder points and safety stock from actual consumption and verified lead-time variability; do not guess.",
+            "- **Select sourcing methods:** compete readily available items and consider framework agreements for critical materials when demand and risk justify them.",
+            "- **Compare quotations:** normalize specifications, quantities, payment, delivery and warranty; assess total cost, quality and reliability, not price alone.",
+            "- **Track performance:** monitor savings, on-time delivery, lead time, stockouts, PO cycle time and supplier quality.",
+        ]
+        plan_heading = "4) 30 / 60 / 90-day implementation plan"
+        plan = [
+            "- **First 30 days:** clean item and supplier records, identify critical materials and validate stock balances.",
+            "- **By day 60:** assemble consumption, quotation and actual lead-time history; qualify alternatives and compare like-for-like prices.",
+            "- **By day 90:** validate evidence-based reorder settings and review supplier and procurement KPIs.",
+        ]
+        gap_heading = "5) Missing data and analysis limits"
+        gaps = [
+            "- Complete dated consumption, verified actual lead times and supplier quality assessments are not available in this analysis.",
+            "- ABC/XYZ segmentation, precise safety stock, a reliable supplier ranking and quantified savings therefore cannot be calculated.",
+            "- A zero means no matching record was found in the company registers queried; it does not prove that data exists nowhere else.",
+        ]
+        source = "**Sources:** this company's inventory, stock-balance, supplier, RFQ, quotation, purchase-order and receipt registers only."
+        priority_label = "Priority items"
+        safety = "**Operating boundary:** advice only. Copilot does not create orders, send RFQs, approve spend or change records."
+
+    sections = [
+        f"# {title}",
+        intro,
+        f"## {evidence_heading}",
+        *metrics,
+        f"## {risk_heading}",
+        *risks,
+        f"## {action_heading}",
+        *actions,
+        f"## {plan_heading}",
+        *plan,
+        f"## {gap_heading}",
+        *gaps,
+    ]
+    if low:
+        sections.extend([
+            f"## {priority_label}",
+            *[f"- **{name}:** {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8]],
+        ])
+    sections.extend([safety, source])
+    return {
+        "answer": "\n\n".join(sections),
+        "source": "company_purchase_strategy_read_only",
+    }
 
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
