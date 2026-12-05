@@ -880,7 +880,7 @@ def build_sandbox_module_from_request(
             CompanyCustomModule.is_active.is_(True),
         ))
         if existing is not None:
-            blueprint = _request_module_blueprint(request_item)
+            blueprint = _asi1_module_blueprint(request_item) or _request_module_blueprint(request_item)
             if blueprint.get("related_modules"):
                 current_fields = list(existing.fields or [])
                 known_keys = {field.get("key") for field in current_fields}
