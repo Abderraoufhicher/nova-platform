@@ -670,7 +670,9 @@ def test_payroll_calculates_totals_and_enforces_approval_transitions(developer_c
 
 
 
-def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer_client):
+def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer_client, monkeypatch):
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_TOKEN", raising=False)
     client, ids, tokens = developer_client
     auth(client, tokens["owner"])
     created = client.post(
