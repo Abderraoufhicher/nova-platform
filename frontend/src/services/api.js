@@ -754,6 +754,9 @@ export async function buildCompanyDeveloperSandboxModule(companyId, requestId) {
 export async function testCompanyDeveloperSandbox(companyId, requestId) {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/test-sandbox`, {});
 }
+export async function publishCompanyDeveloperSandbox(companyId, requestId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/publish-sandbox`, {});
+}
 
 
 // Company-isolated NOVA Developer modules (declarative, no arbitrary code execution).
