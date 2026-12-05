@@ -380,3 +380,64 @@ def test_copilot_answer_language_is_independent_of_interface_locale(copilot_clie
     assert response.status_code == 200, response.text
     answer = response.json()["answer"]
     assert any(0x0600 <= ord(ch) <= 0x06FF for ch in answer)
+
+
+def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_client, monkeypatch):
+    client, ids, tokens, engine = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    with Session(engine) as db:
+        db.add_all([
+            InventoryItem(company_id=ids["a"], sku="STEEL-01", name="Steel bar", unit="kg", minimum_stock=100, is_active=True),
+            InventoryBalance(company_id=ids["a"], warehouse_id="warehouse-a", item_id="placeholder", quantity=20),
+        ])
+        db.rollback()
+        item = db.scalar(select(InventoryItem).where(InventoryItem.company_id == ids["a"]))
+        db.add(InventoryBalance(company_id=ids["a"], warehouse_id="warehouse-a", item_id=item.id, quantity=20))
+        db.commit()
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "give plan for purchase strategy", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["mode"] == "live_data_read_only"
+    assert data["data_source"] == "company_purchase_strategy_read_only"
+    assert "Procurement & Inventory Strategy" in data["answer"]
+    assert "20 kg" in data["answer"]
+    assert "30/60/90-day" in data["answer"]
+    assert "/procurement/companies/" not in data["answer"]
+
+
+def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    for message, language in (
+        ("give plan for purcahse stratgey", "en"),
+        ("أعطني خطة لاستراتيجية المشتريات", "ar"),
+        ("create a sourcing roadmap", "en"),
+        ("estrategia de compras", "es"),
+    ):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": message, "language": language},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["data_source"] == "company_purchase_strategy_read_only"
+
+
+def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["employee"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "give plan for purchase strategy", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "role_restricted"
+    assert response.json()["data_source"] == "role_policy"
