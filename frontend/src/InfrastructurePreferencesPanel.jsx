@@ -233,6 +233,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
     if (!company?.id) return;
     setLoading(true);
     setError("");
+    setConnectorToken("");
     try {
       const [result, connectorResult] = await Promise.all([
         getCompanyInfrastructureProfile(company.id),
