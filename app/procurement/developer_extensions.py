@@ -920,15 +920,7 @@ def build_sandbox_module_from_request(
         "Created an editable company-only sandbox module from a built-in template. "
         "No application source code was generated or executed; production and NOVA Core were not changed."
     )
-    request_item.test_report = {
-        "passed": True,
-        "checks": [
-            "company_id scope assigned",
-            "field schema validated by Pydantic",
-            "arbitrary code execution disabled",
-            "production deployment not performed",
-        ],
-    }
+    request_item.test_report = None  # Tests are not reported as passed until the validator actually runs.
     request_item.updated_at = now()
     db.add(CompanyDevelopmentAudit(
         company_id=company_id,
