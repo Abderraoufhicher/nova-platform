@@ -23,7 +23,7 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
-from app.procurement.copilot_data import operational_answer
+from app.procurement.copilot_data import operational_answer, _is_purchase_strategy_request
 from app.language_registry import SUPPORTED_NOVA_LANGUAGES, PRIMARY_NOVA_LANGUAGE_NAMES
 from app.security import get_current_user
 
@@ -504,6 +504,30 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
     # the private model gateway, but only with this already-authorized evidence bundle.
     live_result = operational_answer(db, company_id, membership.role,
                                      payload.message.strip(), response_language)
+    # Resolve short follow-ups such as "expand this", "make it more detailed",
+    # or "فصّل أكثر" against the latest strategy request in this same user's
+    # same-company conversation. Rebuild evidence from the database; never reuse
+    # stale figures embedded in the previous assistant response.
+    if live_result is None and history:
+        previous_strategy_request = next(
+            (row.content for row in reversed(history)
+             if row.role == "user" and _is_purchase_strategy_request(row.content)),
+            None,
+        )
+        if previous_strategy_request:
+            followup_terms = (
+                "more detail", "more detailed", "expand", "elaborate", "go deeper",
+                "continue", "make it clearer", "explain further", "shorter",
+                "فصل أكثر", "فصّل أكثر", "وضح أكثر", "اشرح أكثر", "أكمل", "تابع",
+                "اختصر", "بشكل مفصل", "بمزيد من التفصيل", "ترجم",
+                "plus de détails", "développe", "continue", "résume",
+                "más detalle", "amplía", "continúa", "подробнее", "详细",
+            )
+            normalized_followup = payload.message.strip().casefold()
+            if any(term in normalized_followup for term in followup_terms):
+                live_result = operational_answer(
+                    db, company_id, membership.role, previous_strategy_request, response_language
+                )
     data_source = None
     if live_result is not None:
         data_source = live_result.get("source")
