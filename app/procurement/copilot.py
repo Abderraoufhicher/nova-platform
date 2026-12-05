@@ -420,8 +420,15 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                     headers={"Authorization": "Bearer " + bridge_token},
                 )
                 response.raise_for_status()
-                answer = response.json().get("answer")
-                if isinstance(answer, str) and answer.strip():
+                gateway_result = response.json()
+                answer = gateway_result.get("answer")
+                if (
+                    gateway_result.get("provider") == "ASI:One"
+                    and gateway_result.get("model") == "asi1"
+                    and gateway_result.get("status") == "completed"
+                    and isinstance(answer, str)
+                    and answer.strip()
+                ):
                     return answer.strip()[:22000]
         except Exception as exc:
             # Do not silently switch to a different model for the company assistant.
