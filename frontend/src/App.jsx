@@ -547,7 +547,7 @@ function App() {
       setUser(currentUser);
       try {
         const preferences = await getUserUIPreferences();
-        if (preferences?.language) setLanguage(preferences.language);
+        if (preferences?.language) setLanguage(normalizeNovaLanguage(preferences.language, "en"));
         if (preferences?.theme) setDark(preferences.theme === "dark");
         if (preferences?.palette && typeof preferences.palette === "object") {
           setPaletteColors({ ...defaultPalette, ...preferences.palette });
