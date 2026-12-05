@@ -24,7 +24,9 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     requiredError:"أدخل اسم الحقل لكل الحقول المضافة.", nameError:"أدخل اسم الوحدة.",
     approveLeave:"موافقة على الإجازة", rejectLeave:"رفض الإجازة", leaveReviewed:"تم تحديث قرار الإجازة",
     editRecord:"تعديل", deleteRecord:"حذف السجل", updated:"تم تحديث السجل",
-    approvePayroll:"اعتماد كشف الراتب", markPaid:"تسجيل الصرف", payrollUpdated:"تم تحديث حالة كشف الراتب"
+    approvePayroll:"اعتماد كشف الراتب", markPaid:"تسجيل الصرف", payrollUpdated:"تم تحديث حالة كشف الراتب",
+    biometricInfo:"واجهة ربط أجهزة البصمة: أرسل أحداث الحضور والانصراف إلى هذا المسار باستخدام رمز مصادقة الشركة. لا تُرسل صور البصمة أو القوالب البيومترية؛ تُرسل معرف الموظف ووقت الحدث فقط.",
+    copyEndpoint:"نسخ مسار الربط"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -38,7 +40,9 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     requiredError:"Veuillez nommer chaque champ.", nameError:"Veuillez nommer le module.",
     approveLeave:"Approuver le congé", rejectLeave:"Refuser le congé", leaveReviewed:"Décision de congé mise à jour",
     editRecord:"Modifier", deleteRecord:"Supprimer", updated:"Enregistrement mis à jour",
-    approvePayroll:"Approuver la paie", markPaid:"Marquer comme payé", payrollUpdated:"Statut de paie mis à jour"
+    approvePayroll:"Approuver la paie", markPaid:"Marquer comme payé", payrollUpdated:"Statut de paie mis à jour",
+    biometricInfo:"Point d'intégration des appareils biométriques : envoyez les événements avec l'authentification de l'entreprise. N'envoyez aucune empreinte ni modèle biométrique, uniquement l'identifiant employé et l'heure.",
+    copyEndpoint:"Copier le chemin"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -52,7 +56,9 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     requiredError:"Please name every field.", nameError:"Please enter a module name.",
     approveLeave:"Approve leave", rejectLeave:"Reject leave", leaveReviewed:"Leave decision updated",
     editRecord:"Edit", deleteRecord:"Delete record", updated:"Record updated",
-    approvePayroll:"Approve payroll", markPaid:"Mark as paid", payrollUpdated:"Payroll status updated"
+    approvePayroll:"Approve payroll", markPaid:"Mark as paid", payrollUpdated:"Payroll status updated",
+    biometricInfo:"Biometric device integration endpoint. Send events with company authentication. Do not send fingerprint images or biometric templates; send only employee ID and event time.",
+    copyEndpoint:"Copy endpoint"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -174,6 +180,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
   const isPayroll=selectedModule?.fields?.some(field=>field.key==="pay_period")&&selectedModule?.fields?.some(field=>field.key==="net_pay");
+  const isAttendance=selectedModule?.fields?.some(field=>field.key==="biometric_event_ids");
+  const biometricEndpoint=selectedModule?"/procurement/companies/"+encodeURIComponent(company.id)+"/developer/modules/"+encodeURIComponent(selectedModule.id)+"/attendance/biometric-events":"";
   const typeLabels={text:t.text,number:t.number,date:t.date,boolean:t.boolean,select:t.select};
 
   return <section className="nova-developer-card" style={{display:"grid",gap:14}}>
@@ -224,6 +232,11 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     </div>
     {selectedModule&&<div style={{display:"grid",gap:9,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
       <div className="nova-developer-head"><h4>{t.records}: {selectedModule.name}</h4><button type="button" onClick={()=>setSelected(null)}><X size={14}/>{t.close}</button></div>
+      {isAttendance&&<div style={{padding:10,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:9,display:"grid",gap:7}}>
+        <strong>{t.biometricInfo}</strong>
+        <code style={{overflowWrap:"anywhere",fontSize:11}}>{biometricEndpoint}</code>
+        <button type="button" onClick={()=>navigator.clipboard?.writeText(biometricEndpoint)}>{t.copyEndpoint}</button>
+      </div>}
       <form onSubmit={addRecord} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}>
         {(selectedModule.fields||[]).filter(field=>{
           const leaveSystemField=selectedModule.fields?.some(item=>item.key==="leave_type")&&["status","review_note"].includes(field.key);
