@@ -40,6 +40,18 @@ import {
   approveCompanyRegistration,
 } from "./services/api";
 
+
+// Storage access can throw in restricted/private browser contexts. Keep startup resilient.
+function safeStorageGet(storage, key, fallback = null) {
+  try { return storage?.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function safeStorageSet(storage, key, value) {
+  try { storage?.setItem(key, value); } catch { /* Storage is optional; the app must still render. */ }
+}
+function safeStorageRemove(storage, key) {
+  try { storage?.removeItem(key); } catch { /* Storage is optional; the app must still render. */ }
+}
+
 const translations = {
   ar: {
     tagline: "منصة المشتريات الذكية للشركات",
@@ -270,12 +282,12 @@ const translations = {
 function App() {
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [language, setLanguage] = useState(() => {
-    const saved = localStorage.getItem("nova_language");
+    const saved = safeStorageGet(window.localStorage, "nova_language");
     return translations[saved] ? saved : "ar";
   });
 
   const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem("nova_theme");
+    const saved = safeStorageGet(window.localStorage, "nova_theme");
     if (saved === "dark") return true;
     if (saved === "light") return false;
     return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
@@ -290,7 +302,7 @@ function App() {
   };
   const [paletteColors, setPaletteColors] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("nova_custom_palette") || "null");
+      const saved = JSON.parse(safeStorageGet(window.localStorage, "nova_custom_palette", "null") || "null");
       return saved && typeof saved === "object" ? { ...defaultPalette, ...saved } : defaultPalette;
     } catch { return defaultPalette; }
   });
@@ -352,13 +364,13 @@ function App() {
   function updatePaletteColor(key, value) {
     setPaletteColors((current) => {
       const next = { ...current, [key]: value };
-      localStorage.setItem("nova_custom_palette", JSON.stringify(next));
+      safeStorageSet(window.localStorage, "nova_custom_palette", JSON.stringify(next));
       return next;
     });
   }
   function resetPalette() {
     setPaletteColors(defaultPalette);
-    localStorage.removeItem("nova_custom_palette");
+    safeStorageRemove(window.localStorage, "nova_custom_palette");
   }
 
   const [mode, setMode] = useState("login");
@@ -385,14 +397,14 @@ function App() {
   const isArabic = language === "ar";
 
   useEffect(() => {
-    localStorage.setItem("nova_language", language);
+    safeStorageSet(window.localStorage, "nova_language", language);
     if (preferencesReady && getToken()) saveUserUIPreferences({ language }).catch(() => {});
     document.documentElement.lang = language;
     document.documentElement.dir = isArabic ? "rtl" : "ltr";
   }, [language, isArabic, preferencesReady]);
 
   useEffect(() => {
-    localStorage.setItem("nova_theme", dark ? "dark" : "light");
+    safeStorageSet(window.localStorage, "nova_theme", dark ? "dark" : "light");
     if (preferencesReady && getToken()) saveUserUIPreferences({ theme: dark ? "dark" : "light" }).catch(() => {});
     document.documentElement.dataset.novaTheme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
@@ -490,7 +502,7 @@ function App() {
   }, [mode, actionToken]);
 
   function startCompanyCreation() {
-    sessionStorage.removeItem("nova_open_create_company_after_login");
+    safeStorageRemove(window.sessionStorage, "nova_open_create_company_after_login");
     setOpenCreateCompanyAfterLogin(false);
     clearMessages();
     setMode("company-request");
