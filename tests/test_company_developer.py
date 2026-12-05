@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.developer import router as developer_router
+from app.procurement.developer_extensions import router as developer_extensions_router
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -28,6 +29,7 @@ def developer_client():
 
     application = FastAPI()
     application.include_router(developer_router)
+    application.include_router(developer_extensions_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
@@ -130,3 +132,58 @@ def test_development_request_requires_authenticated_company_member(developer_cli
     client, ids, _ = developer_client
     response = client.get(f"/procurement/companies/{ids['a']}/developer/requests")
     assert response.status_code == 401
+
+
+
+def test_owner_can_create_company_module_and_records_are_company_isolated(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={
+            "name": "HR Requests",
+            "description": "Company-only HR register",
+            "fields": [
+                {"key": "employee_name", "label": "Employee", "type": "text", "required": True},
+                {"key": "days", "label": "Days", "type": "number", "required": True},
+                {"key": "status", "label": "Status", "type": "select", "options": ["Pending", "Approved"]},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    module_id = created.json()["id"]
+
+    record = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
+        json={"data": {"employee_name": "Test User", "days": 3, "status": "Pending"}},
+    )
+    assert record.status_code == 201, record.text
+    assert record.json()["data"]["days"] == 3
+
+    auth(client, tokens["other_owner"])
+    foreign = client.get(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records"
+    )
+    assert foreign.status_code == 403
+
+
+def test_custom_module_rejects_unknown_fields_and_non_admin_creation(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["manager"])
+    denied = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={"name": "Private", "fields": [{"key": "title", "label": "Title", "type": "text"}]},
+    )
+    assert denied.status_code == 403
+
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={"name": "Assets", "fields": [{"key": "asset", "label": "Asset", "type": "text", "required": True}]},
+    )
+    assert created.status_code == 201
+    invalid = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{created.json()['id']}/records",
+        json={"data": {"unexpected": "value"}},
+    )
+    assert invalid.status_code == 422
