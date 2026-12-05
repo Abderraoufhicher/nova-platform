@@ -485,7 +485,7 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
   popup.document.close();
   // The top-bar action opens the native print dialog directly; no second
   // in-document button is required. For Download, suggest a PDF filename.
-  if (saveAsPdf) popup.documen(NOVA_MODULE_TITLES[language]?.purchaseOrders || t.title) = (order.po_number || labels.title) + ".pdf";
+  if (saveAsPdf) popup.document.title = (order.po_number || labels.title) + ".pdf";
   setTimeout(() => {
     if (popup.closed) return;
     popup.focus();
