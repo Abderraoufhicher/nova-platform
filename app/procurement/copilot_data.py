@@ -978,13 +978,6 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     category_spend_rows = category_spend_rows[:10]
     supplier_spend_rows = supplier_spend_rows[:10]
 
-    if language in _STRATEGY_LOCALIZED_FALLBACKS:
-        return _localized_strategy_fallback(
-            language, items, low, suppliers, rfqs, invitations, quotes, orders,
-            receipts, spend_rows, category_spend_rows, supplier_spend_rows,
-            price_text, supplier_text,
-        )
-
     if language == "ar":
         spend_lines = [
             f"- {currency} — {int(count)} أمر شراء بحالة {status}: {float(amount or 0):,.2f}"
@@ -1035,6 +1028,14 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     supplier_result = _supplier_responsiveness_answer(db, company_id, language)
     price_text = price_result.get("answer", "")
     supplier_text = supplier_result.get("answer", "")
+
+    if language in _STRATEGY_LOCALIZED_FALLBACKS:
+        return _localized_strategy_fallback(
+            language, items, low, suppliers, rfqs, invitations, quotes, orders,
+            receipts, spend_rows, category_spend_rows, supplier_spend_rows,
+            price_text, supplier_text,
+        )
+
 
     if language == "ar":
         title = "الخطة الاستراتيجية للمشتريات وإدارة التوريد"
