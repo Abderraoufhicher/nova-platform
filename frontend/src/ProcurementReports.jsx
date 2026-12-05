@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Download, Printer, LoaderCircle } from "lucide-react";
 import { getSuppliers } from "./services/api";
@@ -67,7 +68,7 @@ function escapeCsv(value) {
 }
 
 export default function ProcurementReports({ company, language = "ar" }) {
-  const t = copy[language] || copy.ar;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [orders, setOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
