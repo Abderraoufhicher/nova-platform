@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useState } from "react";
 import { Mail, Plus, RefreshCw, CheckCircle2, AlertCircle, Trash2, ShieldCheck, Star, Power } from "lucide-react";
 import { getEmailSenders, getEmailSenderAudit, createEmailSender, verifyEmailSender, updateEmailSender, deleteEmailSender } from "./services/api";
@@ -59,7 +59,7 @@ export default function EmailSendersWorkspace({ company, language = "ar" }) {
   const input = { width:"100%", boxSizing:"border-box", padding:10, border:"1px solid var(--border,rgba(130,130,150,.25))", borderRadius:8, background:"var(--surface,transparent)", color:"inherit", fontSize:12 };
   return <section dir={rtl ? "rtl" : "ltr"} style={{padding:18,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:14,background:"var(--surface,transparent)",color:"inherit"}}>
     <div className="nova-email-head" style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-      <div><h2 style={{fontSize:17,margin:"0 0 5px"}}><Mail size={18} style={{verticalAlign:"middle"}}/> {t.title}</h2><p style={{fontSize:12,opacity:.7}}>{t.subtitle} · {items.length}/{limit}</p></div>
+      <div><h2 style={{fontSize:17,margin:"0 0 5px"}}><Mail size={18} style={{verticalAlign:"middle"}}/> {(NOVA_MODULE_TITLES[language]?.emailSettings || t.title)}</h2><p style={{fontSize:12,opacity:.7}}>{t.subtitle} · {items.length}/{limit}</p></div>
       <button type="button" style={button} onClick={load} disabled={loading || saving}><RefreshCw size={14}/>{t.refresh}</button>
     </div>
     {error && <p role="alert" style={{padding:10,borderRadius:8,background:"rgba(220,65,65,.1)",fontSize:12}}><AlertCircle size={14}/> {error}</p>}
