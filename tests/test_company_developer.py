@@ -476,3 +476,41 @@ def test_payroll_calculates_totals_and_enforces_approval_transitions(developer_c
     assert paid.json()["data"]["status"] == "Paid"
     repeat = client.post(decision_url, json={"decision": "Paid"})
     assert repeat.status_code == 409
+
+
+
+def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a project management system with budgets, costs, tasks and weekly reports", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    analysis = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/analyze"
+    )
+    assert analysis.status_code == 200, analysis.text
+    plan = analysis.json()
+    assert plan["engine"] == "nova_offline_planner_v1"
+    assert plan["mode"] == "deterministic_free_planner"
+    assert plan["model_used"] is None
+    assert plan["domain"] == "project_management"
+    assert "Project Cost Entries" in plan["suggested_modules"]
+    assert plan["scope"] == "company_only"
+    assert plan["requires_owner_approval_before_deploy"] is True
+    assert plan["production_changed"] is False
+
+    auth(client, tokens["other_owner"])
+    foreign = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/analyze"
+    )
+    assert foreign.status_code == 403
+
+    auth(client, tokens["manager"])
+    wrong_company = client.post(
+        f"/procurement/companies/{ids['b']}/developer/requests/{request_id}/analyze"
+    )
+    assert wrong_company.status_code == 404
