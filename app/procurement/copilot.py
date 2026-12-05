@@ -50,7 +50,7 @@ class ChatInput(BaseModel):
 _LANGUAGE_HINTS = {
     "en": ("the", "what", "how", "please", "show", "supplier", "purchase", "inventory", "and", "with"),
     "fr": ("le", "la", "les", "des", "une", "est", "pour", "bonjour", "fournisseur", "stock", "achats"),
-    "es": ("el", "la", "los", "las", "que", "cómo", "por", "favor", "proveedor", "compras", "inventario"),
+    "es": ("el", "la", "los", "las", "que", "cómo", "cuántos", "activos", "hay", "por", "favor", "proveedor", "proveedores", "compras", "inventario"),
     "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque"),
     "de": ("der", "die", "das", "und", "wie", "bitte", "lieferant", "einkauf", "bestand"),
     "it": ("il", "lo", "gli", "come", "per", "favore", "fornitore", "acquisti", "magazzino"),
@@ -85,7 +85,7 @@ def detect_copilot_language(message: str, fallback: str = "en") -> str:
     letters = sum(ch.isalpha() for ch in text)
     # Detect Arabic-derived languages first because their Unicode blocks overlap.
     ur_count = sum(ch in "ٹڈڑںھہے" for ch in text)
-    fa_count = sum(ch in "پچژگکی" for ch in text)
+    fa_count = sum(ch in "ژگچ" for ch in text)
     if ur_count >= 2 and ur_count >= fa_count:
         return "ur"
     if fa_count >= 2 and fa_count > ur_count:
