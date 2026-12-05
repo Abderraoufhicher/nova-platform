@@ -233,6 +233,47 @@ def test_copilot_overview_respects_employee_role(copilot_client):
     assert "not authorized" in response.json()["answer"]
 
 
+def test_warehouse_manager_can_read_only_authorized_inventory_summary(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        warehouse_user = User(
+            email="warehouse-manager@example.com", email_verified=True,
+            full_name="Warehouse Manager", hashed_password="unused", role="client",
+        )
+        db.add(warehouse_user)
+        db.flush()
+        db.add(CompanyMembership(
+            company_id=ids["a"], user_id=warehouse_user.id,
+            role="warehouse_manager", is_active=True,
+        ))
+        warehouse = InventoryWarehouse(
+            company_id=ids["a"], warehouse_code="WH-WM", name="Warehouse",
+            created_by=warehouse_user.id,
+        )
+        item = InventoryItem(
+            company_id=ids["a"], sku="WM-ITEM", name="Cement",
+            unit="bag", minimum_stock=Decimal("20"), created_by=warehouse_user.id,
+        )
+        db.add_all([warehouse, item])
+        db.flush()
+        db.add(InventoryBalance(
+            company_id=ids["a"], warehouse_id=warehouse.id,
+            item_id=item.id, quantity=Decimal("5"),
+        ))
+        db.commit()
+        token = create_access_token(str(warehouse_user.id))
+
+    auth(client, token)
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Show inventory and stock overview", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "live_data_read_only"
+    assert "Active inventory items: 1" in response.json()["answer"]
+    assert "Cement" in response.json()["answer"]
+
+
 def test_copilot_never_invents_missing_historical_prices(copilot_client, monkeypatch):
     client, ids, tokens, _ = copilot_client
     monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
