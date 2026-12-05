@@ -514,3 +514,48 @@ def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer
         f"/procurement/companies/{ids['b']}/developer/requests/{request_id}/analyze"
     )
     assert wrong_company.status_code == 403
+
+
+def test_approved_sandbox_can_be_built_and_validated_without_executing_code(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a human resources module for employees, leave, payroll and attendance", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    preview = client.post(f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/analyze")
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["blueprint_preview"]["generator"] == "safe_template_v1"
+    assert preview.json()["blueprint_preview"]["related_modules"]
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Build isolated sandbox"},
+    )
+    assert approved.status_code == 200, approved.text
+
+    built = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module"
+    )
+    assert built.status_code == 201, built.text
+    assert built.json()["module"]["company_id"] == ids["a"]
+    assert len(built.json()["modules"]) >= 2
+
+    tested = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert tested.status_code == 200, tested.text
+    report = tested.json()["test_report"]
+    assert report["passed"] is True
+    assert report["production_changed"] is False
+    assert report["core_changed"] is False
+    assert all(check["passed"] for check in report["checks"])
+
+    auth(client, tokens["other_owner"])
+    foreign_test = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert foreign_test.status_code == 403
