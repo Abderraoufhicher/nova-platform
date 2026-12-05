@@ -197,3 +197,33 @@ def test_copilot_overview_respects_employee_role(copilot_client):
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
     assert "not authorized" in response.json()["answer"]
+
+
+def test_copilot_never_invents_missing_historical_prices(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Analyze historical prices for steel bars and negotiation", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["mode"] == "live_data_read_only"
+    assert data.get("data_source") == "company_quotation_history"
+    assert "No matching historical unit-price records" in data["answer"]
+    assert "AED" not in data["answer"]
+
+
+def test_copilot_supplier_intelligence_respects_role(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["employee"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Show supplier performance and responsiveness", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "role_restricted"
+    assert "Not authorized" in response.json()["answer"]
