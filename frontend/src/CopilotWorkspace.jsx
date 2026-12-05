@@ -9,7 +9,7 @@ const copy = {
 };
 
 export default function CopilotWorkspace({ company, language = "ar" }) {
-  const t = copy[language] || copy.ar;
+  const t = copy[language] || copy.en;
   const [messages, setMessages] = useState([{ role: "assistant", content: t.greeting }]);
   const [draft, setDraft] = useState("");
   const [conversationId, setConversationId] = useState("");
@@ -89,7 +89,7 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
     @media(max-width:640px) { .nova-copilot-head { align-items:flex-start; } .nova-copilot-refresh span { display:none; } .nova-copilot-msg { max-width:94%; } }
   `, []);
 
-  return <section className="nova-copilot" dir={language === "ar" ? "rtl" : "ltr"}>
+  return <section className="nova-copilot" dir={language === "ar" || language === "fa" || language === "ur" || language === "ps" || language === "he" ? "rtl" : "ltr"}>
     <style>{styles}</style>
     <header className="nova-copilot-head">
       <div className="nova-copilot-brand">
