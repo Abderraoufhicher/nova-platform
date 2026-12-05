@@ -584,7 +584,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     if low:
         sections.extend([
             f"## {priority_label}",
-            *[f"- **{name}:** {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8]],
+            *[f"- **{name}: {qty:g} {unit} (minimum {minimum:g})**" for name, qty, minimum, unit in low[:8]],
         ])
     sections.extend([safety, source])
     return {
