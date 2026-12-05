@@ -68,7 +68,7 @@ function escapeCsv(value) {
 
 export default function ProcurementReports({ company, language = "ar" }) {
   const t = copy[language] || copy.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [orders, setOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [catalogItems, setCatalogItems] = useState([]);
