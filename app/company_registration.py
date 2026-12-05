@@ -1,5 +1,7 @@
 """Public company registration requests with owner-controlled approval."""
 
+# A company and its administrator stay inactive until the owner consumes a one-time approval token.
+
 import html
 import logging
 
