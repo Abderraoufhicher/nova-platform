@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -103,7 +103,7 @@ def _platform_catalog(request, db: Session, company: Company, membership: Compan
     return {
         "company": {"id": company.id, "name": company.name, "country": company.country,
                     "currency": company.currency},
-        "access_context": {"role": membership.role},
+        "access_context": {"tenant_scoped": True},
         "platform": {"api_version": request.app.version, "tables": tables, "company_endpoints": endpoints},
         "company_modules": custom_modules,
         "security": {
@@ -195,7 +195,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str):
 
 
 @router.get("/companies/{company_id}/copilot/knowledge")
-def get_knowledge(company_id: str, request, db: Session = Depends(get_db),
+def get_knowledge(company_id: str, request: Request, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
     saved = _refresh_if_changed(request, db, company, membership)
@@ -205,7 +205,7 @@ def get_knowledge(company_id: str, request, db: Session = Depends(get_db),
 
 
 @router.post("/companies/{company_id}/copilot/refresh")
-def refresh_knowledge(company_id: str, request, db: Session = Depends(get_db),
+def refresh_knowledge(company_id: str, request: Request, db: Session = Depends(get_db),
                       user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
     saved = _refresh_if_changed(request, db, company, membership)
@@ -217,7 +217,7 @@ def refresh_knowledge(company_id: str, request, db: Session = Depends(get_db),
 
 
 @router.post("/companies/{company_id}/copilot/chat")
-def chat(company_id: str, payload: ChatInput, request, db: Session = Depends(get_db),
+def chat(company_id: str, payload: ChatInput, request: Request, db: Session = Depends(get_db),
          user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
     if payload.conversation_id:
