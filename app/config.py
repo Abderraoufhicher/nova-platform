@@ -39,6 +39,9 @@ class Settings(BaseSettings):
 
     rate_limit_redis_url: str | None = None
 
+    # Platform owner receives company registration approval requests.
+    nova_platform_owner_email: str | None = None
+
     # Brevo
     brevo_api_key: str | None = None
 
