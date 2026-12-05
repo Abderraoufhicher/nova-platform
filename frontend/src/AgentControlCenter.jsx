@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
 import { getAgentControl, updateAgentInstructions, submitAgentTask, executeAgentCommand } from "./services/api";
@@ -245,7 +245,7 @@ export default function AgentControlCenter({ company, language = "ar", onNavigat
       `}</style>
 
       <div className="nova-agent-head">
-        <div><h2>{t.title}</h2><p>{t.subtitle}</p></div>
+        <div><h2>{(NOVA_MODULE_TITLES[language]?.agentControl || t.title)}</h2><p>{t.subtitle}</p></div>
         <div className="nova-agent-actions">
           <button className="nova-agent-btn" onClick={testAgentTeam} disabled={testing || loading || !company?.id}><BrainCircuit size={14}/>{testing ? t.testing : t.testAgents}</button>
           <button className="nova-agent-btn" onClick={load} disabled={loading || testing}><RefreshCw size={14}/>{t.refresh}</button>
