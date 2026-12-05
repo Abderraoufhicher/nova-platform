@@ -352,14 +352,14 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "procurement", "procuremnet", "procuremnt", "purchasing", "purchase", "purcahse",
         "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
         "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management",
-        "compras", "approvisionnement", "achats", "采购", "खरीद", "закуп", "einkauf",
+        "compras", "approvisionnement", "achats", "procurement", "采购", "खरीद", "खरीदारी", "закуп", "einkauf",
         "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
         "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
         "zakup", "inkoop", "inköp",
     )
     strategy_terms = (
         "strategy", "strategic", "strategies", "stratgey", "stratagy", "stratagy",
-        "plan", "planning", "roadmap", "approach", "framework", "policy", "action plan",
+        "plan", "planning", "roadmap", "approach", "framework", "policy", "action plan", "plan d achats", "plan des achats", "plan de compras", "plano de compras", "strategie achat", "estrategia de compras", "estrategia de adquisiciones", "einkaufsplan", "beschaffungsplan", "einkaufsstrategie", "beschaffungsstrategie", "закупочный план", "стратегия закупок", "खरीद योजना", "खरीद रणनीति", "구매 전략", "조달 전략", "調達計画", "調達戦略", "采购计划", "采购策略", "satın alma planı", "satın alma stratejisi", "inkoopplan", "inkoopstrategie", "inköpsplan", "inköpsstrategi", "strategia acquisti", "strategia di acquisto", "strategia zakupowa", "strategia zakupów",
         "improve", "improvement", "optimize", "optimise", "optimization", "optimisation",
         "reduce cost", "reduce costs", "cost reduction", "cost saving", "savings", "spend management", "spend optimization", "spend optimisation", "efficiency", "efficient", "best practices", "procurement excellence", "procurement transformation", "risk mitigation", "supplier development", "value for money", "contract strategy", "tender strategy",
         "supplier strategy", "sourcing strategy", "procurement policy", "purchasing policy",
@@ -490,7 +490,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         data_heading = "1. صورة الوضع الحالي — بيانات الشركة"
         data = [
             f"- أصناف المخزون النشطة: **{len(items)}**",
-            f"- أصناف فوق الصفر من الحد الأدنى أو عنده: **{len(low)}**",
+            f"- أصناف عند الحد الأدنى أو دونه: **{len(low)}**",
             f"- الموردون النشطون: **{suppliers}**",
             f"- طلبات عروض الأسعار RFQ: **{rfqs}**",
             f"- دعوات الموردين المرتبطة بطلبات RFQ: **{invitations}**",
