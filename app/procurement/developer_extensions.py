@@ -561,8 +561,6 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
             field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
             field("employment_status", {"ar":"حالة الموظف","fr":"Statut du salarié","en":"Employment status"}, "select", options=["Active","On leave","Suspended","Former"]),
             field("phone", {"ar":"رقم الهاتف","fr":"Téléphone","en":"Phone"}),
-            field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
-            field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
             field("annual_leave_balance", {"ar":"رصيد الإجازة السنوية","fr":"Solde de congé annuel","en":"Annual leave balance"}, "number"),
             field("basic_salary", {"ar":"الراتب الأساسي","fr":"Salaire de base","en":"Basic salary"}, "number"),
             field("allowance_total", {"ar":"إجمالي البدلات","fr":"Total des indemnités","en":"Total allowances"}, "number"),
@@ -756,6 +754,13 @@ def build_sandbox_module_from_request(
                         saved_ids[index] = related_item.id
                     else:
                         saved_ids.append(related_item.id)
+                else:
+                    current_related_fields = list(related_item.fields or [])
+                    known_related_keys = {field.get("key") for field in current_related_fields}
+                    related_additions = [field for field in spec["fields"] if field.get("key") not in known_related_keys]
+                    if related_additions:
+                        related_item.fields = current_related_fields + related_additions
+                        related_item.updated_at = now()
                 related.append(related_item)
             if saved_ids:
                 request_item.proposed_plan = {**(request_item.proposed_plan or {}), "related_module_ids": saved_ids}
