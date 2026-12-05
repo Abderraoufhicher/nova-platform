@@ -769,3 +769,9 @@ export async function decideCompanyLeaveRequest(companyId, moduleId, recordId, d
 export async function decideCompanyPayrollRecord(companyId, moduleId, recordId, decision, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records/${encodeURIComponent(recordId)}/payroll-decision`, { decision, note });
 }
+export async function createCompanyBiometricDevice(companyId, moduleId, deviceName) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/attendance/devices`, { device_name: deviceName });
+}
+export async function revokeCompanyBiometricDevice(companyId, moduleId, deviceId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/attendance/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+}
