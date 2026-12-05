@@ -1015,14 +1015,13 @@ function App() {
                 <span>{user.email}</span>
               </div>
 
-              <button
-                className="nova-menu-action"
-                type="button"
-                onClick={changeLanguage}
-              >
+              <label className="nova-menu-action" style={{display:"flex",alignItems:"center",gap:8}}>
                 <Globe size={17} />
-                <span>{t.language}: {languageLabels[language]}</span>
-              </button>
+                <span>{t.language}</span>
+                <select value={language} onChange={(event) => setLanguage(normalizeNovaLanguage(event.target.value, "en"))} aria-label={t.language} style={{maxWidth:180,background:"transparent",color:"inherit",border:0,font:"inherit"}}>
+                  {NOVA_LANGUAGES.map(({code,label}) => <option key={code} value={code}>{label}</option>)}
+                </select>
+              </label>
 
               <button
                 className="nova-menu-action"
@@ -1055,16 +1054,12 @@ function App() {
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
-            <button
-              className="language-button"
-              type="button"
-              onClick={changeLanguage}
-              title={t.language}
-              aria-label={t.language}
-            >
+            <label className="language-button" title={t.language} style={{display:"inline-flex",alignItems:"center",gap:6}}>
               <Globe size={16} />
-              {languageLabels[language]}
-            </button>
+              <select value={language} onChange={(event) => setLanguage(normalizeNovaLanguage(event.target.value, "en"))} aria-label={t.language} style={{maxWidth:145,background:"transparent",color:"inherit",border:0,font:"inherit"}}>
+                {NOVA_LANGUAGES.map(({code,label}) => <option key={code} value={code}>{label}</option>)}
+              </select>
+            </label>
           </div>
         )}
       </header>
