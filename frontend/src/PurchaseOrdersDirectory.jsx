@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DocumentActionBar from "./DocumentActionBar";
 import AISmartSearch, { matchesSmartFilters } from "./AISmartSearch";
@@ -485,7 +485,7 @@ ${order.delivery_location_snapshot ? `<div class="term"><strong>${safePrintText(
   popup.document.close();
   // The top-bar action opens the native print dialog directly; no second
   // in-document button is required. For Download, suggest a PDF filename.
-  if (saveAsPdf) popup.document.title = (order.po_number || labels.title) + ".pdf";
+  if (saveAsPdf) popup.documen(NOVA_MODULE_TITLES[language]?.purchaseOrders || t.title) = (order.po_number || labels.title) + ".pdf";
   setTimeout(() => {
     if (popup.closed) return;
     popup.focus();
@@ -998,7 +998,7 @@ export default function PurchaseOrdersDirectory({
       <style>{styles}</style>
 
       <section className="nova-po-directory" dir={rtl ? "rtl" : "ltr"}>
-        <div className="nova-po-directory-filters" role="tablist" aria-label={t.title}>
+        <div className="nova-po-directory-filters" role="tablist" aria-label={(NOVA_MODULE_TITLES[language]?.purchaseOrders || t.title)}>
           <button type="button" role="tab" aria-selected={workspaceView === "orders"} className={workspaceView === "orders" ? "nova-po-directory-btn active" : "nova-po-directory-btn"} onClick={() => setWorkspaceView("orders")}>{t.workspaceOrders}</button>
           <button type="button" role="tab" aria-selected={workspaceView === "requests"} className={workspaceView === "requests" ? "nova-po-directory-btn active" : "nova-po-directory-btn"} onClick={() => setWorkspaceView("requests")}>{t.workspaceRequests}</button>
         </div>
