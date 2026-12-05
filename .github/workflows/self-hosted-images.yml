@@ -26,14 +26,6 @@ jobs:
           sed -i "s/REPLACE_WITH_A_LONG_RANDOM_HEX_PASSWORD/${DB_PASSWORD}/g" deploy/self-hosted/.env
           sed -i "s/REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS/${APP_SECRET}/g" deploy/self-hosted/.env
 
-      - name: Generate test age keypair
-        run: |
-          mkdir -p deploy/self-hosted/backups
-          docker run --rm --entrypoint sh -v "$PWD/deploy/self-hosted/backups:/out" nova-db-backup:selfhost-test -c "age-keygen -o /out/age-test-identity.txt 2>/dev/null && chmod 600 /out/age-test-identity.txt"
-          AGE_RECIPIENT="$(grep '^# public key:' deploy/self-hosted/backups/age-test-identity.txt | awk '{print $4}')"
-          test -n "$AGE_RECIPIENT"
-          sed -i "s|age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT_KEY|$AGE_RECIPIENT|" deploy/self-hosted/.env
-
       - name: Validate Docker Compose configuration
         run: docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
 
@@ -42,6 +34,14 @@ jobs:
 
       - name: Build encrypted backup image
         run: docker build --tag nova-db-backup:selfhost-test ./deploy/self-hosted/backup
+
+      - name: Generate test age keypair
+        run: |
+          mkdir -p deploy/self-hosted/backups
+          docker run --rm --entrypoint sh -v "$PWD/deploy/self-hosted/backups:/out" nova-db-backup:selfhost-test -c "age-keygen -o /out/age-test-identity.txt 2>/dev/null && chmod 600 /out/age-test-identity.txt"
+          AGE_RECIPIENT="$(grep '^# public key:' deploy/self-hosted/backups/age-test-identity.txt | awk '{print $4}')"
+          test -n "$AGE_RECIPIENT"
+          sed -i "s|age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT_KEY|$AGE_RECIPIENT|" deploy/self-hosted/.env
 
       - name: Build self-hosted frontend image
         run: |
