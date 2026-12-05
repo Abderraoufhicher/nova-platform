@@ -20,7 +20,7 @@ CONTROL_PLANE = os.getenv("NOVA_INFRA_CONTROL_PLANE_URL", "").strip().rstrip("/"
 TOKEN = os.getenv("NOVA_INFRA_CONNECTOR_TOKEN", "").strip()
 LOCAL_API_HEALTH_URL = os.getenv("NOVA_INFRA_LOCAL_API_HEALTH_URL", "http://api:8000/health").strip()
 BACKUP_DIRECTORY = Path(os.getenv("NOVA_INFRA_BACKUP_DIRECTORY", "/backups"))
-INTERVAL = int(os.getenv("NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS", "300"))
+INTERVAL = int(os.getenv("NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS", "1200"))
 VERSION = "1.0.0"
 MAX_BACKUP_AGE_SECONDS = 36 * 60 * 60
 
@@ -108,18 +108,25 @@ def send_heartbeat() -> None:
             "health_status": health,
             "backup_status": backup,
         }), flush=True)
+        return True
     except (OSError, urllib.error.URLError, RuntimeError):
         # Do not log request headers, bearer tokens, response bodies, or local paths.
         print(json.dumps({
             "event": "heartbeat_failed",
             "at": datetime.now(timezone.utc).isoformat(),
         }), flush=True)
+        return False
 
 
 def main() -> None:
     validate_configuration()
     while True:
-        send_heartbeat()
+        # Retry briefly after a cold start (for example, a sleeping free-tier API).
+        for attempt in range(3):
+            if send_heartbeat():
+                break
+            if attempt < 2:
+                time.sleep(30 * (attempt + 1))
         time.sleep(INTERVAL)
 
 
