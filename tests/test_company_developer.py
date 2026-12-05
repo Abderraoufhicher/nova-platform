@@ -291,13 +291,15 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     employee = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
         json={"data": {
-            "employee_name": "Test Employee", "employee_code": "E-001",
+            "employee_name": "Test Employee", "employee_code": "E-001", "email": "owner-a@example.com",
             "annual_leave_balance": 10, "employment_status": "Active",
         }},
     )
     assert employee.status_code == 201, employee.text
     leave_module = next(row for row in built.json()["modules"] if row["name"] == "Leave Requests")
-    leave = client.post(
+    # The old generic leave register is intentionally closed to prevent bypassing
+    # the mandatory employee -> direct manager -> HR approval chain.
+    legacy_leave = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records",
         json={"data": {
             "employee_code": "E-001", "employee_name": "Test Employee",
@@ -305,32 +307,80 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
             "end_date": "2026-12-12", "days": 3,
         }},
     )
+    assert legacy_leave.status_code == 409, legacy_leave.text
+
+    employee_profiles = client.get(f"/procurement/companies/{ids['a']}/hr/employees")
+    assert employee_profiles.status_code == 200, employee_profiles.text
+    owner_profile = next(row for row in employee_profiles.json() if row["membership_id"] == ids["owner_membership"])
+    configured = client.put(
+        f"/procurement/companies/{ids['a']}/hr/employees/{ids['owner_membership']}",
+        json={"department": "Procurement", "direct_manager_membership_id": ids["manager_membership"],
+              "annual_leave_balance": 10},
+    )
+    assert configured.status_code == 200, configured.text
+
+    leave = client.post(
+        f"/procurement/companies/{ids['a']}/hr/leave-requests",
+        json={"leave_type": "Annual", "start_date": "2026-12-10",
+              "end_date": "2026-12-12", "days": 3, "reason": "Annual leave"},
+    )
     assert leave.status_code == 201, leave.text
-    assert leave.json()["data"]["status"] == "Pending"
     leave_id = leave.json()["id"]
-    attempted_status_change = client.put(
-        f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records/{leave_id}",
-        json={"data": {
-            "employee_code": "E-001", "employee_name": "Test Employee",
-            "leave_type": "Annual", "start_date": "2026-12-10",
-            "end_date": "2026-12-12", "days": 3, "status": "Approved",
-        }},
-    )
-    assert attempted_status_change.status_code == 200
-    assert attempted_status_change.json()["data"]["status"] == "Pending"
+    assert leave.json()["status"] == "pending_manager"
+
     auth(client, tokens["manager"])
-    decision = client.post(
-        f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records/{leave_id}/leave-decision",
-        json={"decision": "Approved", "note": "Approved by manager"},
+    manager_inbox = client.get(f"/procurement/companies/{ids['a']}/hr/leave-requests")
+    assert manager_inbox.status_code == 200
+    assert any(row["id"] == leave_id for row in manager_inbox.json())
+    manager_notifications = client.get(f"/procurement/companies/{ids['a']}/hr/notifications")
+    assert manager_notifications.status_code == 200
+    notification = next(row for row in manager_notifications.json() if row["request_id"] == leave_id)
+    marked = client.post(f"/procurement/companies/{ids['a']}/hr/notifications/{notification['id']}/read")
+    assert marked.status_code == 200 and marked.json()["read"] is True
+
+    premature_hr = client.post(
+        f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/hr-decision",
+        json={"decision": "approve"},
     )
-    assert decision.status_code == 200, decision.text
-    assert decision.json()["data"]["status"] == "Approved"
-    assert decision.json()["data"]["review_note"] == "Approved by manager"
+    assert premature_hr.status_code == 409
+
+    manager_approved = client.post(
+        f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/manager-decision",
+        json={"decision": "approve", "note": "Approved by direct manager"},
+    )
+    assert manager_approved.status_code == 200, manager_approved.text
+    assert manager_approved.json()["status"] == "pending_hr"
+
+    auth(client, tokens["hr"])
+    hr_inbox = client.get(f"/procurement/companies/{ids['a']}/hr/leave-requests")
+    assert hr_inbox.status_code == 200
+    assert any(row["id"] == leave_id for row in hr_inbox.json())
+    final_approved = client.post(
+        f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/hr-decision",
+        json={"decision": "approve", "note": "Final HR approval"},
+    )
+    assert final_approved.status_code == 200, final_approved.text
+    assert final_approved.json()["status"] == "approved"
+
+    final_balance = client.get(f"/procurement/companies/{ids['a']}/hr/employees")
+    assert final_balance.status_code == 200
+    owner_after = next(row for row in final_balance.json() if row["membership_id"] == ids["owner_membership"])
+    assert owner_after["annual_leave_balance"] == 7
+    history = client.get(f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/history")
+    assert history.status_code == 200
+    assert [event["action"] for event in history.json()] == ["submitted", "manager_approved", "hr_approved"]
+    owner_notifications = client.get(f"/procurement/companies/{ids['a']}/hr/notifications")
+    assert owner_notifications.status_code == 200
+    assert any(row["request_id"] == leave_id for row in owner_notifications.json())
+
     employee_rows = client.get(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records"
     )
     assert employee_rows.status_code == 200
     assert employee_rows.json()[0]["data"]["annual_leave_balance"] == 7
+
+    auth(client, tokens["owner"])
+
 
     auth(client, tokens["owner"])
     attendance_module = next(row for row in built.json()["modules"] if row["name"] == "Attendance")
