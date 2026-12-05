@@ -20,6 +20,7 @@ services:
       - no-new-privileges:true
 
   api:
+    image: nova-api:selfhost-test
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -46,6 +47,7 @@ services:
       - no-new-privileges:true
 
   web:
+    image: nova-web:selfhost-test
     build:
       context: ../../frontend
       dockerfile: Dockerfile
