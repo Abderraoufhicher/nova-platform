@@ -388,7 +388,7 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
     monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
     with Session(engine) as db:
-        owner_id = db.scalar(select(User.id).where(User.email == "copilot-a@example.com"))
+        owner_id = db.query(User.id).filter(User.email == "copilot-a@example.com").scalar()
         db.add(InventoryItem(company_id=ids["a"], sku="STEEL-01", name="Steel bar", unit="kg", minimum_stock=100, is_active=True, created_by=owner_id))
         db.commit()
     auth(client, tokens["a"])
