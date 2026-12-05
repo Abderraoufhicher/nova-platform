@@ -337,20 +337,23 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
     # company_id predicate. They bypass external LLM providers by design.
     live_result = operational_answer(db, company_id, membership.role,
                                      payload.message.strip(), payload.language)
+    data_source = None
     if live_result is not None:
         answer = live_result["answer"]
-        mode = "live_data_read_only" if live_result.get("source") != "role_policy" else "role_restricted"
+        data_source = live_result.get("source")
+        mode = "live_data_read_only" if data_source != "role_policy" else "role_restricted"
     else:
         answer = _provider_answer(provider_messages, saved.catalog, payload.language, membership.role)
         mode = "configured_llm" if answer else "local_metadata_fallback"
+        data_source = "configured_language_model" if answer else "company_technical_catalog"
         if not answer:
             answer = _local_answer(payload.message, saved.catalog, payload.language)
     db.add(CompanyCopilotMessage(company_id=company_id, user_id=user.id,
         conversation_id=conversation_id, role="assistant", content=answer))
     db.commit()
     return {"company_id": company_id, "conversation_id": conversation_id,
-            "answer": answer, "mode": mode, "knowledge_version": saved.version,
-            "read_only": True}
+            "answer": answer, "mode": mode, "data_source": data_source,
+            "knowledge_version": saved.version, "read_only": True}
 
 
 @router.get("/companies/{company_id}/copilot/conversations/{conversation_id}")
