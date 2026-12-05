@@ -145,7 +145,7 @@ def _price_intelligence_answer(db, company_id: str, message: str, language: str)
         .where(ProcurementRFQ.company_id == company_id)
         .order_by(ProcurementQuotation.received_at.desc()).limit(500)
     ).all()
-    stop = {"the","for","and","show","compare","historical","history","prices","price","benchmark","negotiate","negotiation","analyse","analyze","our","latest","supplier","suppliers","سعر","الأسعار","السعر","تاريخية","التاريخية","قارن","تحليل","حلل","تفاوض","الموردين","المورد","prix","historiques","historique","comparer","analyse","négocier"}
+    stop = {"the","for","and","show","compare","historical","history","prices","price","benchmark","negotiate","negotiation","analyse","analyze","our","latest","supplier","suppliers","سعر","الأسعار","السعر","تاريخية","التاريخية","قارن","تحليل","حلل","تفاوض","الموردين","المورد","prix","historiques","historique","comparer","analyse","négocier","precio","precios","histórico","históricos","comparar","negociación","采购","价格","历史","比较","कीमत","कीमतों","ऐतिहासिक","तुलना","preço","preços","histórico","históricos","сравнить","цены","исторические","preis","preise","historische","vergleich","価格","過去","比較","가격","과거","비교","prezzo","prezzi","storico","storici","fiyat","geçmiş","harga","historis","perbandingan","قیمت","تاریخی","مقایسه","cena","ceny","historyczna","historische","prijzen","historiska","priser"}
     tokens = [t for t in re.findall(r"[a-zA-Z0-9\u0600-\u06FF]+", (message or "").casefold()) if len(t)>2 and t not in stop]
     grouped = defaultdict(list)
     for line, quote, rfq_item, supplier in rows:
