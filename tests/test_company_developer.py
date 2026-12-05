@@ -282,6 +282,14 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert built.json()["request"]["test_report"]["passed"] is True
     assert len(built.json()["modules"]) == 3
     module_id = built.json()["module"]["id"]
+    employee = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
+        json={"data": {
+            "employee_name": "Test Employee", "employee_code": "E-001",
+            "annual_leave_balance": 10, "employment_status": "Active",
+        }},
+    )
+    assert employee.status_code == 201, employee.text
     leave_module = next(row for row in built.json()["modules"] if row["name"] == "Leave Requests")
     leave = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records",
@@ -301,6 +309,11 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert decision.status_code == 200, decision.text
     assert decision.json()["data"]["status"] == "Approved"
     assert decision.json()["data"]["review_note"] == "Approved by manager"
+    employee_rows = client.get(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records"
+    )
+    assert employee_rows.status_code == 200
+    assert employee_rows.json()[0]["data"]["annual_leave_balance"] == 7
     auth(client, tokens["owner"])
 
     repeated = client.post(
