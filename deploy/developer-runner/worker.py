@@ -13,6 +13,7 @@ import pathlib
 import subprocess
 import tempfile
 import time
+import traceback
 from datetime import datetime, timezone
 
 QUEUE = pathlib.Path(os.getenv("NOVA_DEVELOPER_RUNNER_QUEUE", "/developer-jobs"))
@@ -139,6 +140,7 @@ def main():
                 result = execute_job(job)
             except Exception as exc:
                 print(f"Rejected isolated job {claimed.stem}: {exc}", flush=True)
+                traceback.print_exc()
                 result = {"job_id": claimed.stem, "status": "rejected", "phase": "validation", "error": str(exc)[:500]}
             result["completed_at"] = datetime.now(timezone.utc).isoformat()
             output = OUTBOX / (claimed.stem + ".json")
