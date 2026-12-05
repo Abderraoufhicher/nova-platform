@@ -811,7 +811,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
     # questions, and must enter the evidence-backed strategy workflow.
     capability_terms = (
         "build a procurement function", "build procurement function",
-        "build a purchasing function", "establish procurement", "establish purchasing",
+        "build a purchasing function", "establish a procurement", "establish a purchasing", "establish a purchasing department", "establish a procurement department", "establish procurement", "establish purchasing", "set up a procurement department", "set up a purchasing department",
         "set up procurement", "set up purchasing", "design procurement", "design purchasing",
         "procurement operating model", "purchasing operating model", "procurement governance",
         "purchasing governance", "procurement maturity", "procurement transformation",
