@@ -58,7 +58,7 @@ jobs:
           assert not services["connector"].get("ports")
           assert services["connector"].get("read_only") is True
           assert services["connector"].get("user") == "10001:10001"
-          assert all("docker.sock" not in volume for volume in services["connector"].get("volumes", []))
+          assert all("docker.sock" not in json.dumps(volume) for volume in services["connector"].get("volumes", []))
           print("Container secret and network isolation checks passed.")
           PY
 
