@@ -52,7 +52,7 @@ class DeveloperAIModule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(min_length=1, max_length=500)
-    fields: list[DeveloperAIField] = Field(default_factory=list, max_length=20)
+    fields: list[DeveloperAIField] = Field(min_length=1, max_length=20)
 
 
 class DeveloperAIPlan(BaseModel):
