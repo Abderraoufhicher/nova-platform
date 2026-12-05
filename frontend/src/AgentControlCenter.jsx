@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
 import { getAgentControl, updateAgentInstructions, submitAgentTask, executeAgentCommand } from "./services/api";
@@ -61,7 +62,7 @@ function formatDate(value) {
 }
 
 export default function AgentControlCenter({ company, language = "ar", onNavigate }) {
-  const t = labels[language] || labels.ar;
+  const t = { ...labels.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(labels[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [control, setControl] = useState(null);
   const [drafts, setDrafts] = useState({});
