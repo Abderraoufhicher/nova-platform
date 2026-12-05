@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db import Base, get_db
 from app.models import User
 from app.security import get_current_user
+from app.language_registry import SUPPORTED_NOVA_LANGUAGES
 
 
 class UserUIPreferences(Base):
@@ -31,7 +32,7 @@ class UIPreferencesUpdate(BaseModel):
     @field_validator("language")
     @classmethod
     def validate_language(cls, value):
-        if value is not None and value not in ("ar", "en", "fr"):
+        if value is not None and value not in SUPPORTED_NOVA_LANGUAGES:
             raise ValueError("Unsupported language")
         return value
 
