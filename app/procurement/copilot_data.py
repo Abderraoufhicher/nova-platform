@@ -20,6 +20,95 @@ def _contains(text: str, terms: tuple[str, ...]) -> bool:
     return any(term in text for term in terms)
 
 
+
+def _overview_answer(db, company_id: str, language: str):
+    """Build a compact, explainable procurement snapshot from tenant-scoped counts."""
+    from app.procurement.purchase_orders import PurchaseOrder
+    from app.procurement.inventory_models import InventoryBalance, InventoryItem
+
+    suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
+        ProcurementSupplier.company_id == company_id, ProcurementSupplier.is_active.is_(True)
+    )) or 0)
+    rfqs = int(db.scalar(select(func.count(ProcurementRFQ.id)).where(
+        ProcurementRFQ.company_id == company_id
+    )) or 0)
+    quotations = int(db.scalar(
+        select(func.count(ProcurementQuotation.id))
+        .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)
+    ) or 0)
+    orders = int(db.scalar(select(func.count(PurchaseOrder.id)).where(
+        PurchaseOrder.company_id == company_id
+    )) or 0)
+    items = db.scalars(select(InventoryItem).where(
+        InventoryItem.company_id == company_id, InventoryItem.is_active.is_(True)
+    ).order_by(InventoryItem.name.asc()).limit(1000)).all()
+    balances = db.execute(select(InventoryBalance.item_id, func.sum(InventoryBalance.quantity))
+        .where(InventoryBalance.company_id == company_id)
+        .group_by(InventoryBalance.item_id)).all()
+    on_hand = {item_id: float(quantity or 0) for item_id, quantity in balances}
+    low_items = [item.name for item in items if on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)]
+
+    if language == "fr":
+        lines = ["Vue d'ensemble des achats — données en lecture seule",
+            f"Fournisseurs actifs : {suppliers}", f"Demandes RFQ : {rfqs}",
+            f"Offres reçues : {quotations}", f"Bons de commande : {orders}",
+            f"Articles de stock actifs : {len(items)}",
+            f"Articles au seuil minimum ou en dessous : {len(low_items)}"]
+        insights = []
+        if suppliers == 0: insights.append("Aucun fournisseur actif : enregistrez et vérifiez des fournisseurs avant les RFQ.")
+        if rfqs and quotations == 0: insights.append("Des RFQ existent sans offre enregistrée : vérifiez les invitations et les relances.")
+        if low_items: insights.append("Risque de rupture potentiel : contrôlez les articles au seuil minimum.")
+        if not insights: insights.append("Aucun signal d'alerte détecté dans les indicateurs disponibles.")
+        lines.append("Points d'attention : " + " ".join(insights))
+        lines.append("Source : registres de cette entreprise (fournisseurs, RFQ, offres, commandes et stock).")
+    elif language == "en":
+        lines = ["Procurement overview — live read-only snapshot",
+            f"Active suppliers: {suppliers}", f"RFQs: {rfqs}",
+            f"Supplier quotations received: {quotations}", f"Purchase orders: {orders}",
+            f"Active inventory items: {len(items)}",
+            f"Items at or below minimum stock: {len(low_items)}"]
+        insights = []
+        if suppliers == 0: insights.append("No active suppliers are registered. Register and verify suppliers before issuing RFQs.")
+        if rfqs and quotations == 0: insights.append("RFQs exist but no quotations are recorded. Check invitations and supplier follow-ups.")
+        if low_items: insights.append("Potential stockout exposure: review items at or below minimum stock.")
+        if not insights: insights.append("No warning signal was detected in the available indicators.")
+        lines.append("Attention points: " + " ".join(insights))
+        lines.append("Source: this company's supplier, RFQ, quotation, purchase-order and inventory registers.")
+    else:
+        lines = ["نظرة شاملة على المشتريات — بيانات مباشرة للقراءة فقط",
+            f"الموردون النشطون: {suppliers}", f"طلبات RFQ: {rfqs}",
+            f"عروض الأسعار المستلمة: {quotations}", f"أوامر الشراء: {orders}",
+            f"أصناف المخزون النشطة: {len(items)}",
+            f"الأصناف عند الحد الأدنى أو دونه: {len(low_items)}"]
+        insights = []
+        if suppliers == 0: insights.append("لا يوجد موردون نشطون؛ سجّل الموردين وتحقق منهم قبل إرسال طلبات RFQ.")
+        if rfqs and quotations == 0: insights.append("توجد طلبات RFQ دون عروض مسجلة؛ راجع الدعوات ومتابعة الموردين.")
+        if low_items: insights.append("يوجد احتمال نفاد مخزون؛ راجع الأصناف التي بلغت الحد الأدنى.")
+        if not insights: insights.append("لم تظهر إشارة تحذير ضمن المؤشرات المتاحة.")
+        lines.append("نقاط تستحق الانتباه: " + " ".join(insights))
+        lines.append("المصدر: سجلات الموردين وRFQ والعروض وأوامر الشراء والمخزون الخاصة بهذه الشركة.")
+    return {"answer": "\\n".join(lines), "source": "company_procurement_overview"}
+
+
+def _is_overview_request(message: str) -> bool:
+    q = (message or "").casefold()
+    if _is_overview_request(q):
+        if role not in PROCUREMENT_ROLES:
+            if language == "fr":
+                return {"answer": "Votre rôle ne permet pas de consulter les indicateurs opérationnels des achats.", "source": "role_policy"}
+            if language == "en":
+                return {"answer": "Your role is not authorized to view procurement operational metrics.", "source": "role_policy"}
+            return {"answer": "دورك لا يسمح بالاطلاع على المؤشرات التشغيلية للمشتريات.", "source": "role_policy"}
+        return _overview_answer(db, company_id, language)
+    return _contains(q, (
+        "overview", "executive summary", "procurement summary", "procurement health",
+        "dashboard", "overall status", "risk overview", "تحليل شامل", "ملخص المشتريات",
+        "نظرة عامة", "حالة المشتريات", "تقرير المشتريات", "ملخص شامل",
+        "vue d'ensemble", "synthèse des achats", "tableau de bord", "état des achats",
+    ))
+
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
