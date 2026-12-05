@@ -345,9 +345,18 @@ def _is_purchase_strategy_request(message: str) -> bool:
 
     raw = (message or "").casefold()
     normalized = unicodedata.normalize("NFKD", raw)
-    q = "".join(ch for ch in normalized if not unicodedata.combining(ch))
-    q = re.sub(r"[^\w\s]", " ", q)
-    q = " ".join(q.split())
+    # Remove accent marks from Latin words only. Preserve combining vowel signs
+    # and viramas in Indic scripts; stripping those makes Hindi keywords unmatchable.
+    cleaned = []
+    previous_base_latin = False
+    for ch in normalized:
+        if unicodedata.category(ch).startswith("M"):
+            if not previous_base_latin:
+                cleaned.append(ch)
+            continue
+        cleaned.append(ch if (ch.isalnum() or ch.isspace() or ch == "_") else " ")
+        previous_base_latin = ch.isalpha() and "LATIN" in unicodedata.name(ch, "")
+    q = " ".join("".join(cleaned).split())
     domain_terms = (
         "procurement", "procuremnet", "procuremnt", "purchasing", "purchase", "purcahse",
         "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
