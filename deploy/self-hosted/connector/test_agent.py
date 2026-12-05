@@ -32,6 +32,9 @@ class ConnectorAgentTests(unittest.TestCase):
         with patch.object(agent, "CONTROL_PLANE", "https://example.test"), patch.object(agent, "TOKEN", "short"):
             with self.assertRaises(SystemExit):
                 agent.validate_configuration()
+        with patch.object(agent, "CONTROL_PLANE", "https://user:pass@example.test/path"), patch.object(agent, "TOKEN", "T" * 60):
+            with self.assertRaises(SystemExit):
+                agent.validate_configuration()
 
     @patch.object(agent.urllib.request, "urlopen", return_value=FakeResponse())
     def test_local_api_health_is_read_only(self, _urlopen):
@@ -47,13 +50,22 @@ class ConnectorAgentTests(unittest.TestCase):
                 os.utime(backup, (1, 1))
                 self.assertEqual(agent.backup_status(), "failed")
 
-    @patch.object(agent.urllib.request, "urlopen", return_value=FakeResponse())
+    @patch.object(agent.urllib.request, "build_opener")
     @patch.object(agent, "local_api_status", return_value="healthy")
     @patch.object(agent, "backup_status", return_value="current")
-    def test_heartbeat_contains_only_allowlisted_health_metadata(self, _backup, _health, urlopen):
+    def test_heartbeat_contains_only_allowlisted_health_metadata(self, _backup, _health, build_opener):
+        captured = {}
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                captured["request"] = request
+                captured["timeout"] = timeout
+                return FakeResponse()
+
+        build_opener.return_value = FakeOpener()
         with patch.object(agent, "CONTROL_PLANE", "https://control.example.test"), patch.object(agent, "TOKEN", "T" * 60):
             agent.send_heartbeat()
-        request = urlopen.call_args.args[0]
+        request = captured["request"]
         self.assertEqual(request.full_url, "https://control.example.test/procurement/infrastructure/connector/heartbeat")
         self.assertEqual(request.get_header("Authorization"), "Bearer " + "T" * 60)
         payload = json.loads(request.data)
