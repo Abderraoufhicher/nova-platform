@@ -379,4 +379,4 @@ def test_copilot_answer_language_is_independent_of_interface_locale(copilot_clie
     )
     assert response.status_code == 200, response.text
     answer = response.json()["answer"]
-    assert any("\\u0600" <= ch <= "\\u06ff" for ch in answer)
+    assert any(0x0600 <= ord(ch) <= 0x06FF for ch in answer)
