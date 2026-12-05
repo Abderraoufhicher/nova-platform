@@ -189,12 +189,34 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
     ))
     if item is None:
         raise HTTPException(status_code=404, detail="Development request not found")
-    from app.procurement.developer_extensions import CompanyCustomModule
+    from app.procurement.developer_extensions import CompanyCustomModule, _request_module_blueprint
     names = db.scalars(select(CompanyCustomModule.name).where(
         CompanyCustomModule.company_id == company_id,
         CompanyCustomModule.is_active.is_(True),
     )).all()
-    return _offline_development_plan(item.request_text, item.language, list(names))
+    plan = _offline_development_plan(item.request_text, item.language, list(names))
+    blueprint = _request_module_blueprint(item)
+    existing_names = {name.casefold() for name in names}
+    blueprint_names = [blueprint["module_name"]] + [row["name"] for row in blueprint.get("related_modules", [])]
+    plan["blueprint_preview"] = blueprint
+    plan["existing_name_conflicts"] = [name for name in blueprint_names if name.casefold() in existing_names]
+    plan["preview_only"] = True
+    item.proposed_plan = {
+        **(item.proposed_plan or {}),
+        "analysis": plan,
+        "blueprint_preview": blueprint,
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    item.updated_at = datetime.now(timezone.utc)
+    db.add(CompanyDevelopmentAudit(
+        company_id=company_id,
+        request_id=item.id,
+        actor_id=user.id,
+        action="development_analyzed",
+        details={"engine": plan["engine"], "domain": plan["domain"], "scope": "company_only"},
+    ))
+    db.commit()
+    return plan
 
 
 @router.post("/companies/{company_id}/developer/requests/{request_id}/approve")
