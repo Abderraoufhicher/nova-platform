@@ -22,8 +22,8 @@ from app.procurement.developer_models import CompanyDevelopmentRequest, CompanyD
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["NOVA Developer Modules"])
-READ_ROLES = ("company_admin", "procurement_manager", "procurement_user")
-WRITE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
+READ_ROLES = ("company_admin", "procurement_manager", "procurement_user", "hr_manager")
+WRITE_ROLES = ("company_admin", "procurement_manager", "procurement_user", "hr_manager")
 ADMIN_ROLES = ("company_admin",)
 ALLOWED_TYPES = {"text", "number", "date", "boolean", "select"}
 
