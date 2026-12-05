@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -7,9 +9,13 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.models import User
+from app.procurement import developer as developer_module
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
 from app.procurement.hr_workflow import router as hr_workflow_router
+from app.procurement.infrastructure import (
+    router as infrastructure_router,
+)
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -32,6 +38,7 @@ def developer_client():
     application.include_router(developer_router)
     application.include_router(developer_extensions_router)
     application.include_router(hr_workflow_router)
+    application.include_router(infrastructure_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
@@ -69,6 +76,180 @@ def developer_client():
 
 def auth(client, token):
     client.headers.update({"Authorization": "Bearer " + token})
+
+
+
+def test_asi1_developer_plan_is_schema_validated_and_sends_only_module_metadata(monkeypatch):
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+    payload_plan = {
+        "summary": "Create a company-only asset register.",
+        "domain": "asset_management",
+        "modules": [{
+            "name": "Company Assets",
+            "description": "Track company equipment.",
+            "fields": [{
+                "key": "asset_name", "label": "Asset name", "type": "text",
+                "required": True, "options": []
+            }]
+        }],
+        "implementation_steps": ["Review the draft", "Run isolation tests"],
+        "security_controls": ["company_id scoping", "owner approval"],
+        "risks": ["Duplicate records"],
+        "requires_owner_approval": True,
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"provider": "ASI:One", "model": "asi1", "status": "completed",
+                    "answer": json.dumps(payload_plan)}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            self.request = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            self.request = {"url": url, **kwargs}
+            captured["request"] = self.request
+            return FakeResponse()
+
+    captured = {}
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    result = developer_module._asi1_development_plan(
+        "Add an asset register", "en", ["HR Requests"], "company_admin"
+    )
+    assert result["modules"][0]["name"] == "Company Assets"
+    assert captured["request"]["json"]["task_type"] == "developer_plan"
+    evidence = captured["request"]["json"]["evidence"]
+    assert "HR Requests" in evidence
+    assert "salary" not in evidence.lower()
+    assert captured["request"]["headers"]["Authorization"] == "Bearer " + "T" * 48
+
+
+def test_asi1_developer_plan_rejects_executable_or_unapproved_schema(monkeypatch):
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            invalid = {
+                "summary": "Run custom code.",
+                "domain": "custom",
+                "modules": [{
+                    "name": "Unsafe",
+                    "description": "Executable module",
+                    "fields": [{
+                        "key": "payload", "label": "Payload", "type": "python",
+                        "required": False, "options": []
+                    }]
+                }],
+                "implementation_steps": ["Run generated Python"],
+                "security_controls": ["Owner approval"],
+                "risks": [],
+                "requires_owner_approval": True,
+            }
+            return {"provider": "ASI:One", "model": "asi1", "status": "completed",
+                    "answer": json.dumps(invalid)}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    result = developer_module._asi1_development_plan(
+        "Create a custom module", "en", [], "company_admin"
+    )
+    assert result is None
+
+
+
+def test_infrastructure_preferences_are_company_scoped_and_audited(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    saved = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_region": "UAE",
+            "data_classes": ["business_records", "employee_records", "documents"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["deployment_mode"] == "customer_hosted"
+    assert saved.json()["status"] == "planning"
+    assert "No customer server has been connected" in saved.json()["notice"]
+
+    profile = client.get(f"/procurement/companies/{ids['a']}/infrastructure/profile")
+    assert profile.status_code == 200
+    assert profile.json()["configured"] is True
+
+    auth(client, tokens["other_owner"])
+    foreign = client.get(f"/procurement/companies/{ids['a']}/infrastructure/profile")
+    assert foreign.status_code == 403
+    own = client.get(f"/procurement/companies/{ids['b']}/infrastructure/profile")
+    assert own.status_code == 200 and own.json()["configured"] is False
+
+
+def test_only_company_admin_can_change_infrastructure_and_secrets_are_rejected(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["manager"])
+    denied = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "hybrid",
+            "data_classes": ["business_records"],
+            "backup_mode": "hybrid",
+            "encryption_mode": "hybrid",
+        },
+    )
+    assert denied.status_code == 403
+
+    auth(client, tokens["owner"])
+    secret_attempt = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_classes": ["business_records"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+            "database_password": "must-never-be-accepted",
+        },
+    )
+    assert secret_attempt.status_code == 422
+
+    invalid_class = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_classes": ["api_credentials"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    assert invalid_class.status_code == 422
 
 
 def test_company_owner_can_submit_and_approve_company_scoped_request(developer_client):
@@ -489,7 +670,9 @@ def test_payroll_calculates_totals_and_enforces_approval_transitions(developer_c
 
 
 
-def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer_client):
+def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer_client, monkeypatch):
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_TOKEN", raising=False)
     client, ids, tokens = developer_client
     auth(client, tokens["owner"])
     created = client.post(
@@ -524,6 +707,82 @@ def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer
         f"/procurement/companies/{ids['b']}/developer/requests/{request_id}/analyze"
     )
     assert wrong_company.status_code == 403
+
+
+
+def test_approved_asi_plan_builds_only_typed_company_sandbox_modules(developer_client, monkeypatch):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    monkeypatch.setattr(
+        developer_module,
+        "_asi1_development_plan",
+        lambda *args, **kwargs: {
+            "summary": "Build a company-only equipment register.",
+            "domain": "asset_management",
+            "modules": [
+                {
+                    "name": "Company Equipment",
+                    "description": "Track equipment owned by this company.",
+                    "fields": [
+                        {"key": "asset_name", "label": "Asset name", "type": "text",
+                         "required": True, "options": []},
+                        {"key": "purchase_date", "label": "Purchase date", "type": "date",
+                         "required": False, "options": []},
+                    ],
+                },
+                {
+                    "name": "Equipment Inspections",
+                    "description": "Record equipment inspections.",
+                    "fields": [
+                        {"key": "inspection_date", "label": "Inspection date", "type": "date",
+                         "required": True, "options": []},
+                        {"key": "result", "label": "Result", "type": "select",
+                         "required": True, "options": ["Pass", "Fail"]},
+                    ],
+                },
+            ],
+            "implementation_steps": ["Review", "Test"],
+            "security_controls": ["company_id isolation", "owner approval"],
+            "risks": [],
+            "requires_owner_approval": True,
+        },
+    )
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a company equipment register with inspections", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    analysis = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/analyze"
+    )
+    assert analysis.status_code == 200, analysis.text
+    assert analysis.json()["provider"] == "ASI:One"
+    assert analysis.json()["ai_plan"]["requires_owner_approval"] is True
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Approved for isolated sandbox"},
+    )
+    assert approved.status_code == 200
+
+    built = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert built.status_code == 201, built.text
+    assert built.json()["module"]["name"] == "Company Equipment"
+    assert built.json()["module"]["fields"][0]["key"] == "asset_name"
+    assert built.json()["modules"][1]["name"] == "Equipment Inspections"
+    assert "validated ASI:One declarative plan" in built.json()["request"]["implementation_summary"]
+    assert built.json()["request"]["test_report"] is None
+
+    tested = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert tested.status_code == 200, tested.text
+    assert tested.json()["test_report"]["passed"] is True
 
 
 def test_approved_sandbox_can_be_built_and_validated_without_executing_code(developer_client):

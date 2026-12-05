@@ -37,9 +37,11 @@ from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
+from app.procurement.infrastructure import router as infrastructure_router
 from app.procurement.copilot import router as copilot_router
 from app.procurement import copilot_models as copilot_models  # noqa: F401
 from app.procurement import developer_models as developer_models  # noqa: F401
+from app.procurement import infrastructure as infrastructure_models  # noqa: F401
 from app.procurement.materials import router as material_catalog_router
 from app.user_preferences import router as user_preferences_router
 from app.procurement.accounts_models import AccountsInvoice, ChequeRequest, ChequeRequestAttachment  # noqa: F401
@@ -89,6 +91,7 @@ app.include_router(email_senders_router)
 app.include_router(agent_control_router)
 app.include_router(developer_router)
 app.include_router(developer_extensions_router)
+app.include_router(infrastructure_router)
 app.include_router(copilot_router)
 app.include_router(material_catalog_router)
 app.include_router(user_preferences_router)
