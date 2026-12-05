@@ -136,6 +136,12 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 
 The connector initiates HTTPS requests outbound to NOVA every 20 minutes by default, with short retries to handle a sleeping free-tier API. You can set the interval to 300 seconds for five-minute reporting, but more frequent requests may keep a free web service awake and consume its monthly free-instance hours. It reports only local API health and the freshness state of encrypted backup files. The backup folder is mounted read-only. The container runs as an unprivileged user, has a read-only root filesystem, exposes no port, and receives no Docker socket, database credentials, shell, SQL client, or arbitrary command runner.
 
+To rotate the credential, use the Infrastructure Preferences panel to create a new token, replace `NOVA_INFRA_CONNECTOR_TOKEN` in the server's protected `.env`, then recreate the connector container. Rotation invalidates the previous token immediately. To disconnect, revoke the connector in NOVA and stop the optional connector service:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile infra-connector stop connector
+```
+
 The control plane stores the credential hash, not the raw token. The token is scoped to one company, can be rotated or revoked in the UI, and permits only the fixed heartbeat schema. No remote command execution, update, restore, file transfer, or database access is implemented by this connector. Do not interpret a heartbeat as proof of full server security or successful off-host backup replication.
 
 ## Optional ASI:One / NOVA Developer connection
