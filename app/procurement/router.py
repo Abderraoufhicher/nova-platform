@@ -14,6 +14,7 @@ from app.models import User
 from app.procurement.models import (
     Company,
     CompanyMembership,
+    AgentInstructionProfile,
     ProcurementSupplier,
     SupplierCategory,
     SupplierCategoryLink,
@@ -186,6 +187,22 @@ def create_company(
             is_active=True,
         )
         db.add(membership)
+        # Provision the six company-scoped NOVA workflow roles. These are
+        # profiles for the shared platform runtime, not six new Agentverse agents.
+        for agent_key in (
+            "procurement_manager",
+            "quotation_analysis",
+            "negotiation",
+            "purchase_orders",
+            "supplier_follow_up",
+            "inventory_demand_forecasting",
+        ):
+            db.add(AgentInstructionProfile(
+                company_id=company.id,
+                agent_key=agent_key,
+                instructions="",
+                updated_by=user.id,
+            ))
         db.commit()
         db.refresh(company)
     except IntegrityError:
