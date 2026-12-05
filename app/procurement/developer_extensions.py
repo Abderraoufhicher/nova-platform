@@ -305,6 +305,7 @@ def create_record(company_id: str, module_id: str, payload: RecordPayload, db: S
     raw_data = dict(payload.data)
     module_keys = {field.get("key") for field in module.fields}
     if "leave_type" in module_keys:
+        raise HTTPException(409, "Leave requests must be submitted through the HR approval workflow")
         raw_data["status"] = "Pending"
         raw_data["review_note"] = ""
     if {"pay_period", "gross_pay", "net_pay"}.issubset(module_keys):
@@ -341,6 +342,7 @@ def update_record(company_id: str, module_id: str, record_id: str, payload: Reco
     clean_data = validate_data(module, update_data)
     clean_data = apply_payroll_calculation(module, clean_data, item.data)
     if any(field.get("key") == "leave_type" for field in module.fields):
+        raise HTTPException(409, "Leave requests must be managed through the HR approval workflow")
         clean_data["status"] = item.data.get("status", "Pending")
         clean_data["review_note"] = item.data.get("review_note", "")
     item.data = clean_data
@@ -359,6 +361,7 @@ def decide_leave_request(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    raise HTTPException(410, "This legacy one-step approval endpoint is retired. Use the two-stage HR workflow.")
     member = membership(db, company_id, user)
     if member.role not in ADMIN_ROLES and member.role != "procurement_manager":
         raise HTTPException(403, "Only a company admin or manager can review leave requests")
