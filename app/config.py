@@ -39,6 +39,11 @@ class Settings(BaseSettings):
 
     rate_limit_redis_url: str | None = None
 
+    # Shared API throttling. Redis coordinates limits across instances; the
+    # in-process fallback keeps single-instance deployments operational.
+    api_rate_limit_requests: int = Field(default=60, ge=10, le=10000)
+    api_rate_limit_window_seconds: int = Field(default=60, ge=10, le=3600)
+
     # Platform owner receives company registration approval requests.
     nova_platform_owner_email: str | None = None
 
