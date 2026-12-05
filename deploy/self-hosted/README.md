@@ -117,6 +117,27 @@ The restore check is a separate database and does not change the live NOVA datab
 - Keep encrypted backups off-host as well as locally, protect the private age identity in a secrets vault, and test restores.
 - This initial package does not provide a remote management connector. NOVA Developer cannot run commands on this server.
 
+## Optional outbound-only Infrastructure Manager connector
+
+After the company saves a customer-hosted or hybrid profile in NOVA, a company admin can create a connector token from the Infrastructure Preferences panel. The token is displayed once. Copy it into the protected `.env` file on the customer server:
+
+```dotenv
+NOVA_INFRA_CONTROL_PLANE_URL=https://nova-api-xpv0.onrender.com
+NOVA_INFRA_CONNECTOR_TOKEN=PASTE_THE_ONE_TIME_TOKEN_HERE
+NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS=300
+```
+
+Start the optional connector profile:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile infra-connector up -d --build connector
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --tail=50 connector
+```
+
+The connector initiates HTTPS requests outbound to NOVA. It reports only local API health and the freshness state of encrypted backup files. The backup folder is mounted read-only. The container runs as an unprivileged user, has a read-only root filesystem, exposes no port, and receives no Docker socket, database credentials, shell, SQL client, or arbitrary command runner.
+
+The control plane stores the credential hash, not the raw token. The token is scoped to one company, can be rotated or revoked in the UI, and permits only the fixed heartbeat schema. No remote command execution, update, restore, file transfer, or database access is implemented by this connector. Do not interpret a heartbeat as proof of full server security or successful off-host backup replication.
+
 ## Optional ASI:One / NOVA Developer connection
 
 The platform can use the existing private NOVA agent bridge for ASI:One-assisted planning when the customer deliberately configures it. Set `NOVA_AGENT_BRIDGE_URL` to the HTTPS bridge endpoint and `NOVA_AGENT_BRIDGE_TOKEN` to a private, server-side credential in the protected `.env` file. Never put this token in frontend build arguments, browser storage, screenshots or support logs.
@@ -127,7 +148,7 @@ If the bridge is not configured or returns an invalid structured plan, NOVA Deve
 
 - Single-node deployment only; no high availability or automatic failover.
 - Automatic local encrypted backups are included; off-host replication, key rotation and automated restore orchestration are still customer-operated.
-- No customer-side outbound management connector yet.
+- The outbound connector currently reports read-only health and backup freshness only; remote management actions are deliberately not enabled.
 - No verified automated migration of an existing hosted company's data to this stack.
 - Optional AI and third-party integrations need their own approved configuration. Do not send sensitive company records to an external model unless the company has explicitly enabled that data flow.
 - Before production use, perform a company-specific installation, restore drill, access-control review and security assessment.
