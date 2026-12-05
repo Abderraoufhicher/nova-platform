@@ -3,9 +3,9 @@ import { Bot, RefreshCw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { chatWithCompanyCopilot, refreshCompanyCopilotKnowledge } from "./services/api";
 
 const copy = {
-  ar: { title: "Copilot الشركة", subtitle: "مساعد ذكي مستقل لمساحة شركتك", placeholder: "اسأل عن الموردين أو عروض الأسعار أو RFQ أو أوامر الشراء أو المخزون...", send: "إرسال", refresh: "تحديث المعرفة", ready: "المعرفة محدثة", syncing: "يفحص المعرفة والبيانات المصرح بها...", safe: "بيانات شركتك معزولة • قراءة فقط", greeting: "مرحباً! أستطيع شرح أقسام NOVA والإجابة عن أسئلة الموردين وطلبات عروض الأسعار والعروض وأوامر الشراء والمخزون وفق صلاحيات دورك. لا أنفّذ أي تعديل أو اعتماد.", error: "تعذر الاتصال بالمساعد. حاول مرة أخرى." },
-  en: { title: "Company Copilot", subtitle: "An isolated assistant for your company workspace", placeholder: "Ask about suppliers, quotations, RFQs, purchase orders or inventory...", send: "Send", refresh: "Refresh knowledge", ready: "Knowledge is up to date", syncing: "Checking knowledge and authorized data...", safe: "Company-isolated • Read only", greeting: "Hello! I can explain NOVA modules and answer questions about suppliers, RFQs, quotations, purchase orders and inventory according to your role. I cannot make changes or approvals.", error: "Could not reach Copilot. Please try again." },
-  fr: { title: "Copilot de l'entreprise", subtitle: "Un assistant isolé pour votre espace", placeholder: "Interrogez les fournisseurs, devis, RFQ, bons de commande ou stocks...", send: "Envoyer", refresh: "Actualiser les connaissances", ready: "Connaissances à jour", syncing: "Vérification des connaissances et données autorisées...", safe: "Données isolées • Lecture seule", greeting: "Bonjour ! Je peux expliquer les modules NOVA et répondre aux questions sur les fournisseurs, RFQ, offres, bons de commande et stocks selon votre rôle. Je ne réalise aucune modification ni approbation.", error: "Impossible de joindre Copilot. Réessayez." },
+  ar: { title: "NOVA Intelligence", subtitle: "مركز ذكاء وتحليل مستقل لشركتك", placeholder: "اكتب سؤالك أو اطلب تحليلاً للمشتريات والموردين والمخزون...", send: "إرسال", refresh: "تحديث المعرفة", ready: "المعرفة محدثة", syncing: "يحلل البيانات المصرح بها...", safe: "بيانات شركتك معزولة • قراءة فقط", greeting: "مرحباً بك في NOVA Intelligence. أستطيع تحليل مؤشرات شركتك، واكتشاف نقاط الانتباه، وشرح النتائج بالاستناد إلى سجلاتها الفعلية. لا أنفّذ أي تعديل أو اعتماد دون مسار موافقة مخوّل.", error: "تعذر الاتصال بالمساعد. حاول مرة أخرى.", live: "بيانات مباشرة", ai: "تحليل ذكي", catalog: "معرفة المنصة", restricted: "صلاحيات محدودة", prompts: ["اعرض ملخص المشتريات والمخاطر", "كم عدد الموردين النشطين؟", "حلل طلبات RFQ والعروض", "افحص المخزون والأصناف الحرجة"] },
+  en: { title: "NOVA Intelligence", subtitle: "Your isolated company intelligence center", placeholder: "Ask a question or request procurement, supplier or inventory analysis...", send: "Send", refresh: "Refresh knowledge", ready: "Knowledge is up to date", syncing: "Analyzing authorized company data...", safe: "Company-isolated • Read only", greeting: "Welcome to NOVA Intelligence. I can analyze company indicators, surface attention points and explain findings using your company's actual records. I do not make changes or approvals outside an authorized workflow.", error: "Could not reach Copilot. Please try again.", live: "Live company data", ai: "AI reasoning", catalog: "Platform knowledge", restricted: "Role restricted", prompts: ["Show procurement overview and risks", "How many active suppliers?", "Analyze RFQs and quotations", "Check inventory and critical items"] },
+  fr: { title: "NOVA Intelligence", subtitle: "Centre d'intelligence isolé de votre entreprise", placeholder: "Posez une question ou demandez une analyse des achats, fournisseurs ou stocks...", send: "Envoyer", refresh: "Actualiser les connaissances", ready: "Connaissances à jour", syncing: "Analyse des données autorisées...", safe: "Données isolées • Lecture seule", greeting: "Bienvenue dans NOVA Intelligence. J'analyse les indicateurs, signale les points d'attention et explique les résultats à partir des registres réels de votre entreprise. Aucune modification ni approbation n'est exécutée hors d'un flux autorisé.", error: "Impossible de joindre Copilot. Réessayez.", live: "Données en direct", ai: "Raisonnement IA", catalog: "Connaissances plateforme", restricted: "Accès limité", prompts: ["Afficher la synthèse et les risques", "Combien de fournisseurs actifs ?", "Analyser les RFQ et les offres", "Vérifier le stock et les articles critiques"] },
 };
 
 export default function CopilotWorkspace({ company, language = "ar" }) {
@@ -55,7 +55,7 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
     try {
       const result = await chatWithCompanyCopilot(company.id, message, conversationId || null, language);
       setConversationId(result.conversation_id);
-      setMessages(current => [...current, { role: "assistant", content: result.answer, mode: result.mode }]);
+      setMessages(current => [...current, { role: "assistant", content: result.answer, mode: result.mode, source: result.data_source }]);
       setKnowledge(current => current ? { ...current, version: result.knowledge_version } : current);
     } catch (err) {
       setError(err.message || t.error);
@@ -81,6 +81,10 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
     .nova-copilot-send { display:grid; place-items:center; width:42px; height:42px; border:0; border-radius:9px; color:#fff; background:#1e2a38; cursor:pointer; }
     .nova-copilot-send:disabled,.nova-copilot-refresh:disabled { opacity:.5; cursor:wait; }
     .nova-copilot-status { display:flex; align-items:center; gap:7px; font-size:11px; color:var(--muted,#888); }
+    .nova-copilot-prompts { display:flex; flex-wrap:wrap; gap:7px; }
+    .nova-copilot-prompt { border:1px solid var(--border,rgba(130,130,150,.22)); border-radius:999px; padding:7px 11px; color:var(--text,inherit); background:var(--surface,transparent); font-size:11px; cursor:pointer; }
+    .nova-copilot-prompt:hover { border-color:#64748b; background:var(--surface-2,rgba(120,120,140,.08)); }
+    .nova-copilot-source { display:block; margin-top:7px; color:var(--muted,#888); font-size:10px; }
     .nova-copilot-error { color:#c34b4b; font-size:12px; }
     @media(max-width:640px) { .nova-copilot-head { align-items:flex-start; } .nova-copilot-refresh span { display:none; } .nova-copilot-msg { max-width:94%; } }
   `, []);
@@ -95,8 +99,11 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
       <button className="nova-copilot-refresh" type="button" onClick={refresh} disabled={busy}><RefreshCw size={15}/><span>{t.refresh}</span></button>
     </header>
     <div className="nova-copilot-status"><ShieldCheck size={14}/>{t.safe}{knowledge ? ` · v${knowledge.version || 1}` : ` · ${t.syncing}`}</div>
+    <div className="nova-copilot-prompts">
+      {t.prompts.map(prompt => <button key={prompt} type="button" className="nova-copilot-prompt" onClick={() => setDraft(prompt)}>{prompt}</button>)}
+    </div>
     <div className="nova-copilot-chat" aria-live="polite">
-      {messages.map((item,index) => <div key={index} className={`nova-copilot-msg ${item.role}`}>{item.content}</div>)}
+      {messages.map((item,index) => <div key={index} className={`nova-copilot-msg ${item.role}`}>{item.content}{item.role === "assistant" && item.mode && <span className="nova-copilot-source">{item.mode === "live_data_read_only" ? t.live : item.mode === "configured_llm" ? t.ai : item.mode === "role_restricted" ? t.restricted : t.catalog}</span>}</div>)}
       {busy && <div className="nova-copilot-muted"><Sparkles size={13} style={{display:"inline",verticalAlign:"middle"}}/> {t.syncing}</div>}
     </div>
     {error && <div className="nova-copilot-error">{error}</div>}
