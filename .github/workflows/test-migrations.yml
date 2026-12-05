@@ -134,7 +134,6 @@ jobs:
               "material_catalog_units",
               "company_payment_terms",
               "user_ui_preferences",
-              "company_developer_workspaces",
           }
 
           missing = (legacy | procurement) - existing
@@ -191,6 +190,7 @@ jobs:
               "procurement_purchase_orders",
               "procurement_purchase_order_audits",
               "procurement_purchase_order_items",
+              "company_developer_workspaces",
           }
 
           missing_legacy = legacy - existing
