@@ -75,7 +75,7 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
             )) or 0),
             "purchase_requests": _count(db, PurchaseRequest, company_id),
             "rfqs": _count(db, ProcurementRFQ, company_id),
-            "quotations": _count(db, ProcurementQuotation, company_id),
+            "quotations": int(db.scalar(\n                select(func.count()).select_from(ProcurementQuotation)\n                .join(ProcurementRFQ, ProcurementQuotation.rfq_id == ProcurementRFQ.id)\n                .where(ProcurementRFQ.company_id == company_id)\n            ) or 0),
             "purchase_orders": _count(db, PurchaseOrder, company_id),
             "rfq_statuses": _status_counts(db, ProcurementRFQ, company_id),
         }
