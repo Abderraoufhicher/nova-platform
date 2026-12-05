@@ -104,6 +104,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
           }
         }catch(_upgradeError){}
       }
+      if (titleOverride) data = (Array.isArray(data) ? data : []).filter(module => !module.fields?.some(field => field.key === "leave_type"));
       setModules(Array.isArray(data)?data:[]);setError("");
     }catch(e){setError(e.message||t.error);}
   },[company?.id,t.error,titleOverride]);
