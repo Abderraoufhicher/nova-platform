@@ -7,6 +7,7 @@ from secrets import token_urlsafe
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,7 +16,7 @@ from app.auth_tokens import create_action_token, consume_action_token
 from app.config import settings
 from app.db import get_db
 from app.email_service import send_email
-from app.models import APIKey, AuthActionToken, User
+from app.models import APIKey, AuthActionToken, RevokedAccessToken, User
 from app.schemas import (
     EmailRequest,
     ResetPasswordRequest,
@@ -33,6 +34,7 @@ from app.security import (
     hash_password,
     record_login_failure,
     verify_password,
+    JWT_ALGORITHM,
 )
 
 
@@ -300,6 +302,36 @@ def issue_service_token(
         token_type="api_key",
         expires_in=90 * 24 * 60 * 60,
     )
+
+
+@router.post("/logout")
+def logout(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revoke the current JWT server-side; API keys remain independently revocable."""
+    authorization = request.headers.get("authorization", "")
+    raw_token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    if raw_token:
+        try:
+            payload = jwt.decode(raw_token, settings.secret_key, algorithms=[JWT_ALGORITHM])
+        except JWTError:
+            payload = {}
+        token_id = payload.get("jti")
+        expires_at = payload.get("exp")
+        if token_id and expires_at:
+            existing = db.scalar(
+                select(RevokedAccessToken).where(RevokedAccessToken.jti == token_id)
+            )
+            if existing is None:
+                db.add(RevokedAccessToken(
+                    jti=token_id,
+                    user_id=user.id,
+                    expires_at=datetime.fromtimestamp(float(expires_at), timezone.utc),
+                ))
+                db.commit()
+    return {"message": "Session revoked. Clear the local session now."}
 
 
 @router.get("/me", response_model=UserOut)
