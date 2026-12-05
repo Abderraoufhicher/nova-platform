@@ -472,7 +472,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
-      case "agents": return <AgentControlCenter company={selectedCompany} language={language} />;
+      case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
