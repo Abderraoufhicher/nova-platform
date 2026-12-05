@@ -37,6 +37,7 @@ import AgentControlCenter from "./AgentControlCenter";
 import AgentReportsWorkspace from "./AgentReportsWorkspace";
 import DeveloperWorkspace from "./DeveloperWorkspace";
 import DeveloperModulesPanel from "./DeveloperModulesPanel";
+import EmployeeRequestsPanel from "./EmployeeRequestsPanel";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
