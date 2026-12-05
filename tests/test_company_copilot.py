@@ -568,7 +568,7 @@ def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
         ("id", "rencana pengadaan", "Rencana strategis pengadaan", "Peta jalan pelaksanaan"),
         ("ur", "خریداری کی حکمت عملی اور ٹینڈر ٹیم", "خریداری اور سپلائی مینجمنٹ", "عملی نقشہ"),
         ("fil", "istratehikong plano sa procurement at suplay", "Istratehikong plano sa procurement", "plano"),
-        ("fa", "برنامه راهبردی خرید و تأمین و گزارش", "برنامه راهبردی خرید", "نقشه راه اجرایی"),
+        ("fa", "برنامه راهبردی خرید و تأمین و گزارش و چگونه", "برنامه راهبردی خرید", "نقشه راه اجرایی"),
     ],
 )
 def test_purchase_strategy_local_fallback_is_native_language(
