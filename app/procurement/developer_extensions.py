@@ -882,17 +882,19 @@ def _sync_developer_workspace(db: Session, company_id: str, request_item: Compan
         db.flush()
         action = "execution_workspace_created"
     else:
+        already_published = workspace.status == "published" and all(module.is_published for module in modules)
         changed = workspace.snapshot_digest != prepared["digest"]
-        workspace.manifest = prepared["manifest"]
-        workspace.snapshot = prepared["snapshot"]
-        workspace.snapshot_digest = prepared["digest"]
-        workspace.preview = prepared["preview"]
-        if changed:
-            workspace.status = "ready"
-            workspace.test_report = None
-            workspace.completed_at = None
-        workspace.updated_at = now()
-        action = "execution_workspace_refreshed" if changed else None
+        if not already_published:
+            workspace.manifest = prepared["manifest"]
+            workspace.snapshot = prepared["snapshot"]
+            workspace.snapshot_digest = prepared["digest"]
+            workspace.preview = prepared["preview"]
+            if changed:
+                workspace.status = "ready"
+                workspace.test_report = None
+                workspace.completed_at = None
+            workspace.updated_at = now()
+        action = "execution_workspace_refreshed" if changed and not already_published else None
     request_item.proposed_plan = {
         **(request_item.proposed_plan or {}),
         "execution_workspace": {
