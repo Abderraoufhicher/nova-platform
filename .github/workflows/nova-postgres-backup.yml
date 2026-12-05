@@ -45,9 +45,8 @@ jobs:
         shell: bash
         run: |
           if [ -z "$NOVA_BACKUP_DATABASE_URL" ] || [ -z "$NOVA_BACKUP_ENCRYPTION_KEY" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Backup is not configured. Add NOVA_BACKUP_DATABASE_URL and NOVA_BACKUP_ENCRYPTION_KEY as GitHub Actions secrets."
-            exit 0
+            echo "::error::Backup blocked: configure NOVA_BACKUP_DATABASE_URL and NOVA_BACKUP_ENCRYPTION_KEY in GitHub Actions secrets."
+            exit 1
           fi
           if [ "${#NOVA_BACKUP_ENCRYPTION_KEY}" -lt 32 ]; then
             echo "::error::NOVA_BACKUP_ENCRYPTION_KEY must contain at least 32 characters."
@@ -99,6 +98,8 @@ jobs:
             -pass env:NOVA_BACKUP_ENCRYPTION_KEY
           cd "$RUNNER_TEMP"
           sha256sum nova-production.dump.enc > nova-production.dump.enc.sha256
+          openssl dgst -sha256 -hmac "$NOVA_BACKUP_ENCRYPTION_KEY" \
+            nova-production.dump.enc > nova-production.dump.enc.hmac
           rm -f nova-production.dump
 
       - name: Store encrypted backup artifact
@@ -109,6 +110,7 @@ jobs:
           path: |
             ${{ runner.temp }}/nova-production.dump.enc
             ${{ runner.temp }}/nova-production.dump.enc.sha256
+            ${{ runner.temp }}/nova-production.dump.enc.hmac
           retention-days: 30
           if-no-files-found: error
 
