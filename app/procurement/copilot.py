@@ -96,14 +96,38 @@ def _platform_catalog(application, db: Session, company: Company):
             continue
         if any(part in path.lower() for part in ("/tokens", "/password", "/biometric-events")):
             continue
-        endpoints.append({"path": path, "methods": methods,
-                          "tags": list(getattr(route, "tags", []) or [])})
+        endpoints.append({
+            "path": path,
+            "methods": methods,
+            "tags": list(getattr(route, "tags", []) or []),
+            "summary": (getattr(route, "summary", None) or "")[:240],
+            "description": (getattr(route, "description", None) or "")[:700],
+            "operation_id": (getattr(route, "operation_id", None) or "")[:160],
+        })
+
+    # Group live API operations into discoverable functional areas. New tagged
+    # routes automatically appear here after the next Copilot knowledge refresh.
+    grouped = {}
+    for endpoint in endpoints:
+        for tag in endpoint["tags"]:
+            group = grouped.setdefault(tag, [])
+            group.append({
+                "path": endpoint["path"],
+                "methods": endpoint["methods"],
+                "summary": endpoint["summary"],
+                "description": endpoint["description"],
+            })
+    api_modules = [
+        {"name": name, "route_count": len(operations), "operations": operations[:80]}
+        for name, operations in sorted(grouped.items())
+    ]
 
     return {
         "company": {"id": company.id, "name": company.name, "country": company.country,
                     "currency": company.currency},
         "access_context": {"tenant_scoped": True},
-        "platform": {"api_version": application.version, "tables": tables, "company_endpoints": endpoints},
+        "platform": {"api_version": application.version, "tables": tables,
+                     "company_endpoints": endpoints, "api_modules": api_modules},
         "company_modules": custom_modules,
         "security": {
             "tenant_scope": "company_id enforced server-side",
