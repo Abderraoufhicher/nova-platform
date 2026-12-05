@@ -46,6 +46,7 @@ jobs:
             --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add CHOWN \
             --security-opt no-new-privileges:true --pids-limit 32 --memory 256m --cpus 0.50 \
             nova-developer-runner-ci
+          trap 'docker logs nova-runner-ci || true; ls -la "$queue" "$queue/inbox" "$queue/outbox" || true; docker rm -f nova-runner-ci >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 25); do
             if [ -f "$queue/outbox/0123456789abcdef0123456789abcdef.json" ]; then break; fi
             sleep 1
