@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
+  FileSpreadsheet,
   Users,
   Boxes,
   MoreHorizontal,
@@ -37,6 +38,7 @@ import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
 import PaymentTermsWorkspace from "./PaymentTermsWorkspace";
 import ProcurementReports from "./ProcurementReports";
+import SupplierQuotationsDirectory from "./SupplierQuotationsDirectory";
 
 const translations = {
   ar: {
@@ -59,6 +61,7 @@ const translations = {
     error: "تعذر تنفيذ العملية. حاول مرة أخرى.",
     procurement: "المشتريات",
     purchaseOrders: "أوامر الشراء",
+    supplierQuotations: "عروض أسعار الموردين",
     vendors: "الموردون",
     accounts: "الحسابات",
     chequeRequests: "طلبات الشيكات",
@@ -110,6 +113,7 @@ const translations = {
     error: "Impossible de terminer l'opération. Réessayez.",
     procurement: "Achats",
     purchaseOrders: "Bons de commande",
+    supplierQuotations: "Offres des fournisseurs",
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
     chequeRequests: "Demandes de chèques",
@@ -161,6 +165,7 @@ const translations = {
     error: "The operation could not be completed. Please try again.",
     procurement: "Procurement",
     purchaseOrders: "Purchase Orders",
+    supplierQuotations: "Supplier Quotations",
     vendors: "Vendors",
     accounts: "Accounts",
     chequeRequests: "Cheque Requests",
@@ -225,6 +230,12 @@ const sections = [
     id: "vendors",
     icon: Users,
     label: "vendors",
+    mobile: false,
+  },
+  {
+    id: "supplierQuotations",
+    icon: FileSpreadsheet,
+    label: "supplierQuotations",
     mobile: false,
   },
   {
@@ -443,6 +454,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       case "procurementReports": return <ProcurementReports company={selectedCompany} language={language} />;
       case "paymentTerms": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="terms" />;
       case "paymentTerm": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="term" />;
+      case "supplierQuotations": return <SupplierQuotationsDirectory company={selectedCompany} language={language} />;
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
       case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
