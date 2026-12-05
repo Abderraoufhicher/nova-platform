@@ -405,18 +405,9 @@ def _localized_strategy_fallback(language, items, low, suppliers, rfqs, invitati
              f"- {t['stats'][6]}: **{orders}**",
              f"- {t['stats'][7]}: **{receipts}**"]
     lines.extend(["", f"## 2. {t['diagnosis']}"])
-    if not items:
-        lines.append("- " + t["g"][0])
-    if suppliers == 0:
-        lines.append("- " + t["p"][2])
-    if rfqs == 0:
-        lines.append("- " + t["p"][1])
-    elif quotes == 0:
-        lines.append("- " + t["p"][2])
-    if orders == 0:
-        lines.append("- " + t["g"][2])
-    if len(lines) <= 11:
-        lines.append("- " + t["p"][0])
+    # Do not infer a diagnosis from missing records; state the planning action
+    # and let the company-specific counts above show exactly what is present.
+    lines.append("- " + t["p"][0])
     lines.extend(["", f"## 3. {t['pillars']}"])
     lines.extend([f"- {x}" for x in t["p"]])
     lines.extend(["", f"## 4. {t['rules']}"])
