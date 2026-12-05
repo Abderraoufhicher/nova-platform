@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X } from "lucide-react";
 import {
   getCompanyDeveloperModules, createCompanyDeveloperModule, archiveCompanyDeveloperModule,
-  getCompanyDeveloperRecords, createCompanyDeveloperRecord, decideCompanyLeaveRequest,
+  getCompanyDeveloperRecords, createCompanyDeveloperRecord, updateCompanyDeveloperRecord,
+  deleteCompanyDeveloperRecord, decideCompanyLeaveRequest,
 } from "./services/api";
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
@@ -21,7 +22,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     close:"إغلاق", refresh:"تحديث", choose:"اختر", text:"نص", number:"رقم", date:"تاريخ",
     boolean:"نعم / لا", select:"قائمة اختيار", selectValue:"اختر قيمة",
     requiredError:"أدخل اسم الحقل لكل الحقول المضافة.", nameError:"أدخل اسم الوحدة.",
-    approveLeave:"موافقة على الإجازة", rejectLeave:"رفض الإجازة", leaveReviewed:"تم تحديث قرار الإجازة"
+    approveLeave:"موافقة على الإجازة", rejectLeave:"رفض الإجازة", leaveReviewed:"تم تحديث قرار الإجازة",
+    editRecord:"تعديل", deleteRecord:"حذف السجل", updated:"تم تحديث السجل"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -33,7 +35,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     close:"Fermer", refresh:"Actualiser", choose:"Choisir", text:"Texte", number:"Nombre", date:"Date",
     boolean:"Oui / Non", select:"Liste", selectValue:"Choisir une valeur",
     requiredError:"Veuillez nommer chaque champ.", nameError:"Veuillez nommer le module.",
-    approveLeave:"Approuver le congé", rejectLeave:"Refuser le congé", leaveReviewed:"Décision de congé mise à jour"
+    approveLeave:"Approuver le congé", rejectLeave:"Refuser le congé", leaveReviewed:"Décision de congé mise à jour",
+    editRecord:"Modifier", deleteRecord:"Supprimer", updated:"Enregistrement mis à jour"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -45,7 +48,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     close:"Close", refresh:"Refresh", choose:"Choose", text:"Text", number:"Number", date:"Date",
     boolean:"Yes / No", select:"Select list", selectValue:"Choose a value",
     requiredError:"Please name every field.", nameError:"Please enter a module name.",
-    approveLeave:"Approve leave", rejectLeave:"Reject leave", leaveReviewed:"Leave decision updated"
+    approveLeave:"Approve leave", rejectLeave:"Reject leave", leaveReviewed:"Leave decision updated",
+    editRecord:"Edit", deleteRecord:"Delete record", updated:"Record updated"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -54,6 +58,7 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
   const [selected,setSelected]=useState(null);
   const [records,setRecords]=useState([]);
   const [recordValues,setRecordValues]=useState({});
+  const [editingRecordId,setEditingRecordId]=useState(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
@@ -93,7 +98,7 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
   async function open(id){
-    setSelected(id);setRecordValues({});setError("");
+    setSelected(id);setRecordValues({});setEditingRecordId(null);setError("");
     try{const data=await getCompanyDeveloperRecords(company.id,id);setRecords(Array.isArray(data)?data:[]);}
     catch(e){setError(e.message||t.error);}
   }
@@ -108,10 +113,15 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
         if(field.type==="boolean")value=Boolean(value);
         data[field.key]=value??"";
       }
-      await createCompanyDeveloperRecord(company.id,selected,data);
-      setRecordValues({});
+      if(editingRecordId){
+        await updateCompanyDeveloperRecord(company.id,selected,editingRecordId,data);
+        setMessage(t.updated);
+      }else{
+        await createCompanyDeveloperRecord(company.id,selected,data);
+        setMessage(t.recordSaved);
+      }
+      setRecordValues({});setEditingRecordId(null);
       const rows=await getCompanyDeveloperRecords(company.id,selected);setRecords(Array.isArray(rows)?rows:[]);
-      setMessage(t.recordSaved);
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
   async function archive(id){
@@ -120,6 +130,24 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
       await archiveCompanyDeveloperModule(company.id,id);
       if(selected===id){setSelected(null);setRecords([]);}
       setMessage(t.archived);await load();
+    }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
+  }
+  function editRecord(row){
+    const values={};
+    for(const field of selectedModule?.fields||[]){
+      const value=row.data?.[field.key];
+      values[field.key]=field.type==="boolean"?Boolean(value):(value??"");
+    }
+    setRecordValues(values);setEditingRecordId(row.id);setMessage("");setError("");
+  }
+  async function removeRecord(recordId){
+    if(!selectedModule)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      await deleteCompanyDeveloperRecord(company.id,selectedModule.id,recordId);
+      const rows=await getCompanyDeveloperRecords(company.id,selectedModule.id);
+      setRecords(Array.isArray(rows)?rows:[]);
+      if(editingRecordId===recordId){setEditingRecordId(null);setRecordValues({});}
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
   async function reviewLeave(recordId, decision){
@@ -189,10 +217,17 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
           field.type==="boolean"?<input type="checkbox" checked={Boolean(recordValues[field.key])} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.checked}))}/>:
           <input type={field.type==="number"?"number":field.type==="date"?"date":"text"} required={field.required} value={recordValues[field.key]??""} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.value}))}/>}
         </label>)}
-        <div style={{gridColumn:"1 / -1"}}><button className="primary" type="submit" disabled={busy}><Plus size={14}/>{t.addRecord}</button></div>
+        <div style={{gridColumn:"1 / -1",display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button className="primary" type="submit" disabled={busy}><Plus size={14}/>{editingRecordId?t.editRecord:t.addRecord}</button>
+          {editingRecordId&&<button type="button" disabled={busy} onClick={()=>{setEditingRecordId(null);setRecordValues({});}}>{t.close}</button>}
+        </div>
       </form>
       {records.length===0?<p className="nova-developer-meta">{t.noRecords}</p>:records.map(row=><article className="nova-developer-request" key={row.id}>
         {(selectedModule.fields||[]).map(field=><div key={field.key} style={{display:"flex",gap:8,flexWrap:"wrap"}}><strong>{field.label}:</strong><span>{String(row.data?.[field.key]??"—")}</span></div>)}
+        <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
+          <button type="button" disabled={busy} onClick={()=>editRecord(row)}>{t.editRecord}</button>
+          <button type="button" disabled={busy} onClick={()=>removeRecord(row.id)}>{t.deleteRecord}</button>
+        </div>
         {selectedModule.fields?.some(field=>field.key==="status")&&row.data?.status==="Pending"&&selectedModule.fields?.some(field=>field.key==="leave_type")&&<div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
           <button type="button" className="primary" disabled={busy} onClick={()=>reviewLeave(row.id,"Approved")}>{t.approveLeave}</button>
           <button type="button" disabled={busy} onClick={()=>reviewLeave(row.id,"Rejected")}>{t.rejectLeave}</button>
