@@ -211,7 +211,7 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     {selectedModule&&<div style={{display:"grid",gap:9,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
       <div className="nova-developer-head"><h4>{t.records}: {selectedModule.name}</h4><button type="button" onClick={()=>setSelected(null)}><X size={14}/>{t.close}</button></div>
       <form onSubmit={addRecord} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}>
-        {(selectedModule.fields||[]).map(field=><label key={field.key} style={{display:"grid",gap:5,fontSize:12}}>
+        {(selectedModule.fields||[]).filter(field=>!(selectedModule.fields?.some(item=>item.key==="leave_type")&&["status","review_note"].includes(field.key))).map(field=><label key={field.key} style={{display:"grid",gap:5,fontSize:12}}>
           {field.label}{field.required?" *":""}
           {field.type==="select"?<select required={field.required} value={recordValues[field.key]??""} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.value}))}><option value="">{t.selectValue}</option>{(field.options||[]).map(o=><option key={o} value={o}>{o}</option>)}</select>:
           field.type==="boolean"?<input type="checkbox" checked={Boolean(recordValues[field.key])} onChange={e=>setRecordValues(v=>({...v,[field.key]:e.target.checked}))}/>:
