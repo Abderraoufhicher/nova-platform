@@ -17,6 +17,13 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  developer-runner-queue-init:
+    image: busybox:1.36
+    command: ["sh", "-c", "mkdir -p /jobs/inbox /jobs/outbox && chown -R 10001:0 /jobs && chmod 0770 /jobs /jobs/inbox /jobs/outbox"]
+    volumes:
+      - nova_developer_jobs:/jobs
+    restart: "no"
+
   api:
     image: nova-api:selfhost-test
     networks:
@@ -55,9 +62,14 @@ services:
       WHATSAPP_RFQ_TEMPLATE_LANGUAGE: ${WHATSAPP_RFQ_TEMPLATE_LANGUAGE:-en}
       PROCUREMENT_AGENT_GATEWAY_URL: ${PROCUREMENT_AGENT_GATEWAY_URL:-}
       PROCUREMENT_AGENT_GATEWAY_TOKEN: ${PROCUREMENT_AGENT_GATEWAY_TOKEN:-}
+      NOVA_DEVELOPER_RUNNER_QUEUE: /developer-jobs
+    volumes:
+      - nova_developer_jobs:/developer-jobs
     depends_on:
       db:
         condition: service_healthy
+      developer-runner-queue-init:
+        condition: service_completed_successfully
     expose:
       - "8000"
     healthcheck:
@@ -66,6 +78,34 @@ services:
       timeout: 6s
       retries: 5
       start_period: 45s
+    security_opt:
+      - no-new-privileges:true
+
+  developer-runner:
+    image: nova-developer-runner:selfhost-test
+    build:
+      context: ../developer-runner
+      dockerfile: Dockerfile
+    profiles: ["developer-runner"]
+    restart: unless-stopped
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    volumes:
+      - nova_developer_jobs:/developer-jobs
+    depends_on:
+      developer-runner-queue-init:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    pids_limit: 32
+    mem_limit: 256m
+    cpus: 0.50
     security_opt:
       - no-new-privileges:true
 
@@ -151,6 +191,7 @@ services:
 
 volumes:
   nova_postgres_data:
+  nova_developer_jobs:
 
 networks:
   connector_net:
