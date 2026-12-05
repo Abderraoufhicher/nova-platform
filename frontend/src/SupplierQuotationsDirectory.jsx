@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { FileSpreadsheet, RefreshCw, AlertCircle } from "lucide-react";
 import { getRFQs, getSuppliers } from "./services/api";
@@ -33,7 +33,7 @@ export default function SupplierQuotationsDirectory({ company, language = "ar" }
   return <div className="nova-quotes-directory" dir={rtl?"rtl":"ltr"}>
     <header className="nova-company-heading" style={{marginBottom:18}}>
       <span className="nova-company-icon"><FileSpreadsheet size={22}/></span>
-      <div><h2>{labels.title}</h2><p>{labels.subtitle}</p></div>
+      <div><h2>{(NOVA_MODULE_TITLES[language]?.supplierQuotations || labels.title)}</h2><p>{labels.subtitle}</p></div>
       <button type="button" className="nova-rfq-btn" style={{marginInlineStart:"auto"}} onClick={load} disabled={loading}><RefreshCw size={14}/>{labels.refresh}</button>
     </header>
     {!company?.id && <p>{labels.noCompany}</p>}
