@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -518,7 +519,7 @@ export default function EmployeeManagement({
   company,
   language = "ar",
 }) {
-  const t = translations[language] || translations.ar;
+  const t = { ...translations.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(translations[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [members, setMembers] = useState([]);
