@@ -1,4 +1,5 @@
 // Central language registry for NOVA. Keep codes BCP-47 compatible and labels in native scripts.
+// The first 21 are the primary business languages shown at the top of the language picker.
 export const NOVA_LANGUAGES = [
   {
     "code": "ar",
@@ -13,24 +14,72 @@ export const NOVA_LANGUAGES = [
     "label": "Français"
   },
   {
-    "code": "de",
-    "label": "Deutsch"
-  },
-  {
     "code": "es",
     "label": "Español"
   },
   {
-    "code": "it",
-    "label": "Italiano"
+    "code": "zh",
+    "label": "中文（简体）"
+  },
+  {
+    "code": "hi",
+    "label": "हिन्दी"
   },
   {
     "code": "pt",
     "label": "Português"
   },
   {
+    "code": "ru",
+    "label": "Русский"
+  },
+  {
+    "code": "de",
+    "label": "Deutsch"
+  },
+  {
+    "code": "ja",
+    "label": "日本語"
+  },
+  {
+    "code": "ko",
+    "label": "한국어"
+  },
+  {
+    "code": "it",
+    "label": "Italiano"
+  },
+  {
+    "code": "tr",
+    "label": "Türkçe"
+  },
+  {
+    "code": "id",
+    "label": "Bahasa Indonesia"
+  },
+  {
+    "code": "ur",
+    "label": "اردو"
+  },
+  {
+    "code": "fil",
+    "label": "Filipino"
+  },
+  {
+    "code": "fa",
+    "label": "فارسی"
+  },
+  {
+    "code": "pl",
+    "label": "Polski"
+  },
+  {
     "code": "nl",
     "label": "Nederlands"
+  },
+  {
+    "code": "cs",
+    "label": "Čeština"
   },
   {
     "code": "sv",
@@ -81,14 +130,6 @@ export const NOVA_LANGUAGES = [
     "label": "Ελληνικά"
   },
   {
-    "code": "pl",
-    "label": "Polski"
-  },
-  {
-    "code": "cs",
-    "label": "Čeština"
-  },
-  {
     "code": "sk",
     "label": "Slovenčina"
   },
@@ -131,10 +172,6 @@ export const NOVA_LANGUAGES = [
   {
     "code": "uk",
     "label": "Українська"
-  },
-  {
-    "code": "ru",
-    "label": "Русский"
   },
   {
     "code": "be",
@@ -185,64 +222,12 @@ export const NOVA_LANGUAGES = [
     "label": "Føroyskt"
   },
   {
-    "code": "tr",
-    "label": "Türkçe"
-  },
-  {
-    "code": "fa",
-    "label": "فارسی"
-  },
-  {
-    "code": "hi",
-    "label": "हिन्दी"
-  },
-  {
-    "code": "fil",
-    "label": "Filipino"
-  },
-  {
-    "code": "zh",
-    "label": "中文（简体）"
-  },
-  {
-    "code": "zh-TW",
-    "label": "繁體中文"
-  },
-  {
-    "code": "ja",
-    "label": "日本語"
-  },
-  {
-    "code": "ko",
-    "label": "한국어"
-  },
-  {
-    "code": "id",
-    "label": "Bahasa Indonesia"
-  },
-  {
     "code": "ms",
     "label": "Bahasa Melayu"
   },
   {
-    "code": "bn",
-    "label": "বাংলা"
-  },
-  {
-    "code": "ur",
-    "label": "اردو"
-  },
-  {
-    "code": "sw",
-    "label": "Kiswahili"
-  },
-  {
     "code": "th",
     "label": "ไทย"
-  },
-  {
-    "code": "vi",
-    "label": "Tiếng Việt"
   },
   {
     "code": "ta",
@@ -481,6 +466,7 @@ export const NOVA_LANGUAGES = [
     "label": "Romani ćhib"
   }
 ];
+export const NOVA_PRIMARY_LANGUAGE_CODES = ["ar","en","fr","es","zh","hi","pt","ru","de","ja","ko","it","tr","id","ur","fil","fa","pl","nl","cs","sv"];
 export const NOVA_LANGUAGE_CODES = new Set(NOVA_LANGUAGES.map(({code})=>code));
 export const NOVA_LANGUAGE_LABELS = Object.fromEntries(NOVA_LANGUAGES.map(({code,label})=>[code,label]));
 export function normalizeNovaLanguage(value, fallback = "en") {
