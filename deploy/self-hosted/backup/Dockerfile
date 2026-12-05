@@ -1,6 +1,6 @@
 FROM postgres:16-alpine
 
-RUN apk add --no-cache openssl
+RUN apk add --no-cache age
 
 COPY backup.sh /usr/local/bin/nova-backup.sh
 RUN chmod 0750 /usr/local/bin/nova-backup.sh \
