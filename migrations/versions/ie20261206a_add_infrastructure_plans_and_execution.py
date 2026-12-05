@@ -1,8 +1,9 @@
 """Add approval-gated infrastructure execution records.
 
-Infrastructure plans and plan audits are provisioned by the existing
-infrastructure-planning model during application startup. This migration
-therefore creates only the new execution and execution-audit tables.
+Infrastructure plans and plan audits are provisioned by the preceding
+infrastructure-plans migration on fresh databases, or may already exist from
+an earlier SQLAlchemy create_all startup. This migration creates only the new
+execution and execution-audit tables.
 """
 
 from alembic import op
