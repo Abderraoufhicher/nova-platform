@@ -168,3 +168,14 @@ This Compose stack is a single-node starter, not a high-availability deployment.
 - No verified automated migration of an existing hosted company's data to this stack.
 - Optional AI and third-party integrations need their own approved configuration. Do not send sensitive company records to an external model unless the company has explicitly enabled that data flow.
 - Before production use, perform a company-specific installation, restore drill, access-control review and security assessment.
+
+
+## NOVA company hosting models
+
+NOVA exposes three company-level choices in Developer → Infrastructure Preferences:
+
+- **NOVA Cloud** — NOVA operates the hosted environment. A selected preference does not imply a dedicated database, dedicated region, or an independently provisioned cloud account.
+- **Private Cloud** — the company controls the cloud account and runtime. The current Compose package can run on a suitable company-controlled cloud VM, but NOVA does not provision the VM or configure the cloud provider account.
+- **Hybrid Cloud** — selected services/data may be split between NOVA and the company's environment. The profile can be saved, but automatic data placement, replication and synchronization are not yet implemented.
+
+See [the hosting model and delivery-boundary guide](../../docs/infrastructure/hosting-models.md) before selecting a production topology. In particular, tenant-aware export/import from the shared NOVA database and provider account provisioning are not yet available. Do not use a full shared-database dump to move one company.
