@@ -10,7 +10,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "company_infrastructure_plans" not in inspector.get_table_names():
+        op.create_table(
         "company_infrastructure_plans",
         sa.Column("id", sa.String(length=36), primary_key=True),
         sa.Column("company_id", sa.String(length=36), sa.ForeignKey("companies.id", ondelete="CASCADE"), nullable=False),
@@ -24,11 +27,12 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_company_infrastructure_plans_company_id", "company_infrastructure_plans", ["company_id"])
-    op.create_index("ix_company_infrastructure_plans_plan_digest", "company_infrastructure_plans", ["plan_digest"])
-    op.create_index("ix_company_infrastructure_plans_status", "company_infrastructure_plans", ["status"])
+        op.create_index("ix_company_infrastructure_plans_company_id", "company_infrastructure_plans", ["company_id"])
+        op.create_index("ix_company_infrastructure_plans_plan_digest", "company_infrastructure_plans", ["plan_digest"])
+        op.create_index("ix_company_infrastructure_plans_status", "company_infrastructure_plans", ["status"])
 
-    op.create_table(
+    if "company_infrastructure_plan_audits" not in inspector.get_table_names():
+        op.create_table(
         "company_infrastructure_plan_audits",
         sa.Column("id", sa.String(length=36), primary_key=True),
         sa.Column("company_id", sa.String(length=36), sa.ForeignKey("companies.id", ondelete="CASCADE"), nullable=False),
@@ -38,8 +42,8 @@ def upgrade() -> None:
         sa.Column("details", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_company_infrastructure_plan_audits_company_id", "company_infrastructure_plan_audits", ["company_id"])
-    op.create_index("ix_company_infrastructure_plan_audits_plan_id", "company_infrastructure_plan_audits", ["plan_id"])
+        op.create_index("ix_company_infrastructure_plan_audits_company_id", "company_infrastructure_plan_audits", ["company_id"])
+        op.create_index("ix_company_infrastructure_plan_audits_plan_id", "company_infrastructure_plan_audits", ["plan_id"])
 
 
 def downgrade() -> None:
