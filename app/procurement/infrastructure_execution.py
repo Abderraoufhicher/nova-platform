@@ -106,7 +106,10 @@ def _plan_for_company(db: Session, company_id: str, plan_id: str):
     ))
     if plan is None:
         raise HTTPException(status_code=404, detail="Infrastructure plan not found")
-    if plan.expires_at <= _now():
+    expiry = plan.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= _now():
         raise HTTPException(status_code=409, detail="Infrastructure plan has expired; create a new plan")
     if _canonical_digest(plan.plan_json) != plan.plan_digest:
         raise HTTPException(status_code=409, detail="Plan integrity check failed; create a new plan")
