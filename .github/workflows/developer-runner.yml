@@ -48,7 +48,7 @@ jobs:
             nova-developer-runner-ci
           trap 'docker logs nova-runner-ci || true; sudo ls -la "$queue" "$queue/inbox" "$queue/outbox" || true; docker rm -f nova-runner-ci >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 25); do
-            if [ -f "$queue/outbox/0123456789abcdef0123456789abcdef.json" ]; then break; fi
+            if sudo test -f "$queue/outbox/0123456789abcdef0123456789abcdef.json"; then break; fi
             sleep 1
           done
           docker inspect --format 'Runner state={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' nova-runner-ci
