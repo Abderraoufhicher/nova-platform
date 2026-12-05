@@ -1,0 +1,132 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.models import User
+from app.procurement.developer import router as developer_router
+from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
+from app.procurement.models import Company, CompanyMembership
+from app.security import create_access_token
+
+
+@pytest.fixture
+def developer_client():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        with Session(engine) as db:
+            yield db
+
+    application = FastAPI()
+    application.include_router(developer_router)
+    application.dependency_overrides[get_db] = override_get_db
+
+    with Session(engine) as db:
+        owner = User(email="owner-a@example.com", email_verified=True, full_name="Owner A", hashed_password="unused", role="client")
+        other_owner = User(email="owner-b@example.com", email_verified=True, full_name="Owner B", hashed_password="unused", role="client")
+        manager = User(email="manager-a@example.com", email_verified=True, full_name="Manager A", hashed_password="unused", role="client")
+        company_a = Company(name="Company A")
+        company_b = Company(name="Company B")
+        db.add_all([owner, other_owner, manager, company_a, company_b])
+        db.flush()
+        db.add_all([
+            CompanyMembership(company_id=company_a.id, user_id=owner.id, role="company_admin", is_active=True),
+            CompanyMembership(company_id=company_b.id, user_id=other_owner.id, role="company_admin", is_active=True),
+            CompanyMembership(company_id=company_a.id, user_id=manager.id, role="procurement_manager", is_active=True),
+        ])
+        db.commit()
+        tokens = {
+            "owner": create_access_token(str(owner.id)),
+            "other_owner": create_access_token(str(other_owner.id)),
+            "manager": create_access_token(str(manager.id)),
+        }
+        ids = {"a": company_a.id, "b": company_b.id}
+
+    with TestClient(application) as client:
+        yield client, ids, tokens
+
+    application.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def auth(client, token):
+    client.headers.update({"Authorization": "Bearer " + token})
+
+
+def test_company_owner_can_submit_and_approve_company_scoped_request(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Add a dedicated HR module to our company workspace", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+    assert created.json()["status"] == "submitted"
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Proceed to isolated tests"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved_for_sandbox"
+
+    rows = client.get(f"/procurement/companies/{ids['a']}/developer/requests")
+    assert rows.status_code == 200
+    assert [row["id"] for row in rows.json()] == [request_id]
+
+
+def test_company_data_is_not_visible_across_company_boundaries(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Add an internal project tracking section", "language": "en"},
+    )
+    assert created.status_code == 201
+
+    auth(client, tokens["other_owner"])
+    foreign_list = client.get(f"/procurement/companies/{ids['a']}/developer/requests")
+    foreign_create = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Try to modify another company's account", "language": "en"},
+    )
+    assert foreign_list.status_code == 403
+    assert foreign_create.status_code == 403
+
+    own_list = client.get(f"/procurement/companies/{ids['b']}/developer/requests")
+    assert own_list.status_code == 200
+    assert own_list.json() == []
+
+
+def test_procurement_manager_can_submit_but_cannot_approve(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["manager"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Add a material request dashboard for procurement", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    decision = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": ""},
+    )
+    assert decision.status_code == 403
+
+
+def test_development_request_requires_authenticated_company_member(developer_client):
+    client, ids, _ = developer_client
+    response = client.get(f"/procurement/companies/{ids['a']}/developer/requests")
+    assert response.status_code == 401
