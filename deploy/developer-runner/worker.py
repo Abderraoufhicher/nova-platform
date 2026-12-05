@@ -98,7 +98,7 @@ def execute_job(job: dict) -> dict:
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=MAX_RUNTIME_SECONDS,
                 env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-                user=65534, group=65534, extra_groups=(),
+                user=65534, group=65534,
                 check=False,
             )
             return {
@@ -110,7 +110,6 @@ def execute_job(job: dict) -> dict:
                 "duration_ms": int((time.monotonic() - started) * 1000),
             }
         except subprocess.TimeoutExpired as exc:
-            os.chown(root, 0, 0)
             return {
                 "job_id": job_id, "status": "timeout", "phase": phase,
                 "exit_code": None,
