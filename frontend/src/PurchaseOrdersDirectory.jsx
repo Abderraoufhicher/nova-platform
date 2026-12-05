@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DocumentActionBar from "./DocumentActionBar";
 import AISmartSearch, { matchesSmartFilters } from "./AISmartSearch";
@@ -498,7 +499,7 @@ export default function PurchaseOrdersDirectory({
   onOpenAccounts,
   onOpenInventory,
 }) {
-  const t = translations[language] || translations.ar;
+  const t = { ...translations.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(translations[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const filterLabels = language === "ar" ? {
     filters:"الفلاتر",clear:"مسح",po:"رقم أمر الشراء",vendor:"اسم المورد",project:"مقاولة المشروع",vendorAccount:"حساب المورد",
