@@ -377,6 +377,35 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
 
 
 def _provider_answer(messages: list[dict], catalog: dict, language: str, membership_role: str, operational_context: str | None = None, task_type: str | None = None):
+    # Prefer the existing private procurement-agent service: it already owns the
+    # configured ASI:One credential, so no model secret is copied into the platform API.
+    bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
+    bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
+    if task_type == "procurement_strategy" and bridge_base.startswith("https://") and bridge_token and operational_context:
+        try:
+            question = messages[-1].get("content", "") if messages else ""
+            history = messages[:-1][-8:] if len(messages) > 1 else []
+            with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
+                response = client.post(
+                    bridge_base + "/api/copilot/answer",
+                    json={
+                        "question": question[:4000],
+                        "evidence": operational_context[:22000],
+                        "language": language,
+                        "role": membership_role,
+                        "task_type": task_type,
+                        "history": history,
+                    },
+                    headers={"Authorization": "Bearer " + bridge_token},
+                )
+                response.raise_for_status()
+                answer = response.json().get("answer")
+                if isinstance(answer, str) and answer.strip():
+                    return answer.strip()[:14000]
+        except Exception:
+            # A model outage must not block the safe, evidence-based local report.
+            pass
+
     base = os.getenv("NOVA_COPILOT_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("NOVA_COPILOT_MODEL", "").strip()
     api_key = os.getenv("NOVA_COPILOT_API_KEY", "").strip()
