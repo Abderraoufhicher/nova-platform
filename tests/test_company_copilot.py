@@ -17,7 +17,7 @@ from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
 from app.procurement.inventory_models import InventoryWarehouse
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
-from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
+from app.procurement.models import Company, CompanyMembership, ProcurementSupplier, ProcurementRFQ, PurchaseRequest
 from app.procurement.inventory_models import InventoryBalance, InventoryItem
 from app.procurement.purchase_orders import PurchaseOrder
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
@@ -849,3 +849,53 @@ def test_general_company_question_sends_scoped_data_to_asi_and_exposes_provider_
     assert captured["task_type"] == "company_assistant"
     assert captured["role"] == "company_admin"
     assert "Operations" in captured["company_evidence"]
+
+
+def test_copilot_project_procurement_context_is_company_scoped_and_not_a_project_register(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        member_a = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
+        member_b = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["b"]))
+        request_a = PurchaseRequest(
+            company_id=ids["a"], request_number="PR-A-PROJ",
+            requested_by=member_a.user_id, status="approved",
+        )
+        request_b = PurchaseRequest(
+            company_id=ids["b"], request_number="PR-B-PROJ",
+            requested_by=member_b.user_id, status="approved",
+        )
+        db.add_all([request_a, request_b])
+        db.flush()
+        db.add_all([
+            ProcurementRFQ(
+                company_id=ids["a"], purchase_request_id=request_a.id,
+                rfq_number="RFQ-A-PROJ", title="A project materials",
+                project_name="Harone Site A", cost_center="CC-A",
+                status="issued", created_by=member_a.user_id,
+            ),
+            ProcurementRFQ(
+                company_id=ids["b"], purchase_request_id=request_b.id,
+                rfq_number="RFQ-B-PROJ", title="B project materials",
+                project_name="Confidential Site B", cost_center="CC-B",
+                status="issued", created_by=member_b.user_id,
+            ),
+        ])
+        db.commit()
+
+        evidence = company_intelligence_evidence(db, ids["a"], "company_admin")
+        project_context = evidence["domains"]["procurement"]["project_procurement_context"]
+        assert project_context["rfqs_by_project_reference"] == [{
+            "project_name": "Harone Site A",
+            "cost_center": "CC-A",
+            "status": "issued",
+            "count": 1,
+        }]
+        assert project_context["purchase_orders_by_project_reference"] == []
+        assert "Confidential Site B" not in str(project_context)
+        assert "not a project" in project_context["coverage_note"].casefold()
+        assert "Projects" in evidence["not_connected"]
+
+        employee_evidence = company_intelligence_evidence(db, ids["a"], "employee")
+        assert employee_evidence["domains"]["procurement"] == {
+            "access": "not included for this role"
+        }
