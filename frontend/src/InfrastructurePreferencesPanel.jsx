@@ -392,7 +392,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           </div>
         </>}
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-          <button type="button" className="primary" onClick={() => manageConnector("enroll")} disabled={connectorBusy || !configured}>
+          <button type="button" className="primary" onClick={() => manageConnector("enroll")} disabled={connectorBusy || !configured || !["customer_hosted", "hybrid"].includes(form.deployment_mode)}>
             <ShieldCheck size={14}/>{connector?.configured ? t.connectorRotate : t.connectorEnroll}
           </button>
           {connector?.configured && connector.status === "active" &&
