@@ -10,6 +10,7 @@ import {
 
 const translations = {
   ar: {
+    connectorRevokedStatus: "تم إلغاء الموصل",
     connectorTitle: "موصل البنية التحتية",
     connectorIntro: "موصل صادر فقط يرسل حالة API ونسخ قاعدة البيانات الاحتياطية المشفرة. لا يملك أوامر Shell أو SQL ولا يغيّر الخادم.",
     connectorEnroll: "إنشاء رمز اتصال",
@@ -73,6 +74,7 @@ const translations = {
     },
   },
   en: {
+    connectorRevokedStatus: "Connector revoked",
     connectorTitle: "Infrastructure connector",
     connectorIntro: "An outbound-only monitor that reports API health and encrypted database-backup freshness. It has no Shell or SQL commands and cannot change the server.",
     connectorEnroll: "Create connector token",
@@ -136,6 +138,7 @@ const translations = {
     },
   },
   fr: {
+    connectorRevokedStatus: "Connecteur révoqué",
     connectorTitle: "Connecteur d’infrastructure",
     connectorIntro: "Un moniteur sortant uniquement qui signale l’état de l’API et la fraîcheur des sauvegardes chiffrées. Aucun accès Shell ou SQL, aucune modification du serveur.",
     connectorEnroll: "Créer un jeton",
@@ -375,7 +378,9 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
         <p>{t.connectorIntro}</p>
         <div className="nova-infra-status">
           {connector?.configured
-            ? (connector.last_heartbeat_at ? t.connectorActive : t.connectorPending)
+            ? (connector.status === "revoked"
+                ? t.connectorRevokedStatus
+                : (connector.last_heartbeat_at ? t.connectorActive : t.connectorPending))
             : t.connectorMissing}
         </div>
         {connector?.configured && <>
