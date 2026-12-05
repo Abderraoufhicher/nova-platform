@@ -233,7 +233,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
       <div className={isHRWorkspace ? "nova-hr-heading" : ""}>
         {isHRWorkspace && <span className="nova-hr-heading-icon"><Users size={22}/></span>}
         <div>
-          <h2>{titleOverride||t.title}</h2>
+          <h2>{titleOverride || NOVA_MODULE_TITLES[language]?.companyModules || t.title}</h2>
           {isHRWorkspace && <p>{ar ? "إدارة الموظفين والطلبات والإجراءات اليومية من مساحة موحدة." : fr ? "Gérez les employés, les demandes et les opérations quotidiennes depuis un espace unique." : "Manage employees, requests and day-to-day operations in one organized workspace."}</p>}
         </div>
       </div>
