@@ -282,7 +282,7 @@ const translations = {
 function App() {
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [language, setLanguage] = useState(() => {
-    const saved = safeStorageGet(window.localStorage, "nova_language");
+    const saved = safeStorageGet("localStorage", "nova_language");
     return translations[saved] ? saved : "ar";
   });
 
@@ -364,13 +364,13 @@ function App() {
   function updatePaletteColor(key, value) {
     setPaletteColors((current) => {
       const next = { ...current, [key]: value };
-      safeStorageSet(window.localStorage, "nova_custom_palette", JSON.stringify(next));
+      safeStorageSet("localStorage", "nova_custom_palette", JSON.stringify(next));
       return next;
     });
   }
   function resetPalette() {
     setPaletteColors(defaultPalette);
-    safeStorageRemove(window.localStorage, "nova_custom_palette");
+    safeStorageRemove("localStorage", "nova_custom_palette");
   }
 
   const [mode, setMode] = useState("login");
@@ -502,7 +502,7 @@ function App() {
   }, [mode, actionToken]);
 
   function startCompanyCreation() {
-    safeStorageRemove(window.sessionStorage, "nova_open_create_company_after_login");
+    safeStorageRemove("sessionStorage", "nova_open_create_company_after_login");
     setOpenCreateCompanyAfterLogin(false);
     clearMessages();
     setMode("company-request");
