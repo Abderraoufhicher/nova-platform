@@ -19,7 +19,7 @@ from app.procurement.models import (
     ProcurementSupplier,
     PurchaseRequest,
 )
-from app.procurement.accounts_models import AccountsInvoice, ChequeRequest
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest
 from app.procurement.inventory_models import (
     InventoryBalance,
     InventoryItem,
@@ -29,6 +29,7 @@ from app.procurement.inventory_models import (
 from app.procurement.hr_workflow import EmployeeProfile, LeaveWorkflowRequest
 from app.procurement.developer_extensions import CompanyCustomModule, CompanyCustomRecord
 from app.procurement.purchase_orders import PurchaseOrder
+from app.procurement.manual_purchase_orders import ManualPurchaseOrder
 
 
 PROCUREMENT_ROLES = {"company_admin", "procurement_manager", "procurement_user"}
@@ -115,6 +116,11 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
                 .where(ProcurementRFQ.company_id == company_id)
             ) or 0),
             "purchase_orders": _count(db, PurchaseOrder, company_id),
+            "manual_purchase_orders": _count(db, ManualPurchaseOrder, company_id),
+            "total_purchase_orders_across_both_workflows": (
+                _count(db, PurchaseOrder, company_id)
+                + _count(db, ManualPurchaseOrder, company_id)
+            ),
             "rfq_statuses": _status_counts(db, ProcurementRFQ, company_id),
         }
         evidence["domains"]["procurement"] = procurement
@@ -139,9 +145,31 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
             .group_by(ChequeRequest.status, ChequeRequest.currency)
             .order_by(ChequeRequest.status, ChequeRequest.currency)
         ).all()
+        installment_rows = db.execute(
+            select(
+                AccountsInstallment.status,
+                AccountsInvoice.currency,
+                func.count(),
+                func.coalesce(func.sum(AccountsInstallment.amount), 0),
+            )
+            .join(AccountsInvoice, AccountsInvoice.id == AccountsInstallment.invoice_id)
+            .where(AccountsInvoice.company_id == company_id)
+            .group_by(AccountsInstallment.status, AccountsInvoice.currency)
+            .order_by(AccountsInstallment.status, AccountsInvoice.currency)
+        ).all()
         evidence["domains"]["finance_accounting"] = {
             "invoice_count": _count(db, AccountsInvoice, company_id),
-            "coverage_note": "Available finance records are invoices and cheque requests; no general-ledger, budget, revenue, or cash-flow forecast records are connected.",
+            "installment_count": int(db.scalar(
+                select(func.count())
+                .select_from(AccountsInstallment)
+                .join(AccountsInvoice, AccountsInvoice.id == AccountsInstallment.invoice_id)
+                .where(AccountsInvoice.company_id == company_id)
+            ) or 0),
+            "coverage_note": "Available finance records are invoices, invoice-linked installments and cheque requests; no general-ledger, budget, revenue, or cash-flow forecast records are connected.",
+            "installments_by_status_and_currency": [
+                {"status": str(status), "currency": str(currency), "count": int(count), "total_amount": str(total)}
+                for status, currency, count, total in installment_rows
+            ],
             "invoices_by_currency_and_status": [
                 {"currency": str(currency), "status": str(status), "count": int(count), "total_amount": str(total)}
                 for currency, status, count, total in invoice_rows
