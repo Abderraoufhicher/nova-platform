@@ -429,7 +429,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
             : ""
       );
 
-      setActiveSection("dashboard");
+      setActiveSection("agents");
       setName("");
       setLegalName("");
       setNotice(t.success);
