@@ -11,6 +11,8 @@ from app.procurement.copilot import router as copilot_router
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
+from app.procurement.inventory_models import InventoryBalance, InventoryItem
+from app.procurement.purchase_orders import PurchaseOrder
 from app.security import create_access_token
 
 
@@ -152,6 +154,45 @@ def test_copilot_blocks_operational_procurement_data_for_employee(copilot_client
     response = client.post(
         f"/procurement/companies/{ids['a']}/copilot/chat",
         json={"message": "How many suppliers are registered?", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "role_restricted"
+    assert "not authorized" in response.json()["answer"]
+
+
+
+def test_copilot_provides_live_company_scoped_procurement_overview(copilot_client, monkeypatch):
+    client, ids, tokens, engine = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    with Session(engine) as db:
+        db.add_all([
+            ProcurementSupplier(company_id=ids["a"], name="Overview Supplier A", is_active=True),
+            ProcurementSupplier(company_id=ids["b"], name="Overview Supplier B", is_active=True),
+        ])
+        db.commit()
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Give me a procurement overview and risks", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["mode"] == "live_data_read_only"
+    assert "Active suppliers: 1" in data["answer"]
+    assert "RFQs: 0" in data["answer"]
+    assert "No active suppliers are registered" not in data["answer"]
+    assert "Overview Supplier B" not in data["answer"]
+    assert "Attention points:" in data["answer"]
+
+
+def test_copilot_overview_respects_employee_role(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["employee"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Give me a procurement overview", "language": "en"},
     )
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
