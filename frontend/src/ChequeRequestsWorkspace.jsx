@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Banknote, Check, Clock3, FileText, RefreshCw, Send, X, Paperclip, Download } from "lucide-react";
 import {
@@ -183,7 +184,7 @@ const statusText = (status, t) => ({
 }[status] || status || "—");
 
 export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
-  const t = words[language] || words.ar;
+  const t = { ...words.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(words[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [requests, setRequests] = useState([]);
   const [invoices, setInvoices] = useState([]);
