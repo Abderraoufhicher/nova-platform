@@ -234,9 +234,9 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
         "runtime": {
             "configured": True,
             "status": "native_workflows",
-            "message": "This center monitors NOVA's existing procurement workflows and recorded events. It does not start or represent six separate AI agent processes.",
+            "message": "This center controls six logical procurement roles through NOVA's existing workflows and the shared command orchestrator; it does not create duplicate agent processes.",
         },
-        "instructions_sync": "saved_in_platform_only",
+        "instructions_sync": "applied_to_ai_command_planning",
     }
 
 
@@ -280,8 +280,8 @@ def update_agent_instructions(company_id: str, agent_key: str, payload: AgentIns
         "agent_key": profile.agent_key,
         "instructions": profile.instructions,
         "updated_at": profile.updated_at,
-        "sync_status": "saved_in_platform_only",
-        "message": "Instructions saved in NOVA. They are visible as operating guidance but are not injected into procurement decisions or external actions. Human review remains required.",
+        "sync_status": "applied_to_ai_command_planning",
+        "message": "Instructions are saved per company and supplied as operating guidance when planning natural-language agent commands. They cannot override safety rules or human approval requirements.",
     }
 
 
