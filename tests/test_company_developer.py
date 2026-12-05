@@ -280,7 +280,7 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert built.status_code == 201, built.text
     assert built.json()["module"]["name"] == "Employees and Leave"
     assert built.json()["request"]["test_report"]["passed"] is True
-    assert len(built.json()["modules"]) == 3
+    assert len(built.json()["modules"]) == 6
     module_id = built.json()["module"]["id"]
     employee = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
@@ -325,6 +325,26 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     )
     assert employee_rows.status_code == 200
     assert employee_rows.json()[0]["data"]["annual_leave_balance"] == 7
+
+    attendance_module = next(row for row in built.json()["modules"] if row["name"] == "Attendance")
+    punch_url = f"/procurement/companies/{ids['a']}/developer/modules/{attendance_module['id']}/attendance/biometric-events"
+    check_in_payload = {
+        "employee_code": "E-001", "device_id": "GATE-01",
+        "event_id": "evt-checkin-001", "timestamp": "2026-12-10T08:01:00+04:00",
+        "event_type": "check_in",
+    }
+    check_in = client.post(punch_url, json=check_in_payload)
+    assert check_in.status_code == 201, check_in.text
+    assert check_in.json()["record"]["data"]["check_in"] == "08:01:00"
+    duplicate_punch = client.post(punch_url, json=check_in_payload)
+    assert duplicate_punch.status_code == 201
+    assert duplicate_punch.json()["duplicate"] is True
+    check_out = client.post(punch_url, json={
+        **check_in_payload, "event_id": "evt-checkout-001",
+        "timestamp": "2026-12-10T17:05:00+04:00", "event_type": "check_out",
+    })
+    assert check_out.status_code == 201, check_out.text
+    assert check_out.json()["record"]["data"]["check_out"] == "17:05:00"
     auth(client, tokens["owner"])
 
     repeated = client.post(
@@ -341,3 +361,55 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
         json={},
     )
     assert foreign.status_code == 403
+
+
+def test_payroll_calculates_totals_and_enforces_approval_transitions(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={
+            "name": "Payroll",
+            "fields": [
+                {"key": "employee_code", "label": "Employee ID", "type": "text", "required": True},
+                {"key": "employee_name", "label": "Employee", "type": "text", "required": True},
+                {"key": "pay_period", "label": "Period", "type": "text", "required": True},
+                {"key": "basic_salary", "label": "Basic", "type": "number", "required": True},
+                {"key": "allowances", "label": "Allowances", "type": "number"},
+                {"key": "overtime", "label": "Overtime", "type": "number"},
+                {"key": "deductions", "label": "Deductions", "type": "number"},
+                {"key": "gross_pay", "label": "Gross", "type": "number"},
+                {"key": "net_pay", "label": "Net", "type": "number"},
+                {"key": "status", "label": "Status", "type": "select", "options": ["Draft", "Approved", "Paid"]},
+                {"key": "approval_note", "label": "Approval note", "type": "text"},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    module_id = created.json()["id"]
+    record = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
+        json={"data": {
+            "employee_code": "E-002", "employee_name": "Payroll Test",
+            "pay_period": "2026-12", "basic_salary": 5000,
+            "allowances": 500, "overtime": 100, "deductions": 200,
+        }},
+    )
+    assert record.status_code == 201, record.text
+    assert record.json()["data"]["gross_pay"] == 5600
+    assert record.json()["data"]["net_pay"] == 5400
+    assert record.json()["data"]["status"] == "Draft"
+    record_id = record.json()["id"]
+    decision_url = f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records/{record_id}/payroll-decision"
+    auth(client, tokens["manager"])
+    forbidden = client.post(decision_url, json={"decision": "Approved"})
+    assert forbidden.status_code == 403
+    auth(client, tokens["owner"])
+    approved = client.post(decision_url, json={"decision": "Approved", "note": "Checked"})
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["data"]["status"] == "Approved"
+    paid = client.post(decision_url, json={"decision": "Paid"})
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["data"]["status"] == "Paid"
+    repeat = client.post(decision_url, json={"decision": "Paid"})
+    assert repeat.status_code == 409
