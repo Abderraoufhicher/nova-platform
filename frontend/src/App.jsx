@@ -395,7 +395,7 @@ function App() {
   const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(false);
 
   const t = translations[language] || translations.en;
-  const isArabic = language === "ar";
+  const isArabic = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   useEffect(() => {
     safeStorageSet("localStorage", "nova_language", language);
