@@ -76,6 +76,7 @@ const translations = {
     agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
+    humanResources: "الموارد البشرية",
     inventory: "المخزون",
     items: "المواد",
     procurementReports: "تقارير المشتريات",
@@ -131,6 +132,7 @@ const translations = {
     agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
     employees: "Employés",
+    humanResources: "Ressources humaines",
     inventory: "Stocks",
     items: "Articles",
     procurementReports: "Rapports des achats",
@@ -186,6 +188,7 @@ const translations = {
     agentReports: "Agent Report",
     dashboard: "Dashboard",
     employees: "Employees",
+    humanResources: "Human Resources",
     inventory: "Inventory",
     items: "Items",
     procurementReports: "Procurement Reports",
@@ -237,6 +240,12 @@ const sections = [
     id: "employees",
     icon: Users,
     label: "employees",
+    mobile: true,
+  },
+  {
+    id: "humanResources",
+    icon: Users,
+    label: "humanResources",
     mobile: true,
   },
   {
@@ -498,6 +507,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "customModules": return <DeveloperModulesPanel company={selectedCompany} language={language} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
+      case "humanResources": return <DeveloperModulesPanel company={selectedCompany} language={language} titleOverride={t.humanResources} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
       default: return null;
     }
