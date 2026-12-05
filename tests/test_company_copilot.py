@@ -465,6 +465,31 @@ def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkey
         assert response.json()["data_source"] == "company_purchase_strategy_read_only"
 
 
+def test_copilot_strategy_followup_reuses_context_and_refreshes_evidence(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("NOVA_AGENT_BRIDGE_TOKEN", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+
+    first = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "give plan for purchase strategy", "language": "en"},
+    )
+    assert first.status_code == 200, first.text
+    conversation_id = first.json()["conversation_id"]
+
+    followup = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "make it more detailed", "conversation_id": conversation_id},
+    )
+    assert followup.status_code == 200, followup.text
+    assert followup.json()["data_source"] == "company_purchase_strategy_read_only"
+    assert "30 / 60 / 90-day execution roadmap" in followup.json()["answer"]
+
+
 def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
     client, ids, tokens, _ = copilot_client
     auth(client, tokens["employee"])
