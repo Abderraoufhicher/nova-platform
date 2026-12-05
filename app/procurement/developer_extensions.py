@@ -409,7 +409,7 @@ def ingest_biometric_punch(
         raise HTTPException(403, "Only the company admin can connect biometric attendance events")
     module = module_or_404(db, company_id, module_id)
     keys = {field.get("key") for field in module.fields}
-    required_keys = {"employee_code", "date", "check_in", "check_out", "source", "device_id", "biometric_event_id"}
+    required_keys = {"employee_code", "date", "check_in", "check_out", "source", "device_id", "biometric_event_id", "biometric_event_ids"}
     if not required_keys.issubset(keys):
         raise HTTPException(409, "This module is not configured for biometric attendance")
     try:
@@ -422,7 +422,7 @@ def ingest_biometric_punch(
         CompanyCustomRecord.company_id == company_id,
         CompanyCustomRecord.module_id == module_id,
     )).all()
-    duplicate = next((row for row in rows if row.data.get("biometric_event_id") == payload.event_id), None)
+    duplicate = next((row for row in rows if f"|{payload.event_id}|" in (row.data.get("biometric_event_ids") or "")), None)
     if duplicate is not None:
         return {"record": record_out(duplicate), "duplicate": True}
     attendance_date = event_time.date().isoformat()
@@ -450,6 +450,7 @@ def ingest_biometric_punch(
         "source": "Biometric device",
         "device_id": payload.device_id,
         "biometric_event_id": payload.event_id,
+        "biometric_event_ids": "",
     }
     time_value = event_time.strftime("%H:%M:%S")
     if payload.event_type == "check_in":
@@ -465,6 +466,7 @@ def ingest_biometric_punch(
     updated["source"] = "Biometric device"
     updated["device_id"] = payload.device_id
     updated["biometric_event_id"] = payload.event_id
+    updated["biometric_event_ids"] = (updated.get("biometric_event_ids") or "") + f"|{payload.event_id}|"
     clean = validate_data(module, updated)
     if day_row:
         day_row.data = clean
@@ -596,6 +598,7 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
                     field("source", {"ar":"مصدر التسجيل","fr":"Source du pointage","en":"Punch source"}, "select", False, ["Manual","Biometric device","Import"]),
                     field("device_id", {"ar":"معرف جهاز البصمة","fr":"ID appareil","en":"Biometric device ID"}),
                     field("biometric_event_id", {"ar":"معرف حدث البصمة","fr":"ID événement biométrique","en":"Biometric event ID"}),
+                    field("biometric_event_ids", {"ar":"معرفات أحداث البصمة","fr":"IDs des événements","en":"Biometric event IDs"}),
                 ],
             },
             {
