@@ -10,6 +10,7 @@ import {
 
 const translations = {
   ar: {
+    connectorStale: "الاتصال متأخر — تحقق من خادم الشركة",
     connectorRevokedStatus: "تم إلغاء الموصل",
     connectorTitle: "موصل البنية التحتية",
     connectorIntro: "موصل صادر فقط يرسل حالة API ونسخ قاعدة البيانات الاحتياطية المشفرة. لا يملك أوامر Shell أو SQL ولا يغيّر الخادم.",
@@ -74,6 +75,7 @@ const translations = {
     },
   },
   en: {
+    connectorStale: "Heartbeat is stale — check the company server",
     connectorRevokedStatus: "Connector revoked",
     connectorTitle: "Infrastructure connector",
     connectorIntro: "An outbound-only monitor that reports API health and encrypted database-backup freshness. It has no Shell or SQL commands and cannot change the server.",
@@ -138,6 +140,7 @@ const translations = {
     },
   },
   fr: {
+    connectorStale: "Signal en retard — vérifiez le serveur de l’entreprise",
     connectorRevokedStatus: "Connecteur révoqué",
     connectorTitle: "Connecteur d’infrastructure",
     connectorIntro: "Un moniteur sortant uniquement qui signale l’état de l’API et la fraîcheur des sauvegardes chiffrées. Aucun accès Shell ou SQL, aucune modification du serveur.",
@@ -381,7 +384,11 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           {connector?.configured
             ? (connector.status === "revoked"
                 ? t.connectorRevokedStatus
-                : (connector.last_heartbeat_at ? t.connectorActive : t.connectorPending))
+                : (!connector.last_heartbeat_at
+                    ? t.connectorPending
+                    : (Date.now() - new Date(connector.last_heartbeat_at).getTime() > 60 * 60 * 1000
+                        ? t.connectorStale
+                        : t.connectorActive)))
             : t.connectorMissing}
         </div>
         {connector?.configured && <>
