@@ -8,7 +8,7 @@ import {
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
 
-export default function DeveloperModulesPanel({ company, language = "ar" }) {
+export default function DeveloperModulesPanel({ company, language = "ar", titleOverride = "" }) {
   const ar = language === "ar";
   const fr = language === "fr";
   const t = ar ? {
@@ -178,7 +178,7 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
 
   return <section className="nova-developer-card" style={{display:"grid",gap:14}}>
     <div className="nova-developer-head">
-      <h3><Code2 size={16} style={{verticalAlign:"middle",marginInlineEnd:6}}/>{t.title}</h3>
+      <h3><Code2 size={16} style={{verticalAlign:"middle",marginInlineEnd:6}}/>{titleOverride||t.title}</h3>
       <button type="button" onClick={load} disabled={busy}><RefreshCw size={14}/>{t.refresh}</button>
     </div>
     <p className="nova-developer-meta">{t.hint}</p>
