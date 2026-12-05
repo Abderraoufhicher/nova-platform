@@ -99,6 +99,12 @@ def _is_overview_request(message: str) -> bool:
         "dashboard", "overall status", "risk overview", "تحليل شامل", "ملخص المشتريات",
         "نظرة عامة", "حالة المشتريات", "تقرير المشتريات", "ملخص شامل",
         "vue d'ensemble", "synthèse des achats", "tableau de bord", "état des achats",
+        "resumen de compras", "visión general de compras", "采购概览", "采购摘要", "खरीद सारांश", "संपूर्ण खरीद स्थिति",
+        "resumo de compras", "visão geral de compras", "обзор закупок", "сводка закупок", "beschaffungsübersicht",
+        "einkaufsübersicht", "調達概要", "購買概要", "구매 개요", "구매 요약", "panoramica acquisti",
+        "riepilogo acquisti", "satın alma özeti", "pengadaan", "ringkasan pengadaan", "خریداری کا خلاصہ",
+        "نمای کلی خرید", "نمای کلی تدارکات", "przegląd zakupów", "overzicht inkoop", "přehled nákupu",
+        "översikt inköp", "inköpsöversikt",
     ))
 
 
