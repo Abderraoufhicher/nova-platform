@@ -33,15 +33,17 @@ def copilot_client():
         owner_b = User(email="copilot-b@example.com", email_verified=True, full_name="Owner B", hashed_password="unused", role="client")
         company_a = Company(name="Isolated Company A")
         company_b = Company(name="Isolated Company B")
-        db.add_all([owner_a, owner_b, company_a, company_b])
+        employee = User(email="copilot-employee@example.com", email_verified=True, full_name="Employee", hashed_password="unused", role="client")
+        db.add_all([owner_a, owner_b, employee, company_a, company_b])
         db.flush()
         db.add_all([
             CompanyMembership(company_id=company_a.id, user_id=owner_a.id, role="company_admin", is_active=True),
             CompanyMembership(company_id=company_b.id, user_id=owner_b.id, role="company_admin", is_active=True),
+            CompanyMembership(company_id=company_a.id, user_id=employee.id, role="employee", is_active=True),
         ])
         db.commit()
         ids = {"a": company_a.id, "b": company_b.id}
-        tokens = {"a": create_access_token(str(owner_a.id)), "b": create_access_token(str(owner_b.id))}
+        tokens = {"a": create_access_token(str(owner_a.id)), "b": create_access_token(str(owner_b.id)), "employee": create_access_token(str(employee.id))}
 
     with TestClient(application) as client:
         yield client, ids, tokens, engine
@@ -103,3 +105,14 @@ def test_copilot_uses_local_fallback_without_provider_credentials(copilot_client
     assert result.status_code == 200, result.text
     assert result.json()["mode"] == "local_metadata_fallback"
     assert "read-only" in result.json()["answer"]
+
+
+def test_active_non_admin_employee_can_use_read_only_copilot(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["employee"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "What modules do you know?", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["read_only"] is True
