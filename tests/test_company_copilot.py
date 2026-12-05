@@ -719,6 +719,14 @@ def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copil
         assert employee_evidence["domains"]["finance_accounting"] == {
             "access": "not included for this role"
         }
+        # A member may see department-level structure, but not personal HR records.
+        organization = employee_evidence["domains"]["organization_structure"]
+        assert organization["department_count_from_employee_profiles"] == 1
+        assert organization["departments"] == [
+            {"department": "Finance", "employee_profiles": 1}
+        ]
+        assert "Engineering" not in str(organization)
+        assert "leave_requests_by_status" not in str(organization)
 
 
 def test_general_company_question_sends_scoped_data_to_asi_and_exposes_provider_status(copilot_client, monkeypatch):
