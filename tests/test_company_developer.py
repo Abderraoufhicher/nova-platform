@@ -247,3 +247,51 @@ def test_company_admin_can_archive_only_own_module(developer_client):
     assert archived.status_code == 204
     listed = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
     assert all(row["id"] != module_id for row in listed.json())
+
+
+
+def test_approved_request_builds_idempotent_company_only_sandbox_module(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Add HR employee records and leave management", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    not_approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert not_approved.status_code == 409
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Approved for isolated sandbox"},
+    )
+    assert approved.status_code == 200
+
+    built = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert built.status_code == 201, built.text
+    assert built.json()["module"]["name"] == "Employees and Leave"
+    assert built.json()["request"]["test_report"]["passed"] is True
+    module_id = built.json()["module"]["id"]
+
+    repeated = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert repeated.status_code == 201
+    assert repeated.json()["reused"] is True
+    assert repeated.json()["module"]["id"] == module_id
+
+    auth(client, tokens["other_owner"])
+    foreign = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert foreign.status_code == 403
