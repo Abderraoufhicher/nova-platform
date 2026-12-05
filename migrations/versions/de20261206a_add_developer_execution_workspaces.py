@@ -10,11 +10,15 @@ depends_on = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "company_developer_workspaces" in inspector.get_table_names():
+        return
     op.create_table(
         "company_developer_workspaces",
         sa.Column("id", sa.String(length=36), primary_key=True),
         sa.Column("company_id", sa.String(length=36), sa.ForeignKey("companies.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("request_id", sa.String(length=36), sa.ForeignKey("company_development_requests.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("request_id", sa.String(length=36), nullable=False),
         sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("status", sa.String(length=24), nullable=False, server_default="ready"),
         sa.Column("manifest", sa.JSON(), nullable=False),
