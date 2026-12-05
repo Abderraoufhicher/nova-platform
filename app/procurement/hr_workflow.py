@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, ForeignKey, String, Text, select
+from sqlalchemy import DateTime, Float, ForeignKey, String, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
@@ -26,6 +26,7 @@ class EmployeeProfile(Base):
     membership_id: Mapped[str] = mapped_column(ForeignKey("company_memberships.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     department: Mapped[str | None] = mapped_column(String(120))
     direct_manager_membership_id: Mapped[str | None] = mapped_column(ForeignKey("company_memberships.id"))
+    annual_leave_balance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -79,6 +80,7 @@ class CompanyHRNotification(Base):
 class ProfileUpdate(BaseModel):
     department: str | None = Field(default=None, max_length=120)
     direct_manager_membership_id: str | None = None
+    annual_leave_balance: float | None = Field(default=None, ge=0, le=365)
 
 
 class LeaveCreate(BaseModel):
@@ -159,7 +161,8 @@ def list_employee_profiles(company_id: str, db: Session = Depends(get_db), user:
             "full_name": person.full_name if person else None, "email": person.email if person else None,
             "role": employee.role, "department": profile.department if profile else None,
             "direct_manager_membership_id": profile.direct_manager_membership_id if profile else None,
-            "direct_manager_name": manager_user.full_name if manager_user else None})
+            "direct_manager_name": manager_user.full_name if manager_user else None,
+            "annual_leave_balance": profile.annual_leave_balance if profile else 0.0})
     return result
 
 
@@ -188,10 +191,13 @@ def set_employee_profile(company_id: str, membership_id: str, payload: ProfileUp
         db.add(profile)
     profile.department = payload.department.strip() if payload.department else None
     profile.direct_manager_membership_id = manager.id if manager else None
+    if payload.annual_leave_balance is not None:
+        profile.annual_leave_balance = payload.annual_leave_balance
     profile.updated_at = utcnow()
     db.commit()
     return {"membership_id": membership_id, "department": profile.department,
-            "direct_manager_membership_id": profile.direct_manager_membership_id}
+            "direct_manager_membership_id": profile.direct_manager_membership_id,
+            "annual_leave_balance": profile.annual_leave_balance}
 
 
 @router.get("/notifications")
@@ -308,6 +314,16 @@ def hr_decision(company_id: str, request_id: str, payload: Decision,
         raise HTTPException(404, "Leave request not found")
     if row.status != "pending_hr":
         raise HTTPException(409, "Only requests approved by the direct manager can be finalized by HR")
+    if payload.decision == "approve" and row.leave_type.lower() == "annual":
+        employee_profile = db.scalar(select(EmployeeProfile).where(
+            EmployeeProfile.company_id == company_id,
+            EmployeeProfile.membership_id == row.requester_membership_id).with_for_update())
+        if employee_profile is None:
+            raise HTTPException(409, "The employee HR profile is missing. Ask HR to complete the employee profile first.")
+        if row.days > employee_profile.annual_leave_balance:
+            raise HTTPException(422, f"Insufficient annual leave balance. Available: {employee_profile.annual_leave_balance:g} days.")
+        employee_profile.annual_leave_balance -= row.days
+        employee_profile.updated_at = utcnow()
     row.hr_decision = payload.decision
     row.hr_note = payload.note
     row.hr_decided_by = user.id
