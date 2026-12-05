@@ -8,6 +8,10 @@ import {
   revokeCompanyInfrastructureConnector,
   getCompanyInfrastructurePlans,
   createCompanyInfrastructurePlan,
+  getCompanyInfrastructureExecutions,
+  requestCompanyInfrastructureExecution,
+  approveCompanyInfrastructureExecution,
+  runCompanyInfrastructureExecution,
 } from "./services/api";
 
 const translations = {
@@ -33,7 +37,7 @@ const translations = {
     health: { healthy: "سليم", degraded: "متدهور", unavailable: "غير متاح", unknown: "غير معروف" },
     backupState: { current: "حديث", missing: "غير موجود", failed: "قديم أو فاشل", unknown: "غير معروف" },
     connectorError: "تعذر إدارة موصل البنية التحتية.",
-    plansTitle: "خطط تجهيز البنية التحتية", planCreate: "إنشاء خطة قراءة فقط", planCreating: "جارٍ إعداد الخطة...", planEmpty: "لا توجد خطط بعد.", planDigest: "بصمة الخطة", planCost: "التكلفة غير متاحة حالياً — لا يوجد اتصال بمزود سحابي ولا إذن بالإنفاق.", planScope: "النطاق", planNoApply: "هذه خطة مراجعة فقط. لا تنشئ خادماً ولا تنقل بيانات ولا تنفذ تغييرات.", planCreated: "تم إنشاء خطة المراجعة.",
+    plansTitle: "خطط تجهيز البنية التحتية", planCreate: "إنشاء خطة قراءة فقط", planCreating: "جارٍ إعداد الخطة...", planEmpty: "لا توجد خطط بعد.", planDigest: "بصمة الخطة", planCost: "التكلفة غير متاحة حالياً — لا يوجد اتصال بمزود سحابي ولا إذن بالإنفاق.", planScope: "النطاق", planNoApply: "هذه خطة مراجعة فقط. لا تنشئ خادماً ولا تنقل بيانات ولا تنفذ تغييرات.", planCreated: "تم إنشاء خطة المراجعة.", executionTitle: "تنفيذ تجهيز البنية التحتية", executionRequest: "طلب تجهيز قائمة التنفيذ", executionApprove: "موافقة مدير آخر", executionRun: "إعداد قائمة التجهيز", executionPending: "بانتظار موافقة مدير آخر", executionApproved: "تمت الموافقة", executionPrepared: "قائمة التجهيز جاهزة", executionNotice: "هذه المرحلة تُعد قائمة فقط؛ لا تتصل بالخادم ولا تنشئ موارد ولا تنفق أموالاً.",
     title: "استضافة بيانات الشركة",
     intro: "اختر أحد نماذج NOVA الثلاثة. الحفظ يسجل سياسة الشركة فقط؛ إنشاء البنية السحابية أو نقل البيانات يحتاجان إعداداً وتفويضاً منفصلين.",
     mode: "نموذج الاستضافة",
@@ -99,7 +103,7 @@ const translations = {
     health: { healthy: "Healthy", degraded: "Degraded", unavailable: "Unavailable", unknown: "Unknown" },
     backupState: { current: "Current", missing: "Missing", failed: "Stale or failed", unknown: "Unknown" },
     connectorError: "Could not manage the infrastructure connector.",
-    plansTitle: "Infrastructure deployment plans", planCreate: "Create read-only plan", planCreating: "Preparing plan...", planEmpty: "No plans yet.", planDigest: "Plan digest", planCost: "Cost unavailable — no cloud provider is connected and no spending is authorized.", planScope: "Scope", planNoApply: "Review-only plan. It does not create servers, move data or apply changes.", planCreated: "Review plan created.",
+    plansTitle: "Infrastructure deployment plans", planCreate: "Create read-only plan", planCreating: "Preparing plan...", planEmpty: "No plans yet.", planDigest: "Plan digest", planCost: "Cost unavailable — no cloud provider is connected and no spending is authorized.", planScope: "Scope", planNoApply: "Review-only plan. It does not create servers, move data or apply changes.", planCreated: "Review plan created.", executionTitle: "Infrastructure preparation", executionRequest: "Request preparation checklist", executionApprove: "Approve as a different admin", executionRun: "Prepare checklist", executionPending: "Awaiting approval from another admin", executionApproved: "Approved", executionPrepared: "Checklist prepared", executionNotice: "This stage prepares a checklist only. It does not contact servers, create resources or spend money.",
     title: "Company data hosting",
     intro: "Choose one of NOVA’s three hosting models. Saving records company policy only; cloud provisioning and data migration require separate setup and authorization.",
     mode: "Hosting model",
@@ -165,7 +169,7 @@ const translations = {
     health: { healthy: "Opérationnel", degraded: "Dégradé", unavailable: "Indisponible", unknown: "Inconnu" },
     backupState: { current: "À jour", missing: "Absent", failed: "Ancien ou en échec", unknown: "Inconnu" },
     connectorError: "Impossible de gérer le connecteur d’infrastructure.",
-    plansTitle: "Plans de déploiement de l’infrastructure", planCreate: "Créer un plan en lecture seule", planCreating: "Préparation du plan...", planEmpty: "Aucun plan pour le moment.", planDigest: "Empreinte du plan", planCost: "Coût indisponible — aucun fournisseur cloud n’est connecté et aucune dépense n’est autorisée.", planScope: "Portée", planNoApply: "Plan de revue uniquement. Aucun serveur créé, aucune donnée déplacée, aucun changement appliqué.", planCreated: "Plan de revue créé.",
+    plansTitle: "Plans de déploiement de l’infrastructure", planCreate: "Créer un plan en lecture seule", planCreating: "Préparation du plan...", planEmpty: "Aucun plan pour le moment.", planDigest: "Empreinte du plan", planCost: "Coût indisponible — aucun fournisseur cloud n’est connecté et aucune dépense n’est autorisée.", planScope: "Portée", planNoApply: "Plan de revue uniquement. Aucun serveur créé, aucune donnée déplacée, aucun changement appliqué.", planCreated: "Plan de revue créé.", executionTitle: "Préparation de l’infrastructure", executionRequest: "Demander la liste de préparation", executionApprove: "Approuver comme autre administrateur", executionRun: "Préparer la liste", executionPending: "En attente de l’approbation d’un autre administrateur", executionApproved: "Approuvé", executionPrepared: "Liste préparée", executionNotice: "Cette étape prépare uniquement une liste. Aucun serveur n’est contacté, aucune ressource créée et aucune dépense engagée.",
     title: "Hébergement des données de l’entreprise",
     intro: "Choisissez l’un des trois modèles d’hébergement NOVA. L’enregistrement définit la politique uniquement ; le provisionnement et la migration exigent une configuration et une autorisation distinctes.",
     mode: "Mode d’hébergement",
@@ -238,7 +242,9 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
   const [connectorToken, setConnectorToken] = useState("");
   const [connectorBusy, setConnectorBusy] = useState(false);
   const [plans, setPlans] = useState([]);
+  const [executions, setExecutions] = useState([]);
   const [planBusy, setPlanBusy] = useState(false);
+  const [executionBusy, setExecutionBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -246,15 +252,17 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
     setError("");
     setConnectorToken("");
     try {
-      const [result, connectorResult, plansResult] = await Promise.all([
+      const [result, connectorResult, plansResult, executionsResult] = await Promise.all([
         getCompanyInfrastructureProfile(company.id),
         getCompanyInfrastructureConnector(company.id),
         getCompanyInfrastructurePlans(company.id),
+        getCompanyInfrastructureExecutions(company.id),
       ]);
       setConfigured(Boolean(result?.configured));
       setCanManage(Boolean(result?.can_manage && connectorResult?.can_manage));
       setConnector(connectorResult || { configured: false });
       setPlans(Array.isArray(plansResult) ? plansResult : []);
+      setExecutions(Array.isArray(executionsResult) ? executionsResult : []);
       setForm({
         deployment_mode: result?.deployment_mode || defaults.deployment_mode,
         data_region: result?.data_region || "",
@@ -318,6 +326,29 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
       setError(err.message || t.error);
     } finally {
       setPlanBusy(false);
+    }
+  }
+
+  async function manageExecution(action, planOrExecution) {
+    if (!company?.id) return;
+    setExecutionBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      let result;
+      if (action === "request") {
+        result = await requestCompanyInfrastructureExecution(company.id, planOrExecution.id, planOrExecution.plan_digest);
+      } else if (action === "approve") {
+        result = await approveCompanyInfrastructureExecution(company.id, planOrExecution.id);
+      } else {
+        result = await runCompanyInfrastructureExecution(company.id, planOrExecution.id);
+      }
+      setExecutions(current => [result, ...current.filter(item => item.id !== result.id)]);
+      setNotice(t.executionNotice);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setExecutionBusy(false);
     }
   }
 
@@ -462,18 +493,41 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
         </div>
         <p>{t.planNoApply}</p>
         {!plans.length && <span className="nova-infra-status">{t.planEmpty}</span>}
-        {plans.map(plan => (
-          <article key={plan.id} style={{display:"grid",gap:6,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:9,padding:10}}>
-            <div className="nova-infra-head">
-              <strong>{plan.environment_name} · {plan.provider_key}</strong>
-              <span className="nova-infra-status">{plan.status}</span>
-            </div>
-            <span>{t.planDigest}: <code style={{overflowWrap:"anywhere"}}>{plan.plan_digest}</code></span>
-            <p>{plan.plan?.scope || t.planNoApply}</p>
-            <p>{t.planCost}</p>
-            <span className="nova-infra-status">{t.planScope}: {(plan.plan?.resources || []).map(item => item.key).join(" · ")}</span>
-          </article>
-        ))}
+        {plans.map(plan => {
+          const execution = executions.find(item => item.plan_id === plan.id);
+          return (
+            <article key={plan.id} style={{display:"grid",gap:6,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:9,padding:10}}>
+              <div className="nova-infra-head">
+                <strong>{plan.environment_name} · {plan.provider_key}</strong>
+                <span className="nova-infra-status">{plan.status}</span>
+              </div>
+              <span>{t.planDigest}: <code style={{overflowWrap:"anywhere"}}>{plan.plan_digest}</code></span>
+              <p>{plan.plan?.scope || t.planNoApply}</p>
+              <p>{t.planCost}</p>
+              <span className="nova-infra-status">{t.planScope}: {(plan.plan?.resources || []).map(item => item.key).join(" · ")}</span>
+              {plan.provider_key === "manual_private_cloud" && !execution && (
+                <button type="button" onClick={() => manageExecution("request", plan)} disabled={!canManage || executionBusy}>
+                  {t.executionRequest}
+                </button>
+              )}
+              {execution && <>
+                <div className="nova-infra-head">
+                  <strong>{t.executionTitle}</strong>
+                  <span className="nova-infra-status">{execution.status}</span>
+                </div>
+                {execution.status === "awaiting_approval" && canManage &&
+                  <button type="button" onClick={() => manageExecution("approve", execution)} disabled={executionBusy}>{t.executionApprove}</button>}
+                {execution.status === "approved" && canManage &&
+                  <button type="button" className="primary" onClick={() => manageExecution("run", execution)} disabled={executionBusy}>{t.executionRun}</button>}
+                {execution.status === "prepared" && <span className="nova-infra-status">{t.executionPrepared}</span>}
+                {execution.status === "awaiting_approval" && <p>{t.executionPending}</p>}
+                {execution.result?.checklist?.length > 0 && <ul style={{margin:"4px 0",paddingInlineStart:20}}>
+                  {execution.result.checklist.map((item, index) => <li key={item.resource + index}>{item.resource}: {item.check}</li>)}
+                </ul>}
+              </>}
+            </article>
+          );
+        })}
         {!canManage && <span className="nova-infra-status">{t.viewOnly}</span>}
       </div>
       {error && <p className="nova-infra-error" role="alert">{error}</p>}
