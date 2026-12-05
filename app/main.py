@@ -34,6 +34,8 @@ from app.procurement.inventory import router as inventory_router
 from app.procurement.accounts import router as accounts_router
 from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
+from app.procurement.developer import router as developer_router
+from app.procurement import developer_models as developer_models  # noqa: F401
 from app.procurement.materials import router as material_catalog_router
 from app.user_preferences import router as user_preferences_router
 from app.procurement.accounts_models import AccountsInvoice, ChequeRequest, ChequeRequestAttachment  # noqa: F401
@@ -80,6 +82,7 @@ app.include_router(inventory_router)
 app.include_router(accounts_router)
 app.include_router(email_senders_router)
 app.include_router(agent_control_router)
+app.include_router(developer_router)
 app.include_router(material_catalog_router)
 app.include_router(user_preferences_router)
 
