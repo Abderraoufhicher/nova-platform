@@ -10,7 +10,7 @@ const labels = {
     instructions: "التعليمات التشغيلية", save: "حفظ التعليمات", saved: "تم الحفظ على المنصة",
     notReported: "لا يوجد تنفيذ مسجل بعد", notConfigured: "غير مربوط",
     configured: "سير عمل NOVA الأصلي", warning: "توضيح مهم",
-    warningText: "هذه أدوار تشغيلية مرتبطة بوحدات المشتريات الموجودة في NOVA وليست ست عمليات ذكاء اصطناعي مستقلة. تظهر الحالة عند تسجيل تنفيذ فعلي أو حدث. حفظ التعليمات يخزنها في المنصة، ولا يطبقها تلقائياً على منطق الوحدات بعد.",
+    warningText: "هذه الأدوار الستة تعمل على قدرات المشتريات الحالية في NOVA. يمكن للمدير تقسيم الطلب إلى مراحل وتوزيعها على الاختصاصيين. كل مرحلة تسجل في تقارير الشركة؛ وتبقى الرسائل للموردين وأوامر الشراء خاضعة لموافقتك.",
     sync: "تُدار المهام عبر وحدات المشتريات الحالية", noReports: "لا توجد تقارير مسجلة بعد",
     report: "التقرير", agent: "الوكيل", time: "الوقت", status: "الحالة",
     noAccess: "تحتاج صلاحية مدير الشركة أو مدير المشتريات لتعديل التعليمات.",
@@ -26,7 +26,7 @@ const labels = {
     instructions: "Consignes opérationnelles", save: "Enregistrer", saved: "Enregistré sur la plateforme",
     notReported: "Aucune exécution enregistrée", notConfigured: "Non connecté",
     configured: "Flux de travail natifs NOVA", warning: "Précision importante",
-    warningText: "Ces rôles sont liés aux modules achats existants de NOVA ; ils ne représentent pas six processus d'IA indépendants. L'état apparaît lorsqu'une exécution ou un événement est réellement enregistré. Les consignes sont enregistrées sur la plateforme, mais ne sont pas encore appliquées automatiquement à la logique des modules.",
+    warningText: "Les six rôles utilisent les capacités achats existantes de NOVA. Le responsable peut découper une demande en étapes et les répartir entre spécialistes. Chaque étape est enregistrée dans les rapports de l’entreprise ; les messages fournisseurs et les bons de commande restent soumis à votre approbation.",
     sync: "Les tâches passent par les flux achats existants", noReports: "Aucun rapport enregistré",
     report: "Rapport", agent: "Agent", time: "Date", status: "État",
     noAccess: "Le rôle administrateur ou responsable achats est requis pour modifier les consignes.",
@@ -42,7 +42,7 @@ const labels = {
     instructions: "Operating instructions", save: "Save instructions", saved: "Saved in NOVA",
     notReported: "No execution recorded yet", notConfigured: "Not connected",
     configured: "Native NOVA workflows", warning: "Important clarification",
-    warningText: "These are operational roles mapped to NOVA's existing procurement modules, not six independent AI processes. Status appears only when a real execution or event is recorded. Instructions are saved in the platform but are not yet automatically applied to the modules' business logic.",
+    warningText: "The six roles use NOVA’s existing procurement capabilities. The manager can split a request into stages and assign them to specialists. Each stage is recorded in company reports; supplier messages and purchase orders remain subject to your approval.",
     sync: "Tasks are handled by the existing procurement workflows", noReports: "No reports recorded yet",
     report: "Report", agent: "Agent", time: "Time", status: "Status",
     noAccess: "Company Admin or Procurement Manager permission is required to edit instructions.",
@@ -270,14 +270,14 @@ export default function AgentControlCenter({ company, language = "ar" }) {
       </div>
 
 
-      <h3 className="nova-agent-section-title">{language === "ar" ? "أوامر مباشرة للوكيل المدير" : language === "fr" ? "Commandes directes au responsable" : "Direct commands to Procurement Manager"}</h3>
+      <h3 className="nova-agent-section-title">{language === "ar" ? "أوامر مباشرة للوكلاء الستة" : language === "fr" ? "Commandes directes aux six agents" : "Direct commands to all six agents"}</h3>
       <section className="nova-agent-card" style={{marginBottom:16}}>
         <div className="nova-agent-meta" style={{marginBottom:8}}>
           {language === "ar"
-            ? "اكتب طلبك بلغة طبيعية. سيحلله ASI:One ويوجهه إلى الاختصاصي المناسب ضمن الوكلاء الستة الموجودين."
+            ? "اكتب مهمة قصيرة أو شاملة. يمكن لمدير المشتريات تقسيمها إلى مراحل وتوزيعها على الاختصاصيين، أو يمكنك توجيه أمر مباشر لأي وكيل."
             : language === "fr"
-              ? "Décrivez votre demande. ASI:One l'interprétera et la dirigera vers l'un des six rôles existants."
-              : "Describe the task in natural language. ASI:One interprets it and routes it to one of the six existing roles."}
+              ? "Décrivez une tâche simple ou complète. Le responsable peut la diviser en étapes et la répartir entre spécialistes, ou vous pouvez commander directement un agent."
+              : "Describe a small or end-to-end task. The manager can split it into stages and delegate to specialists, or you can command any agent directly."}
         </div>
         <label className="nova-agent-meta" htmlFor="nova-command-agent">{language === "ar" ? "الوكيل المستلم" : language === "fr" ? "Agent destinataire" : "Target agent"}</label>
         <select id="nova-command-agent" value={commandAgent} onChange={e => {setCommandAgent(e.target.value);setCommandResult(null);}} disabled={!control?.can_manage || commandBusy} style={{display:"block",width:"100%",maxWidth:420,margin:"6px 0 10px",padding:9,borderRadius:8,border:"1px solid var(--border,rgba(130,130,150,.25))",background:"var(--surface,transparent)",color:"inherit"}}>
@@ -294,6 +294,11 @@ export default function AgentControlCenter({ company, language = "ar" }) {
         {commandResult && <div className="nova-agent-runtime" style={{marginTop:12}}>
           <strong>{commandResult.status === "completed" ? (language === "ar" ? "اكتمل التنفيذ" : language === "fr" ? "Exécution terminée" : "Execution completed") : (language === "ar" ? "مطلوب توضيح" : language === "fr" ? "Précisions requises" : "More information required")}</strong>
           <div style={{marginTop:5,lineHeight:1.7}}>{commandResult.summary || commandResult.message || ""}</div>
+          {commandResult.stage_count > 1 && <div className="nova-agent-meta" style={{marginTop:6}}>{language === "ar" ? "المراحل المكتملة" : language === "fr" ? "Étapes terminées" : "Completed stages"}: {commandResult.stage_count}</div>}
+          {(commandResult.completed_stages || []).map(stage => <div key={stage.stage} style={{borderTop:"1px solid var(--border,rgba(130,130,150,.18))",marginTop:9,paddingTop:8}}>
+            <strong>{stage.stage}. {stage.agent_name}</strong>
+            <div className="nova-agent-meta" style={{marginTop:4,whiteSpace:"pre-wrap"}}>{stage.result?.summary || stage.result?.draft_text || stage.result?.draft_message || stage.result?.explanation || stage.result?.alert || stage.result?.status || ""}</div>
+          </div>)}
           {commandResult.result && <div className="nova-agent-meta" style={{marginTop:7,whiteSpace:"pre-wrap"}}>{commandResult.result.summary || commandResult.result.draft_text || commandResult.result.draft_message || commandResult.result.explanation || commandResult.result.alert || commandResult.result.status || ""}</div>}
           {commandResult.platform_event_status === "not_confirmed" && <div className="nova-agent-alert">{language === "ar" ? "تم تنفيذ المهمة لكن لم يؤكد النظام حفظ التقرير في NOVA." : language === "fr" ? "Tâche exécutée, mais l'enregistrement du rapport n'est pas confirmé." : "Task executed, but NOVA did not confirm report persistence."}</div>}
         </div>}
