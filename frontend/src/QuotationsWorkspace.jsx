@@ -13,6 +13,7 @@ import {
 
 import DocumentActionBar from "./DocumentActionBar";
 import { openDocumentWindow } from "./documentPrint";
+import { formatAgentReport } from "./agentReportFormat";
 
 import {
   getRFQQuotations,
@@ -845,25 +846,20 @@ export default function QuotationsWorkspace({
           </>
         )}
 
-        {agentAnalysisError && <div className="nova-quotes-alert" role="alert">{agentAnalysisError}</div>}
+        {agentAnalysisError && <div className="nova-quotes-alert error" role="alert">{agentAnalysisError}</div>}
         {Array.isArray(agentAnalysis) && agentAnalysis.length > 0 && (
           <section className="nova-quotes-comparison" aria-live="polite">
-            <h3>تقرير وكيل تحليل العروض</h3>
-            {agentAnalysis.map((report,index) => (
-              <div key={report.item_id || index} style={{marginBottom:14}}>
-                <strong>{report.item_description || "الصنف"}</strong>
-                {report.skipped ? <p>لم تتوفر أسعار قابلة للمقارنة لهذا الصنف.</p> : <>
-                  <p>{report.result?.summary || report.result?.status || report.status}</p>
-                  {report.result?.ranked_quotations?.length > 0 && (
-                    <ol>{report.result.ranked_quotations.map((item,rank)=><li key={item.quotation_reference || rank}>
-                      <strong>{item.supplier_name}</strong> — {Number(item.total_price).toLocaleString()} {item.currency}
-                      <span> | {item.delivery_days} يوم | {item.payment_terms || "شروط الدفع غير محددة"}</span>
-                    </li>)}</ol>
-                  )}
-                </>}
-              </div>
-            ))}
-            <small>تقرير استشاري للمراجعة البشرية فقط؛ لا ينشئ ترسية ولا أمر شراء.</small>
+            <h3>{t.agentReport}</h3>
+            {agentAnalysis.map((report,index) => {
+              const formatted = formatAgentReport(report, language);
+              return <article key={report.item_id || index} className="nova-agent-report-item" style={{marginBottom:12}}>
+                <strong>{report.item_description || t.item}</strong>
+                <ul style={{margin:"6px 0",paddingInlineStart:20,lineHeight:1.8}}>
+                  {formatted.lines.map((line,lineIndex)=><li key={lineIndex}>{line}</li>)}
+                </ul>
+                <small>{formatted.disclaimer}</small>
+              </article>;
+            })}
           </section>
         )}
         {comparison && (
