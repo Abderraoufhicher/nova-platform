@@ -14,7 +14,7 @@ export function readPaymentTerms(companyId) {
 
 export default function PaymentTermsWorkspace({ company, language="ar", variant="terms" }) {
   const ar=language==="ar", fr=language==="fr";
-  const rtl=ar;
+  const rtl=["ar", "fa", "ur", "ps", "he"].includes(language);
   const key=paymentTermsStorageKey(company?.id);
   const [rows,setRows]=useState([]);
   const [loading,setLoading]=useState(true);
