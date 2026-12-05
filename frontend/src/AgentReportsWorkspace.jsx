@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, ArrowLeft, FileText } from "lucide-react";
 import { getAgentReports } from "./services/api";
@@ -25,7 +26,7 @@ function dateLabel(value) {
 }
 
 export default function AgentReportsWorkspace({ company, language = "ar" }) {
-  const t = TEXT[language] || TEXT.ar;
+  const t = { ...TEXT.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(TEXT[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [selectedAgent, setSelectedAgent] = useState("");
   const [reports, setReports] = useState([]);
