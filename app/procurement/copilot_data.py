@@ -337,6 +337,105 @@ def _role_denied(language: str) -> str:
     return _ROLE_DENIED.get(language, _ROLE_DENIED["en"])
 
 
+
+def _is_purchase_strategy_request(message: str) -> bool:
+    """Semantic, typo-tolerant intent detection for procurement strategy requests."""
+    import difflib
+    q = re.sub(r"[^\\w\\s]", " ", (message or "").casefold())
+    q = " ".join(q.split())
+    terms = (
+        "strategy", "strategic", "strategies", "stratgey", "stratagy", "plan", "planning",
+        "procurement", "purchasing", "purchase", "sourcing", "buying", "inventory",
+        "supply chain", "optimization", "optimisation", "roadmap", "approach",
+        "استراتيجية", "استراتيجي", "خطة", "المشتريات", "الشراء", "التوريد", "المخزون",
+        "stratégie", "plan d achat", "approvisionnement", "compras", "estrategia",
+        "采购策略", "采购计划", "खरीद रणनीति", "योजना", "estratégia", "закупочная стратегия",
+        "beschaffungsstrategie", "einkaufsstrategie", "調達戦略", "구매 전략", "strategia acquisti",
+        "satın alma stratejisi", "strategi pengadaan", "خریداری کی حکمت عملی", "strategia zakupowa",
+        "inkoopstrategie", "inköpsstrategi",
+    )
+    if any(term in q for term in terms):
+        return True
+    tokens = q.split()
+    # tolerate common misspellings such as "stratgey" and "purcahse".
+    fuzzy_targets = ("strategy", "purchase", "procurement", "sourcing", "inventory", "planning")
+    return any(
+        difflib.get_close_matches(token, fuzzy_targets, n=1, cutoff=0.78)
+        for token in tokens if len(token) >= 6
+    ) and any(token in q for token in ("plan", "give", "make", "create", "need", "want", "recommend", "strategy", "stratgey", "purchase", "procurement"))
+
+
+def _purchase_strategy_answer(db, company_id: str, language: str):
+    """Evidence-aware purchasing strategy. Read-only, tenant-scoped and honest about missing data."""
+    from app.procurement.inventory_models import InventoryBalance, InventoryItem
+    from app.procurement.models import ProcurementSupplier, ProcurementRFQ, ProcurementQuotation, ProcurementRFQSupplier
+
+    items = db.scalars(select(InventoryItem).where(
+        InventoryItem.company_id == company_id, InventoryItem.is_active.is_(True)
+    ).order_by(InventoryItem.name.asc()).limit(1000)).all()
+    balances = db.execute(select(InventoryBalance.item_id, func.sum(InventoryBalance.quantity))
+        .where(InventoryBalance.company_id == company_id)
+        .group_by(InventoryBalance.item_id)).all()
+    on_hand = {item_id: float(qty or 0) for item_id, qty in balances}
+    low = [(item.name, on_hand.get(item.id, 0.0), float(item.minimum_stock or 0), item.unit)
+           for item in items if on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)]
+    suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
+        ProcurementSupplier.company_id == company_id, ProcurementSupplier.is_active.is_(True)
+    )) or 0)
+    rfqs = int(db.scalar(select(func.count(ProcurementRFQ.id)).where(
+        ProcurementRFQ.company_id == company_id
+    )) or 0)
+    quotes = int(db.scalar(select(func.count(ProcurementQuotation.id))
+        .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)) or 0)
+
+    if language == "ar":
+        heading = "استراتيجية المشتريات والمخزون — توصيات مبنية على البيانات المتاحة"
+        snapshot = f"**لقطة الشركة:** {len(items)} صنف مخزون نشط؛ {len(low)} صنف عند الحد الأدنى أو دونه؛ {suppliers} مورد نشط؛ {rfqs} طلب RFQ؛ {quotes} عرض سعر مسجل."
+        steps = [
+            "1. **تأمين التوريد:** صنّف المواد حسب الأهمية وتأثير توقفها. للمواد الحرجة، اعتمد موردين مؤهلين متعددين حيثما أمكن، ولا تعتمد على مورد وحيد دون خطة بديلة.",
+            "2. **تحسين المخزون:** راجع الأصناف عند الحد الأدنى أولاً. احسب نقطة إعادة الطلب ومخزون الأمان من متوسط الاستهلاك الفعلي ومدة التوريد وتذبذبها؛ لا تضع حدوداً رقمية قبل توفر هذه البيانات.",
+            "3. **استراتيجية التعاقد:** استخدم منافسة دورية وطلبات عروض موحدة للمواد المتاحة، واتفاقيات إطارية أو عقود أطول للمواد الحرجة عندما تدعمها الأسعار والطلب ومخاطر السوق.",
+            "4. **إدارة الموردين والأسعار:** قارن 3–5 عروض متى كان السوق يسمح، مع توحيد المواصفات وشروط التسليم والدفع والضمان؛ قيّم الجودة والالتزام بالتسليم بجانب السعر.",
+            "5. **الرقابة ومؤشرات الأداء:** تابع وفورات الشراء، التسليم في الموعد، زمن التوريد، نسبة نفاد المخزون، دورة أمر الشراء، ونسبة الإنفاق المغطى بعقود.",
+            "6. **خطة 30/60/90 يوماً:** أول 30 يوماً تنظيف بيانات الأصناف والموردين وتحديد المواد الحرجة؛ خلال 60 يوماً تحليل الاستهلاك والعروض وتأهيل البدائل؛ خلال 90 يوماً اعتماد مستويات إعادة الطلب واتفاقيات التوريد ومراجعة مؤشرات الأداء."
+        ]
+        caveat = "**حدود التحليل:** لا تتوفر هنا بيانات استهلاك زمنية أو مدد توريد موثقة أو تقييم جودة الموردين؛ لذلك لا يمكن حساب ABC/XYZ أو مخزون أمان دقيق أو ترتيب الموردين. هذه توصيات وليست أوامر شراء، ولا ينفذ Copilot أي التزام أو اعتماد."
+        source = "المصدر: سجلات المخزون والموردين وRFQ وعروض الأسعار التابعة لهذه الشركة فقط."
+    elif language == "fr":
+        heading = "Stratégie achats et stocks — recommandations fondées sur les données disponibles"
+        snapshot = f"**Aperçu de l’entreprise :** {len(items)} articles actifs ; {len(low)} au seuil minimum ou en dessous ; {suppliers} fournisseurs actifs ; {rfqs} RFQ ; {quotes} devis enregistrés."
+        steps = [
+            "1. **Sécuriser l’approvisionnement :** classer les articles selon leur criticité et l’impact d’une rupture. Pour les articles critiques, qualifier plusieurs sources lorsque possible.",
+            "2. **Optimiser les stocks :** examiner d’abord les articles au seuil minimum. Calculer le point de commande et le stock de sécurité à partir de la consommation réelle et des délais de livraison ; ne pas inventer de seuils.",
+            "3. **Stratégie contractuelle :** mettre en concurrence les articles disponibles ; envisager des accords-cadres pour les articles critiques lorsque la demande et le risque le justifient.",
+            "4. **Fournisseurs et prix :** comparer 3 à 5 offres lorsque le marché le permet, à spécifications et conditions identiques ; évaluer qualité et ponctualité, pas seulement le prix.",
+            "5. **Indicateurs :** économies, livraisons à temps, délai d’approvisionnement, ruptures, cycle des commandes et part des dépenses sous contrat.",
+            "6. **Plan 30/60/90 jours :** 30 jours pour fiabiliser les données et classer les articles ; 60 jours pour analyser consommation et offres ; 90 jours pour valider les seuils, accords et KPI."
+        ]
+        caveat = "**Limites :** l’historique de consommation, les délais réels et les évaluations qualité ne sont pas disponibles ici. ABC/XYZ et le stock de sécurité ne peuvent donc pas être calculés précisément. Recommandations uniquement ; aucune commande ni approbation n’est exécutée."
+        source = "Source : registres de stock, fournisseurs, RFQ et devis de cette entreprise uniquement."
+    else:
+        heading = "Procurement & Inventory Strategy — evidence-aware action plan"
+        snapshot = f"**Company snapshot:** {len(items)} active inventory items; {len(low)} at/below minimum; {suppliers} active suppliers; {rfqs} RFQs; {quotes} recorded quotations."
+        steps = [
+            "1. **Secure supply:** classify materials by criticality and operational impact. Qualify multiple sources for critical items where feasible; document a contingency for single-source exposure.",
+            "2. **Optimize inventory:** prioritize items at or below minimum. Set reorder points and safety stock from actual consumption, replenishment lead time and variability—do not guess numeric thresholds.",
+            "3. **Choose sourcing and contracts:** use competitive RFQs for readily available items; consider framework/longer-term agreements for critical or constrained materials when demand, pricing and risk justify them.",
+            "4. **Improve supplier value:** compare 3–5 like-for-like quotations when the market allows. Normalize specifications, delivery, payment and warranty terms; evaluate quality and on-time delivery as well as price.",
+            "5. **Manage performance:** track savings, on-time-in-full delivery, lead time, stockout rate, PO cycle time, supplier quality and spend under contract.",
+            "6. **30/60/90-day rollout:** first 30 days clean item/supplier data and identify critical materials; by day 60 analyze consumption, quotes and alternative sources; by day 90 validate reorder parameters, sourcing agreements and KPI reviews."
+        ]
+        caveat = "**Data limits:** dated consumption, verified lead times and supplier quality/performance history are not available in this snapshot. Therefore ABC/XYZ segmentation, precise safety stock and supplier ranking cannot yet be calculated. This is advice only: Copilot does not place orders, approve spend or change records."
+        source = "Source: this company's inventory, supplier, RFQ and quotation registers only."
+    affected = ""
+    if low:
+        affected = "\n**Priority items:** " + "; ".join(f"{name}: {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8])
+    return {"answer": "\n\n".join([heading, snapshot, *steps, caveat + affected, source]),
+            "source": "company_purchase_strategy_read_only"}
+
+
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
@@ -344,6 +443,10 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     model names, table names, or arbitrary filters from the caller.
     """
     q = (message or "").casefold()
+    if _is_purchase_strategy_request(message):
+        if role not in PROCUREMENT_ROLES:
+            return {"answer": _role_denied(language), "source": "role_policy"}
+        return _purchase_strategy_answer(db, company_id, language)
     price_terms = ("historical price", "price history", "price benchmark", "compare prices", "negotiate", "negotiation", "historical prices", "تحليل الأسعار", "الأسعار التاريخية", "قارن الأسعار", "تفاوض", "التفاوض", "prix historique", "prix historiques", "comparer les prix", "négociation", "precio histórico", "precios históricos", "comparar precios", "negociación", "历史价格", "价格比较", "价格谈判", "ऐतिहासिक कीमत", "कीमतों की तुलना", "preço histórico", "preços históricos", "сравнить цены", "исторические цены", "historische preise", "preisvergleich", "過去の価格", "価格比較", "과거 가격", "가격 비교", "prezzo storico", "prezzi storici", "fiyat geçmişi", "geçmiş fiyat", "harga historis", "perbandingan harga", "تاریخی قیمت", "قیمتوں کا موازنہ", "قیمت‌های تاریخی", "cena historyczna", "ceny historyczne", "historische prijzen", "historiska priser")
     supplier_terms = ("supplier performance", "supplier responsiveness", "supplier response rate", "supplier score", "أداء الموردين", "تقييم الموردين", "استجابة الموردين", "performance fournisseur", "réactivité fournisseur", "rendimiento de proveedores", "respuesta de proveedores", "proveedor respuesta", "供应商响应", "供应商表现", "आपूर्तिकर्ता प्रतिक्रिया", "desempenho do fornecedor", "resposta do fornecedor", "реакция поставщиков", "эффективность поставщиков", "lieferantenreaktion", "lieferantenleistung", "仕入先の対応", "공급업체 응답", "risposta dei fornitori", "prestazioni fornitori", "tedarikçi yanıtı", "kinerja pemasok", "سپلائر کی کارکردگی", "پاسخ‌گویی تأمین‌کنندگان", "reakcja dostawców", "reactie van leveranciers", "leverantörers svar")
     if _contains(q, price_terms):
