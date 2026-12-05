@@ -10,6 +10,8 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.copilot import router as copilot_router, detect_copilot_language, _provider_answer
 from app.procurement.copilot_data import _is_purchase_strategy_request
+from app.procurement.copilot_enterprise_data import company_intelligence_evidence
+from app.procurement.hr_workflow import EmployeeProfile
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -657,3 +659,69 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
     assert call.kwargs["json"]["task_type"] == "company_assistant"
     assert call.kwargs["json"]["role"] == "finance_manager"
     assert "No additional live records" in call.kwargs["json"]["evidence"]
+
+
+
+def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        member_a = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
+        member_b = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["b"]))
+        db.add_all([
+            EmployeeProfile(company_id=ids["a"], membership_id=member_a.id, department="Finance"),
+            EmployeeProfile(company_id=ids["b"], membership_id=member_b.id, department="Engineering"),
+        ])
+        db.commit()
+        evidence = company_intelligence_evidence(db, ids["a"], "company_admin")
+        hr = evidence["domains"]["human_resources"]
+        assert hr["employee_profiles"] == 1
+        assert hr["departments_from_employee_profiles"] == [
+            {"department": "Finance", "employee_profiles": 1}
+        ]
+        assert "Engineering" not in str(evidence)
+
+        employee_evidence = company_intelligence_evidence(db, ids["a"], "employee")
+        assert employee_evidence["domains"]["human_resources"] == {
+            "access": "not included for this role"
+        }
+        assert employee_evidence["domains"]["finance_accounting"] == {
+            "access": "not included for this role"
+        }
+
+
+def test_general_company_question_sends_scoped_data_to_asi_and_exposes_provider_status(copilot_client, monkeypatch):
+    from unittest.mock import patch
+
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        member = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
+        db.add(EmployeeProfile(company_id=ids["a"], membership_id=member.id, department="Operations"))
+        db.commit()
+
+    captured = {}
+    def fake_provider(messages, catalog, language, role, operational_context=None, task_type=None, company_evidence=None):
+        captured.update({
+            "task_type": task_type,
+            "role": role,
+            "company_evidence": company_evidence,
+            "operational_context": operational_context,
+        })
+        return "ASI-backed company answer"
+
+    auth(client, tokens["a"])
+    with patch("app.procurement.copilot._provider_answer", side_effect=fake_provider):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "What departments are registered?", "language": "en"},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["answer"] == "ASI-backed company answer"
+    assert body["ai_provider"] == "ASI:One"
+    assert body["ai_model"] == "asi1"
+    assert body["ai_status"] == "connected"
+    assert body["ai_used"] is True
+    assert captured["task_type"] == "company_assistant"
+    assert captured["role"] == "company_admin"
+    assert "Operations" in captured["company_evidence"]
