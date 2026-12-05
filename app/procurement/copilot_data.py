@@ -94,20 +94,13 @@ def _overview_answer(db, company_id: str, language: str):
 
 def _is_overview_request(message: str) -> bool:
     q = (message or "").casefold()
-    if _is_overview_request(q):
-        if role not in PROCUREMENT_ROLES:
-            if language == "fr":
-                return {"answer": "Votre rôle ne permet pas de consulter les indicateurs opérationnels des achats.", "source": "role_policy"}
-            if language == "en":
-                return {"answer": "Your role is not authorized to view procurement operational metrics.", "source": "role_policy"}
-            return {"answer": "دورك لا يسمح بالاطلاع على المؤشرات التشغيلية للمشتريات.", "source": "role_policy"}
-        return _overview_answer(db, company_id, language)
     return _contains(q, (
         "overview", "executive summary", "procurement summary", "procurement health",
         "dashboard", "overall status", "risk overview", "تحليل شامل", "ملخص المشتريات",
         "نظرة عامة", "حالة المشتريات", "تقرير المشتريات", "ملخص شامل",
         "vue d'ensemble", "synthèse des achats", "tableau de bord", "état des achats",
     ))
+
 
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
@@ -116,6 +109,14 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     model names, table names, or arbitrary filters from the caller.
     """
     q = (message or "").casefold()
+    if _is_overview_request(q):
+        if role not in PROCUREMENT_ROLES:
+            if language == "fr":
+                return {"answer": "Votre rôle ne permet pas de consulter les indicateurs opérationnels des achats.", "source": "role_policy"}
+            if language == "en":
+                return {"answer": "Your role is not authorized to view procurement operational metrics.", "source": "role_policy"}
+            return {"answer": "دورك لا يسمح بالاطلاع على المؤشرات التشغيلية للمشتريات.", "source": "role_policy"}
+        return _overview_answer(db, company_id, language)
     supplier_terms = ("supplier", "suppliers", "vendor", "vendors", "مورد", "الموردين", "المورد", "fournisseur", "fournisseurs")
     rfq_terms = ("rfq", "request for quotation", "requests for quotation", "طلب عرض", "طلبات عروض", "appel d'offres")
     quotation_terms = ("quotation", "quotations", "quote", "quotes", "عرض سعر", "عروض الأسعار", "devis")
