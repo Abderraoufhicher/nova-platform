@@ -92,7 +92,11 @@ jobs:
 
       - name: Start self-hosted stack and verify same-origin API
         run: |
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 240
+          if ! docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 240; then
+            docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --no-color api || true
+            docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml ps -a || true
+            exit 1
+          fi
           curl --fail --silent --show-error http://127.0.0.1:8080/health
           BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | head -n 1)"
           test -n "$BACKUP_FILE"
