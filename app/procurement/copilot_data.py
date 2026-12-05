@@ -45,6 +45,7 @@ def _overview_answer(db, company_id: str, language: str):
 
     """Build a compact, explainable procurement snapshot from tenant-scoped counts."""
     from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
+    from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
     from app.procurement.inventory_models import InventoryBalance, InventoryItem
 
     suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
@@ -410,7 +411,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
 
 def _purchase_strategy_answer(db, company_id: str, language: str):
     """Create a decision-ready strategy from tenant-scoped operational evidence."""
-    from app.procurement.inventory_models import InventoryBalance, InventoryItem, InventoryReceipt
+    from app.procurement.inventory_models import InventoryBalance, InventoryItem, InventoryReceipt, ManualInventoryReceipt
     from app.procurement.models import (
         ProcurementSupplier, ProcurementRFQ, ProcurementQuotation,
         ProcurementRFQSupplier,
@@ -453,12 +454,22 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
         .where(ProcurementRFQ.company_id == company_id)
     ) or 0)
-    orders = int(db.scalar(select(func.count(PurchaseOrder.id)).where(
+    # NOVA has two legitimate PO workflows: RFQ/award POs and manually created POs.
+    # Include both; otherwise the strategy can incorrectly report zero purchasing activity.
+    regular_orders = int(db.scalar(select(func.count(PurchaseOrder.id)).where(
         PurchaseOrder.company_id == company_id,
     )) or 0)
-    receipts = int(db.scalar(select(func.count(InventoryReceipt.id)).where(
+    manual_orders = int(db.scalar(select(func.count(ManualPurchaseOrder.id)).where(
+        ManualPurchaseOrder.company_id == company_id,
+    )) or 0)
+    orders = regular_orders + manual_orders
+    regular_receipts = int(db.scalar(select(func.count(InventoryReceipt.id)).where(
         InventoryReceipt.company_id == company_id,
     )) or 0)
+    manual_receipts = int(db.scalar(select(func.count(ManualInventoryReceipt.id)).where(
+        ManualInventoryReceipt.company_id == company_id,
+    )) or 0)
+    receipts = regular_receipts + manual_receipts
     spend_rows = db.execute(
         select(
             PurchaseOrder.currency,
@@ -497,6 +508,56 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         .order_by(func.sum(PurchaseOrder.total_amount).desc())
         .limit(10)
     ).all()
+
+    manual_spend_rows = db.execute(
+        select(
+            ManualPurchaseOrder.currency,
+            ManualPurchaseOrder.status,
+            func.count(ManualPurchaseOrder.id),
+            func.sum(ManualPurchaseOrder.total_amount),
+        )
+        .where(ManualPurchaseOrder.company_id == company_id)
+        .group_by(ManualPurchaseOrder.currency, ManualPurchaseOrder.status)
+    ).all()
+    manual_category_rows = db.execute(
+        select(
+            func.coalesce(ManualPurchaseOrderItem.category, "Uncategorized"),
+            ManualPurchaseOrderItem.currency,
+            func.count(ManualPurchaseOrderItem.id),
+            func.sum(ManualPurchaseOrderItem.line_total),
+        )
+        .join(ManualPurchaseOrder, ManualPurchaseOrder.id == ManualPurchaseOrderItem.purchase_order_id)
+        .where(ManualPurchaseOrder.company_id == company_id)
+        .group_by(func.coalesce(ManualPurchaseOrderItem.category, "Uncategorized"), ManualPurchaseOrderItem.currency)
+    ).all()
+    manual_supplier_rows = db.execute(
+        select(
+            ManualPurchaseOrder.supplier_name_snapshot,
+            ManualPurchaseOrder.currency,
+            func.count(ManualPurchaseOrder.id),
+            func.sum(ManualPurchaseOrder.total_amount),
+        )
+        .where(ManualPurchaseOrder.company_id == company_id)
+        .group_by(ManualPurchaseOrder.supplier_name_snapshot, ManualPurchaseOrder.currency)
+    ).all()
+
+    def merge_totals(rows, extra_rows, key_count):
+        totals = {}
+        for row in list(rows) + list(extra_rows):
+            key = tuple(row[:key_count])
+            current = totals.get(key, [0, 0.0])
+            current[0] += int(row[key_count] or 0)
+            current[1] += float(row[key_count + 1] or 0)
+            totals[key] = current
+        return [( *key, values[0], values[1]) for key, values in totals.items()]
+
+    spend_rows = merge_totals(spend_rows, manual_spend_rows, 2)
+    category_spend_rows = merge_totals(category_spend_rows, manual_category_rows, 2)
+    supplier_spend_rows = merge_totals(supplier_spend_rows, manual_supplier_rows, 2)
+    category_spend_rows.sort(key=lambda row: row[4], reverse=True)
+    supplier_spend_rows.sort(key=lambda row: row[4], reverse=True)
+    category_spend_rows = category_spend_rows[:10]
+    supplier_spend_rows = supplier_spend_rows[:10]
     if language == "ar":
         spend_lines = [
             f"- {currency} — {int(count)} أمر شراء بحالة {status}: {float(amount or 0):,.2f}"
