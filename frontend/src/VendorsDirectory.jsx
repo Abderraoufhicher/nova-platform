@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier, getSupplierContacts, createSupplierContact, updateSupplierContact } from "./services/api";
 import { RefreshCw, Search, Plus, Trash2, ChevronDown } from "lucide-react";
@@ -23,7 +24,7 @@ const copy = {
 };
 
 export default function VendorsDirectory({ company, language = "en", onOpenAccounts, onOpenPurchaseOrders }) {
-  const t = copy[language] || copy.en;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
