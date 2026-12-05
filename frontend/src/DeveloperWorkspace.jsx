@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useState } from "react";
 import { Code2, RefreshCw, Send, ShieldCheck, Check, XCircle, Clock3, LockKeyhole } from "lucide-react";
 import DeveloperModulesPanel from "./DeveloperModulesPanel";
@@ -76,7 +77,7 @@ function dateLabel(value) {
 }
 
 export default function DeveloperWorkspace({ company, language = "ar" }) {
-  const t = copy[language] || copy.ar;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [requestText, setRequestText] = useState("");
   const [requests, setRequests] = useState([]);
