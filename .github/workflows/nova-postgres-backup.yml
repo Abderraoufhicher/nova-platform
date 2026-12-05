@@ -1,6 +1,10 @@
 name: NOVA Encrypted PostgreSQL Backup
 
 on:
+  push:
+    branches: [nova-repair]
+    paths:
+      - '.github/workflows/nova-postgres-backup.yml'
   workflow_dispatch:
   schedule:
     - cron: "0 3 * * *"
