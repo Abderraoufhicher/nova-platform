@@ -62,7 +62,7 @@ from app.schemas import (
     AgentEventCreate,
     AgentEventOut,
 )
-from app.security import get_current_user, require_roles
+from app.security import get_current_user, require_roles, _get_redis_client
 
 
 app = FastAPI(
@@ -127,49 +127,95 @@ app.add_middleware(
 
 _request_buckets: dict[str, deque[float]] = defaultdict(deque)
 _request_buckets_lock = Lock()
-_REQUEST_LIMIT = 60
-_REQUEST_WINDOW_SECONDS = 60
+_REQUEST_LIMIT = settings.api_rate_limit_requests
+_REQUEST_WINDOW_SECONDS = settings.api_rate_limit_window_seconds
+_REQUEST_RATE_LIMIT_SCRIPT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+local ttl = redis.call('TTL', KEYS[1])
+return {count, ttl}
+"""
+
+
+def _apply_security_headers(response, request: Request):
+    """Apply browser-facing defense-in-depth headers to API responses."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.url.path.startswith(("/auth", "/tokens", "/procurement", "/agents")):
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Pragma", "no-cache")
+    return response
 
 
 @app.middleware("http")
 async def rate_limit_and_paginate(request: Request, call_next):
-    """Per-key/IP in-memory rate limiting and consistent list pagination."""
+    """Configurable per-credential/IP limits, shared through Redis when configured."""
+    remaining = _REQUEST_LIMIT
+    reset = _REQUEST_WINDOW_SECONDS
     if request.method != "OPTIONS":
-        raw_identity = (
-            "api-key:" + request.headers["X-API-Key"]
-            if request.headers.get("X-API-Key")
-            else "ip:" + (request.client.host if request.client else "unknown")
-        )
+        authorization = request.headers.get("authorization", "")
+        api_key = request.headers.get("X-API-Key", "")
+        if api_key:
+            raw_identity = "api-key:" + api_key
+        elif authorization.lower().startswith("bearer "):
+            raw_identity = "bearer:" + authorization[7:].strip()
+        else:
+            raw_identity = "ip:" + (request.client.host if request.client else "unknown")
         identity = sha256(raw_identity.encode("utf-8")).hexdigest()
         now = time.time()
-        with _request_buckets_lock:
-            bucket = _request_buckets[identity]
-            while bucket and bucket[0] <= now - _REQUEST_WINDOW_SECONDS:
-                bucket.popleft()
-            if len(bucket) >= _REQUEST_LIMIT:
-                reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
-                limit_headers = {
-                    "Retry-After": str(reset),
-                    "X-RateLimit-Limit": str(_REQUEST_LIMIT),
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(int(now + reset)),
-                }
-                origin = request.headers.get("origin")
-                if origin and ("*" in settings.allowed_origins or origin in settings.allowed_origins):
-                    limit_headers["Access-Control-Allow-Origin"] = (
-                        "*" if "*" in settings.allowed_origins else origin
-                    )
-                    limit_headers["Vary"] = "Origin"
-                    if "*" not in settings.allowed_origins:
-                        limit_headers["Access-Control-Allow-Credentials"] = "true"
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Rate limit exceeded. Try again shortly."},
-                    headers=limit_headers,
+        redis_client = _get_redis_client()
+        redis_count = None
+        redis_ttl = None
+        if redis_client is not None:
+            try:
+                redis_count, redis_ttl = redis_client.eval(
+                    _REQUEST_RATE_LIMIT_SCRIPT,
+                    1,
+                    "nova:api:rate:" + identity,
+                    _REQUEST_WINDOW_SECONDS,
                 )
-            bucket.append(now)
-            remaining = max(0, _REQUEST_LIMIT - len(bucket))
-            reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
+            except Exception:
+                # Keep the service available; local throttling remains active if Redis is down.
+                redis_count = None
+        if redis_count is not None:
+            count = int(redis_count)
+            reset = max(1, int(redis_ttl or _REQUEST_WINDOW_SECONDS))
+            remaining = max(0, _REQUEST_LIMIT - count)
+        else:
+            with _request_buckets_lock:
+                bucket = _request_buckets[identity]
+                while bucket and bucket[0] <= now - _REQUEST_WINDOW_SECONDS:
+                    bucket.popleft()
+                bucket.append(now)
+                count = len(bucket)
+                reset = max(1, int(_REQUEST_WINDOW_SECONDS - (now - bucket[0])))
+                remaining = max(0, _REQUEST_LIMIT - count)
+        if count > _REQUEST_LIMIT:
+            limit_headers = {
+                "Retry-After": str(reset),
+                "X-RateLimit-Limit": str(_REQUEST_LIMIT),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(now + reset)),
+            }
+            origin = request.headers.get("origin")
+            if origin and ("*" in settings.allowed_origins or origin in settings.allowed_origins):
+                limit_headers["Access-Control-Allow-Origin"] = (
+                    "*" if "*" in settings.allowed_origins else origin
+                )
+                limit_headers["Vary"] = "Origin"
+                if "*" not in settings.allowed_origins:
+                    limit_headers["Access-Control-Allow-Credentials"] = "true"
+            limited = JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Try again shortly."},
+                headers=limit_headers,
+            )
+            return _apply_security_headers(limited, request)
 
     response = await call_next(request)
 
@@ -194,7 +240,7 @@ async def rate_limit_and_paginate(request: Request, call_next):
                     limit = int(request.query_params.get("limit", "50"))
                     offset = int(request.query_params.get("offset", "0"))
                 except ValueError:
-                    return JSONResponse(status_code=422, content={"detail": "limit and offset must be integers"})
+                    return _apply_security_headers(JSONResponse(status_code=422, content={"detail": "limit and offset must be integers"}), request)
                 limit = max(1, min(limit, 200))
                 offset = max(0, offset)
                 data = data[offset:offset + limit]
@@ -213,7 +259,7 @@ async def rate_limit_and_paginate(request: Request, call_next):
             )
         except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
             pass
-    return response
+    return _apply_security_headers(response, request)
 
 
 @app.get("/health", tags=["Health"])
