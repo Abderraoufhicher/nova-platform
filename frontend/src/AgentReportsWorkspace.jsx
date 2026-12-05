@@ -26,7 +26,7 @@ function dateLabel(value) {
 
 export default function AgentReportsWorkspace({ company, language = "ar" }) {
   const t = TEXT[language] || TEXT.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [selectedAgent, setSelectedAgent] = useState("");
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(false);
