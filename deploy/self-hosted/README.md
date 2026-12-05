@@ -99,6 +99,12 @@ Do not restore over the only production database without a verified recovery pla
 - Store backups off-host, encrypted, and test restores.
 - This initial package does not provide a remote management connector. NOVA Developer cannot run commands on this server.
 
+## Optional ASI:One / NOVA Developer connection
+
+The platform can use the existing private NOVA agent bridge for ASI:One-assisted planning when the customer deliberately configures it. Set `NOVA_AGENT_BRIDGE_URL` to the HTTPS bridge endpoint and `NOVA_AGENT_BRIDGE_TOKEN` to a private, server-side credential in the protected `.env` file. Never put this token in frontend build arguments, browser storage, screenshots or support logs.
+
+If the bridge is not configured or returns an invalid structured plan, NOVA Developer falls back to its deterministic local planner. The bridge addition does not automatically authorize sending arbitrary company records to ASI:One. Review the company's data-sharing policy before enabling any AI feature that transmits company context.
+
 ## Current limitations
 
 - Single-node deployment only; no high availability or automatic failover.
