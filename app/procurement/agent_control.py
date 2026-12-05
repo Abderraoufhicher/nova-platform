@@ -25,6 +25,11 @@ from app.procurement.models import (
     CompanyMembership,
     ProcurementRFQ,
     RFQAgentRun,
+    ProcurementQuotation,
+    ProcurementQuotationItem,
+    ProcurementRFQItem,
+    ProcurementRFQSupplier,
+    ProcurementSupplier,
 )
 from app.security import get_current_user
 
@@ -319,3 +324,62 @@ def submit_agent_task(company_id: str, task: str, request: AgentTaskRequest, db:
         raise HTTPException(status_code=502, detail="The agent bridge returned HTTP {}".format(status)) from exc
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=502, detail="Could not reach the agent bridge or decode its response") from exc
+
+
+@router.get("/companies/{company_id}/historical-prices")
+def get_historical_prices(
+    company_id: str,
+    material: str | None = None,
+    specification: str | None = None,
+    unit: str | None = None,
+    currency: str | None = None,
+    limit: int = 250,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return company-scoped real quotation and issued-PO unit prices for agent benchmarking."""
+    _membership(db, company_id, user)
+    limit = max(1, min(limit, 500))
+    query = (
+        select(
+            ProcurementQuotation.received_at,
+            ProcurementSupplier.name,
+            ProcurementRFQItem.item_description,
+            ProcurementRFQItem.specification,
+            ProcurementQuotationItem.quantity,
+            ProcurementQuotationItem.unit,
+            ProcurementQuotationItem.unit_price,
+            ProcurementQuotationItem.currency,
+            ProcurementQuotation.quotation_number,
+        )
+        .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
+        .join(ProcurementSupplier, ProcurementSupplier.id == ProcurementRFQSupplier.supplier_id)
+        .join(ProcurementQuotationItem, ProcurementQuotationItem.quotation_id == ProcurementQuotation.id)
+        .join(ProcurementRFQItem, ProcurementRFQItem.id == ProcurementQuotationItem.rfq_item_id)
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)
+    )
+    if material:
+        query = query.where(ProcurementRFQItem.item_description.ilike(f"%{material.strip()}%"))
+    if specification:
+        query = query.where(ProcurementRFQItem.specification.ilike(f"%{specification.strip()}%"))
+    if unit:
+        query = query.where(ProcurementQuotationItem.unit.ilike(unit.strip()))
+    if currency:
+        query = query.where(ProcurementQuotationItem.currency == currency.strip().upper())
+    rows = db.execute(query.order_by(ProcurementQuotation.received_at.desc()).limit(limit)).all()
+    return [
+        {
+            "date": row[0].date().isoformat() if row[0] else "",
+            "supplier_name": row[1],
+            "material": row[2],
+            "specification": row[3] or "",
+            "quantity": float(row[4]),
+            "unit": row[5],
+            "unit_price": float(row[6]),
+            "currency": row[7],
+            "source_type": "quotation",
+            "source_reference": row[8] or "",
+        }
+        for row in rows
+    ]
