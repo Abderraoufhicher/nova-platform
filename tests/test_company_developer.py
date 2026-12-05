@@ -584,6 +584,10 @@ def test_sandbox_draft_is_hidden_until_tested_and_published(developer_client):
     visible_before = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
     assert visible_before.status_code == 200
     assert built.json()["module"]["id"] not in [row["id"] for row in visible_before.json()]
+    draft_records = client.get(
+        f"/procurement/companies/{ids['a']}/developer/modules/{built.json()['module']['id']}/records"
+    )
+    assert draft_records.status_code == 404
 
     tested = client.post(
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
@@ -601,6 +605,10 @@ def test_sandbox_draft_is_hidden_until_tested_and_published(developer_client):
     visible_after = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
     visible_ids = [row["id"] for row in visible_after.json()]
     assert built.json()["module"]["id"] in visible_ids
+    published_records = client.get(
+        f"/procurement/companies/{ids['a']}/developer/modules/{built.json()['module']['id']}/records"
+    )
+    assert published_records.status_code == 200
 
 
 def test_sandbox_cannot_be_published_before_tests_pass(developer_client):
