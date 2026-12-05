@@ -44,7 +44,7 @@ _OVERVIEW_TEXT = {
 def _overview_answer(db, company_id: str, language: str):
 
     """Build a compact, explainable procurement snapshot from tenant-scoped counts."""
-    from app.procurement.purchase_orders import PurchaseOrder
+    from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
     from app.procurement.inventory_models import InventoryBalance, InventoryItem
 
     suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
@@ -459,6 +459,33 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         .group_by(PurchaseOrder.currency, PurchaseOrder.status)
         .order_by(PurchaseOrder.currency, PurchaseOrder.status)
     ).all()
+
+    # Join line items through the tenant-scoped PO header; line items have no company_id.
+    category_spend_rows = db.execute(
+        select(
+            func.coalesce(PurchaseOrderItem.category, "Uncategorized"),
+            PurchaseOrderItem.currency,
+            func.count(PurchaseOrderItem.id),
+            func.sum(PurchaseOrderItem.line_total),
+        )
+        .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderItem.purchase_order_id)
+        .where(PurchaseOrder.company_id == company_id)
+        .group_by(func.coalesce(PurchaseOrderItem.category, "Uncategorized"), PurchaseOrderItem.currency)
+        .order_by(func.sum(PurchaseOrderItem.line_total).desc())
+        .limit(10)
+    ).all()
+    supplier_spend_rows = db.execute(
+        select(
+            PurchaseOrder.supplier_name_snapshot,
+            PurchaseOrder.currency,
+            func.count(PurchaseOrder.id),
+            func.sum(PurchaseOrder.total_amount),
+        )
+        .where(PurchaseOrder.company_id == company_id)
+        .group_by(PurchaseOrder.supplier_name_snapshot, PurchaseOrder.currency)
+        .order_by(func.sum(PurchaseOrder.total_amount).desc())
+        .limit(10)
+    ).all()
     if language == "ar":
         spend_lines = [
             f"- {currency} — {int(count)} أمر شراء بحالة {status}: {float(amount or 0):,.2f}"
@@ -474,6 +501,35 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- {currency} — {int(count)} {status} purchase order(s): {float(amount or 0):,.2f}"
             for currency, status, count, amount in spend_rows
         ] or ["- No purchase-order value is recorded."]
+
+
+    if language == "ar":
+        category_lines = [
+            f"- {category} ({currency}): {int(count)} بنداً، إجمالي {float(amount or 0):,.2f}"
+            for category, currency, count, amount in category_spend_rows
+        ] or ["- لا توجد بنود أوامر شراء مصنفة مسجلة."]
+        supplier_spend_lines = [
+            f"- {supplier} ({currency}): {int(count)} أمر شراء، إجمالي {float(amount or 0):,.2f}"
+            for supplier, currency, count, amount in supplier_spend_rows
+        ] or ["- لا توجد بيانات إنفاق حسب المورد في أوامر الشراء."]
+    elif language == "fr":
+        category_lines = [
+            f"- {category} ({currency}) : {int(count)} ligne(s), total {float(amount or 0):,.2f}"
+            for category, currency, count, amount in category_spend_rows
+        ] or ["- Aucune ligne de commande catégorisée n’est enregistrée."]
+        supplier_spend_lines = [
+            f"- {supplier} ({currency}) : {int(count)} commande(s), total {float(amount or 0):,.2f}"
+            for supplier, currency, count, amount in supplier_spend_rows
+        ] or ["- Aucune dépense par fournisseur n’est enregistrée dans les commandes."]
+    else:
+        category_lines = [
+            f"- {category} ({currency}): {int(count)} line(s), total {float(amount or 0):,.2f}"
+            for category, currency, count, amount in category_spend_rows
+        ] or ["- No categorized purchase-order lines are recorded."]
+        supplier_spend_lines = [
+            f"- {supplier} ({currency}): {int(count)} purchase order(s), total {float(amount or 0):,.2f}"
+            for supplier, currency, count, amount in supplier_spend_rows
+        ] or ["- No purchase-order spend by supplier is recorded."]
 
     # Reuse the existing, tenant-scoped analytics instead of inventing new benchmarks.
     price_result = _price_intelligence_answer(db, company_id, "", language)
@@ -499,6 +555,10 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- سجلات الاستلام: **{receipts}**",
             "- قيمة أوامر الشراء المسجلة حسب العملة والحالة (وليست مبالغ مدفوعة فعلياً):",
             *spend_lines,
+            "- توزيع بنود أوامر الشراء حسب الفئة والعملة:",
+            *category_lines,
+            "- تركّز الإنفاق حسب المورد والعملة:",
+            *supplier_spend_lines,
         ]
         diagnosis_heading = "2. التشخيص والأولويات"
         diagnosis = []
@@ -573,6 +633,10 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- Bons de commande : **{orders}**", f"- Réceptions : **{receipts}**",
             "- Valeur enregistrée des bons de commande par devise et statut (pas les paiements effectués) :",
             *spend_lines,
+            "- Dépenses par catégorie et devise :",
+            *category_lines,
+            "- Concentration des dépenses par fournisseur et devise :",
+            *supplier_spend_lines,
         ]
         diagnosis_heading = "2. Diagnostic et priorités"
         diagnosis = []
@@ -639,6 +703,10 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- Purchase orders: **{orders}**", f"- Receipt records: **{receipts}**",
             "- Recorded purchase-order value by currency and status (not cash paid):",
             *spend_lines,
+            "- Purchase-order line spend by category and currency:",
+            *category_lines,
+            "- Supplier spend concentration by currency:",
+            *supplier_spend_lines,
         ]
         diagnosis_heading = "2. Diagnosis and priorities"
         diagnosis = []
