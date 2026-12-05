@@ -45,7 +45,7 @@ import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
 import PaymentTermsWorkspace from "./PaymentTermsWorkspace";
 import ProcurementReports from "./ProcurementReports";
 import SupplierQuotationsDirectory from "./SupplierQuotationsDirectory";
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_WORKSPACE_TITLES } from "./i18n/common";
 
 const translations = {
   ar: {
@@ -1243,7 +1243,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
             </div>
 
             <div>
-              <h2>{selectedCompany?.name || t.title}</h2>
+              <h2>{selectedCompany?.name || NOVA_WORKSPACE_TITLES[language] || t.title}</h2>
               <p>{t.subtitle}</p>
             </div>
           </div>
