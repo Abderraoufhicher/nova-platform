@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Code2, RefreshCw, Send, ShieldCheck, Check, XCircle, Clock3, LockKeyhole } from "lucide-react";
+import DeveloperModulesPanel from "./DeveloperModulesPanel";
 import {
   getCompanyDeveloperRequests,
   createCompanyDeveloperRequest,
@@ -23,7 +24,7 @@ const copy = {
     guardTitle: "حماية مساحة الشركة",
     guardText: "كل طلب مرتبط بمعرّف هذه الشركة في الخادم. الموافقة الحالية تسمح بالانتقال إلى مرحلة الاختبار فقط؛ لا يتم تعديل الإنتاج أو نواة NOVA تلقائياً.",
     stageTitle: "حالة التنفيذ الحالية",
-    stageText: "تم تجهيز استقبال الطلبات وسجل الموافقات المعزول. محرك كتابة الكود وتشغيله داخل Sandbox مع الاختبارات والنشر القابل للتراجع هو المرحلة التالية، ولم يتم تفعيله بعد.",
+    stageText: "تتوفر الآن مساحة اختبار داخلية لبناء وحدات وحقول وسجلات خاصة بهذه الشركة فقط. هذه مساحة تخصيص آمنة وليست مشغّلاً لكود عشوائي؛ ولا تنشر تغييرات على نواة NOVA أو الشركات الأخرى.",
     min: "اكتب وصفاً أوضح (10 أحرف على الأقل).",
   },
   fr: {
@@ -41,7 +42,7 @@ const copy = {
     guardTitle: "Espace d'entreprise protégé",
     guardText: "Chaque demande est liée à l'identifiant de cette entreprise côté serveur. L'approbation actuelle autorise uniquement le passage aux tests, sans modifier la production ni le cœur NOVA.",
     stageTitle: "État actuel",
-    stageText: "La réception des demandes et le journal d'approbation isolé sont en place. Le moteur de génération et d'exécution du code dans un Sandbox, avec tests et déploiement réversible, reste l'étape suivante et n'est pas encore activé.",
+    stageText: "Un espace de test interne permet maintenant de créer des modules, champs et enregistrements propres à cette entreprise. Il s’agit d’une personnalisation déclarative sécurisée, sans exécution de code arbitraire ni modification du cœur NOVA ou des autres entreprises.",
     min: "Veuillez décrire la demande (10 caractères minimum).",
   },
   en: {
@@ -59,7 +60,7 @@ const copy = {
     guardTitle: "Protected company workspace",
     guardText: "Every request is bound to this company ID on the server. Current approval only authorizes moving to a test stage; it does not automatically modify production or NOVA Core.",
     stageTitle: "Current implementation stage",
-    stageText: "Company-scoped request intake and approval audit are implemented. The code-generation and execution engine in an isolated Sandbox, including tests and rollback-capable deployment, is the next phase and is not enabled yet.",
+    stageText: "An internal test workspace is available to build company-only modules, fields and records. It uses safe declarative configuration rather than arbitrary code execution and cannot change NOVA Core or other companies.",
     min: "Please describe the request (at least 10 characters).",
   },
 };
@@ -180,6 +181,8 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
 
       {error && <div className="nova-developer-error" role="alert">{error}</div>}
       {notice && <div className="nova-developer-success" role="status">{notice}</div>}
+
+      <DeveloperModulesPanel company={company} language={language} />
 
       <section className="nova-developer-card">
         <div className="nova-developer-head"><h3>{t.requests}</h3><span className="nova-developer-meta">{requests.length}</span></div>
