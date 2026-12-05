@@ -36,6 +36,7 @@ import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
 import AgentReportsWorkspace from "./AgentReportsWorkspace";
 import DeveloperWorkspace from "./DeveloperWorkspace";
+import CopilotWorkspace from "./CopilotWorkspace";
 import DeveloperModulesPanel from "./DeveloperModulesPanel";
 import EmployeeRequestsPanel from "./EmployeeRequestsPanel";
 import DashboardOverview from "./DashboardOverview";
@@ -72,6 +73,7 @@ const translations = {
     chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
+    copilot: "مساعد الشركة الذكي",
     developer: "مطور الشركة الذكي",
     agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
@@ -127,6 +129,7 @@ const translations = {
     chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
+    copilot: "Copilot de l’entreprise",
     developer: "Développeur IA de l’entreprise",
     agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
@@ -182,6 +185,7 @@ const translations = {
     chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
+    copilot: "Company Copilot",
     developer: "Company AI Developer",
     agentReports: "Agent Report",
     dashboard: "Dashboard",
@@ -228,6 +232,7 @@ const currencies = [
 
 const sections = [
   { id: "dashboard", icon: LayoutDashboard, label: "dashboard", mobile: true },
+  { id: "copilot", icon: Bot, label: "copilot", mobile: true },
   {
     id: "inventory",
     icon: Boxes,
@@ -484,6 +489,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
   function renderSectionContent(sectionId) {
     switch (sectionId) {
       case "dashboard": return <DashboardOverview company={selectedCompany} language={language} onNavigate={selectSection} />;
+      case "copilot": return <CopilotWorkspace company={selectedCompany} language={language} />;
       case "vendors": return <VendorsDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenPurchaseOrders={() => setActiveSection("purchaseOrders")} />;
       case "items": return <ItemsManagement company={selectedCompany} language={language} />;
       case "procurementReports": return <ProcurementReports company={selectedCompany} language={language} />;
