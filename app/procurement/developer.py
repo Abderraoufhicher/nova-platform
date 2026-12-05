@@ -1,7 +1,9 @@
-"""Company-scoped NOVA Developer intake and approval API.
+"""Company-scoped NOVA Developer intake, analysis and approval API.
 
-No endpoint in this module can modify NOVA Core or execute generated code.
+The free planner is deterministic and offline. It creates an implementation plan,
+not arbitrary executable code. Sandbox generation remains declarative and company-scoped.
 """
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -61,6 +63,83 @@ def _out(item: CompanyDevelopmentRequest):
     }
 
 
+def _offline_development_plan(request_text: str, language: str, existing_modules: list[str]):
+    """Build a transparent, zero-cost plan from supported business-intent patterns."""
+    text_value = (request_text or "").casefold()
+    patterns = {
+        "human_resources": r"hr|human resources|employee|employees|موارد بشرية|الموظف|الموظفين|إجاز|راتب|رواتب|توظيف|عقد|عقود|بصمة|rh|ressources humaines|employé|congé|paie|recrutement|contrat",
+        "project_management": r"project|projects|مشروع|مشاريع|projet|budget|ميزانية|تكاليف|cost|task|مهام|weekly report|تقرير أسبوعي",
+        "inventory": r"warehouse|inventory|stock|مخزن|مخازن|مخزون|مستودع|entrepôt",
+        "finance": r"accounting|finance|invoice|budget|حسابات|مالية|فاتورة|فواتير|ميزانية",
+        "sales": r"sales|customer|crm|مبيعات|عميل|عملاء|زبون|زبائن",
+    }
+    matches = [key for key, pattern in patterns.items() if re.search(pattern, text_value, re.I)]
+    domain = matches[0] if matches else "custom_business_workflow"
+    suggested = {
+        "human_resources": ["Employee Directory", "Leave & Approvals", "Attendance", "Payroll", "Recruitment", "Employee Contracts"],
+        "project_management": ["Project Portfolio", "Project Tasks", "Project Cost Entries", "Project Resources", "Weekly Project Reports"],
+        "inventory": ["Item Catalog", "Stock Movements", "Warehouses", "Reorder Alerts"],
+        "finance": ["Accounts Register", "Invoices", "Payment Tracking", "Financial Reports"],
+        "sales": ["Customer Directory", "Sales Pipeline", "Activities", "Sales Reports"],
+        "custom_business_workflow": ["Custom Register", "Workflow & Approvals", "Reports"],
+    }[domain]
+    existing_lower = {name.casefold(): name for name in existing_modules}
+    reuse, create = [], []
+    for name in suggested:
+        existing = existing_lower.get(name.casefold())
+        (reuse if existing else create).append(existing or name)
+
+    if language == "ar":
+        labels = {
+            "human_resources": "الموارد البشرية", "project_management": "إدارة المشاريع",
+            "inventory": "المخزون والمستودعات", "finance": "المالية والحسابات",
+            "sales": "المبيعات والعملاء", "custom_business_workflow": "سير عمل مخصص",
+        }
+        steps = ["فحص الأقسام والبيانات الحالية وتحديد ما يمكن إعادة استخدامه",
+                 "تصميم الوحدات والحقول والعلاقات والصلاحيات",
+                 "إنشاء نسخة تجريبية مع واجهات وسجلات قابلة للتحرير",
+                 "اختبار التحقق من البيانات وعزل الشركة وسير الموافقات",
+                 "عرض نتائج الاختبار والنسخة التجريبية على مالك الشركة",
+                 "النشر داخل الشركة بعد موافقة منفصلة من المالك"]
+    elif language == "fr":
+        labels = {
+            "human_resources": "Ressources humaines", "project_management": "Gestion de projets",
+            "inventory": "Stocks et entrepôts", "finance": "Finance et comptabilité",
+            "sales": "Ventes et clients", "custom_business_workflow": "Flux métier personnalisé",
+        }
+        steps = ["Examiner les modules et données existants", "Concevoir les modules, champs, relations et permissions",
+                 "Créer une version de test modifiable", "Tester la validation, l'isolation et les approbations",
+                 "Présenter les résultats au propriétaire", "Publier dans cette entreprise après approbation distincte"]
+    else:
+        labels = {
+            "human_resources": "Human resources", "project_management": "Project management",
+            "inventory": "Inventory and warehousing", "finance": "Finance and accounting",
+            "sales": "Sales and customers", "custom_business_workflow": "Custom business workflow",
+        }
+        steps = ["Inspect existing modules and data for reuse", "Design modules, fields, relationships and permissions",
+                 "Create an editable sandbox version", "Test validation, tenant isolation and approval workflows",
+                 "Present test results and preview to the company owner", "Deploy inside this company after separate owner approval"]
+
+    return {
+        "engine": "nova_offline_planner_v1",
+        "mode": "deterministic_free_planner",
+        "model_used": None,
+        "notice": "This is a rule-based planning pass, not an LLM-generated implementation. No paid API is called.",
+        "domain": domain,
+        "domain_label": labels[domain],
+        "scope": "company_only",
+        "suggested_modules": suggested,
+        "reuse_existing_modules": reuse,
+        "modules_to_create": create,
+        "implementation_steps": steps,
+        "quality_gates": ["company_id enforced on every read/write", "NOVA Core is read-only and excluded",
+                          "no arbitrary code execution", "automated tests must pass",
+                          "owner approval required before production deployment"],
+        "requires_owner_approval_before_deploy": True,
+        "production_changed": False,
+    }
+
+
 @router.get("/companies/{company_id}/developer/requests")
 def list_development_requests(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _membership(db, company_id, user)
@@ -97,6 +176,25 @@ def create_development_request(company_id: str, payload: DevelopmentRequestCreat
     db.commit()
     db.refresh(item)
     return _out(item)
+
+
+@router.post("/companies/{company_id}/developer/requests/{request_id}/analyze")
+def analyze_development_request(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    membership = _membership(db, company_id, user)
+    if membership.role not in REQUEST_ROLES:
+        raise HTTPException(status_code=403, detail="Only company admins and procurement managers can analyze development requests")
+    item = db.scalar(select(CompanyDevelopmentRequest).where(
+        CompanyDevelopmentRequest.id == request_id,
+        CompanyDevelopmentRequest.company_id == company_id,
+    ))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Development request not found")
+    from app.procurement.developer_extensions import CompanyCustomModule
+    names = db.scalars(select(CompanyCustomModule.name).where(
+        CompanyCustomModule.company_id == company_id,
+        CompanyCustomModule.is_active.is_(True),
+    )).all()
+    return _offline_development_plan(item.request_text, item.language, list(names))
 
 
 @router.post("/companies/{company_id}/developer/requests/{request_id}/approve")
