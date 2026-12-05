@@ -198,8 +198,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
     }));
   }
 
-  async function save(event) {
-    event.preventDefault();
+  async function save() {
     setSaving(true);
     setError("");
     setNotice("");
@@ -246,7 +245,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
         <button type="button" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>
       </div>
       <p>{t.intro}</p>
-      <form onSubmit={save} className="nova-infra-grid">
+      <div className="nova-infra-grid">
         <label>{t.mode}
           <select value={form.deployment_mode} onChange={e => setForm(current => ({ ...current, deployment_mode: e.target.value }))}>
             {Object.entries(t.modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -277,12 +276,12 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           </div>
         </div>
         <div style={{gridColumn:"1 / -1",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-          <button className="primary" type="submit" disabled={saving || loading || !company?.id}>
+          <button className="primary" type="button" onClick={save} disabled={saving || loading || !company?.id}>
             <Save size={14}/>{saving ? t.saving : t.save}
           </button>
           <span className="nova-infra-status"><ShieldCheck size={13} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:4}}/>{t.owner}</span>
         </div>
-      </form>
+      </div>
       {error && <p className="nova-infra-error" role="alert">{error}</p>}
       {notice && <p className="nova-infra-success" role="status">{notice}</p>}
     </section>
