@@ -11,6 +11,7 @@ const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 
 
 export default function DeveloperModulesPanel({ company, language = "ar", titleOverride = "" }) {
   const ar = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const fr = language === "fr";
   const isHRWorkspace = Boolean(titleOverride);
   const t = ar ? {
@@ -225,7 +226,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
   const biometricEndpoint=selectedModule?"/procurement/companies/"+encodeURIComponent(company.id)+"/developer/modules/"+encodeURIComponent(selectedModule.id)+"/attendance/biometric-events":"";
   const typeLabels={text:t.text,number:t.number,date:t.date,boolean:t.boolean,select:t.select};
 
-  return <section className={isHRWorkspace ? "nova-hr-workspace" : "nova-developer-card"} style={{display:"grid",gap:14}}>
+  return <section dir={rtl ? "rtl" : "ltr"} className={isHRWorkspace ? "nova-hr-workspace" : "nova-developer-card"} style={{display:"grid",gap:14}}>
     <div className={isHRWorkspace ? "nova-hr-head" : "nova-developer-head"}>
       <div className={isHRWorkspace ? "nova-hr-heading" : ""}>
         {isHRWorkspace && <span className="nova-hr-heading-icon"><Users size={22}/></span>}
