@@ -24,10 +24,14 @@ def main() -> None:
         for value in os.getenv("AGENTS_SERVICE_COMPANY_IDS", "").split(",")
         if value.strip()
     ]
+    # Agent provisioning is optional during first-time setup. Never prevent
+    # the API from starting merely because no approved company exists yet.
     if len(password) < 16 or len(password.encode("utf-8")) > 72:
-        raise SystemExit("AGENTS_SERVICE_PASSWORD must contain 16-72 UTF-8 bytes.")
+        print("Agent service seed skipped: AGENTS_SERVICE_PASSWORD is not configured safely.")
+        return
     if not company_ids:
-        raise SystemExit("Set AGENTS_SERVICE_COMPANY_IDS to the company UUIDs this service may access.")
+        print("Agent service seed skipped: no company IDs are configured yet.")
+        return
 
     db = SessionLocal()
     try:
@@ -40,7 +44,11 @@ def main() -> None:
         found_ids = {company.id for company in companies}
         missing = sorted(set(company_ids) - found_ids)
         if missing:
-            raise SystemExit("Unknown or inactive company IDs: " + ", ".join(missing))
+            print(
+                "Agent service seed skipped: configured company IDs are not "
+                "active in this database. No memberships were changed."
+            )
+            return
 
         user = db.scalar(select(User).where(User.email == SERVICE_EMAIL))
         if user is None:
