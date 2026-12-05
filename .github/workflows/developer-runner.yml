@@ -1,0 +1,62 @@
+name: NOVA Developer isolated runner
+
+on:
+  push:
+    branches:
+      - nova-isolated-code-runner
+  pull_request:
+    branches:
+      - nova-repair
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-runner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated runner image
+        run: docker build -t nova-developer-runner-ci deploy/developer-runner
+      - name: Execute a company-neutral smoke test without networking
+        shell: bash
+        run: |
+          set -euo pipefail
+          queue="$RUNNER_TEMP/nova-runner-jobs"
+          mkdir -p "$queue/inbox" "$queue/outbox"
+          sudo chown -R 10001:0 "$queue"
+          sudo chmod 0770 "$queue" "$queue/inbox" "$queue/outbox"
+          cat > "$queue/inbox/0123456789abcdef0123456789abcdef.json" <<'JOB'
+          {
+            "job_id": "0123456789abcdef0123456789abcdef",
+            "company_id": "ci-company",
+            "request_id": "ci-request",
+            "files": {
+              "src/main.py": "answer = 42\\n",
+              "tests/test_main.py": "import unittest\\nfrom src.main import answer\\nclass TestAnswer(unittest.TestCase):\\n    def test_answer(self): self.assertEqual(answer, 42)\\n"
+            }
+          }
+          JOB
+          sudo chmod 0600 "$queue/inbox/0123456789abcdef0123456789abcdef.json"
+          docker run -d --name nova-runner-ci \
+            --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+            --mount "type=bind,src=$queue,dst=/developer-jobs" \
+            --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add CHOWN \
+            --security-opt no-new-privileges:true --pids-limit 32 --memory 256m --cpus 0.50 \
+            nova-developer-runner-ci
+          for attempt in $(seq 1 25); do
+            if [ -f "$queue/outbox/0123456789abcdef0123456789abcdef.json" ]; then break; fi
+            sleep 1
+          done
+          test -f "$queue/outbox/0123456789abcdef0123456789abcdef.json"
+          cat "$queue/outbox/0123456789abcdef0123456789abcdef.json"
+          python - "$queue/outbox/0123456789abcdef0123456789abcdef.json" <<'PY'
+          import json, sys
+          result = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert result["status"] == "passed", result
+          assert result["phase"] == "tests", result
+          PY
+          docker stop nova-runner-ci
+          docker rm nova-runner-ci
