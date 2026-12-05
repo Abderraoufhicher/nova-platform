@@ -82,7 +82,7 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 ls -lh deploy/self-hosted/backups/
 ```
 
-To inspect an archive without restoring it, use the backup container:
+To inspect an archive without restoring it, use the private age identity on a trusted administration workstation:
 
 ```bash
 BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | sort | tail -n 1)"
@@ -93,7 +93,7 @@ For a production restore, first stop writes and the API, take a separate copy of
 
 ```bash
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db createdb -U nova nova_restore_check
-BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' | sort | tail -n 1)"
+BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | sort | tail -n 1)"
 age -d -i /secure/path/nova-backup-identity.txt "$BACKUP_FILE" | gzip -dc | docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db psql -U nova -d nova_restore_check -v ON_ERROR_STOP=1
 ```
 
@@ -114,7 +114,7 @@ The restore check is a separate database and does not change the live NOVA datab
 - Use unique secrets per company deployment. Rotate them under a documented procedure.
 - Keep the Docker host, operating system, Docker Engine, PostgreSQL image and NOVA images patched.
 - Restrict Docker daemon access: membership in the Docker group is effectively root access.
-- Keep encrypted backups off-host as well as locally, protect the independent passphrase in a secrets vault, and test restores.
+- Keep encrypted backups off-host as well as locally, protect the private age identity in a secrets vault, and test restores.
 - This initial package does not provide a remote management connector. NOVA Developer cannot run commands on this server.
 
 ## Optional ASI:One / NOVA Developer connection
