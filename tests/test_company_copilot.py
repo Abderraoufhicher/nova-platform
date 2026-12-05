@@ -645,7 +645,7 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
     fake_response = MagicMock()
-    fake_response.json.return_value = {"answer": "A practical finance and operations answer."}
+    fake_response.json.return_value = {"answer": "A practical finance and operations answer.", "provider": "ASI:One", "model": "asi1", "status": "completed"}
     fake_client = MagicMock()
     fake_client.__enter__.return_value.post.return_value = fake_response
 
@@ -660,7 +660,7 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
     assert call.args[0].endswith("/api/copilot/answer")
     assert call.kwargs["json"]["task_type"] == "company_assistant"
     assert call.kwargs["json"]["role"] == "finance_manager"
-    assert "No additional live records" in call.kwargs["json"]["evidence"]
+    assert "No authorized live company records" in call.kwargs["json"]["evidence"]
 
 
 
