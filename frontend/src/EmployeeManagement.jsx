@@ -519,7 +519,7 @@ export default function EmployeeManagement({
   language = "ar",
 }) {
   const t = translations[language] || translations.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [members, setMembers] = useState([]);
   const [audit, setAudit] = useState([]);
