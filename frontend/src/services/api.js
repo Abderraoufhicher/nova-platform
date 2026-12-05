@@ -1,7 +1,9 @@
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  "https://nova-api-xpv0.onrender.com"
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.VITE_SELF_HOSTED === "true"
+    ? ""
+    : "https://nova-api-xpv0.onrender.com")
 ).replace(/\/+$/, "");
 
 const TOKEN_KEY = "nova_access_token";
