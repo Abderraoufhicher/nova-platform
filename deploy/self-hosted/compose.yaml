@@ -19,7 +19,7 @@ services:
 
   developer-runner-queue-init:
     image: busybox:1.36
-    command: ["sh", "-c", "mkdir -p /jobs/inbox /jobs/outbox && chown -R 10001:0 /jobs && chmod 0770 /jobs /jobs/inbox /jobs/outbox"]
+    command: ["sh", "-c", "mkdir -p /jobs/inbox /jobs/outbox && chown -R 10001:10001 /jobs && chmod 0770 /jobs /jobs/inbox /jobs/outbox"]
     volumes:
       - nova_developer_jobs:/jobs
     restart: "no"
@@ -88,7 +88,7 @@ services:
       dockerfile: Dockerfile
     profiles: ["developer-runner"]
     restart: unless-stopped
-    user: "0:0"
+    user: "0:10001"
     network_mode: none
     read_only: true
     tmpfs:
