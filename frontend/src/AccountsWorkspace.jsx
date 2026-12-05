@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import React, { useCallback, useEffect, useState } from "react";
 import { FileUp, RefreshCw, Check, X, Download, AlertTriangle } from "lucide-react";
 import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile, getInvoiceInstallments, scheduleInvoiceInstallments, recordInvoiceInstallmentPayment } from "./services/api";
@@ -12,7 +13,7 @@ const copy = {
 };
 
 export default function AccountsWorkspace({ company, language = "ar" }) {
-  const t = copy[language] || copy.ar;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const [invoices, setInvoices] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [supplierSearch, setSupplierSearch] = useState("");
