@@ -1123,11 +1123,6 @@ def test_company_developer_sandbox(
         module_or_404(db, company_id, related_id, include_drafts=True)
         for related_id in related_ids
     ]
-    current_snapshot = build_workspace(company_id, request_item.id, [{
-        "id": row.id, "company_id": row.company_id, "name": row.name,
-        "description": row.description or "", "fields": list(row.fields or []),
-        "is_published": bool(row.is_published),
-    } for row in workspace_modules])
     snapshot_ok, snapshot_detail = verify_workspace(
         company_id, request_item.id,
         {"manifest": workspace.manifest, "snapshot_digest": workspace.snapshot_digest},
@@ -1244,6 +1239,8 @@ def publish_company_developer_sandbox(
     if len(module_ids) != len(set(module_ids)):
         raise HTTPException(409, "Duplicate sandbox module references detected")
     modules = [module_or_404(db, company_id, module_id, include_drafts=True) for module_id in module_ids]
+    if workspace is not None and workspace.status == "published" and all(module.is_published for module in modules):
+        return {"published": True, "already_published": True, "modules": [module_out(row) for row in modules]}
     if workspace is None or workspace.status != "tested":
         raise HTTPException(409, "The isolated workspace must complete its verification stage before publication")
     current_workspace = build_workspace(company_id, request_item.id, [{
