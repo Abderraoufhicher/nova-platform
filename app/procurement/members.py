@@ -210,7 +210,7 @@ def add_registered_employee(
     )
 
     if payload.role in ("accounts_manager", "accounts_clerk", "hr_manager") and actor_membership.role != "company_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign accounting roles")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign HR or accounting manager roles")
 
     if (
         actor_membership.role == "procurement_manager"
@@ -356,7 +356,7 @@ def update_member_role(
     )
 
     if target.role in ("accounts_manager", "accounts_clerk", "hr_manager") and actor.role != "company_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can modify accounting roles")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can modify HR or accounting manager roles")
 
     if target.user_id == user.id:
         raise HTTPException(
