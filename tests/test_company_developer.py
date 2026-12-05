@@ -14,7 +14,6 @@ from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
 from app.procurement.hr_workflow import router as hr_workflow_router
 from app.procurement.infrastructure import (
-    CompanyInfrastructureAudit,
     router as infrastructure_router,
 )
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
@@ -212,9 +211,6 @@ def test_infrastructure_preferences_are_company_scoped_and_audited(developer_cli
     assert foreign.status_code == 403
     own = client.get(f"/procurement/companies/{ids['b']}/infrastructure/profile")
     assert own.status_code == 200 and own.json()["configured"] is False
-
-    with Session(next(iter(client.app.dependency_overrides.values())()).gi_frame.f_locals.get("engine")) if False else Session(create_engine("sqlite://")) as unused:
-        pass
 
 
 def test_only_company_admin_can_change_infrastructure_and_secrets_are_rejected(developer_client):
