@@ -219,7 +219,8 @@ def test_company_module_validates_dates_finite_numbers_and_select_options(develo
 
     bad_number = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
-        json={"data": {"due_date": "2026-12-05", "amount": float("inf")}},
+        content='{"data":{"due_date":"2026-12-05","amount":Infinity}}',
+        headers={"Content-Type": "application/json"},
     )
     assert bad_number.status_code == 422
 
