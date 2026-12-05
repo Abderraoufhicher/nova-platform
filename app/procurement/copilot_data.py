@@ -20,6 +20,423 @@ def _contains(text: str, terms: tuple[str, ...]) -> bool:
     return any(term in text for term in terms)
 
 
+# Deterministic native-language strategy fallback. This is deliberately local:
+# it remains available when the external model is unavailable and never fabricates
+# company figures. Names, currencies, statuses and measured values stay source-derived.
+_STRATEGY_LOCALIZED_FALLBACKS = {
+    "es": {
+        "title":"Plan estratégico de compras y abastecimiento","intro":"Plan de acción basado en los registros disponibles. Se distinguen los datos registrados, las recomendaciones y la información pendiente.",
+        "stats":["Artículos activos","Artículos en el mínimo o por debajo","Proveedores activos","Solicitudes RFQ","Invitaciones a proveedores","Cotizaciones registradas","Órdenes de compra","Recepciones"],
+        "diagnosis":"Diagnóstico y prioridades","pillars":"Ejes estratégicos","p":["Gobernanza del gasto y planificación de la demanda: consolidar necesidades mensuales y trimestrales, presupuestos, centros de coste y fechas requeridas; agrupar necesidades similares.",
+        "Segmentación de categorías: clasificar por gasto, frecuencia, criticidad operativa y volatilidad; calcular ABC/XYZ solo con históricos fiables.",
+        "Abastecimiento estratégico: comparar ofertas equivalentes y válidas cuando el mercado lo permita; homologar alternativas para materiales críticos.",
+        "Negociación y coste total: normalizar especificaciones, cantidades, moneda, entrega y pago; comparar el coste total puesto en destino, no solo el precio unitario.",
+        "Contratos y proveedores: usar acuerdos flexibles para artículos disponibles y compromisos de servicio, revisión de precios y contingencias para los críticos.",
+        "Inventario, calidad y continuidad: calcular reposición y stock de seguridad con consumo y plazos reales; exigir especificaciones, certificados e inspección."],
+        "rules":"Reglas prácticas de decisión","r":["Artículo estándar: competencia periódica, especificación uniforme y consolidación de volúmenes.",
+        "Artículo crítico o de fuente única: alternativa homologada, contingencia documentada y stock de seguridad justificado.",
+        "Mercado volátil o compra urgente: validez corta de ofertas, justificación documentada y revisión posterior."],
+        "roadmap":"Hoja de ruta de 30 / 60 / 90 días","road":["Días 1–30: depurar datos maestros, validar existencias, identificar materiales críticos y aclarar responsables y aprobaciones.",
+        "Días 31–60: analizar gasto y precios comparables, medir respuesta de proveedores, homologar alternativas y normalizar RFQ y contratos.",
+        "Días 61–90: aplicar estrategias por categoría, fijar parámetros de reposición basados en datos y revisar mensualmente resultados y riesgos."],
+        "kpis":"Indicadores clave de rendimiento","k":["Ahorro realizado frente a una base documentada, separado de las variaciones del mercado.",
+        "Entrega completa y puntual (OTIF), plazo real de suministro y su variabilidad.",
+        "Roturas de stock, rotación, cobertura y valor de inventario obsoleto o inmovilizado.",
+        "Gasto competitivo y bajo contrato, ofertas válidas por concurso y ciclo de solicitud a pedido."],
+        "gaps":"Datos necesarios para decisiones cuantificadas","g":["Consumo fechado por artículo y movimientos de inventario.",
+        "Plazos reales, fechas prometidas y recibidas, retrasos y rechazos.",
+        "Líneas de pedidos, facturas, transporte, costes adicionales, descuentos y monedas.",
+        "Incidencias de calidad, contratos, presupuestos y previsiones de proyectos."],
+        "safety":"Límite operativo: análisis de solo lectura. No se crean RFQ ni órdenes, no se envían mensajes y no se modifican registros.",
+        "source":"Fuentes: registros de inventario, proveedores, RFQ, cotizaciones, órdenes de compra y recepciones de esta empresa."
+    },
+    "zh": {
+        "title":"采购与供应管理战略计划","intro":"本行动计划依据当前可读取的公司记录。明确区分已记录事实、专业建议和仍需补充的数据。",
+        "stats":["活跃库存物料","达到或低于最低库存的物料","活跃供应商","RFQ询价请求","供应商邀请","已登记报价","采购订单","收货记录"],
+        "diagnosis":"现状诊断与优先事项","pillars":"战略工作支柱","p":["支出治理与需求计划：汇总月度和季度需求、预算、成本中心及需求日期，合并相似需求。",
+        "品类细分：按支出、需求频率、运营关键性和市场波动分类；只有具备可靠历史数据时才计算ABC/XYZ。",
+        "战略寻源：市场条件允许时比较规格一致且有效的报价；为关键物料认证替代供应来源。",
+        "谈判与总成本：统一规格、数量、币种、交付和付款条件；比较到岸总成本，而不只是单价。",
+        "合同与供应商管理：常规物料保持灵活；关键物料明确服务水平、价格复核、交付承诺和应急安排。",
+        "库存、质量与连续性：依据真实消耗和交期设定补货点及安全库存；明确技术规格、证书和检验要求。"],
+        "rules":"实用决策规则","r":["标准物料：定期竞争性询价、统一规格并整合采购量。",
+        "关键或单一来源物料：认证替代来源、记录应急方案并合理设置安全库存。",
+        "价格波动或紧急采购：缩短报价有效期、记录紧急原因并进行事后复核。"],
+        "roadmap":"30 / 60 / 90天实施路线图","road":["第1–30天：清理物料和供应商主数据，核实库存，识别关键物料并明确审批责任。",
+        "第31–60天：分析支出和可比历史价格，衡量供应商响应，认证替代来源并统一RFQ及合同模板。",
+        "第61–90天：实施品类策略，依据数据设定补货参数，并按月审查绩效与风险。"],
+        "kpis":"关键绩效指标","k":["相对于有记录基准的实际节约，并将谈判节约与市场价格变化分开。",
+        "准时足量交付率（OTIF）、实际交期及其波动。",
+        "缺货率、库存周转、库存覆盖天数及呆滞库存价值。",
+        "竞争性采购和合同覆盖率、每次竞价的有效报价数、请购至订单周期。"],
+        "gaps":"量化决策所需数据","g":["按物料记录的带日期消耗及库存流水。",
+        "实际交期、承诺与收货日期、延误和拒收数量。",
+        "订单明细、发票、运费及其他到岸成本、折扣和币种。",
+        "供应商质量事件、合同条款、预算和项目预测。"],
+        "safety":"执行边界：仅提供只读分析。不会创建RFQ或采购订单、发送消息或更改公司记录。",
+        "source":"数据来源：本公司的库存、供应商、RFQ、报价、采购订单和收货记录。"
+    },
+    "hi": {
+        "title":"खरीद और आपूर्ति प्रबंधन की रणनीतिक योजना","intro":"यह कार्ययोजना उपलब्ध कंपनी रिकॉर्ड पर आधारित है। दर्ज तथ्यों, पेशेवर सुझावों और लंबित जानकारी को अलग रखा गया है।",
+        "stats":["सक्रिय इन्वेंटरी आइटम","न्यूनतम स्टॉक पर या उससे नीचे के आइटम","सक्रिय आपूर्तिकर्ता","RFQ अनुरोध","आपूर्तिकर्ता आमंत्रण","दर्ज कोटेशन","खरीद आदेश","प्राप्ति रिकॉर्ड"],
+        "diagnosis":"स्थिति का आकलन और प्राथमिकताएँ","pillars":"रणनीति के प्रमुख स्तंभ","p":["खर्च नियंत्रण और मांग योजना: मासिक/त्रैमासिक जरूरतें, बजट, लागत केंद्र और आवश्यक तिथियाँ जोड़ें; समान मांग को समेकित करें।",
+        "श्रेणी विभाजन: खर्च, मांग की आवृत्ति, परिचालन महत्त्व और बाजार अस्थिरता के आधार पर वर्गीकृत करें; ABC/XYZ केवल विश्वसनीय इतिहास से निकालें।",
+        "रणनीतिक सोर्सिंग: बाजार अनुमति दे तो समान विनिर्देश वाले वैध प्रस्तावों की तुलना करें और महत्वपूर्ण सामग्री के वैकल्पिक स्रोत योग्य बनाएं।",
+        "वार्ता और कुल लागत: विनिर्देश, मात्रा, मुद्रा, डिलीवरी और भुगतान शर्तें समान करें; केवल यूनिट मूल्य नहीं, कुल landed cost तुलना करें।",
+        "अनुबंध और आपूर्तिकर्ता: सामान्य सामग्री के लिए लचीलापन रखें; महत्वपूर्ण सामग्री के लिए सेवा स्तर, मूल्य समीक्षा और आपात व्यवस्था तय करें।",
+        "इन्वेंटरी, गुणवत्ता और निरंतरता: वास्तविक खपत और लीड टाइम से रीऑर्डर तथा सेफ्टी स्टॉक तय करें; विनिर्देश, प्रमाणपत्र और निरीक्षण सुनिश्चित करें।"],
+        "rules":"व्यावहारिक निर्णय नियम","r":["मानक सामग्री: नियमित प्रतिस्पर्धी निविदा, समान विनिर्देश और मात्रा का समेकन।",
+        "महत्वपूर्ण या एकल-स्रोत सामग्री: योग्य वैकल्पिक स्रोत, दर्ज आकस्मिक योजना और उचित सुरक्षा स्टॉक।",
+        "अस्थिर बाजार या आपात खरीद: कम वैधता वाले कोटेशन, दर्ज औचित्य और खरीद के बाद समीक्षा।"],
+        "roadmap":"30 / 60 / 90-दिन कार्ययोजना","road":["दिन 1–30: मास्टर डेटा साफ करें, स्टॉक सत्यापित करें, महत्वपूर्ण सामग्री पहचानें और अनुमोदन जिम्मेदारियाँ स्पष्ट करें।",
+        "दिन 31–60: खर्च और तुलनीय ऐतिहासिक कीमतों का विश्लेषण करें, आपूर्तिकर्ता प्रतिक्रिया मापें और वैकल्पिक स्रोत योग्य बनाएं।",
+        "दिन 61–90: श्रेणी रणनीतियाँ लागू करें, डेटा-आधारित रीऑर्डर पैरामीटर तय करें और मासिक प्रदर्शन/जोखिम समीक्षा शुरू करें।"],
+        "kpis":"मुख्य प्रदर्शन संकेतक","k":["दस्तावेजीकृत आधार के मुकाबले वास्तविक बचत; बाजार बदलाव से अलग।",
+        "समय पर और पूर्ण डिलीवरी (OTIF), वास्तविक लीड टाइम और उसका उतार-चढ़ाव।",
+        "स्टॉक-आउट दर, इन्वेंटरी टर्नओवर, कवरेज और निष्क्रिय स्टॉक का मूल्य।",
+        "प्रतिस्पर्धी तथा अनुबंधित खर्च का हिस्सा, वैध बोलियों की संख्या और requisition-to-PO समय।"],
+        "gaps":"मात्रात्मक निर्णयों के लिए आवश्यक डेटा","g":["प्रत्येक आइटम की तारीख सहित खपत और स्टॉक मूवमेंट।",
+        "वास्तविक लीड टाइम, वादा और प्राप्ति तिथियाँ, देरी और अस्वीकृत मात्रा।",
+        "PO लाइनें, इनवॉइस, मालभाड़ा, अतिरिक्त लागत, छूट और मुद्राएँ।",
+        "आपूर्तिकर्ता गुणवत्ता घटनाएँ, अनुबंध शर्तें, बजट और परियोजना पूर्वानुमान।"],
+        "safety":"कार्यान्वयन सीमा: केवल-पठन विश्लेषण। कोई RFQ/PO नहीं बनाया जाएगा, संदेश नहीं भेजे जाएंगे और रिकॉर्ड नहीं बदले जाएंगे।",
+        "source":"स्रोत: इस कंपनी के इन्वेंटरी, आपूर्तिकर्ता, RFQ, कोटेशन, खरीद आदेश और प्राप्ति रिकॉर्ड।"
+    },
+    "pt": {
+        "title":"Plano estratégico de compras e gestão de abastecimento","intro":"Plano de ação baseado nos registros disponíveis da empresa. Fatos registrados, recomendações e dados pendentes são apresentados separadamente.",
+        "stats":["Itens ativos em estoque","Itens no mínimo ou abaixo","Fornecedores ativos","Solicitações RFQ","Convites a fornecedores","Cotações registradas","Pedidos de compra","Registros de recebimento"],
+        "diagnosis":"Diagnóstico e prioridades","pillars":"Pilares estratégicos","p":["Governança de gastos e planejamento da demanda: consolidar necessidades mensais e trimestrais, orçamento, centro de custo e data requerida.",
+        "Segmentação de categorias: classificar por gasto, frequência, criticidade operacional e volatilidade; calcular ABC/XYZ somente com histórico confiável.",
+        "Sourcing estratégico: comparar propostas válidas e equivalentes quando o mercado permitir; qualificar fontes alternativas para materiais críticos.",
+        "Negociação e custo total: padronizar especificação, quantidade, moeda, entrega e pagamento; comparar o custo total posto, não apenas o preço unitário.",
+        "Contratos e fornecedores: manter flexibilidade para itens comuns; definir níveis de serviço, revisão de preços e contingências para itens críticos.",
+        "Estoque, qualidade e continuidade: definir reposição e estoque de segurança com consumo e prazos reais; exigir especificações, certificados e inspeção."],
+        "rules":"Regras práticas de decisão","r":["Item padrão: concorrência periódica, especificação uniforme e consolidação de volumes.",
+        "Item crítico ou fonte única: alternativa qualificada, contingência documentada e estoque de segurança justificado.",
+        "Mercado volátil ou compra urgente: validade curta da cotação, justificativa registrada e revisão posterior."],
+        "roadmap":"Roteiro de execução — 30 / 60 / 90 dias","road":["Dias 1–30: limpar cadastros, validar saldos, identificar materiais críticos e esclarecer responsáveis e aprovações.",
+        "Dias 31–60: analisar gastos e preços históricos comparáveis, medir respostas dos fornecedores e qualificar alternativas.",
+        "Dias 61–90: aplicar estratégias por categoria, definir parâmetros de reposição baseados em dados e revisar resultados mensalmente."],
+        "kpis":"Indicadores-chave de desempenho","k":["Economia realizada contra uma base documentada, separada das variações de mercado.",
+        "Entrega completa e no prazo (OTIF), prazo real de fornecimento e variabilidade.",
+        "Ruptura, giro, cobertura e valor de estoque obsoleto ou parado.",
+        "Cobertura de concorrência e contratos, propostas válidas por disputa e ciclo da requisição ao pedido."],
+        "gaps":"Dados necessários para decisões quantificadas","g":["Consumo datado por item e movimentações de estoque.",
+        "Prazos reais, datas prometidas e recebidas, atrasos e rejeições.",
+        "Itens de pedidos, faturas, frete, custos adicionais, descontos e moedas.",
+        "Ocorrências de qualidade, contratos, orçamentos e previsões de projetos."],
+        "safety":"Limite operacional: análise somente para leitura. Nenhum RFQ ou pedido será criado, nenhuma mensagem será enviada e nenhum registro será alterado.",
+        "source":"Fontes: registros de estoque, fornecedores, RFQs, cotações, pedidos de compra e recebimentos desta empresa."
+    },
+    "ru": {
+        "title":"Стратегический план закупок и управления поставками","intro":"План действий основан на доступных записях компании. Зарегистрированные факты, рекомендации и недостающие данные разделены.",
+        "stats":["Активные складские позиции","Позиции на минимуме или ниже","Активные поставщики","Запросы RFQ","Приглашения поставщикам","Зарегистрированные предложения","Заказы на закупку","Записи о приемке"],
+        "diagnosis":"Диагностика и приоритеты","pillars":"Основные направления стратегии","p":["Управление расходами и планирование спроса: объединять месячные и квартальные потребности, бюджеты, центры затрат и требуемые даты.",
+        "Сегментация категорий: классифицировать по расходам, частоте спроса, критичности и волатильности; ABC/XYZ рассчитывать только по надежной истории.",
+        "Стратегический поиск поставщиков: сравнивать сопоставимые действующие предложения и квалифицировать альтернативы для критичных материалов.",
+        "Переговоры и полная стоимость: унифицировать спецификацию, количество, валюту, доставку и оплату; сравнивать полную стоимость с доставкой, а не только цену за единицу.",
+        "Контракты и поставщики: сохранять гибкость для стандартных позиций; для критичных закреплять уровень сервиса, пересмотр цен и резервные меры.",
+        "Запасы, качество и непрерывность: рассчитывать пополнение и страховой запас по фактическому спросу и срокам; закреплять спецификации, сертификаты и инспекции."],
+        "rules":"Практические правила принятия решений","r":["Стандартная позиция: регулярная конкуренция, единая спецификация и консолидация объемов.",
+        "Критичная позиция или единственный источник: квалифицированная альтернатива, документированный план действий и обоснованный страховой запас.",
+        "Волатильный рынок или срочная закупка: короткий срок действия предложения, документированное обоснование и последующий анализ."],
+        "roadmap":"План на 30 / 60 / 90 дней","road":["Дни 1–30: очистить справочники, проверить остатки, определить критичные материалы и уточнить ответственность и согласования.",
+        "Дни 31–60: проанализировать расходы и сопоставимые исторические цены, измерить отклик поставщиков и квалифицировать альтернативы.",
+        "Дни 61–90: внедрить стратегии по категориям, установить параметры пополнения на основе данных и проводить ежемесячный обзор."],
+        "kpis":"Ключевые показатели эффективности","k":["Фактическая экономия относительно документированной базы отдельно от рыночных изменений.",
+        "Поставка вовремя и в полном объеме (OTIF), фактический срок поставки и его изменчивость.",
+        "Дефицит, оборачиваемость, покрытие запасом и стоимость неликвидных запасов.",
+        "Доля конкурентных и контрактных закупок, действующие предложения на конкурс и цикл от заявки до заказа."],
+        "gaps":"Данные, необходимые для количественных решений","g":["История потребления по датам и движения запасов по каждой позиции.",
+        "Фактические сроки, обещанные и полученные даты, задержки и отклоненные количества.",
+        "Строки заказов, счета, перевозка, дополнительные расходы, скидки и валюты.",
+        "Случаи качества, условия контрактов, бюджеты и прогнозы проектов."],
+        "safety":"Граница исполнения: только анализ для чтения. RFQ и заказы не создаются, сообщения не отправляются, записи не изменяются.",
+        "source":"Источники: складские остатки, реестр поставщиков, RFQ, предложения, заказы и приемки этой компании."
+    },
+    "de": {
+        "title":"Strategieplan für Einkauf und Lieferantenmanagement","intro":"Dieser Maßnahmenplan basiert auf den verfügbaren Unternehmensdaten. Erfasste Fakten, Empfehlungen und fehlende Informationen werden getrennt dargestellt.",
+        "stats":["Aktive Lagerartikel","Artikel auf oder unter Mindestbestand","Aktive Lieferanten","RFQ-Anfragen","Lieferanteneinladungen","Erfasste Angebote","Bestellungen","Wareneingänge"],
+        "diagnosis":"Lagebild und Prioritäten","pillars":"Strategische Handlungsfelder","p":["Ausgabensteuerung und Bedarfsplanung: monatliche und quartalsweise Bedarfe, Budgets, Kostenstellen und Bedarfstermine bündeln.",
+        "Warengruppen segmentieren: nach Ausgaben, Bedarfshäufigkeit, betrieblicher Kritikalität und Marktvolatilität klassifizieren; ABC/XYZ nur mit belastbaren Historien berechnen.",
+        "Strategische Beschaffung: vergleichbare gültige Angebote einholen und Alternativquellen für kritische Materialien qualifizieren.",
+        "Verhandlung und Gesamtkosten: Spezifikation, Menge, Währung, Lieferung und Zahlung vereinheitlichen; Gesamtkosten frei Bestimmungsort statt nur Stückpreis vergleichen.",
+        "Verträge und Lieferanten: Flexibilität für Standardartikel, klare Servicelevel, Preisprüfungen und Notfallregelungen für kritische Artikel.",
+        "Bestand, Qualität und Kontinuität: Meldebestand und Sicherheitsbestand aus echtem Verbrauch und Lieferzeit ableiten; Spezifikationen, Zertifikate und Prüfungen festlegen."],
+        "rules":"Praktische Entscheidungsregeln","r":["Standardartikel: regelmäßiger Wettbewerb, einheitliche Spezifikation und Bündelung der Mengen.",
+        "Kritischer Artikel oder Einzelquelle: qualifizierte Alternative, dokumentierter Notfallplan und begründeter Sicherheitsbestand.",
+        "Volatiler Markt oder Eilbedarf: kurze Angebotsgültigkeit, dokumentierte Begründung und nachträgliche Prüfung."],
+        "roadmap":"Umsetzungsplan — 30 / 60 / 90 Tage","road":["Tag 1–30: Stammdaten bereinigen, Bestände prüfen, kritische Materialien bestimmen und Verantwortlichkeiten sowie Freigaben klären.",
+        "Tag 31–60: Ausgaben und vergleichbare historische Preise analysieren, Lieferantenreaktion messen und Alternativen qualifizieren.",
+        "Tag 61–90: Warengruppenstrategien umsetzen, datenbasierte Bestellparameter festlegen und monatliche Leistungs- und Risikoprüfungen starten."],
+        "kpis":"Wichtige Leistungskennzahlen","k":["Realisierte Einsparungen gegenüber einer dokumentierten Basis, getrennt von Marktpreisänderungen.",
+        "Termingerechte und vollständige Lieferung (OTIF), tatsächliche Lieferzeit und Schwankung.",
+        "Fehlbestandsquote, Lagerumschlag, Reichweite und Wert veralteter oder langsamdrehender Bestände.",
+        "Anteil wettbewerblicher und vertraglich gebundener Ausgaben, gültige Angebote je Wettbewerb und Bestellzyklus."],
+        "gaps":"Daten für belastbare quantitative Entscheidungen","g":["Datierter Verbrauch je Artikel und Lagerbewegungen.",
+        "Tatsächliche Lieferzeiten, zugesagte und erhaltene Termine, Verzögerungen und Ablehnungen.",
+        "Bestellpositionen, Rechnungen, Fracht, Zusatzkosten, Rabatte und Währungen.",
+        "Qualitätsvorfälle, Vertragsbedingungen, Budgets und Projektprognosen."],
+        "safety":"Ausführungsgrenze: reine Leseanalyse. Es werden keine RFQs oder Bestellungen erstellt, keine Nachrichten versendet und keine Unternehmensdaten geändert.",
+        "source":"Quellen: Lager-, Lieferanten-, RFQ-, Angebots-, Bestell- und Wareneingangsregister dieses Unternehmens."
+    },
+    "ja": {
+        "title":"調達・サプライヤー管理戦略計画","intro":"本計画は現在参照できる会社記録に基づきます。記録済みの事実、専門的な提案、不足データを明確に区別します。",
+        "stats":["有効な在庫品目","最低在庫数以下の品目","有効な仕入先","RFQ依頼","仕入先への招待","登録済み見積","発注書","入庫記録"],
+        "diagnosis":"現状診断と優先事項","pillars":"戦略の主要領域","p":["支出管理と需要計画：月次・四半期需要、予算、コストセンター、必要日を集約し、類似需要をまとめます。",
+        "カテゴリ分類：支出、需要頻度、業務上の重要度、市場変動で分類し、信頼できる履歴がある場合のみABC/XYZを算出します。",
+        "戦略的調達：市場が許す場合、条件を揃えた有効な見積を比較し、重要資材の代替供給元を認定します。",
+        "交渉と総コスト：仕様、数量、通貨、納入、支払条件を統一し、単価だけでなく納入総コストを比較します。",
+        "契約と仕入先管理：一般品は柔軟性を保ち、重要品はサービス水準、価格見直し、緊急時対応を明確にします。",
+        "在庫・品質・事業継続：実際の消費と納期から発注点と安全在庫を設定し、仕様、証明書、検査を定めます。"],
+        "rules":"実務的な判断ルール","r":["標準品：定期的な競争見積、仕様統一、数量集約。",
+        "重要品または単一供給元：認定済み代替先、文書化した緊急計画、根拠ある安全在庫。",
+        "価格変動が大きい市場または緊急購入：見積有効期間を短縮し、理由を記録して事後検証。"],
+        "roadmap":"30・60・90日実行計画","road":["1～30日：マスターデータを整理し、在庫を確認し、重要資材と承認責任を明確化します。",
+        "31～60日：支出と比較可能な過去価格を分析し、仕入先の応答を測定し、代替先を認定します。",
+        "61～90日：カテゴリ戦略を実施し、データに基づく発注条件を設定して月次レビューを開始します。"],
+        "kpis":"主要業績指標","k":["文書化された基準に対する実現削減額。市場価格変動とは分離します。",
+        "納期・数量遵守率（OTIF）、実際の調達期間とその変動。",
+        "欠品率、在庫回転率、在庫カバー日数、滞留在庫額。",
+        "競争調達率・契約対象支出率、競争案件ごとの有効見積数、申請から発注までの時間。"],
+        "gaps":"定量的判断に必要なデータ","g":["品目別の日付付き消費履歴と在庫移動。",
+        "実際の納期、約束日と受領日、遅延および不合格数量。",
+        "発注明細、請求書、運賃、追加費用、値引き、通貨。",
+        "品質問題、契約条件、予算、プロジェクト予測。"],
+        "safety":"実行範囲：読み取り専用の分析です。RFQや発注書の作成、メッセージ送信、会社記録の変更は行いません。",
+        "source":"情報源：当該会社の在庫、仕入先、RFQ、見積、発注、入庫記録。"
+    },
+    "ko": {
+        "title":"구매 및 공급망 관리 전략 계획","intro":"이 실행 계획은 현재 확인 가능한 회사 기록을 기반으로 합니다. 기록된 사실, 전문 권고사항 및 추가로 필요한 데이터를 구분합니다.",
+        "stats":["활성 재고 품목","최소 재고 수준 이하 품목","활성 공급업체","RFQ 요청","공급업체 초대","등록된 견적","구매 주문","입고 기록"],
+        "diagnosis":"현황 진단 및 우선순위","pillars":"전략 실행 축","p":["지출 관리와 수요 계획: 월별·분기별 수요, 예산, 비용 센터 및 필요 일자를 통합하고 유사 수요를 묶습니다.",
+        "카테고리 세분화: 지출, 수요 빈도, 운영 중요도 및 시장 변동성으로 분류하고 신뢰할 수 있는 이력이 있을 때만 ABC/XYZ를 계산합니다.",
+        "전략적 소싱: 시장 여건이 허용하면 동등한 유효 견적을 비교하고 핵심 자재의 대체 공급처를 승인합니다.",
+        "협상과 총비용: 사양, 수량, 통화, 납품 및 결제 조건을 표준화하고 단가뿐 아니라 도착 총비용을 비교합니다.",
+        "계약 및 공급업체 관리: 일반 품목은 유연하게 운영하고 핵심 품목은 서비스 수준, 가격 검토 및 비상 대응을 명확히 합니다.",
+        "재고·품질·연속성: 실제 소비량과 납기를 기준으로 재주문점과 안전재고를 정하고 사양, 인증서 및 검사를 요구합니다."],
+        "rules":"실무 의사결정 규칙","r":["표준 품목: 정기 경쟁 견적, 표준 사양 및 물량 통합.",
+        "핵심 또는 단일 공급원 품목: 검증된 대체 공급처, 문서화된 비상 계획 및 근거 있는 안전재고.",
+        "변동성이 큰 시장 또는 긴급 구매: 짧은 견적 유효기간, 사유 기록 및 사후 검토."],
+        "roadmap":"30 / 60 / 90일 실행 로드맵","road":["1~30일: 기준정보 정리, 재고 검증, 핵심 자재 식별 및 승인 책임 명확화.",
+        "31~60일: 지출과 비교 가능한 과거 가격 분석, 공급업체 응답 측정 및 대체 공급처 검증.",
+        "61~90일: 카테고리 전략 적용, 데이터 기반 재주문 기준 설정 및 월간 성과·위험 검토."],
+        "kpis":"핵심 성과 지표","k":["문서화된 기준 대비 실현 절감액을 시장 가격 변동과 분리해 측정.",
+        "정시·완전 납품률(OTIF), 실제 조달 기간 및 변동성.",
+        "재고 부족률, 재고 회전율, 재고 커버리지 및 장기 재고 가치.",
+        "경쟁 구매 및 계약 지출 비중, 경쟁 건당 유효 견적 수, 요청부터 발주까지의 기간."],
+        "gaps":"정량적 의사결정에 필요한 데이터","g":["품목별 날짜가 기록된 소비 및 재고 이동 이력.",
+        "실제 납기, 약속일과 입고일, 지연 및 거부 수량.",
+        "발주 품목, 송장, 운송비, 추가 비용, 할인 및 통화.",
+        "공급업체 품질 이슈, 계약 조건, 예산 및 프로젝트 전망."],
+        "safety":"실행 한계: 읽기 전용 분석입니다. RFQ/구매 주문을 생성하거나 메시지를 보내거나 회사 기록을 변경하지 않습니다.",
+        "source":"출처: 해당 회사의 재고, 공급업체, RFQ, 견적, 구매 주문 및 입고 기록."
+    },
+    "it": {
+        "title":"Piano strategico degli acquisti e della gestione delle forniture","intro":"Piano operativo basato sui registri aziendali disponibili. Distingue i fatti registrati, le raccomandazioni e i dati ancora necessari.",
+        "stats":["Articoli attivi a magazzino","Articoli al minimo o sotto il minimo","Fornitori attivi","Richieste RFQ","Inviti ai fornitori","Offerte registrate","Ordini di acquisto","Registrazioni di ricezione"],
+        "diagnosis":"Diagnosi e priorità","pillars":"Pilasti strategici","p":["Governance della spesa e pianificazione della domanda: consolidare fabbisogni mensili e trimestrali, budget, centri di costo e date richieste.",
+        "Segmentazione delle categorie: classificare per spesa, frequenza, criticità operativa e volatilità; calcolare ABC/XYZ solo con storico affidabile.",
+        "Sourcing strategico: confrontare offerte valide e omogenee quando il mercato lo consente; qualificare fonti alternative per i materiali critici.",
+        "Negoziazione e costo totale: uniformare specifiche, quantità, valuta, consegna e pagamento; confrontare il costo totale reso, non solo il prezzo unitario.",
+        "Contratti e fornitori: mantenere flessibilità per gli articoli comuni e definire livelli di servizio, revisioni prezzo e contingenze per quelli critici.",
+        "Scorte, qualità e continuità: calcolare riordino e scorta di sicurezza con consumi e tempi reali; definire specifiche, certificati e ispezioni."],
+        "rules":"Regole pratiche decisionali","r":["Articolo standard: concorrenza periodica, specifiche uniformi e consolidamento dei volumi.",
+        "Articolo critico o fonte unica: alternativa qualificata, piano di emergenza documentato e scorta di sicurezza motivata.",
+        "Mercato volatile o acquisto urgente: validità breve dell'offerta, motivazione registrata e verifica successiva."],
+        "roadmap":"Piano di attuazione — 30 / 60 / 90 giorni","road":["Giorni 1–30: pulire i dati anagrafici, verificare le scorte, identificare i materiali critici e chiarire responsabilità e approvazioni.",
+        "Giorni 31–60: analizzare spesa e prezzi storici comparabili, misurare le risposte dei fornitori e qualificare alternative.",
+        "Giorni 61–90: applicare strategie per categoria, impostare parametri di riordino basati sui dati e avviare revisioni mensili."],
+        "kpis":"Indicatori chiave di prestazione","k":["Risparmio realizzato rispetto a una base documentata, separato dalle variazioni di mercato.",
+        "Consegna puntuale e completa (OTIF), tempi effettivi di fornitura e variabilità.",
+        "Tasso di rottura stock, rotazione, copertura e valore delle scorte obsolete o lente.",
+        "Quota di spesa competitiva e contrattualizzata, offerte valide per gara e ciclo richiesta-ordine."],
+        "gaps":"Dati necessari per decisioni quantificate","g":["Consumi datati per articolo e movimenti di magazzino.",
+        "Tempi reali, date promesse e ricevute, ritardi e quantità respinte.",
+        "Righe d'ordine, fatture, trasporto, costi aggiuntivi, sconti e valute.",
+        "Problemi qualità, condizioni contrattuali, budget e previsioni di progetto."],
+        "safety":"Limite operativo: analisi in sola lettura. Non vengono creati RFQ o ordini, inviati messaggi o modificati registri aziendali.",
+        "source":"Fonti: registri di magazzino, fornitori, RFQ, offerte, ordini di acquisto e ricezioni dell'azienda."
+    },
+    "tr": {
+        "title":"Satın alma ve tedarik yönetimi stratejik planı","intro":"Bu eylem planı mevcut şirket kayıtlarına dayanır. Kayıtlı gerçekler, profesyonel öneriler ve eksik veriler birbirinden ayrılır.",
+        "stats":["Aktif stok kalemleri","Minimum seviyede veya altındaki kalemler","Aktif tedarikçiler","RFQ talepleri","Tedarikçi davetleri","Kaydedilen teklifler","Satın alma siparişleri","Mal kabul kayıtları"],
+        "diagnosis":"Durum analizi ve öncelikler","pillars":"Stratejik çalışma alanları","p":["Harcama yönetimi ve talep planlama: aylık ve üç aylık ihtiyaçları, bütçeleri, maliyet merkezlerini ve ihtiyaç tarihlerini birleştirin.",
+        "Kategori segmentasyonu: harcama, talep sıklığı, operasyonel kritiklik ve piyasa oynaklığına göre sınıflandırın; ABC/XYZ'yi yalnızca güvenilir geçmiş verilerle hesaplayın.",
+        "Stratejik tedarik: piyasa elverdiğinde karşılaştırılabilir geçerli teklifleri değerlendirin ve kritik malzemeler için alternatif kaynakları onaylayın.",
+        "Pazarlık ve toplam maliyet: teknik şartname, miktar, para birimi, teslimat ve ödeme koşullarını eşitleyin; yalnızca birim fiyatı değil teslim edilmiş toplam maliyeti karşılaştırın.",
+        "Sözleşmeler ve tedarikçiler: standart kalemlerde esnekliği, kritik kalemlerde hizmet seviyelerini, fiyat gözden geçirmelerini ve acil durum planlarını koruyun.",
+        "Stok, kalite ve süreklilik: gerçek tüketim ve teslim süresine göre yeniden sipariş ve emniyet stoğu belirleyin; şartname, sertifika ve muayene isteyin."],
+        "rules":"Uygulamalı karar kuralları","r":["Standart kalem: düzenli rekabet, standart şartname ve hacim birleştirme.",
+        "Kritik veya tek kaynaklı kalem: onaylı alternatif, belgelenmiş acil durum planı ve gerekçeli emniyet stoğu.",
+        "Oynak piyasa veya acil alım: kısa teklif geçerliliği, belgeli gerekçe ve satın alma sonrası inceleme."],
+        "roadmap":"30 / 60 / 90 günlük uygulama yol haritası","road":["1–30. günler: ana verileri temizleyin, stokları doğrulayın, kritik malzemeleri belirleyin ve onay sorumluluklarını netleştirin.",
+        "31–60. günler: harcamaları ve karşılaştırılabilir geçmiş fiyatları analiz edin, tedarikçi yanıtlarını ölçün ve alternatifleri onaylayın.",
+        "61–90. günler: kategori stratejilerini uygulayın, veriye dayalı yeniden sipariş parametreleri belirleyin ve aylık incelemeler başlatın."],
+        "kpis":"Temel performans göstergeleri","k":["Belgelenmiş baz değere göre gerçekleşen tasarruf; piyasa değişimlerinden ayrı ölçülür.",
+        "Zamanında ve eksiksiz teslimat (OTIF), gerçek tedarik süresi ve değişkenliği.",
+        "Stok tükenme oranı, stok devir hızı, stok kapsamı ve atıl stok değeri.",
+        "Rekabetçi ve sözleşmeli harcama oranı, ihale başına geçerli teklif ve talep-sipariş çevrim süresi."],
+        "gaps":"Sayısal kararlar için gereken veriler","g":["Kalem bazında tarihli tüketim ve stok hareketleri.",
+        "Gerçek teslim süreleri, taahhüt ve teslim tarihleri, gecikmeler ve reddedilen miktarlar.",
+        "Sipariş kalemleri, faturalar, navlun, ek maliyetler, indirimler ve para birimleri.",
+        "Tedarikçi kalite olayları, sözleşme koşulları, bütçeler ve proje tahminleri."],
+        "safety":"Uygulama sınırı: salt okunur analiz. RFQ veya sipariş oluşturulmaz, mesaj gönderilmez ve şirket kayıtları değiştirilmez.",
+        "source":"Kaynaklar: bu şirketin stok, tedarikçi, RFQ, teklif, satın alma siparişi ve mal kabul kayıtları."
+    },
+    "id": {
+        "title":"Rencana strategis pengadaan dan manajemen pasokan","intro":"Rencana tindakan ini didasarkan pada catatan perusahaan yang tersedia. Fakta tercatat, rekomendasi profesional, dan data yang masih diperlukan dipisahkan.",
+        "stats":["Item inventaris aktif","Item pada atau di bawah stok minimum","Pemasok aktif","Permintaan RFQ","Undangan pemasok","Penawaran tercatat","Pesanan pembelian","Catatan penerimaan"],
+        "diagnosis":"Diagnosis dan prioritas","pillars":"Pilar strategi","p":["Tata kelola belanja dan perencanaan kebutuhan: gabungkan kebutuhan bulanan dan triwulanan, anggaran, pusat biaya, dan tanggal kebutuhan.",
+        "Segmentasi kategori: kelompokkan berdasarkan belanja, frekuensi permintaan, kekritisan operasi, dan volatilitas; hitung ABC/XYZ hanya dengan riwayat yang andal.",
+        "Sourcing strategis: bandingkan penawaran valid yang setara jika pasar memungkinkan; kualifikasi sumber alternatif untuk material kritis.",
+        "Negosiasi dan biaya total: samakan spesifikasi, jumlah, mata uang, pengiriman, dan pembayaran; bandingkan total biaya sampai tujuan, bukan hanya harga satuan.",
+        "Kontrak dan pemasok: pertahankan fleksibilitas untuk barang umum; tetapkan tingkat layanan, tinjauan harga, dan rencana darurat untuk barang kritis.",
+        "Persediaan, mutu, dan kesinambungan: tetapkan pemesanan ulang dan stok pengaman dari konsumsi serta waktu pasok aktual; tetapkan spesifikasi, sertifikat, dan inspeksi."],
+        "rules":"Aturan keputusan praktis","r":["Barang standar: persaingan berkala, spesifikasi seragam, dan konsolidasi volume.",
+        "Barang kritis atau sumber tunggal: alternatif yang memenuhi syarat, rencana kontingensi terdokumentasi, dan stok pengaman yang beralasan.",
+        "Pasar bergejolak atau pembelian mendesak: masa berlaku penawaran singkat, alasan terdokumentasi, dan tinjauan setelah pembelian."],
+        "roadmap":"Peta jalan pelaksanaan 30 / 60 / 90 hari","road":["Hari 1–30: bersihkan data induk, validasi stok, identifikasi material kritis, dan perjelas tanggung jawab serta persetujuan.",
+        "Hari 31–60: analisis belanja dan harga historis yang sebanding, ukur respons pemasok, dan kualifikasi sumber alternatif.",
+        "Hari 61–90: terapkan strategi kategori, tetapkan parameter pemesanan ulang berbasis data, dan mulai tinjauan bulanan."],
+        "kpis":"Indikator kinerja utama","k":["Penghematan terealisasi dibandingkan dasar yang terdokumentasi, terpisah dari perubahan pasar.",
+        "Pengiriman tepat waktu dan lengkap (OTIF), waktu pasok aktual, dan variasinya.",
+        "Tingkat kehabisan stok, perputaran persediaan, cakupan stok, dan nilai stok usang/lambat.",
+        "Cakupan belanja kompetitif dan kontrak, penawaran valid per tender, dan waktu siklus permintaan ke pesanan."],
+        "gaps":"Data yang diperlukan untuk keputusan terukur","g":["Riwayat konsumsi bertanggal per item dan pergerakan persediaan.",
+        "Waktu pasok aktual, tanggal janji dan penerimaan, keterlambatan, serta jumlah yang ditolak.",
+        "Rincian pesanan, faktur, angkutan, biaya tambahan, diskon, dan mata uang.",
+        "Insiden mutu pemasok, ketentuan kontrak, anggaran, dan proyeksi proyek."],
+        "safety":"Batas pelaksanaan: analisis hanya-baca. Tidak membuat RFQ atau pesanan, mengirim pesan, atau mengubah catatan perusahaan.",
+        "source":"Sumber: catatan persediaan, pemasok, RFQ, penawaran, pesanan pembelian, dan penerimaan perusahaan ini."
+    },
+    "ur": {
+        "title":"خریداری اور سپلائی مینجمنٹ کا اسٹریٹجک منصوبہ","intro":"یہ عملی منصوبہ کمپنی کے دستیاب ریکارڈ پر مبنی ہے۔ درج شدہ حقائق، پیشہ ورانہ سفارشات اور درکار اضافی معلومات الگ رکھی گئی ہیں۔",
+        "stats":["فعال اسٹاک آئٹمز","کم از کم سطح یا اس سے کم آئٹمز","فعال سپلائرز","RFQ درخواستیں","سپلائر دعوت نامے","درج شدہ کوٹیشنز","خریداری آرڈرز","وصولی کے ریکارڈ"],
+        "diagnosis":"صورتحال کا جائزہ اور ترجیحات","pillars":"حکمتِ عملی کے بنیادی ستون","p":["اخراجات کا نظم اور طلب کی منصوبہ بندی: ماہانہ اور سہ ماہی ضروریات، بجٹ، لاگت مراکز اور مطلوبہ تاریخیں یکجا کریں۔",
+        "کیٹیگری کی تقسیم: اخراجات، طلب کی تکرار، عملی اہمیت اور مارکیٹ کے اتار چڑھاؤ کے مطابق درجہ بندی کریں؛ ABC/XYZ صرف قابلِ اعتماد تاریخ سے نکالیں۔",
+        "اسٹریٹجک سورسنگ: مارکیٹ اجازت دے تو یکساں شرائط والی درست پیشکشوں کا موازنہ کریں اور اہم مواد کے متبادل ذرائع منظور کریں۔",
+        "مذاکرات اور کل لاگت: وضاحت، مقدار، کرنسی، ترسیل اور ادائیگی کی شرائط یکساں کریں؛ صرف فی یونٹ قیمت نہیں بلکہ مکمل پہنچائی گئی لاگت دیکھیں۔",
+        "معاہدے اور سپلائرز: عام مواد کے لیے لچک رکھیں؛ اہم مواد کے لیے سروس معیار، قیمت کے جائزے اور ہنگامی انتظامات طے کریں۔",
+        "اسٹاک، معیار اور تسلسل: حقیقی کھپت اور سپلائی مدت سے دوبارہ آرڈر اور حفاظتی اسٹاک طے کریں؛ وضاحتیں، سرٹیفکیٹ اور معائنہ لازمی بنائیں۔"],
+        "rules":"عملی فیصلہ سازی کے اصول","r":["معیاری مواد: باقاعدہ مسابقت، یکساں وضاحت اور مقدار کو یکجا کرنا۔",
+        "اہم یا واحد ذریعے والا مواد: منظور شدہ متبادل، تحریری ہنگامی منصوبہ اور جواز کے ساتھ حفاظتی اسٹاک۔",
+        "غیر مستحکم مارکیٹ یا ہنگامی خرید: مختصر مدتِ اعتبار والی پیشکش، تحریری وجہ اور خرید کے بعد جائزہ۔"],
+        "roadmap":"30 / 60 / 90 روزہ عملی نقشہ","road":["دن 1–30: بنیادی ڈیٹا درست کریں، اسٹاک کی تصدیق کریں، اہم مواد شناخت کریں اور منظوری کی ذمہ داریاں واضح کریں۔",
+        "دن 31–60: اخراجات اور قابلِ موازنہ تاریخی قیمتوں کا تجزیہ کریں، سپلائر ردعمل ناپیں اور متبادل ذرائع منظور کریں۔",
+        "دن 61–90: کیٹیگری حکمتِ عملیاں نافذ کریں، ڈیٹا پر مبنی دوبارہ آرڈر کی حدیں مقرر کریں اور ماہانہ جائزہ شروع کریں۔"],
+        "kpis":"اہم کارکردگی کے اشاریے","k":["دستاویزی بنیادی قیمت کے مقابلے میں حقیقی بچت، مارکیٹ کی تبدیلی سے الگ۔",
+        "وقت پر اور مکمل ترسیل (OTIF)، حقیقی سپلائی مدت اور اس کا اتار چڑھاؤ۔",
+        "اسٹاک ختم ہونے کی شرح، انوینٹری ٹرن اوور، اسٹاک کوریج اور غیر فعال اسٹاک کی مالیت۔",
+        "مسابقتی اور معاہدہ شدہ اخراجات کا تناسب، ہر مقابلے میں درست پیشکشیں اور درخواست سے آرڈر تک کا وقت۔"],
+        "gaps":"اعدادی فیصلوں کے لیے درکار ڈیٹا","g":["ہر آئٹم کی تاریخ وار کھپت اور اسٹاک کی نقل و حرکت۔",
+        "حقیقی سپلائی مدت، وعدہ اور وصولی کی تاریخیں، تاخیر اور مسترد شدہ مقدار۔",
+        "آرڈر کی تفصیلات، انوائس، فریٹ، اضافی اخراجات، رعایتیں اور کرنسیاں۔",
+        "سپلائر معیار کے واقعات، معاہدے کی شرائط، بجٹ اور منصوبوں کی پیش گوئی۔"],
+        "safety":"عملی حد: صرف مطالعہ اور تجزیہ۔ کوئی RFQ یا آرڈر نہیں بنایا جائے گا، پیغام نہیں بھیجا جائے گا اور کمپنی ریکارڈ تبدیل نہیں ہوگا۔",
+        "source":"ماخذ: اس کمپنی کے اسٹاک، سپلائر، RFQ، کوٹیشن، خریداری آرڈر اور وصولی کے ریکارڈ۔"
+    },
+    "fil": {
+        "title":"Istratehikong plano sa procurement at pamamahala ng suplay","intro":"Batay ang planong ito sa mga rekord ng kumpanya na kasalukuyang magagamit. Hiwalay ang mga naitalang katotohanan, rekomendasyon, at kulang pang datos.",
+        "stats":["Aktibong item sa imbentaryo","Mga item na nasa minimum o mas mababa","Aktibong supplier","Mga kahilingan sa RFQ","Mga imbitasyon sa supplier","Mga naitalang quotation","Mga purchase order","Mga tala ng pagtanggap"],
+        "diagnosis":"Pagsusuri ng kalagayan at mga prayoridad","pillars":"Mga pangunahing haligi ng estratehiya","p":["Pamamahala ng gastos at pagpaplano ng demand: pagsamahin ang buwanan at quarterly na pangangailangan, badyet, cost center, at petsa ng pangangailangan.",
+        "Pag-uuri ng kategorya: uriin ayon sa gastos, dalas ng demand, kritikalidad sa operasyon, at pagbabago ng merkado; gumamit lamang ng ABC/XYZ kung maaasahan ang kasaysayan.",
+        "Strategic sourcing: ihambing ang magkakatulad at wastong alok kapag pinapayagan ng merkado; kwalipikahin ang alternatibong supplier para sa kritikal na materyales.",
+        "Negosasyon at kabuuang gastos: ihanay ang espesipikasyon, dami, currency, delivery, at bayad; ihambing ang kabuuang landed cost, hindi lang unit price.",
+        "Kontrata at supplier: panatilihin ang flexibility para sa karaniwang item; magtakda ng service level, price review, at contingency para sa kritikal na item.",
+        "Imbentaryo, kalidad, at pagpapatuloy: itakda ang reorder at safety stock gamit ang aktuwal na konsumo at lead time; linawin ang espesipikasyon, sertipiko, at inspeksyon."],
+        "rules":"Mga praktikal na tuntunin sa pagpapasya","r":["Karaniwang item: regular na kompetisyon, pare-parehong espesipikasyon, at pagsasama ng volume.",
+        "Kritikal o iisang pinagmulan: kwalipikadong alternatibo, nakadokumentong contingency, at makatwirang safety stock.",
+        "Pabagu-bagong merkado o agarang pagbili: maikling validity ng quotation, nakadokumentong dahilan, at pagsusuri pagkatapos bumili."],
+        "roadmap":"30 / 60 / 90-araw na plano","road":["Araw 1–30: linisin ang master data, beripikahin ang stock, tukuyin ang kritikal na materyales, at linawin ang mga responsable sa approval.",
+        "Araw 31–60: suriin ang gastos at maihahambing na dating presyo, sukatin ang tugon ng supplier, at kwalipikahin ang mga alternatibo.",
+        "Araw 61–90: ipatupad ang mga estratehiya ayon sa kategorya, magtakda ng data-based reorder parameters, at magsimula ng buwanang pagsusuri."],
+        "kpis":"Mga pangunahing sukatan ng performance","k":["Aktuwal na natipid kumpara sa dokumentadong baseline, hiwalay sa pagbabago ng merkado.",
+        "On-time at in-full delivery (OTIF), aktuwal na lead time, at pagbabago nito.",
+        "Stockout rate, inventory turnover, days of cover, at halaga ng luma o mabagal gumalaw na stock.",
+        "Bahagi ng competitive at contracted spend, wastong bid bawat kompetisyon, at tagal mula requisition hanggang PO."],
+        "gaps":"Datos na kailangan para sa nasusukat na desisyon","g":["May petsang konsumo bawat item at mga galaw ng imbentaryo.",
+        "Aktuwal na lead time, ipinangako at natanggap na petsa, pagkaantala, at tinanggihang dami.",
+        "Mga linya ng PO, invoice, freight, dagdag na gastos, diskuwento, at currency.",
+        "Mga isyu sa kalidad ng supplier, kondisyon ng kontrata, badyet, at pagtataya ng proyekto."],
+        "safety":"Hangganan ng pagpapatupad: read-only na pagsusuri. Walang gagawing RFQ o PO, walang mensaheng ipapadala, at walang babaguhing rekord.",
+        "source":"Mga pinagmulan: mga rekord ng imbentaryo, supplier, RFQ, quotation, purchase order, at pagtanggap ng kumpanyang ito."
+    },
+    "fa": {
+        "title":"برنامه راهبردی خرید و مدیریت تأمین","intro":"این برنامه اجرایی بر پایه سوابق در دسترس شرکت تهیه شده است. واقعیت‌های ثبت‌شده، پیشنهادهای تخصصی و داده‌های موردنیاز از هم تفکیک شده‌اند.",
+        "stats":["اقلام فعال موجودی","اقلام در حداقل موجودی یا پایین‌تر","تأمین‌کنندگان فعال","درخواست‌های RFQ","دعوت‌نامه‌های تأمین‌کنندگان","پیشنهادهای ثبت‌شده","سفارش‌های خرید","سوابق دریافت کالا"],
+        "diagnosis":"ارزیابی وضعیت و اولویت‌ها","pillars":"محورهای اصلی راهبرد","p":["حاکمیت هزینه و برنامه‌ریزی تقاضا: نیازهای ماهانه و فصلی، بودجه، مراکز هزینه و تاریخ موردنیاز را تجمیع کنید.",
+        "بخش‌بندی گروه‌های کالایی: بر اساس هزینه، تکرار تقاضا، اهمیت عملیاتی و نوسان بازار دسته‌بندی کنید؛ ABC/XYZ را فقط با سابقه قابل‌اعتماد محاسبه کنید.",
+        "تأمین راهبردی: در صورت امکان بازار، پیشنهادهای معتبر و هم‌شرایط را مقایسه و منابع جایگزین مواد حیاتی را ارزیابی و تأیید کنید.",
+        "مذاکره و هزینه کل: مشخصات، مقدار، ارز، تحویل و پرداخت را یکسان کنید؛ هزینه کل تحویل‌شده را بسنجید، نه فقط قیمت واحد.",
+        "قرارداد و مدیریت تأمین‌کننده: برای اقلام معمول انعطاف‌پذیر باشید؛ برای اقلام حیاتی سطح خدمت، بازبینی قیمت و برنامه اضطراری تعیین کنید.",
+        "موجودی، کیفیت و تداوم: نقطه سفارش و ذخیره ایمنی را بر اساس مصرف و زمان تأمین واقعی تعیین کنید؛ مشخصات، گواهی و بازرسی را الزامی کنید."],
+        "rules":"قواعد عملی تصمیم‌گیری","r":["قلم استاندارد: رقابت دوره‌ای، مشخصات یکسان و تجمیع حجم خرید.",
+        "قلم حیاتی یا تک‌منبعی: منبع جایگزین تأییدشده، برنامه اضطراری مستند و ذخیره ایمنی توجیه‌شده.",
+        "بازار پرنوسان یا خرید فوری: اعتبار کوتاه پیشنهاد، ثبت دلیل و بررسی پس از خرید."],
+        "roadmap":"نقشه راه اجرایی ۳۰ / ۶۰ / ۹۰ روزه","road":["روزهای ۱ تا ۳۰: پاک‌سازی داده‌های پایه، تأیید موجودی، شناسایی مواد حیاتی و روشن‌کردن مسئولیت تأییدها.",
+        "روزهای ۳۱ تا ۶۰: تحلیل هزینه و قیمت‌های تاریخی قابل‌مقایسه، سنجش پاسخ تأمین‌کنندگان و تأیید منابع جایگزین.",
+        "روزهای ۶۱ تا ۹۰: اجرای راهبردهای گروه کالایی، تعیین پارامترهای سفارش مجدد مبتنی بر داده و آغاز بازبینی ماهانه."],
+        "kpis":"شاخص‌های کلیدی عملکرد","k":["صرفه‌جویی تحقق‌یافته نسبت به مبنای مستند، جدا از تغییرات بازار.",
+        "تحویل به‌موقع و کامل (OTIF)، زمان واقعی تأمین و میزان نوسان آن.",
+        "نرخ کمبود موجودی، گردش موجودی، پوشش روزهای موجودی و ارزش اقلام راکد.",
+        "سهم خرید رقابتی و قراردادی، تعداد پیشنهاد معتبر در هر رقابت و زمان چرخه درخواست تا سفارش."],
+        "gaps":"داده‌های لازم برای تصمیم‌های کمی","g":["سابقه مصرف تاریخ‌دار هر قلم و گردش موجودی.",
+        "زمان واقعی تأمین، تاریخ وعده و دریافت، تأخیرها و مقادیر مردود.",
+        "اقلام سفارش، فاکتورها، حمل، هزینه‌های جانبی، تخفیف‌ها و ارزها.",
+        "رخدادهای کیفیت تأمین‌کننده، شرایط قرارداد، بودجه و پیش‌بینی پروژه."],
+        "safety":"محدودیت اجرا: تحلیل فقط‌خواندنی است. RFQ یا سفارش خرید ایجاد نمی‌شود، پیامی ارسال نمی‌شود و سوابق شرکت تغییر نمی‌کند.",
+        "source":"منابع: سوابق موجودی، تأمین‌کنندگان، RFQ، پیشنهادها، سفارش‌های خرید و دریافت کالای این شرکت."
+    }
+}
+
+def _localized_strategy_fallback(language, items, low, suppliers, rfqs, invitations,
+                                 quotes, orders, receipts, spend_rows,
+                                 category_spend_rows, supplier_spend_rows,
+                                 price_text, supplier_text):
+    """Render a complete deterministic strategy in the requested supported language."""
+    t = _STRATEGY_LOCALIZED_FALLBACKS[language]
+    lines = [f"# {t['title']}", t["intro"], f"## 1. {t['stats'][0]} — {len(items)}",
+             f"- {t['stats'][1]}: **{len(low)}**",
+             f"- {t['stats'][2]}: **{suppliers}**",
+             f"- {t['stats'][3]}: **{rfqs}**",
+             f"- {t['stats'][4]}: **{invitations}**",
+             f"- {t['stats'][5]}: **{quotes}**",
+             f"- {t['stats'][6]}: **{orders}**",
+             f"- {t['stats'][7]}: **{receipts}**"]
+    lines.extend(["", f"## 2. {t['diagnosis']}"])
+    # Do not infer a diagnosis from missing records; state the planning action
+    # and let the company-specific counts above show exactly what is present.
+    lines.append("- " + t["p"][0])
+    lines.extend(["", f"## 3. {t['pillars']}"])
+    lines.extend([f"- {x}" for x in t["p"]])
+    lines.extend(["", f"## 4. {t['rules']}"])
+    lines.extend([f"- {x}" for x in t["r"]])
+    lines.extend(["", f"## 5. {t['roadmap']}"])
+    lines.extend([f"- {x}" for x in t["road"]])
+    lines.extend(["", f"## 6. {t['kpis']}"])
+    lines.extend([f"- {x}" for x in t["k"]])
+    lines.extend(["", f"## 7. {t['gaps']}"])
+    lines.extend([f"- {x}" for x in t["g"]])
+    lines.extend(["", f"## 8. " + t["stats"][5]])
+    if spend_rows:
+        lines.append("- " + " | ".join(f"{currency}: {count} / {amount:,.2f}" for currency, status, count, amount in spend_rows))
+    if category_spend_rows:
+        lines.append("- " + " | ".join(f"{category} ({currency}): {count} / {amount:,.2f}" for category, currency, count, amount in category_spend_rows[:10]))
+    if supplier_spend_rows:
+        lines.append("- " + " | ".join(f"{supplier} ({currency}): {count} / {amount:,.2f}" for supplier, currency, count, amount in supplier_spend_rows[:10]))
+    if price_text:
+        lines.extend(["", price_text])
+    if supplier_text:
+        lines.extend(["", supplier_text])
+    if low:
+        lines.extend(["", "## " + t["stats"][1]])
+        lines.extend([f"- {name}: {qty:g} {unit} / {minimum:g}" for name, qty, minimum, unit in low[:12]])
+    lines.extend(["", t["safety"], t["source"]])
+    return {"answer":"\n\n".join(x for x in lines if x and x.strip()),
+            "source":"company_purchase_strategy_read_only"}
+
+
 
 _OVERVIEW_TEXT = {
 "es":("Resumen de compras — datos en vivo de solo lectura","Proveedores activos","Solicitudes RFQ","Cotizaciones recibidas","Órdenes de compra","Artículos activos en inventario","Artículos en o por debajo del stock mínimo","Puntos de atención","No hay proveedores activos registrados; registre y verifique proveedores antes de emitir RFQ.","Hay RFQ sin cotizaciones registradas; revise las invitaciones y el seguimiento a proveedores.","Posible riesgo de falta de stock: revise los artículos en el mínimo o por debajo.","No se detectaron alertas en los indicadores disponibles.","Fuente: registros de proveedores, RFQ, cotizaciones, órdenes de compra e inventario de esta empresa."),
@@ -367,7 +784,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management",
         "compras", "approvisionnement", "achats", "procurement", "采购", "खरीद", "खरीदारी", "закуп", "einkauf",
         "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
-        "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
+        "خریداری", "خرید", "تأمین", "تامین", "تدارکات", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
         "zakup", "inkoop", "inköp", "inkop",
     )
     strategy_terms = (
@@ -386,7 +803,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "beschaffungsstrategie", "調達戦略", "調達計画", "구매 전략", "구매 계획",
         "strategia acquisti", "strategia di approvvigionamento", "satın alma stratejisi",
         "satın alma planı", "strategi pengadaan", "rencana pengadaan",
-        "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "strategia zakupowa",
+        "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "برنامه راهبردی", "راهبرد", "راهبردی", "بهینه سازی خرید", "کاهش هزینه خرید", "strategia zakupowa",
         "inkoopstrategie", "inkoopplan", "inköpsstrategi", "inköpsplan",
     )
     has_domain = any(term in q for term in domain_terms)
@@ -560,6 +977,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     supplier_spend_rows.sort(key=lambda row: row[3], reverse=True)
     category_spend_rows = category_spend_rows[:10]
     supplier_spend_rows = supplier_spend_rows[:10]
+
     if language == "ar":
         spend_lines = [
             f"- {currency} — {int(count)} أمر شراء بحالة {status}: {float(amount or 0):,.2f}"
@@ -610,6 +1028,14 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     supplier_result = _supplier_responsiveness_answer(db, company_id, language)
     price_text = price_result.get("answer", "")
     supplier_text = supplier_result.get("answer", "")
+
+    if language in _STRATEGY_LOCALIZED_FALLBACKS:
+        return _localized_strategy_fallback(
+            language, items, low, suppliers, rfqs, invitations, quotes, orders,
+            receipts, spend_rows, category_spend_rows, supplier_spend_rows,
+            price_text, supplier_text,
+        )
+
 
     if language == "ar":
         title = "الخطة الاستراتيجية للمشتريات وإدارة التوريد"

@@ -50,10 +50,10 @@ class ChatInput(BaseModel):
 
 
 _LANGUAGE_HINTS = {
-    "en": ("the", "what", "how", "please", "show", "supplier", "purchase", "inventory", "and", "with", "make", "more", "detail", "detailed", "expand", "elaborate", "explain", "continue", "shorter", "summarize"),
+    "en": ("the", "what", "how", "please", "show", "supplier", "suppliers", "purchase", "inventory", "and", "with", "make", "more", "detail", "detailed", "expand", "elaborate", "explain", "continue", "shorter", "summarize"),
     "fr": ("le", "la", "les", "des", "une", "est", "pour", "bonjour", "combien", "fournisseur", "fournisseurs", "actifs", "stock", "achats"),
     "es": ("el", "la", "los", "las", "que", "cómo", "cuántos", "activos", "hay", "por", "favor", "proveedor", "proveedores", "compras", "inventario"),
-    "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque"),
+    "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque", "plano", "estrategico", "abastecimento"),
     "de": ("der", "die", "das", "und", "wie", "bitte", "lieferant", "einkauf", "bestand"),
     "it": ("il", "lo", "gli", "come", "per", "favore", "fornitore", "acquisti", "magazzino"),
     "tr": ("ve", "bir", "için", "nasıl", "lütfen", "tedarikçi", "satın", "stok"),
@@ -99,8 +99,13 @@ def detect_copilot_language(message: str, fallback: str = "en") -> str:
         return script
     normalized = " " + re.sub(r"[^\wÀ-ž]+", " ", text.casefold()) + " "
     words = set(normalized.split())
+    # Match complete tokens only. Substring matching caused short hints such as
+    # Portuguese "o" or "as" to classify ordinary English messages incorrectly.
     scores = {
-        locale: sum(1 for hint in hints if hint in words or hint in normalized)
+        locale: sum(
+            1 for hint in hints
+            if any(token == hint or (len(hint) >= 4 and token.startswith(hint)) for token in words)
+        )
         for locale, hints in _LANGUAGE_HINTS.items()
     }
     best = max(scores, key=scores.get)

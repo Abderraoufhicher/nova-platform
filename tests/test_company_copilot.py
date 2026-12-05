@@ -389,6 +389,9 @@ def test_copilot_recognizes_native_count_and_security_intents(copilot_client, mo
         ("تعداد تأمین‌کنندگان فعال چقدر است؟", "en", "fa"),
         ("¿Cuántos proveedores activos hay?", "ru", "es"),
         ("How many active suppliers are there?", "ar", "en"),
+        ("give plan for purchase strategy", "en", "en"),
+        ("purchase strategy and supplier management", "en", "en"),
+        ("plano estratégico de compras e abastecimento", "en", "pt"),
     ],
 )
 def test_copilot_detects_message_language_independently(message, fallback, expected):
@@ -546,3 +549,47 @@ def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
     assert response.json()["data_source"] == "role_policy"
+
+
+
+@pytest.mark.parametrize(
+    ("language", "message", "expected_title", "expected_roadmap"),
+    [
+        ("es", "estrategia de compras y abastecimiento", "Plan estratégico de compras", "Hoja de ruta"),
+        ("zh", "采购策略和供应管理计划", "采购与供应管理战略计划", "实施路线图"),
+        ("hi", "खरीद योजना और दक्षता", "खरीद और आपूर्ति प्रबंधन", "कार्ययोजना"),
+        ("pt", "plano estratégico de compras e abastecimento", "Plano estratégico de compras", "Roteiro de execução"),
+        ("ru", "стратегический план закупок и поставок", "Стратегический план закупок", "План на 30 / 60 / 90 дней"),
+        ("de", "Strategieplan für Einkauf und Lieferanten", "Strategieplan für Einkauf", "Umsetzungsplan"),
+        ("ja", "調達戦略とサプライヤー管理計画", "調達・サプライヤー管理戦略計画", "実行計画"),
+        ("ko", "구매 전략 및 비용 절감", "구매 및 공급망 관리 전략 계획", "실행 로드맵"),
+        ("it", "strategia acquisti", "Piano strategico degli acquisti", "Piano di attuazione"),
+        ("tr", "satın alma ve tedarik yönetimi stratejik planı", "Satın alma ve tedarik yönetimi", "uygulama yol haritası"),
+        ("id", "rencana pengadaan", "Rencana strategis pengadaan", "Peta jalan pelaksanaan"),
+        ("ur", "خریداری کی حکمت عملی اور ٹینڈر ٹیم", "خریداری اور سپلائی مینجمنٹ", "عملی نقشہ"),
+        ("fil", "istratehikong plano sa procurement at suplay", "Istratehikong plano sa procurement", "plano"),
+        ("fa", "برنامه راهبردی خرید و تأمین و گزارش و چگونه", "برنامه راهبردی خرید", "نقشه راه اجرایی"),
+    ],
+)
+def test_purchase_strategy_local_fallback_is_native_language(
+    copilot_client, monkeypatch, language, message, expected_title, expected_roadmap
+):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": message, "language": language},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["data_source"] == "company_purchase_strategy_read_only"
+    assert data["read_only"] is True
+    assert expected_title in data["answer"], language
+    assert expected_roadmap in data["answer"], language
+    assert "Days 1–30" not in data["answer"], language
+    assert "Recommended strategy — operating pillars" not in data["answer"], language
+    assert "Test Steel Ltd" not in data["answer"]
+    assert "no data" not in data["answer"].casefold()
