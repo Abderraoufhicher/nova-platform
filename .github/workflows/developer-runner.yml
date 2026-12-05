@@ -31,8 +31,8 @@ jobs:
             "company_id": "ci-company",
             "request_id": "ci-request",
             "files": {
-              "src/main.py": "answer = 42\\n",
-              "tests/test_main.py": "import unittest\\nfrom src.main import answer\\nclass TestAnswer(unittest.TestCase):\\n    def test_answer(self): self.assertEqual(answer, 42)\\n"
+              "src/main.py": "answer = 42\n",
+              "tests/test_main.py": "import unittest\nfrom src.main import answer\nclass TestAnswer(unittest.TestCase):\n    def test_answer(self): self.assertEqual(answer, 42)\n"
             }
           }
           JOB
