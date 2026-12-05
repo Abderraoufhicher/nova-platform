@@ -294,12 +294,22 @@ def decide_leave_request(
         updated["review_note"] = (payload.note or "").strip()
     item.data = validate_data(module, updated)
     item.updated_at = now()
-    db.add(CompanyDevelopmentAudit(
-        company_id=company_id,
-        actor_id=user.id,
-        action="leave_request_" + payload.decision.lower(),
-        details={"module_id": module_id, "record_id": record_id, "decision": payload.decision},
-    ))
+    linked_requests = db.scalars(select(CompanyDevelopmentRequest).where(
+        CompanyDevelopmentRequest.company_id == company_id
+    )).all()
+    linked_request = next((
+        row for row in linked_requests
+        if module_id == (row.proposed_plan or {}).get("sandbox_module_id")
+        or module_id in (row.proposed_plan or {}).get("related_module_ids", [])
+    ), None)
+    if linked_request is not None:
+        db.add(CompanyDevelopmentAudit(
+            company_id=company_id,
+            request_id=linked_request.id,
+            actor_id=user.id,
+            action="leave_request_" + payload.decision.lower(),
+            details={"module_id": module_id, "record_id": record_id, "decision": payload.decision},
+        ))
     db.commit()
     db.refresh(item)
     return record_out(item)
