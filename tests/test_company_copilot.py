@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.copilot import router as copilot_router, detect_copilot_language, _provider_answer
+from app.procurement.copilot_data import _is_purchase_strategy_request
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -593,3 +594,42 @@ def test_purchase_strategy_local_fallback_is_native_language(
     assert "Recommended strategy — operating pillars" not in data["answer"], language
     assert "Test Steel Ltd" not in data["answer"]
     assert "no data" not in data["answer"].casefold()
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "How should we build a procurement function from scratch?",
+        "Design a procurement operating model and governance framework",
+        "How can we diversify suppliers and protect continuity of supply?",
+        "Create a category sourcing plan for critical construction materials",
+        "Establish a purchasing department and supplier management process",
+        "خطة لتأسيس إدارة المشتريات وتنويع الموردين",
+        "كيف نضمن استمرارية التوريد ونقلل الاعتماد على مورد واحد؟",
+        "حوكمة المشتريات وتطوير سلسلة الإمداد",
+        "Plan pour renforcer la continuité des approvisionnements",
+        "Diversification des fournisseurs et gouvernance des achats",
+        "Plan de transformation de la fonction achats",
+        "Plan de continuidad del suministro y diversificación de proveedores",
+        "Lieferkettenresilienz und Lieferantendiversifizierung",
+        "供应连续性和供应商多元化方案",
+        "आपूर्ति निरंतरता और आपूर्तिकर्ता विविधीकरण योजना",
+        "공급 연속성 및 공급업체 다변화 전략",
+        "調達の継続性とサプライヤーの多様化計画",
+    ],
+)
+def test_copilot_recognizes_strategy_without_literal_strategy_keyword(message):
+    assert _is_purchase_strategy_request(message), message
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "What time is it?",
+        "Write a general company org chart",
+        "Explain what a purchase order is",
+        "Show me today's weather",
+    ],
+)
+def test_copilot_does_not_route_unrelated_questions_to_strategy(message):
+    assert not _is_purchase_strategy_request(message), message
