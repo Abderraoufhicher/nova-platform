@@ -60,7 +60,7 @@ services:
       PGDATABASE: ${POSTGRES_DB:-nova}
       PGUSER: ${POSTGRES_USER:-nova}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/self-hosted/.env}
-      BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:?Set a separate backup encryption passphrase in deploy/self-hosted/.env}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Set the public age recipient key in deploy/self-hosted/.env}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
     volumes:
       - ./backups:/backups
