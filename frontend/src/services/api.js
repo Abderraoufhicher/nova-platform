@@ -734,3 +734,29 @@ export async function approveCompanyDeveloperRequest(companyId, requestId, note 
 export async function rejectCompanyDeveloperRequest(companyId, requestId, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/reject`, { note });
 }
+
+
+// Company-isolated NOVA Developer modules (declarative, no arbitrary code execution).
+export async function getCompanyDeveloperModules(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules`);
+}
+export async function createCompanyDeveloperModule(companyId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules`, payload);
+}
+export async function archiveCompanyDeveloperModule(companyId, moduleId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}`, { method: "DELETE" });
+}
+export async function getCompanyDeveloperRecords(companyId, moduleId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records`);
+}
+export async function createCompanyDeveloperRecord(companyId, moduleId, data) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records`, { data });
+}
+export async function updateCompanyDeveloperRecord(companyId, moduleId, recordId, data) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records/${encodeURIComponent(recordId)}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }),
+  });
+}
+export async function deleteCompanyDeveloperRecord(companyId, moduleId, recordId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records/${encodeURIComponent(recordId)}`, { method: "DELETE" });
+}
