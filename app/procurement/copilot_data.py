@@ -784,7 +784,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management",
         "compras", "approvisionnement", "achats", "procurement", "采购", "खरीद", "खरीदारी", "закуп", "einkauf",
         "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
-        "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
+        "خریداری", "خرید", "تأمین", "تامین", "تدارکات", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
         "zakup", "inkoop", "inköp", "inkop",
     )
     strategy_terms = (
@@ -803,7 +803,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "beschaffungsstrategie", "調達戦略", "調達計画", "구매 전략", "구매 계획",
         "strategia acquisti", "strategia di approvvigionamento", "satın alma stratejisi",
         "satın alma planı", "strategi pengadaan", "rencana pengadaan",
-        "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "strategia zakupowa",
+        "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "برنامه راهبردی", "راهبرد", "راهبردی", "بهینه سازی خرید", "کاهش هزینه خرید", "strategia zakupowa",
         "inkoopstrategie", "inkoopplan", "inköpsstrategi", "inköpsplan",
     )
     has_domain = any(term in q for term in domain_terms)
