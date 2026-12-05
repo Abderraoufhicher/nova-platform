@@ -467,6 +467,12 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert built.status_code == 201, built.text
     assert built.json()["module"]["name"] == "Employees and Leave"
     assert built.json()["request"]["test_report"] is None
+    workspace = built.json()["workspace"]
+    assert workspace["status"] == "ready"
+    assert workspace["source_execution"] is False
+    assert workspace["preview"]["source_files_changed"] == 0
+    assert workspace["preview"]["module_count"] == 6
+    assert len(workspace["snapshot_digest"]) == 64
     assert len(built.json()["modules"]) == 6
 
     sandbox_tests = client.post(
@@ -474,10 +480,16 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     )
     assert sandbox_tests.status_code == 200, sandbox_tests.text
     assert sandbox_tests.json()["test_report"]["passed"] is True
+    assert any(check["name"] == "workspace_integrity" and check["passed"] for check in sandbox_tests.json()["test_report"]["checks"])
     published = client.post(
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
     )
     assert published.status_code == 200, published.text
+    reopened = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module"
+    )
+    assert reopened.status_code == 201, reopened.text
+    assert reopened.json()["workspace"]["status"] == "published"
     module_id = built.json()["module"]["id"]
     employee = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
