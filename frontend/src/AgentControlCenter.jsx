@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
-import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask } from "./services/api";
+import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask, executeAgentCommand } from "./services/api";
 import { formatAgentReport } from "./agentReportFormat";
 
 const labels = {
@@ -71,6 +71,10 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [command, setCommand] = useState("");
+  const [commandAgent, setCommandAgent] = useState("procurement_manager");
+  const [commandBusy, setCommandBusy] = useState(false);
+  const [commandResult, setCommandResult] = useState(null);
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -174,6 +178,25 @@ export default function AgentControlCenter({ company, language = "ar" }) {
   }
 
 
+
+
+  async function runCommand() {
+    if (!company?.id || !command.trim() || commandBusy || !control?.can_manage) return;
+    setCommandBusy(true); setError(""); setNotice(""); setCommandResult(null);
+    try {
+      const result = await executeAgentCommand(company.id, command.trim(), commandAgent, language);
+      setCommandResult(result);
+      if (result?.status === "completed") {
+        setCommand("");
+        await load();
+      }
+    } catch (e) {
+      setError(e.message || (language === "ar" ? "تعذر تنفيذ الأمر." : "Command execution failed."));
+    } finally {
+      setCommandBusy(false);
+    }
+  }
+
   const statusLabel = (status) => {
     const known = {
       active: language === "ar" ? "نشط" : language === "fr" ? "Actif" : "Active",
@@ -245,6 +268,36 @@ export default function AgentControlCenter({ company, language = "ar" }) {
         <strong><AlertTriangle size={13} style={{display:"inline",verticalAlign:"middle"}}/> {t.warning}</strong>
         <div>{t.warningText}</div>
       </div>
+
+
+      <h3 className="nova-agent-section-title">{language === "ar" ? "أوامر مباشرة للوكيل المدير" : language === "fr" ? "Commandes directes au responsable" : "Direct commands to Procurement Manager"}</h3>
+      <section className="nova-agent-card" style={{marginBottom:16}}>
+        <div className="nova-agent-meta" style={{marginBottom:8}}>
+          {language === "ar"
+            ? "اكتب طلبك بلغة طبيعية. سيحلله ASI:One ويوجهه إلى الاختصاصي المناسب ضمن الوكلاء الستة الموجودين."
+            : language === "fr"
+              ? "Décrivez votre demande. ASI:One l'interprétera et la dirigera vers l'un des six rôles existants."
+              : "Describe the task in natural language. ASI:One interprets it and routes it to one of the six existing roles."}
+        </div>
+        <label className="nova-agent-meta" htmlFor="nova-command-agent">{language === "ar" ? "الوكيل المستلم" : language === "fr" ? "Agent destinataire" : "Target agent"}</label>
+        <select id="nova-command-agent" value={commandAgent} onChange={e => {setCommandAgent(e.target.value);setCommandResult(null);}} disabled={!control?.can_manage || commandBusy} style={{display:"block",width:"100%",maxWidth:420,margin:"6px 0 10px",padding:9,borderRadius:8,border:"1px solid var(--border,rgba(130,130,150,.25))",background:"var(--surface,transparent)",color:"inherit"}}>
+          {(control?.agents || []).map(agent => <option key={agent.agent_key} value={agent.agent_key}>{agent.name}</option>)}
+        </select>
+        <label className="nova-agent-meta" htmlFor="nova-agent-command">{language === "ar" ? "الأمر" : language === "fr" ? "Commande" : "Command"}</label>
+        <textarea id="nova-agent-command" value={command} onChange={e => setCommand(e.target.value)} disabled={!control?.can_manage || commandBusy} placeholder={language === "ar" ? "مثال: حلل عروض الأسعار المسجلة لحديد التسليح وقارن السعر ومدة التوريد..." : language === "fr" ? "Exemple : analysez les offres enregistrées pour les barres d'armature..." : "Example: Analyze the recorded rebar quotations and compare price and lead time..."} style={{width:"100%",minHeight:92,margin:"6px 0 10px",padding:10,border:"1px solid var(--border,rgba(130,130,150,.25))",borderRadius:8,background:"var(--surface,transparent)",color:"inherit",font:"inherit",lineHeight:1.6}}/>
+        <div className="nova-agent-actions">
+          <button className="nova-agent-btn" onClick={runCommand} disabled={!control?.can_manage || commandBusy || !command.trim()}>
+            <BrainCircuit size={14}/>{commandBusy ? (language === "ar" ? "جارٍ التنفيذ..." : language === "fr" ? "Exécution..." : "Executing...") : (language === "ar" ? "إرسال الأمر" : language === "fr" ? "Exécuter" : "Execute command")}
+          </button>
+          {!control?.can_manage && <span className="nova-agent-meta">{t.noAccess}</span>}
+        </div>
+        {commandResult && <div className="nova-agent-runtime" style={{marginTop:12}}>
+          <strong>{commandResult.status === "completed" ? (language === "ar" ? "اكتمل التنفيذ" : language === "fr" ? "Exécution terminée" : "Execution completed") : (language === "ar" ? "مطلوب توضيح" : language === "fr" ? "Précisions requises" : "More information required")}</strong>
+          <div style={{marginTop:5,lineHeight:1.7}}>{commandResult.summary || commandResult.message || ""}</div>
+          {commandResult.result && <div className="nova-agent-meta" style={{marginTop:7,whiteSpace:"pre-wrap"}}>{commandResult.result.summary || commandResult.result.draft_text || commandResult.result.draft_message || commandResult.result.explanation || commandResult.result.alert || commandResult.result.status || ""}</div>}
+          {commandResult.platform_event_status === "not_confirmed" && <div className="nova-agent-alert">{language === "ar" ? "تم تنفيذ المهمة لكن لم يؤكد النظام حفظ التقرير في NOVA." : language === "fr" ? "Tâche exécutée, mais l'enregistrement du rapport n'est pas confirmé." : "Task executed, but NOVA did not confirm report persistence."}</div>}
+        </div>}
+      </section>
 
       <h3 className="nova-agent-section-title">{t.agents}</h3>
       {loading && !control ? <div>{language === "ar" ? "جارٍ التحميل..." : "Loading..."}</div> : (
