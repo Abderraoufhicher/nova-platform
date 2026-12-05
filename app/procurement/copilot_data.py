@@ -209,7 +209,7 @@ def _price_intelligence_answer(db, company_id: str, message: str, language: str)
     for line, quote, rfq_item, supplier in rows:
         desc = (line.quoted_description or rfq_item.item_description or "").strip()
         if tokens and not any(t in desc.casefold() for t in tokens): continue
-        key = (re.sub(r"\\s+", " ", desc.casefold()), (line.unit or "").casefold(), (line.currency or quote.currency or "").upper())
+        key = (re.sub(r"\s+", " ", desc.casefold()), (line.unit or "").casefold(), (line.currency or quote.currency or "").upper())
         grouped[key].append((float(line.unit_price), supplier.name, quote.received_at, desc))
     if not grouped:
         msg = ("No matching historical unit-price records were found. No benchmark was invented." if language=="en" else "Aucun historique de prix correspondant n'est enregistré ; aucun prix de référence n'a été inventé." if language=="fr" else "لا توجد سجلات أسعار تاريخية مطابقة؛ لم يتم اختلاق أي سعر مرجعي." if language=="ar" else _analysis_label(language, "no", "No matching historical unit-price records were found."))
