@@ -51,6 +51,9 @@ jobs:
             if [ -f "$queue/outbox/0123456789abcdef0123456789abcdef.json" ]; then break; fi
             sleep 1
           done
+          docker inspect --format 'Runner state={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' nova-runner-ci
+          docker exec nova-runner-ci python -c "import os; print('uid/gid', os.getuid(), os.getgid()); print('queue', oct(os.stat('/developer-jobs').st_mode), os.listdir('/developer-jobs')); print('inbox', os.listdir('/developer-jobs/inbox'))" || true
+          sudo ls -la "$queue" "$queue/inbox" "$queue/outbox" || true
           test -f "$queue/outbox/0123456789abcdef0123456789abcdef.json"
           cat "$queue/outbox/0123456789abcdef0123456789abcdef.json"
           python - "$queue/outbox/0123456789abcdef0123456789abcdef.json" <<'PY'
