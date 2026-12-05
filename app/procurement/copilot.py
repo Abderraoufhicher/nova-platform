@@ -497,8 +497,9 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
     db.flush()
     provider_messages = [{"role": row.role, "content": row.content} for row in history]
     provider_messages.append({"role": "user", "content": payload.message.strip()})
-    # Operational answers use fixed, allowlisted ORM queries with a mandatory
-    # company_id predicate. They bypass external LLM providers by design.
+    # Operational evidence is collected only through fixed, allowlisted ORM queries
+    # with a mandatory company_id predicate. The strategy report may be refined by
+    # the private model gateway, but only with this already-authorized evidence bundle.
     live_result = operational_answer(db, company_id, membership.role,
                                      payload.message.strip(), response_language)
     data_source = None
