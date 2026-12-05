@@ -339,24 +339,66 @@ def _role_denied(language: str) -> str:
 
 
 def _is_purchase_strategy_request(message: str) -> bool:
-    """Semantic, typo-tolerant intent detection for procurement strategy requests."""
+    """Broad, typo-tolerant intent recognition for procurement strategy and improvement."""
     import difflib
-    q = re.sub(r"[^\w\s]", " ", (message or "").casefold())
+    import unicodedata
+
+    raw = (message or "").casefold()
+    normalized = unicodedata.normalize("NFKD", raw)
+    q = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    q = re.sub(r"[^\w\s]", " ", q)
     q = " ".join(q.split())
-    strategy_terms = ("strategy", "strategic", "strategies", "stratgey", "stratagy", "plan", "planning", "roadmap", "approach", "استراتيجية", "استراتيجي", "خطة", "استراتيجيه", "stratégie", "estrategia", "采购策略", "采购计划", "खरीद रणनीति", "योजना", "закупочная стратегия", "beschaffungsstrategie", "einkaufsstrategie", "調達戦略", "구매 전략", "strategia acquisti", "satın alma stratejisi", "strategi pengadaan", "خریداری کی حکمت عملی", "strategia zakupowa", "inkoopstrategie", "inköpsstrategi")
-    domain_terms = ("procurement", "procuremnet", "purchasing", "purchase", "purcahse", "sourcing", "buying", "inventory", "inventroy", "supply chain", "stock", "compras", "approvisionnement", "采购", "खरीद", "закуп", "einkauf", "調達", "구매", "acquisti", "satın alma", "pengadaan", "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "zakup", "inkoop", "inköp")
+    domain_terms = (
+        "procurement", "procuremnet", "procuremnt", "purchasing", "purchase", "purcahse",
+        "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
+        "stock", "supply chain", "supply management", "category management",
+        "compras", "approvisionnement", "achats", "采购", "खरीद", "закуп", "einkauf",
+        "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
+        "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
+        "zakup", "inkoop", "inköp",
+    )
+    strategy_terms = (
+        "strategy", "strategic", "strategies", "stratgey", "stratagy", "stratagy",
+        "plan", "planning", "roadmap", "approach", "framework", "policy", "action plan",
+        "improve", "improvement", "optimize", "optimise", "optimization", "optimisation",
+        "reduce cost", "cost reduction", "cost saving", "savings", "spend management",
+        "supplier strategy", "sourcing strategy", "procurement policy", "purchasing policy",
+        "استراتيجية", "استراتيجي", "استراتيجيه", "خطة", "خطه", "تخطيط", "تحسين",
+        "تطوير", "خفض التكاليف", "ترشيد التكاليف", "تقليل التكلفة", "توفير التكاليف",
+        "سياسة المشتريات", "سياسة الشراء", "إدارة الإنفاق", "إدارة الموردين",
+        "stratégie", "planification", "feuille de route", "améliorer", "réduire les coûts",
+        "estrategia", "planificación", "mejorar", "reducir costos", "采购策略", "采购计划",
+        "采购优化", "降低采购成本", "खरीद रणनीति", "खरीद योजना", "लागत कम",
+        "закупочная стратегия", "план закупок", "снижение затрат", "einkaufsstrategie",
+        "beschaffungsstrategie", "調達戦略", "調達計画", "구매 전략", "구매 계획",
+        "strategia acquisti", "strategia di approvvigionamento", "satın alma stratejisi",
+        "satın alma planı", "strategi pengadaan", "rencana pengadaan",
+        "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "strategia zakupowa",
+        "inkoopstrategie", "inkoopplan", "inköpsstrategi", "inköpsplan",
+    )
     has_domain = any(term in q for term in domain_terms)
-    has_strategy = any(term in q for term in strategy_terms)
     tokens = q.split()
-    fuzzy_domain = any(difflib.get_close_matches(token, ("purchase", "procurement", "sourcing", "inventory"), n=1, cutoff=0.78) for token in tokens if len(token) >= 6)
-    if (has_domain or fuzzy_domain) and has_strategy:
+    fuzzy_domain = any(
+        difflib.get_close_matches(token, ("purchase", "procurement", "sourcing", "inventory"), n=1, cutoff=0.76)
+        for token in tokens if len(token) >= 6
+    )
+    if not (has_domain or fuzzy_domain):
+        return False
+    if any(term in q for term in strategy_terms):
         return True
-    fuzzy_strategy = any(difflib.get_close_matches(token, ("strategy", "planning", "roadmap"), n=1, cutoff=0.78) for token in tokens if len(token) >= 6)
-    return (has_domain or fuzzy_domain) and fuzzy_strategy and any(token in q for token in ("plan", "give", "make", "create", "need", "want", "recommend", "strategy", "stratgey", "roadmap"))
+    fuzzy_strategy = any(
+        difflib.get_close_matches(token, ("strategy", "planning", "roadmap", "optimization"), n=1, cutoff=0.76)
+        for token in tokens if len(token) >= 6
+    )
+    return fuzzy_strategy or any(phrase in q for phrase in (
+        "how can we improve", "how to improve", "make better", "be more efficient",
+        "reduce our costs", "save money", "خفض", "تحسين", "تطوير", "améliorer",
+        "mejorar", "verbessern", "migliorare", "iyilestir",
+    ))
 
 
 def _purchase_strategy_answer(db, company_id: str, language: str):
-    """Build a formatted, evidence-based, tenant-scoped procurement strategy (read-only)."""
+    """Create a decision-ready strategy from tenant-scoped operational evidence."""
     from app.procurement.inventory_models import InventoryBalance, InventoryItem, InventoryReceipt
     from app.procurement.models import (
         ProcurementSupplier, ProcurementRFQ, ProcurementQuotation,
@@ -365,13 +407,10 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     from app.procurement.purchase_orders import PurchaseOrder
 
     items = db.scalars(
-        select(InventoryItem)
-        .where(
+        select(InventoryItem).where(
             InventoryItem.company_id == company_id,
             InventoryItem.is_active.is_(True),
-        )
-        .order_by(InventoryItem.name.asc())
-        .limit(1000)
+        ).order_by(InventoryItem.name.asc()).limit(1000)
     ).all()
     balances = db.execute(
         select(InventoryBalance.item_id, func.sum(InventoryBalance.quantity))
@@ -382,7 +421,8 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     low = [
         (item.name, on_hand.get(item.id, 0.0), float(item.minimum_stock or 0), item.unit)
         for item in items
-        if on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)
+        if float(item.minimum_stock or 0) > 0
+        and on_hand.get(item.id, 0.0) <= float(item.minimum_stock or 0)
     ]
     suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
         ProcurementSupplier.company_id == company_id,
@@ -391,6 +431,11 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     rfqs = int(db.scalar(select(func.count(ProcurementRFQ.id)).where(
         ProcurementRFQ.company_id == company_id,
     )) or 0)
+    invitations = int(db.scalar(
+        select(func.count(ProcurementRFQSupplier.id))
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .where(ProcurementRFQ.company_id == company_id)
+    ) or 0)
     quotes = int(db.scalar(
         select(func.count(ProcurementQuotation.id))
         .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
@@ -404,194 +449,246 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         InventoryReceipt.company_id == company_id,
     )) or 0)
 
+    # Reuse the existing, tenant-scoped analytics instead of inventing new benchmarks.
+    price_result = _price_intelligence_answer(db, company_id, "", language)
+    supplier_result = _supplier_responsiveness_answer(db, company_id, language)
+    price_text = price_result.get("answer", "")
+    supplier_text = supplier_result.get("answer", "")
+
     if language == "ar":
-        title = "استراتيجية المشتريات والمخزون"
-        intro = "تقرير تحليلي مبني على سجلات الشركة المتاحة. جميع الاستعلامات للقراءة فقط."
-        evidence_heading = "1) ملخص البيانات الحالية"
-        metrics = [
+        title = "الخطة الاستراتيجية للمشتريات وإدارة التوريد"
+        intro = (
+            "هذه خطة تنفيذية قابلة للتطبيق، وليست نصائح عامة فقط. بُنيت على المؤشرات التي أمكن قراءتها من سجلات الشركة، "
+            "وتفصل بين الحقائق المسجلة والتوصيات المهنية والبيانات التي ما زالت مطلوبة."
+        )
+        data_heading = "1. صورة الوضع الحالي — بيانات الشركة"
+        data = [
             f"- أصناف المخزون النشطة: **{len(items)}**",
-            f"- أصناف عند الحد الأدنى أو دونه: **{len(low)}**",
+            f"- أصناف فوق الصفر من الحد الأدنى أو عنده: **{len(low)}**",
             f"- الموردون النشطون: **{suppliers}**",
-            f"- طلبات عروض الأسعار (RFQ): **{rfqs}**",
+            f"- طلبات عروض الأسعار RFQ: **{rfqs}**",
+            f"- دعوات الموردين المرتبطة بطلبات RFQ: **{invitations}**",
             f"- عروض الأسعار المسجلة: **{quotes}**",
             f"- أوامر الشراء: **{orders}**",
             f"- سجلات الاستلام: **{receipts}**",
         ]
-        risk_heading = "2) المخاطر وما تعنيه البيانات"
-        risks = []
+        diagnosis_heading = "2. التشخيص والأولويات"
+        diagnosis = []
         if not items:
-            risks.append("- لا توجد أصناف مخزون نشطة مسجلة؛ لذلك لا يمكن تقييم مستويات المخزون أو تحديد احتياجات إعادة الطلب.")
+            diagnosis.append("- **رؤية المخزون غير مكتملة:** لا توجد أصناف نشطة مسجلة؛ لا يمكن تحديد ما يجب شراؤه أو كمياته من النظام حالياً.")
         elif low:
-            risks.append(f"- توجد **{len(low)}** أصناف عند الحد الأدنى أو دونه؛ يجب مراجعتها قبل إصدار طلبات شراء جديدة.")
+            diagnosis.append(f"- **أولوية فورية للمخزون:** يوجد {len(low)} صنفاً عند حد إعادة الطلب المسجل أو دونه؛ يجب التحقق من الرصيد الفعلي والطلبات المفتوحة قبل أي قرار.")
         else:
-            risks.append("- لا تظهر أصناف عند الحد الأدنى أو دونه وفق أرصدة المخزون المسجلة؛ هذا لا يثبت عدم وجود مخاطر توريد.")
+            diagnosis.append("- لا توجد أصناف ذات حد أدنى موجب ظهرت عند الحد أو دونه في الأرصدة المسجلة؛ لا يعني ذلك أن جميع المواد آمنة أو أن حدود المخزون مكتملة.")
         if suppliers == 0:
-            risks.append("- لا يوجد موردون نشطون مسجلون؛ لا يمكن تقييم المنافسة أو الاعتماد على مورد بديل من بيانات النظام.")
+            diagnosis.append("- **مخاطر قاعدة الموردين:** لا يوجد مورد نشط مسجل؛ لا يمكن قياس المنافسة أو تنويع مصادر التوريد من النظام.")
         if rfqs == 0:
-            risks.append("- لا توجد طلبات RFQ مسجلة؛ لا تتوفر حالياً قاعدة مقارنة حديثة للعروض.")
+            diagnosis.append("- **ضعف أدلة المنافسة:** لا توجد طلبات RFQ مسجلة يمكن منها تقييم تغطية السوق أو استجابة الموردين.")
         elif quotes == 0:
-            risks.append("- توجد طلبات RFQ لكن لا توجد عروض مسجلة مرتبطة بها.")
+            diagnosis.append("- توجد طلبات RFQ لكن لا توجد عروض مرتبطة مسجلة؛ يجب مراجعة الدعوات والمتابعة وجودة بيانات الاستلام.")
         if orders == 0:
-            risks.append("- لا توجد أوامر شراء مسجلة يمكن تحليل قيمها أو دورة تنفيذها.")
-        if not risks:
-            risks.append("- لم تظهر إشارة خطر مباشرة في المؤشرات المتاحة؛ يلزم تحليل تاريخ الاستهلاك والتوريد قبل اعتماد قرارات كمية.")
-        action_heading = "3) التوصيات العملية"
-        actions = [
-            "- **تأمين التوريد:** صنّف المواد حسب أثر توقفها، وحدد مورداً بديلاً مؤهلاً للمواد الحرجة حيثما أمكن.",
-            "- **ضبط المخزون:** راجع الأصناف المنخفضة أولاً. احسب نقطة إعادة الطلب ومخزون الأمان من الاستهلاك الفعلي ومدة التوريد وتذبذبها، ولا تفترض أرقاماً.",
-            "- **اختيار أسلوب الشراء:** استخدم المنافسة وطلبات العروض للمواد المتاحة، واتفاقيات إطارية للمواد الحرجة عندما تبررها بيانات الطلب والمخاطر.",
-            "- **مقارنة العروض:** وحّد المواصفات والكميات وشروط الدفع والتسليم والضمان، وقارن التكلفة الكلية والجودة والالتزام، لا السعر وحده.",
-            "- **متابعة الأداء:** راقب الوفورات، والتسليم في الموعد، ومدة التوريد، ونفاد المخزون، وزمن دورة أمر الشراء وجودة المورد.",
+            diagnosis.append("- لا توجد أوامر شراء مسجلة في السجل الذي تمت قراءته؛ لا يمكن استخراج اتجاه الإنفاق أو تحليل الالتزام بالموردين.")
+        if not diagnosis:
+            diagnosis.append("- المؤشرات الأساسية متاحة جزئياً؛ الخطوة التالية هي تحليل الإنفاق والاستهلاك وأداء التسليم قبل تحديد أهداف مالية.")
+        pillars_heading = "3. الاستراتيجية المقترحة — محاور العمل"
+        pillars = [
+            "**أ. حوكمة الإنفاق وتخطيط الطلب:** اجمع الاحتياجات من الإدارات في خطة شهرية وربع سنوية؛ اربط كل طلب شراء بميزانية ومركز تكلفة ومبرر وموعد احتياج. اجمع الطلبات المتشابهة لتقليل الشراء العاجل وتجزئة الطلبات.",
+            "**ب. تقسيم المواد وفئات الشراء:** صنّف المواد حسب قيمة الإنفاق، وتكرار الطلب، وحرجية توقف العمل، وتقلب السوق. استخدم ABC بعد توفر قيمة الاستهلاك السنوي، وXYZ بعد توفر نمط الطلب؛ لا تستخدم التصنيفين دون بيانات.",
+            "**ج. استراتيجية التوريد والمنافسة:** للمواد القياسية المتاحة استخدم منافسة موحدة ومقارنة 3–5 عروض متى سمح السوق والوقت. للمواد الحرجة أو محدودة المصادر، أهلّ أكثر من مورد إن أمكن، واتفق على بدائل ومخزون احتياطي وخطة طوارئ.",
+            "**د. التفاوض والتكلفة الكلية:** فاوض على السعر مع توحيد المواصفة والكمية والعملة وشروط التسليم والدفع والضمان. قارن التكلفة الكلية الواصلة، لا سعر الوحدة فقط؛ وافصل أثر تغير السوق عن وفر التفاوض.",
+            "**هـ. العقود وإدارة الموردين:** استخدم طلبات شراء أو اتفاقيات قصيرة للمواد المتاحة والمتكررة عندما تكون مرونة السوق مهمة. استخدم اتفاقيات إطارية أطول للمواد الحرجة فقط مع مراجعة الأسعار، ومستويات الخدمة، ومواعيد التسليم، وآلية معالجة الإخفاق.",
+            "**و. المخزون واستمرارية الأعمال:** حدّد نقطة إعادة الطلب من متوسط الاستهلاك خلال مدة التوريد، وأضف مخزون أمان مبنياً على تذبذب الطلب والتوريد. راجع المواد الراكدة والفائضة، ولا ترفع المخزون دون تحليل تكلفة التخزين والتقادم.",
+            "**ز. الجودة والامتثال:** ثبّت المواصفات الفنية وشهادات المطابقة والفحص والاستلام في طلبات العروض وأوامر الشراء. لا تعتبر السعر الأقل فائزاً إذا لم يستوفِ الجودة أو شروط التسليم والامتثال.",
+            "**ح. التحول الرقمي والرقابة:** اجعل مسار الطلب والموافقة وRFQ وتحليل العروض وأمر الشراء والاستلام قابلاً للتتبع. افصل طالب الشراء عن المعتمد، واحتفظ بسجل تدقيق لكل تعديل أو موافقة.",
         ]
-        plan_heading = "4) خطة التنفيذ خلال 30 / 60 / 90 يوماً"
-        plan = [
-            "- **أول 30 يوماً:** استكمال بيانات الأصناف والموردين، وتحديد المواد الحرجة والتحقق من الأرصدة.",
-            "- **خلال 60 يوماً:** جمع سجل الاستهلاك والعروض ومدد التوريد، وتأهيل مصادر بديلة ومقارنة الأسعار على أساس موحد.",
-            "- **خلال 90 يوماً:** اعتماد حدود إعادة الطلب المبنية على البيانات، ومراجعة مؤشرات الأداء واتفاقيات التوريد.",
+        sourcing_heading = "4. قواعد قرار عملية"
+        sourcing = [
+            "- **مادة متاحة وسوقها تنافسي:** منافسة سعرية دورية، مواصفة موحدة، تجميع الاحتياجات، ومراجعة تكلفة الشراء.",
+            "- **مادة حرجة أو أحادية المصدر:** تقييم مخاطر التوقف، مصدر بديل مؤهل، اتفاقية توريد واضحة، ومخزون أمان محسوب.",
+            "- **سعر متقلب أو سوق شحيح:** صلاحية عرض قصيرة، تثبيت آلية مراجعة السعر، وعدم الالتزام بكميات طويلة دون توقع طلب موثوق.",
+            "- **طلب عاجل:** توثيق سبب الاستعجال، والتحقق من السعر المعقول، ومراجعة لاحقة لمنع تكرار الشراء الطارئ.",
         ]
-        gap_heading = "5) البيانات الناقصة وحدود التحليل"
+        execution_heading = "5. خارطة التنفيذ — 30 / 60 / 90 يوماً"
+        execution = [
+            "**الأيام 1–30 | ضبط الأساس:** تنظيف بيانات الأصناف والموردين؛ تحديد المواد الحرجة؛ مراجعة الحدود والأرصدة؛ استخراج الإنفاق وأوامر الشراء؛ تحديد أصحاب الصلاحيات ومسار الموافقات.",
+            "**الأيام 31–60 | التحليل والتفاوض:** تحليل الإنفاق حسب الفئة والمورد؛ مقارنة الأسعار التاريخية المتجانسة؛ قياس استجابة الموردين؛ تأهيل بدائل؛ توحيد نماذج RFQ والتقييم والعقود.",
+            "**الأيام 61–90 | التطبيق والقياس:** اعتماد استراتيجية لكل فئة؛ ضبط نقاط إعادة الطلب من بيانات فعلية؛ تفعيل بطاقات أداء الموردين؛ إطلاق مراجعة شهرية للوفورات والمخاطر والالتزام.",
+        ]
+        kpi_heading = "6. مؤشرات الأداء التي يجب متابعتها"
+        kpis = [
+            "- وفر الشراء المحقق مقارنة بخط أساس موثق، مع فصل وفر السعر عن تغير السوق.",
+            "- نسبة التسليم كاملاً وفي الموعد (OTIF)، ومتوسط مدة التوريد وتذبذبها.",
+            "- معدل نفاد المخزون، وقيمة المخزون الراكد، ودوران المخزون وتغطية الأيام.",
+            "- نسبة الإنفاق التنافسي، ونسبة الإنفاق تحت العقود، ومتوسط عدد العروض الصالحة لكل منافسة.",
+            "- زمن دورة طلب الشراء إلى أمر الشراء، ونسبة المشتريات الطارئة، ومعدل رفض الجودة.",
+        ]
+        gaps_heading = "7. البيانات المطلوبة لتحويل الخطة إلى قرارات رقمية"
         gaps = [
-            "- لا يظهر في هذا التحليل سجل استهلاك زمني مكتمل أو مدد توريد فعلية موثقة أو تقييمات جودة الموردين.",
-            "- لذلك لا يمكن حساب ABC/XYZ أو مخزون أمان دقيق أو ترتيب موثوق للموردين أو تقدير وفورات رقمية.",
-            "- الصفر يعني عدم العثور على سجل مطابق في سجلات الشركة التي تم الاستعلام عنها، وليس دليلاً على وجود بيانات خارج النظام.",
+            "- سجل استهلاك وصرف مؤرخ لكل صنف، وأرصدة افتتاحية وحالية وحركات الاستلام والصرف.",
+            "- مدد التوريد الفعلية، ومواعيد الوعد والاستلام، والكميات المتأخرة أو المرفوضة.",
+            "- بنود أوامر الشراء والفواتير والتكاليف الإضافية والخصومات والعملة لكل صنف.",
+            "- فئات الموردين ومصادرهم ونتائج الجودة وشكاوى الأداء وشروط العقود.",
+            "- الميزانيات ومراكز التكلفة وتوقعات المشاريع والطلب المستقبلي.",
         ]
-        source = " **المصادر:** سجلات المخزون والأرصدة والموردين وRFQ والعروض وأوامر الشراء والاستلام التابعة لهذه الشركة فقط."
-        priority_label = "الأصناف ذات الأولوية"
-        safety = "**حدود الصلاحية:** توصيات للقراءة فقط؛ لا ينشئ Copilot طلب شراء ولا يرسل RFQ ولا يعتمد إنفاقاً ولا يعدّل السجلات."
+        next_heading = "8. تحليل الأدلة المتاحة حالياً"
+        priority_heading = "الأصناف التي تستحق مراجعة فورية"
+        safety = "**حدود التنفيذ:** هذا تحليل وتخطيط للقراءة فقط. لا ينشئ أوامر شراء أو RFQ، ولا يرسل مراسلات، ولا يعتمد ميزانية أو مورداً، ولا يغيّر أي سجل."
+        source = "**المصادر:** سجلات الشركة المرتبطة بالمخزون والأرصدة والموردين وRFQ ودعوات الموردين والعروض وأوامر الشراء والاستلام."
     elif language == "fr":
-        title = "Stratégie des achats et des stocks"
-        intro = "Analyse fondée sur les registres disponibles de l’entreprise. Toutes les consultations sont en lecture seule."
-        evidence_heading = "1) Situation actuelle"
-        metrics = [
-            f"- Articles actifs en stock : **{len(items)}**",
-            f"- Articles au seuil minimum ou en dessous : **{len(low)}**",
-            f"- Fournisseurs actifs : **{suppliers}**",
-            f"- Demandes RFQ : **{rfqs}**",
-            f"- Devis enregistrés : **{quotes}**",
-            f"- Bons de commande : **{orders}**",
-            f"- Réceptions enregistrées : **{receipts}**",
+        title = "Plan stratégique des achats et de l’approvisionnement"
+        intro = "Plan d’action fondé sur les indicateurs disponibles. Les faits enregistrés, les recommandations et les données manquantes sont distingués."
+        data_heading = "1. Situation actuelle — données de l’entreprise"
+        data = [
+            f"- Articles actifs : **{len(items)}**", f"- Articles au seuil minimum ou en dessous : **{len(low)}**",
+            f"- Fournisseurs actifs : **{suppliers}**", f"- RFQ : **{rfqs}**",
+            f"- Invitations fournisseurs : **{invitations}**", f"- Devis enregistrés : **{quotes}**",
+            f"- Bons de commande : **{orders}**", f"- Réceptions : **{receipts}**",
         ]
-        risk_heading = "2) Risques et interprétation"
-        risks = []
-        if not items:
-            risks.append("- Aucun article actif n’est enregistré ; les niveaux de stock et besoins de réapprovisionnement ne peuvent pas être évalués.")
-        elif low:
-            risks.append(f"- **{len(low)}** article(s) sont au seuil minimum ou en dessous ; vérifiez-les avant tout nouvel achat.")
-        else:
-            risks.append("- Aucun article au seuil minimum ou en dessous n’apparaît dans les soldes enregistrés ; cela ne garantit pas l’absence de risque fournisseur.")
-        if suppliers == 0:
-            risks.append("- Aucun fournisseur actif n’est enregistré ; la concurrence et les sources alternatives ne peuvent pas être évaluées.")
-        if rfqs == 0:
-            risks.append("- Aucune demande RFQ n’est enregistrée ; aucune base récente de comparaison des offres n’est disponible.")
-        elif quotes == 0:
-            risks.append("- Des RFQ existent, mais aucun devis associé n’est enregistré.")
-        if orders == 0:
-            risks.append("- Aucun bon de commande n’est disponible pour analyser les montants ou les délais d’exécution.")
-        if not risks:
-            risks.append("- Aucun signal direct n’apparaît dans les indicateurs disponibles ; l’historique de consommation et d’approvisionnement reste nécessaire.")
-        action_heading = "3) Recommandations"
-        actions = [
-            "- **Sécuriser l’approvisionnement :** classer les articles selon leur criticité et qualifier une source alternative pour les articles essentiels.",
-            "- **Maîtriser les stocks :** traiter d’abord les articles bas. Calculer le point de commande et le stock de sécurité à partir de la consommation et des délais réels.",
-            "- **Choisir le mode d’achat :** mettre en concurrence les articles disponibles et envisager des accords-cadres pour les articles critiques.",
-            "- **Comparer les offres :** normaliser spécifications, quantités, paiement, livraison et garantie ; comparer le coût total, la qualité et la ponctualité.",
-            "- **Suivre la performance :** économies, livraisons à temps, délais, ruptures, cycle des commandes et qualité fournisseur.",
+        diagnosis_heading = "2. Diagnostic et priorités"
+        diagnosis = []
+        if not items: diagnosis.append("- **Visibilité des stocks insuffisante :** aucun article actif n’est enregistré ; les besoins et quantités ne peuvent pas être établis.")
+        elif low: diagnosis.append(f"- **Priorité stock :** {len(low)} article(s) sont au seuil minimum ou en dessous ; vérifiez les soldes et commandes ouvertes.")
+        else: diagnosis.append("- Aucun article avec seuil minimum positif n’apparaît au seuil ou en dessous ; cela ne garantit pas l’absence de risque.")
+        if suppliers == 0: diagnosis.append("- **Risque fournisseurs :** aucun fournisseur actif n’est enregistré ; la concurrence et la diversification ne sont pas mesurables.")
+        if rfqs == 0: diagnosis.append("- **Peu de preuves de concurrence :** aucun RFQ n’est enregistré.")
+        elif quotes == 0: diagnosis.append("- Des RFQ existent sans devis liés ; vérifiez les invitations et les relances.")
+        if orders == 0: diagnosis.append("- Aucun bon de commande n’est enregistré pour analyser les dépenses ou la performance.")
+        if not diagnosis: diagnosis.append("- Les indicateurs de base sont partiellement disponibles ; analysez les dépenses, la consommation et les livraisons avant de fixer des objectifs.")
+        pillars_heading = "3. Stratégie recommandée — axes de travail"
+        pillars = [
+            "**A. Gouvernance et prévision :** consolider les besoins mensuels et trimestriels, les budgets, centres de coûts et dates requises ; regrouper les demandes similaires.",
+            "**B. Segmentation des catégories :** classer selon dépenses, fréquence, criticité et volatilité. Calculer ABC/XYZ uniquement avec des historiques fiables.",
+            "**C. Sourcing et concurrence :** comparer 3 à 5 offres comparables lorsque le marché le permet ; qualifier des alternatives pour les articles critiques.",
+            "**D. Négociation et coût total :** normaliser spécifications, quantités, devise, livraison, paiement et garantie ; comparer le coût total rendu, pas seulement le prix unitaire.",
+            "**E. Contrats et fournisseurs :** privilégier la flexibilité pour les articles courants ; encadrer les articles critiques par des accords avec niveaux de service et revues de prix.",
+            "**F. Stocks et continuité :** calculer les points de commande et stocks de sécurité à partir de la consommation et de la variabilité réelle des délais ; traiter le stock dormant.",
+            "**G. Qualité et conformité :** intégrer spécifications, certificats, inspections et critères de réception dans les RFQ et commandes.",
+            "**H. Contrôle numérique :** tracer demandes, approbations, RFQ, évaluations, commandes et réceptions ; séparer demandeur et approbateur.",
         ]
-        plan_heading = "4) Feuille de route à 30 / 60 / 90 jours"
-        plan = [
-            "- **30 jours :** fiabiliser les données articles et fournisseurs, identifier les articles critiques et vérifier les soldes.",
-            "- **60 jours :** réunir consommation, devis et délais réels ; qualifier des sources alternatives et comparer les prix.",
-            "- **90 jours :** valider les seuils de réapprovisionnement fondés sur les données et suivre les indicateurs.",
+        sourcing_heading = "4. Règles de décision"
+        sourcing = [
+            "- Article standard et marché concurrentiel : mise en concurrence, spécification uniforme et regroupement des volumes.",
+            "- Article critique ou source unique : source alternative qualifiée, accord de service et stock de sécurité justifié.",
+            "- Marché volatil : validité courte des offres, mécanisme de révision des prix et engagement prudent sur les volumes.",
+            "- Achat urgent : justification documentée, contrôle du prix et analyse après achat.",
         ]
-        gap_heading = "5) Données manquantes et limites"
+        execution_heading = "5. Feuille de route — 30 / 60 / 90 jours"
+        execution = [
+            "**Jours 1–30 | Fiabiliser :** nettoyer articles et fournisseurs, identifier les articles critiques, vérifier les stocks, extraire les dépenses et clarifier les validations.",
+            "**Jours 31–60 | Analyser :** analyser les dépenses, les prix historiques comparables et la réactivité ; qualifier des alternatives et standardiser RFQ et contrats.",
+            "**Jours 61–90 | Déployer :** appliquer les stratégies par catégorie, valider les seuils fondés sur les données et lancer les revues KPI mensuelles.",
+        ]
+        kpi_heading = "6. Indicateurs de performance"
+        kpis = [
+            "- Économies réalisées par rapport à une base documentée, séparées des variations du marché.",
+            "- OTIF, délai moyen et variabilité des délais fournisseurs.",
+            "- Taux de rupture, stock dormant, rotation et couverture des stocks.",
+            "- Part des dépenses mises en concurrence et sous contrat ; nombre moyen d’offres valides.",
+            "- Cycle demande-commande, achats urgents et taux de rejet qualité.",
+        ]
+        gaps_heading = "7. Données nécessaires aux décisions chiffrées"
         gaps = [
-            "- L’historique daté de consommation, les délais réels vérifiés et les évaluations qualité ne sont pas complets dans cette analyse.",
-            "- ABC/XYZ, le stock de sécurité précis, le classement des fournisseurs et les économies chiffrées ne peuvent donc pas être calculés.",
-            "- Un zéro signifie qu’aucun enregistrement correspondant n’a été trouvé dans les registres interrogés, pas qu’aucune donnée n’existe ailleurs.",
+            "- Consommation datée par article et mouvements de stock.",
+            "- Délais réels, dates promises et reçues, retards et rejets.",
+            "- Lignes de commande, factures, frais, remises et devises.",
+            "- Qualité, incidents, contrats et résultats fournisseurs.",
+            "- Budgets, centres de coûts et prévisions de projets.",
         ]
-        source = "**Sources :** registres de stock, soldes, fournisseurs, RFQ, devis, commandes et réceptions de cette entreprise uniquement."
-        priority_label = "Articles prioritaires"
-        safety = "**Périmètre :** recommandations en lecture seule ; Copilot ne crée ni commande, ni RFQ, n’approuve aucune dépense et ne modifie aucun registre."
+        next_heading = "8. Analyse des preuves disponibles"
+        priority_heading = "Articles à vérifier en priorité"
+        safety = "**Limites :** analyse en lecture seule. Aucun RFQ, commande, message, budget ou fournisseur n’est créé ou approuvé."
+        source = "**Sources :** registres de stock, fournisseurs, RFQ, invitations, devis, commandes et réceptions de cette entreprise."
     else:
-        title = "Procurement & Inventory Strategy"
-        intro = "Evidence-based analysis of the company records available to Copilot. All queries are read-only."
-        evidence_heading = "1) Current company data"
-        metrics = [
-            f"- Active inventory items: **{len(items)}**",
-            f"- Items at or below minimum stock: **{len(low)}**",
-            f"- Active suppliers: **{suppliers}**",
-            f"- RFQs: **{rfqs}**",
-            f"- Recorded quotations: **{quotes}**",
-            f"- Purchase orders: **{orders}**",
-            f"- Recorded receipts: **{receipts}**",
+        title = "Procurement Strategy & Supply Management Plan"
+        intro = "A decision-ready action plan based on the company records currently available. Recorded facts, professional recommendations and missing evidence are kept separate."
+        data_heading = "1. Company baseline — recorded evidence"
+        data = [
+            f"- Active inventory items: **{len(items)}**", f"- Items at or below a positive minimum level: **{len(low)}**",
+            f"- Active suppliers: **{suppliers}**", f"- RFQs: **{rfqs}**",
+            f"- Supplier invitations: **{invitations}**", f"- Recorded quotations: **{quotes}**",
+            f"- Purchase orders: **{orders}**", f"- Receipt records: **{receipts}**",
         ]
-        risk_heading = "2) Risks and what the data means"
-        risks = []
-        if not items:
-            risks.append("- No active inventory items are registered, so stock levels and replenishment needs cannot be assessed.")
-        elif low:
-            risks.append(f"- **{len(low)}** item(s) are at or below minimum stock and should be reviewed before new purchasing.")
-        else:
-            risks.append("- No item is at or below minimum in the recorded balances; this does not prove supply risk is absent.")
-        if suppliers == 0:
-            risks.append("- No active suppliers are registered, so competition and alternative-source coverage cannot be assessed.")
-        if rfqs == 0:
-            risks.append("- No RFQs are recorded, so there is no recent quotation-comparison base.")
-        elif quotes == 0:
-            risks.append("- RFQs exist, but no linked supplier quotations are recorded.")
-        if orders == 0:
-            risks.append("- No purchase orders are recorded for spend or execution-cycle analysis.")
-        if not risks:
-            risks.append("- No direct warning appears in the available indicators; dated consumption and supply history are still needed.")
-        action_heading = "3) Recommended actions"
-        actions = [
-            "- **Secure supply:** classify materials by operational criticality and qualify alternative sources for critical items where feasible.",
-            "- **Control inventory:** review low-stock items first. Calculate reorder points and safety stock from actual consumption and verified lead-time variability; do not guess.",
-            "- **Select sourcing methods:** compete readily available items and consider framework agreements for critical materials when demand and risk justify them.",
-            "- **Compare quotations:** normalize specifications, quantities, payment, delivery and warranty; assess total cost, quality and reliability, not price alone.",
-            "- **Track performance:** monitor savings, on-time delivery, lead time, stockouts, PO cycle time and supplier quality.",
+        diagnosis_heading = "2. Diagnosis and priorities"
+        diagnosis = []
+        if not items: diagnosis.append("- **Inventory visibility gap:** no active items are registered, so required materials and quantities cannot be established from NOVA.")
+        elif low: diagnosis.append(f"- **Immediate stock priority:** {len(low)} item(s) are at or below a positive minimum threshold; validate physical balances and open orders.")
+        else: diagnosis.append("- No item with a positive minimum threshold appears at or below minimum; this does not prove all materials are safe or thresholds complete.")
+        if suppliers == 0: diagnosis.append("- **Supplier-base exposure:** no active supplier is registered; competition and source diversification cannot be measured.")
+        if rfqs == 0: diagnosis.append("- **Limited competition evidence:** no RFQs are recorded to assess market coverage or supplier responsiveness.")
+        elif quotes == 0: diagnosis.append("- RFQs exist but no linked quotations are recorded; review invitations, follow-ups and quote capture.")
+        if orders == 0: diagnosis.append("- No purchase orders are recorded for spend trends or supplier execution analysis.")
+        if not diagnosis: diagnosis.append("- Baseline indicators are partially available; analyze spend, consumption and delivery history before setting financial targets.")
+        pillars_heading = "3. Recommended strategy — operating pillars"
+        pillars = [
+            "**A. Spend governance and demand planning:** consolidate monthly and quarterly requirements; link each request to budget, cost centre, business justification and required date. Aggregate similar demand and reduce avoidable urgent orders.",
+            "**B. Category segmentation:** segment by annual spend, demand frequency, operational criticality and market volatility. Use ABC only with annual consumption value and XYZ only with dated demand history.",
+            "**C. Strategic sourcing and competition:** use standardized, like-for-like RFQs and compare 3–5 valid offers when the market and timeline allow. Qualify alternatives for critical or constrained materials.",
+            "**D. Negotiation and total cost:** normalize specification, quantity, currency, delivery, payment and warranty. Compare landed total cost, not unit price alone; separate negotiation savings from market movements.",
+            "**E. Contracts and supplier management:** use flexible shorter arrangements for readily available items where appropriate. Use longer framework agreements for critical items only with service levels, price-review rules, delivery commitments and remedies.",
+            "**F. Inventory and continuity:** set reorder points from demand during replenishment lead time; calculate safety stock from demand and lead-time variability. Review excess, obsolete and slow-moving stock against holding and obsolescence cost.",
+            "**G. Quality and compliance:** embed technical specifications, certificates, inspection and acceptance criteria in RFQs and purchase orders. The lowest bid is not the best award if it fails quality or delivery requirements.",
+            "**H. Digital control and auditability:** make requisition, approval, RFQ, evaluation, PO and receipt traceable. Separate requester and approver and retain an audit trail for decisions.",
         ]
-        plan_heading = "4) 30/60/90-day implementation plan"
-        plan = [
-            "- **First 30 days:** clean item and supplier records, identify critical materials and validate stock balances.",
-            "- **By day 60:** assemble consumption, quotation and actual lead-time history; qualify alternatives and compare like-for-like prices.",
-            "- **By day 90:** validate evidence-based reorder settings and review supplier and procurement KPIs.",
+        sourcing_heading = "4. Practical decision rules"
+        sourcing = [
+            "- **Standard, competitive item:** periodic competition, standardized specifications, aggregated volume and total-cost comparison.",
+            "- **Critical or single-source item:** qualified alternative where feasible, documented contingency, clear service commitments and justified safety stock.",
+            "- **Volatile or constrained market:** shorter quote validity, transparent price-adjustment terms and cautious volume commitments.",
+            "- **Emergency purchase:** document the cause, validate price reasonableness and conduct a post-event review to prevent recurrence.",
         ]
-        gap_heading = "5) Missing data and analysis limits"
+        execution_heading = "5. 30 / 60 / 90-day execution roadmap"
+        execution = [
+            "**Days 1–30 | Stabilize the baseline:** clean item and supplier master data; identify critical materials; validate stock balances; extract spend and PO history; confirm approval limits and process ownership.",
+            "**Days 31–60 | Analyze and negotiate:** build category spend views; compare like-for-like historical prices; measure RFQ response; qualify alternatives; standardize RFQ, evaluation and contract templates.",
+            "**Days 61–90 | Implement and control:** approve category strategies; set evidence-based reorder parameters; launch supplier scorecards and monthly reviews of savings, service, risk and compliance.",
+        ]
+        kpi_heading = "6. Procurement KPIs and definitions"
+        kpis = [
+            "- Realized savings vs. a documented baseline, separating price negotiation from market-price changes.",
+            "- OTIF (on-time, in-full) delivery; actual lead time and lead-time variability.",
+            "- Stockout rate, inventory turns, days of cover and obsolete/slow-moving stock value.",
+            "- Competitive-spend and contract-spend coverage; valid bids per competitive event.",
+            "- Requisition-to-PO cycle time, emergency-buy share and quality rejection rate.",
+        ]
+        gaps_heading = "7. Evidence required for quantified decisions"
         gaps = [
-            "- Complete dated consumption, verified actual lead times and supplier quality assessments are not available in this analysis.",
-            "- ABC/XYZ segmentation, precise safety stock, a reliable supplier ranking and quantified savings therefore cannot be calculated.",
-            "- A zero means no matching record was found in the company registers queried; it does not prove that data exists nowhere else.",
+            "- Dated consumption/issue history per item, opening and current balances, receipts and issues.",
+            "- Actual lead times, promised vs. received dates, delays and rejected quantities.",
+            "- PO line items, invoices, freight/other landed costs, discounts and currencies.",
+            "- Supplier quality incidents, contract terms, service performance and risk information.",
+            "- Budgets, cost centres, project forecasts and future demand.",
         ]
-        source = "**Sources:** this company's inventory, stock-balance, supplier, RFQ, quotation, purchase-order and receipt registers only."
-        priority_label = "Priority items"
-        safety = "**Operating boundary:** advice only. Copilot does not create orders, send RFQs, approve spend or change records."
+        next_heading = "8. Available supplier and price evidence"
+        priority_heading = "Items requiring immediate review"
+        safety = "**Execution boundary:** read-only analysis and planning. Copilot does not create RFQs or POs, send messages, approve budgets or suppliers, or change company records."
+        source = "**Sources:** this company's inventory balances, supplier register, RFQs, supplier invitations, quotation history, purchase orders and receipt registers."
 
     sections = [
-        f"# {title}",
-        intro,
-        f"## {evidence_heading}",
-        *metrics,
-        f"## {risk_heading}",
-        *risks,
-        f"## {action_heading}",
-        *actions,
-        f"## {plan_heading}",
-        *plan,
-        f"## {gap_heading}",
-        *gaps,
+        f"# {title}", intro,
+        f"## {data_heading}", *data,
+        f"## {diagnosis_heading}", *diagnosis,
+        f"## {pillars_heading}", *pillars,
+        f"## {sourcing_heading}", *sourcing,
+        f"## {execution_heading}", *execution,
+        f"## {kpi_heading}", *kpis,
+        f"## {gaps_heading}", *gaps,
+        f"## {next_heading}",
+        price_text,
+        supplier_text,
     ]
     if low:
         sections.extend([
-            f"## {priority_label}",
-            *[f"- **{name}: {qty:g} {unit} (minimum {minimum:g})**" for name, qty, minimum, unit in low[:8]],
+            f"## {priority_heading}",
+            *[
+                f"- **{name}:** {qty:g} {unit} on hand vs. minimum {minimum:g}. Validate physical stock, open POs and demand before replenishing."
+                for name, qty, minimum, unit in low[:12]
+            ],
         ])
     sections.extend([safety, source])
     return {
-        "answer": "\n\n".join(sections),
+        "answer": "\n\n".join(part for part in sections if part and part.strip()),
         "source": "company_purchase_strategy_read_only",
     }
-
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
