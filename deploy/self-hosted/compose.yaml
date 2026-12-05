@@ -46,6 +46,36 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  backup:
+    image: nova-db-backup:selfhost-test
+    build:
+      context: ./backup
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-nova}
+      PGUSER: ${POSTGRES_USER:-nova}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/self-hosted/.env}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:?Set a separate backup encryption passphrase in deploy/self-hosted/.env}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' -mmin -2880 | grep -q ."]
+      interval: 15m
+      timeout: 5s
+      retries: 3
+      start_period: 2m
+    security_opt:
+      - no-new-privileges:true
+
   web:
     image: nova-web:selfhost-test
     build:
