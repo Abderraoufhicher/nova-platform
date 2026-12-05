@@ -1,4 +1,5 @@
 import pytest
+from decimal import Decimal
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -13,6 +14,7 @@ from app.procurement.developer_extensions import router as developer_extensions_
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
 from app.procurement.inventory_models import InventoryBalance, InventoryItem
 from app.procurement.purchase_orders import PurchaseOrder
+from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
 from app.security import create_access_token
 
 
@@ -416,6 +418,21 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     with Session(engine) as db:
         owner_id = db.query(User.id).filter(User.email == "copilot-a@example.com").scalar()
         db.add(InventoryItem(company_id=ids["a"], sku="STEEL-01", name="Steel bar", unit="kg", minimum_stock=100, is_active=True, created_by=owner_id))
+        supplier = ProcurementSupplier(company_id=ids["a"], name="Test Steel Ltd", is_active=True)
+        db.add(supplier)
+        db.flush()
+        manual_po = ManualPurchaseOrder(
+            company_id=ids["a"], supplier_id=supplier.id, po_number="MPO-TEST-001",
+            currency="USD", subtotal=Decimal("2500"), total_amount=Decimal("2500"),
+            supplier_name_snapshot="Test Steel Ltd", created_by=owner_id,
+        )
+        db.add(manual_po)
+        db.flush()
+        db.add(ManualPurchaseOrderItem(
+            purchase_order_id=manual_po.id, item_description="Steel bar",
+            category="Structural Steel", quantity=Decimal("10"), unit="MT",
+            unit_price=Decimal("250"), line_total=Decimal("2500"), currency="USD",
+        ))
         db.commit()
     auth(client, tokens["a"])
     response = client.post(
@@ -435,6 +452,10 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     assert "Recorded purchase-order value by currency and status" in data["answer"]
     assert "Purchase-order line spend by category and currency" in data["answer"]
     assert "Supplier spend concentration by currency" in data["answer"]
+    assert "Purchase orders: **1**" in data["answer"]
+    assert "Test Steel Ltd" in data["answer"]
+    assert "Structural Steel (USD)" in data["answer"]
+    assert "2,500.00" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
 
