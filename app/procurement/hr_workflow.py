@@ -65,6 +65,17 @@ class LeaveWorkflowAudit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class CompanyHRNotification(Base):
+    __tablename__ = "company_hr_notifications"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    recipient_membership_id: Mapped[str] = mapped_column(ForeignKey("company_memberships.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_id: Mapped[str] = mapped_column(ForeignKey("company_hr_leave_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    message: Mapped[str] = mapped_column(String(500), nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class ProfileUpdate(BaseModel):
     department: str | None = Field(default=None, max_length=120)
     direct_manager_membership_id: str | None = None
@@ -183,6 +194,32 @@ def set_employee_profile(company_id: str, membership_id: str, payload: ProfileUp
             "direct_manager_membership_id": profile.direct_manager_membership_id}
 
 
+@router.get("/notifications")
+def list_notifications(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    member = active_member(db, company_id, user)
+    rows = db.scalars(select(CompanyHRNotification).where(
+        CompanyHRNotification.company_id == company_id,
+        CompanyHRNotification.recipient_membership_id == member.id
+    ).order_by(CompanyHRNotification.created_at.desc()).limit(100)).all()
+    return [{"id": row.id, "request_id": row.request_id, "message": row.message,
+             "read": row.read_at is not None, "created_at": row.created_at} for row in rows]
+
+
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(company_id: str, notification_id: str,
+                           db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    member = active_member(db, company_id, user)
+    row = db.scalar(select(CompanyHRNotification).where(
+        CompanyHRNotification.id == notification_id,
+        CompanyHRNotification.company_id == company_id,
+        CompanyHRNotification.recipient_membership_id == member.id))
+    if row is None:
+        raise HTTPException(404, "Notification not found")
+    row.read_at = utcnow()
+    db.commit()
+    return {"id": row.id, "read": True}
+
+
 @router.get("/leave-requests")
 def list_leave_requests(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     member = active_member(db, company_id, user)
@@ -222,6 +259,7 @@ def create_leave_request(company_id: str, payload: LeaveCreate,
     db.add(row)
     db.flush()
     db.add(LeaveWorkflowAudit(company_id=company_id, request_id=row.id, actor_id=user.id, action="submitted"))
+    db.add(CompanyHRNotification(company_id=company_id, recipient_membership_id=manager.id, request_id=row.id, message="A new leave request is awaiting your direct-manager review."))
     db.commit()
     db.refresh(row)
     return out(row, db)
@@ -247,6 +285,12 @@ def manager_decision(company_id: str, request_id: str, payload: Decision,
     row.status = "pending_hr" if payload.decision == "approve" else "rejected"
     db.add(LeaveWorkflowAudit(company_id=company_id, request_id=row.id, actor_id=user.id,
         action="manager_approved" if payload.decision == "approve" else "manager_rejected", note=payload.note))
+    if payload.decision == "approve":
+        hr_members = db.scalars(select(CompanyMembership).where(CompanyMembership.company_id == company_id, CompanyMembership.role == "hr_manager", CompanyMembership.is_active.is_(True))).all()
+        for hr_member in hr_members:
+            db.add(CompanyHRNotification(company_id=company_id, recipient_membership_id=hr_member.id, request_id=row.id, message="A leave request was approved by its direct manager and awaits your final HR decision."))
+    else:
+        db.add(CompanyHRNotification(company_id=company_id, recipient_membership_id=row.requester_membership_id, request_id=row.id, message="Your leave request was rejected by your direct manager."))
     db.commit()
     db.refresh(row)
     return out(row, db)
@@ -272,6 +316,7 @@ def hr_decision(company_id: str, request_id: str, payload: Decision,
     row.status = "approved" if payload.decision == "approve" else "rejected"
     db.add(LeaveWorkflowAudit(company_id=company_id, request_id=row.id, actor_id=user.id,
         action="hr_approved" if payload.decision == "approve" else "hr_rejected", note=payload.note))
+    db.add(CompanyHRNotification(company_id=company_id, recipient_membership_id=row.requester_membership_id, request_id=row.id, message="Your leave request received its final HR decision: " + ("approved." if payload.decision == "approve" else "rejected.")))
     db.commit()
     db.refresh(row)
     return out(row, db)
