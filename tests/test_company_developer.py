@@ -296,11 +296,22 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
         json={"data": {
             "employee_code": "E-001", "employee_name": "Test Employee",
             "leave_type": "Annual", "start_date": "2026-12-10",
-            "end_date": "2026-12-12", "days": 3, "status": "Pending",
+            "end_date": "2026-12-12", "days": 3,
         }},
     )
     assert leave.status_code == 201, leave.text
+    assert leave.json()["data"]["status"] == "Pending"
     leave_id = leave.json()["id"]
+    attempted_status_change = client.put(
+        f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records/{leave_id}",
+        json={"data": {
+            "employee_code": "E-001", "employee_name": "Test Employee",
+            "leave_type": "Annual", "start_date": "2026-12-10",
+            "end_date": "2026-12-12", "days": 3, "status": "Approved",
+        }},
+    )
+    assert attempted_status_change.status_code == 200
+    assert attempted_status_change.json()["data"]["status"] == "Pending"
     auth(client, tokens["manager"])
     decision = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records/{leave_id}/leave-decision",
