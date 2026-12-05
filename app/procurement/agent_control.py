@@ -291,6 +291,72 @@ class AgentTaskRequest(BaseModel):
     payload: dict = Field(min_length=1)
 
 
+class AgentCommandRequest(BaseModel):
+    command: str = Field(min_length=1, max_length=12000)
+    agent_key: str = Field(default="procurement_manager", min_length=1, max_length=64)
+    language: str = Field(default="ar", pattern="^(ar|fr|en)$")
+
+
+@router.post("/companies/{company_id}/agent-commands")
+def execute_agent_command(
+    company_id: str,
+    payload: AgentCommandRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _membership(db, company_id, user, write=True)
+    if payload.agent_key not in AGENTS:
+        raise HTTPException(status_code=404, detail="Unknown NOVA procurement agent")
+    bridge_url = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
+    bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
+    if not bridge_url or len(bridge_token) < 32:
+        raise HTTPException(status_code=503, detail="The private procurement agent bridge is not connected")
+    profile = db.scalar(select(AgentInstructionProfile).where(
+        AgentInstructionProfile.company_id == company_id,
+        AgentInstructionProfile.agent_key == payload.agent_key,
+    ))
+    bridge_payload = {
+        "company_id": company_id,
+        "command": payload.command.strip(),
+        "agent_key": payload.agent_key,
+        "language": payload.language,
+        "instructions": profile.instructions if profile else "",
+    }
+    encoded = json.dumps(bridge_payload, ensure_ascii=False).encode("utf-8")
+    if len(encoded) > 24000:
+        raise HTTPException(status_code=413, detail="Agent command exceeds 24 KB")
+    req = urllib.request.Request(
+        bridge_url + "/api/commands/execute",
+        data=encoded,
+        headers={
+            "Authorization": "Bearer " + bridge_token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as response:
+            body = response.read().decode("utf-8")
+            result = json.loads(body) if body else {}
+            return result
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8")).get("detail", "")
+        except Exception:
+            detail = ""
+        if exc.code in (401, 403):
+            raise HTTPException(status_code=502, detail="The agent bridge rejected authentication or company access.") from exc
+        if exc.code == 503:
+            raise HTTPException(status_code=503, detail=detail or "ASI:One or the agent bridge is not configured.") from exc
+        if exc.code == 422:
+            raise HTTPException(status_code=422, detail=detail or "The command could not be validated.") from exc
+        raise HTTPException(status_code=502, detail="The agent bridge returned HTTP {}".format(exc.code)) from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail="Could not reach the NOVA agent bridge") from exc
+
+
+
 @router.post("/companies/{company_id}/agent-tasks/{task}")
 def submit_agent_task(company_id: str, task: str, request: AgentTaskRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _membership(db, company_id, user)
