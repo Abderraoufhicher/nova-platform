@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -820,7 +820,7 @@ export default function EmployeeManagement({
                   marginInlineEnd: 7,
                 }}
               />
-              {t.title}
+              {(NOVA_MODULE_TITLES[language]?.employees || t.title)}
             </h2>
 
             <p>{t.subtitle}</p>
