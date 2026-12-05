@@ -199,6 +199,13 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
             return f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. This is the module schema; live records are not yet connected to Copilot."
         return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
 
+    if any(k in q for k in ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
+        if language == "fr":
+            return "L'accès est limité à votre entreprise et à votre rôle. Le Copilot actuel est en lecture seule; il n'exécute aucune opération métier."
+        if language == "en":
+            return "Access is restricted to your company and membership role. This Copilot is read-only and cannot execute business operations."
+        return "الوصول محصور في شركتك ووفق دور عضويتك. يعمل Copilot بوضع القراءة فقط ولا ينفّذ أي إجراء تشغيلي."
+
     api_modules = catalog["platform"].get("api_modules", [])
     api_ranked = []
     for module in api_modules:
