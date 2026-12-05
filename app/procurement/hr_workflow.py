@@ -189,10 +189,8 @@ def list_leave_requests(company_id: str, db: Session = Depends(get_db), user: Us
     query = select(LeaveWorkflowRequest).where(LeaveWorkflowRequest.company_id == company_id)
     if member.role == "hr_manager":
         query = query.where(LeaveWorkflowRequest.status == "pending_hr")
-    elif member.role in ("company_admin", "procurement_manager"):
-        query = query.where(LeaveWorkflowRequest.manager_membership_id == member.id)
     else:
-        query = query.where(LeaveWorkflowRequest.requester_membership_id == member.id)
+        query = query.where((LeaveWorkflowRequest.requester_membership_id == member.id) | (LeaveWorkflowRequest.manager_membership_id == member.id))
     rows = db.scalars(query.order_by(LeaveWorkflowRequest.created_at.desc()).limit(300)).all()
     return [out(row, db) for row in rows]
 
