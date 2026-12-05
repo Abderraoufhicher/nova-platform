@@ -52,7 +52,14 @@ jobs:
           assert "SMTP_PASSWORD" not in env["backup"]
           assert "NOVA_AGENT_BRIDGE_TOKEN" in env["api"]
           assert "NOVA_AGENT_BRIDGE_TOKEN" not in env["connector"]
-          print("Container secret isolation checks passed.")
+          assert set(services["connector"].get("networks", {})) == {"connector_net"}
+          assert "connector_net" in services["api"].get("networks", {})
+          assert "connector_net" not in services["db"].get("networks", {})
+          assert not services["connector"].get("ports")
+          assert services["connector"].get("read_only") is True
+          assert services["connector"].get("user") == "10001:10001"
+          assert all("docker.sock" not in volume for volume in services["connector"].get("volumes", []))
+          print("Container secret and network isolation checks passed.")
           PY
 
       - name: Build NOVA API image
