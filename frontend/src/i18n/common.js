@@ -120,3 +120,8 @@ export const NOVA_MODULE_TITLES = Object.fromEntries(
   Object.entries(MODULE_TITLE_VALUES).map(([locale, values]) => [locale, Object.fromEntries(MODULE_TITLE_KEYS.map((key, index) => [key, values[index]]))])
 );
 
+
+
+export const NOVA_WORKSPACE_TITLES = {
+ar:"مساحة العمل",en:"Company workspace",fr:"Espace de travail",es:"Espacio de trabajo",zh:"公司工作区",hi:"कंपनी कार्यक्षेत्र",pt:"Espaço da empresa",ru:"Рабочее пространство компании",de:"Unternehmensarbeitsbereich",ja:"会社ワークスペース",ko:"회사 작업 공간",it:"Area di lavoro aziendale",tr:"Şirket çalışma alanı",id:"Ruang kerja perusahaan",ur:"کمپنی ورک اسپیس",fil:"Workspace ng kumpanya",fa:"فضای کاری شرکت",pl:"Obszar roboczy firmy",nl:"Bedrijfswerkruimte",cs:"Firemní pracovní prostor",sv:"Företagets arbetsyta"
+};
