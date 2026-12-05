@@ -30,40 +30,49 @@ From the repository root:
    chmod 600 deploy/self-hosted/.env
    ```
 
-2. Generate three independent secrets: a database password, an application signing secret, and a backup-encryption passphrase:
+2. Generate a database password and a separate application signing secret:
 
    ```bash
    openssl rand -hex 32
    python -c "import secrets; print(secrets.token_urlsafe(48))"
-   openssl rand -hex 48
    ```
 
-3. Put the first value into `POSTGRES_PASSWORD` and the matching value in `DATABASE_URL`. The example uses a hexadecimal password, which is safe to place directly in the URL. Put the second value in `SECRET_KEY` and the third in `BACKUP_ENCRYPTION_PASSPHRASE`. Never reuse these values. Store the backup passphrase separately in the company's approved secrets vault; losing it makes encrypted backups unrecoverable.
+3. Put the first value into `POSTGRES_PASSWORD` and the matching value in `DATABASE_URL`. The example uses a hexadecimal password, which is safe to place directly in the URL. Put the second value in `SECRET_KEY`. Never reuse these values.
 
-4. Replace `nova.example.com` in `FRONTEND_BASE_URL` and `CORS_ORIGINS` with the company's HTTPS origin. Keep `.env` private and never commit it.
+4. Generate an age keypair on a trusted administration workstation, not on the NOVA server. Keep the private identity offline in the company's secrets vault and place only the public recipient key in `BACKUP_AGE_RECIPIENT`:
 
-5. Build and start:
+   ```bash
+   age-keygen -o nova-backup-identity.txt
+   # Copy the age1... value from the '# public key:' line into BACKUP_AGE_RECIPIENT.
+   # Keep nova-backup-identity.txt offline; never copy it to the server.
+   ```
+
+   The backup container uses authenticated age encryption and only receives the public key. Losing the private identity makes backups unrecoverable.
+
+5. Replace `nova.example.com` in `FRONTEND_BASE_URL` and `CORS_ORIGINS` with the company's HTTPS origin. Keep `.env` private and never commit it.
+
+6. Build and start:
 
    ```bash
    docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --build
    ```
 
-6. Check service health:
+7. Check service health:
 
    ```bash
    docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml ps
    docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --tail=100 api web backup
    ```
 
-7. Configure the company's existing TLS reverse proxy to forward its HTTPS origin to `http://127.0.0.1:8080`. Preserve the `Host` header. Do not expose port 8080 directly to the public internet without TLS.
+8. Configure the company's existing TLS reverse proxy to forward its HTTPS origin to `http://127.0.0.1:8080`. Preserve the `Host` header. Do not expose port 8080 directly to the public internet without TLS.
 
 The API container applies Alembic migrations before starting. The database is not exposed on a host port.
 
 ## Encrypted scheduled backups and restore
 
-The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and AES-256-CBC encryption with PBKDF2 (200,000 iterations); plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host, with restrictive file permissions. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
+The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and age's authenticated encryption; plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host, with restrictive file permissions. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
 
-The encryption passphrase is separate from the database password and NOVA signing key. Keep a recoverable copy in the company's approved secrets vault, and keep a second copy of encrypted backups outside this server. If the passphrase is lost, the backups cannot be decrypted. The local backup folder alone is not disaster recovery: arrange an encrypted off-host copy to a company-controlled destination and monitor backup freshness.
+The private age identity is separate from the database password and NOVA signing key. Keep it offline in the company's approved secrets vault, and keep a second copy of encrypted backups outside this server. If the private identity is lost, the backups cannot be decrypted. The local backup folder alone is not disaster recovery: arrange an encrypted off-host copy to a company-controlled destination and monitor backup freshness.
 
 Check backup service health and recent output:
 
@@ -76,8 +85,8 @@ ls -lh deploy/self-hosted/backups/
 To inspect an archive without restoring it, use the backup container:
 
 ```bash
-BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' | sort | tail -n 1)"
-docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -t"
+BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | sort | tail -n 1)"
+age -d -i /secure/path/nova-backup-identity.txt "$BACKUP_FILE" | gzip -t
 ```
 
 For a production restore, first stop writes and the API, take a separate copy of the current database volume, and restore into a prepared empty database. Never overwrite the only production copy. Example for an isolated restore database named `nova_restore_check`:
@@ -85,7 +94,7 @@ For a production restore, first stop writes and the API, take a separate copy of
 ```bash
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db createdb -U nova nova_restore_check
 BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' | sort | tail -n 1)"
-docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -dc | psql -h db -U \"$PGUSER\" -d nova_restore_check -v ON_ERROR_STOP=1"
+age -d -i /secure/path/nova-backup-identity.txt "$BACKUP_FILE" | gzip -dc | docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db psql -U nova -d nova_restore_check -v ON_ERROR_STOP=1
 ```
 
 The restore check is a separate database and does not change the live NOVA database. Verify schema version, row counts and application behavior before considering any production recovery complete. Remove the isolated check database only after its test is finished.
