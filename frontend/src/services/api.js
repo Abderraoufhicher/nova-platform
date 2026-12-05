@@ -716,3 +716,21 @@ export async function executeAgentCommand(companyId, command, agentKey, language
     { command, agent_key: agentKey, language }
   );
 }
+
+
+// COMPANY-ISOLATED NOVA DEVELOPER
+export async function getCompanyDeveloperRequests(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests`);
+}
+export async function createCompanyDeveloperRequest(companyId, requestText, language = "ar") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests`, {
+    request_text: requestText,
+    language,
+  });
+}
+export async function approveCompanyDeveloperRequest(companyId, requestId, note = "") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/approve`, { note });
+}
+export async function rejectCompanyDeveloperRequest(companyId, requestId, note = "") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/reject`, { note });
+}
