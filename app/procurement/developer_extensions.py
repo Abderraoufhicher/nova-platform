@@ -304,12 +304,6 @@ def decide_leave_request(
         raise HTTPException(404, "Leave request not found")
     if item.data.get("status") != "Pending":
         raise HTTPException(409, "Only pending leave requests can be reviewed")
-    updated = dict(item.data)
-    updated["status"] = payload.decision
-    if any(field.get("key") == "review_note" for field in module.fields):
-        updated["review_note"] = (payload.note or "").strip()
-    item.data = validate_data(module, updated)
-    item.updated_at = now()
     linked_requests = db.scalars(select(CompanyDevelopmentRequest).where(
         CompanyDevelopmentRequest.company_id == company_id
     )).all()
@@ -318,6 +312,36 @@ def decide_leave_request(
         if module_id == (row.proposed_plan or {}).get("sandbox_module_id")
         or module_id in (row.proposed_plan or {}).get("related_module_ids", [])
     ), None)
+    employee_record = None
+    if payload.decision == "Approved" and item.data.get("leave_type") == "Annual":
+        if linked_request is None:
+            raise HTTPException(409, "Annual leave balance is available only for the generated HR module")
+        employee_module_id = (linked_request.proposed_plan or {}).get("sandbox_module_id")
+        employee_rows = db.scalars(select(CompanyCustomRecord).where(
+            CompanyCustomRecord.company_id == company_id,
+            CompanyCustomRecord.module_id == employee_module_id,
+        )).all()
+        employee_record = next((
+            row for row in employee_rows
+            if row.data.get("employee_code") == item.data.get("employee_code")
+        ), None)
+        if employee_record is None:
+            raise HTTPException(422, "Add this employee to the employee register before approving annual leave")
+        available = float(employee_record.data.get("annual_leave_balance") or 0)
+        requested = float(item.data.get("days") or 0)
+        if requested <= 0 or requested > available:
+            raise HTTPException(422, f"Insufficient annual leave balance (available: {available:g} days)")
+        employee_data = dict(employee_record.data)
+        employee_data["annual_leave_balance"] = available - requested
+        employee_record.data = employee_data
+        employee_record.updated_at = now()
+
+    updated = dict(item.data)
+    updated["status"] = payload.decision
+    if any(field.get("key") == "review_note" for field in module.fields):
+        updated["review_note"] = (payload.note or "").strip()
+    item.data = validate_data(module, updated)
+    item.updated_at = now()
     if linked_request is not None:
         db.add(CompanyDevelopmentAudit(
             company_id=company_id,
