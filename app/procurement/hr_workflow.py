@@ -111,7 +111,7 @@ def active_member(db: Session, company_id: str, user: User) -> CompanyMembership
 
 
 def manager_only(member: CompanyMembership):
-    if member.role not in ("company_admin", "procurement_manager", "hr_manager"):
+    if member.role not in ("company_admin", "hr_manager"):
         raise HTTPException(403, "Only authorized company HR or management roles can configure reporting lines")
 
 
@@ -146,7 +146,7 @@ def out(row: LeaveWorkflowRequest, db: Session):
 @router.get("/employees")
 def list_employee_profiles(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     member = active_member(db, company_id, user)
-    if member.role not in ("company_admin", "procurement_manager", "hr_manager"):
+    if member.role not in ("company_admin", "hr_manager"):
         raise HTTPException(403, "Not allowed to view the employee directory")
     rows = db.scalars(select(CompanyMembership).where(
         CompanyMembership.company_id == company_id, CompanyMembership.is_active.is_(True)
