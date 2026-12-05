@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import APIKey, User
+from app.models import APIKey, RevokedAccessToken, User
 
 
 pwd_context = CryptContext(
@@ -320,6 +320,7 @@ def create_access_token(
         "iat": now,
         "exp": expire,
         "type": token_type,
+        "jti": uuid4().hex,
     }
     return jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
 
@@ -378,6 +379,14 @@ def get_current_user(
             )
             user_id = payload.get("sub")
             if not isinstance(user_id, str) or not user_id.isdecimal():
+                raise credentials_error
+            token_id = payload.get("jti")
+            if token_id and db.scalar(
+                select(RevokedAccessToken.id).where(
+                    RevokedAccessToken.jti == token_id,
+                    RevokedAccessToken.expires_at > datetime.now(timezone.utc),
+                )
+            ) is not None:
                 raise credentials_error
             user = db.get(User, int(user_id))
         except (JWTError, ValueError, TypeError, OverflowError):
