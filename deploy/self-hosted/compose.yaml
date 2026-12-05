@@ -21,6 +21,9 @@ services:
 
   api:
     image: nova-api:selfhost-test
+    networks:
+      - default
+      - connector_net
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -77,6 +80,8 @@ services:
       - no-new-privileges:true
 
   connector:
+    networks:
+      - connector_net
     build:
       context: ./connector
       dockerfile: Dockerfile
@@ -128,3 +133,7 @@ services:
 
 volumes:
   nova_postgres_data:
+
+networks:
+  connector_net:
+    driver: bridge
