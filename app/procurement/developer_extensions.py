@@ -101,6 +101,11 @@ class RecordPayload(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
+class LeaveDecision(BaseModel):
+    decision: str = Field(pattern=r"^(Approved|Rejected)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
 def membership(db: Session, company_id: str, user: User):
     company = db.get(Company, company_id)
     if company is None or not company.is_active:
@@ -254,6 +259,47 @@ def update_record(company_id: str, module_id: str, record_id: str, payload: Reco
         raise HTTPException(404, "Record not found")
     item.data = validate_data(module, payload.data)
     item.updated_at = now()
+    db.commit()
+    db.refresh(item)
+    return record_out(item)
+
+
+@router.post("/companies/{company_id}/developer/modules/{module_id}/records/{record_id}/leave-decision")
+def decide_leave_request(
+    company_id: str,
+    module_id: str,
+    record_id: str,
+    payload: LeaveDecision,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES and member.role != "procurement_manager":
+        raise HTTPException(403, "Only a company admin or manager can review leave requests")
+    module = module_or_404(db, company_id, module_id)
+    if not any(field.get("key") == "status" for field in module.fields):
+        raise HTTPException(409, "This module does not support leave decisions")
+    item = db.scalar(select(CompanyCustomRecord).where(
+        CompanyCustomRecord.id == record_id,
+        CompanyCustomRecord.company_id == company_id,
+        CompanyCustomRecord.module_id == module_id,
+    ))
+    if item is None:
+        raise HTTPException(404, "Leave request not found")
+    if item.data.get("status") != "Pending":
+        raise HTTPException(409, "Only pending leave requests can be reviewed")
+    updated = dict(item.data)
+    updated["status"] = payload.decision
+    if any(field.get("key") == "review_note" for field in module.fields):
+        updated["review_note"] = (payload.note or "").strip()
+    item.data = validate_data(module, updated)
+    item.updated_at = now()
+    db.add(CompanyDevelopmentAudit(
+        company_id=company_id,
+        actor_id=user.id,
+        action="leave_request_" + payload.decision.lower(),
+        details={"module_id": module_id, "record_id": record_id, "decision": payload.decision},
+    ))
     db.commit()
     db.refresh(item)
     return record_out(item)
