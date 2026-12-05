@@ -709,6 +709,82 @@ def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer
     assert wrong_company.status_code == 403
 
 
+
+def test_approved_asi_plan_builds_only_typed_company_sandbox_modules(developer_client, monkeypatch):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    monkeypatch.setattr(
+        developer_module,
+        "_asi1_development_plan",
+        lambda *args, **kwargs: {
+            "summary": "Build a company-only equipment register.",
+            "domain": "asset_management",
+            "modules": [
+                {
+                    "name": "Company Equipment",
+                    "description": "Track equipment owned by this company.",
+                    "fields": [
+                        {"key": "asset_name", "label": "Asset name", "type": "text",
+                         "required": True, "options": []},
+                        {"key": "purchase_date", "label": "Purchase date", "type": "date",
+                         "required": False, "options": []},
+                    ],
+                },
+                {
+                    "name": "Equipment Inspections",
+                    "description": "Record equipment inspections.",
+                    "fields": [
+                        {"key": "inspection_date", "label": "Inspection date", "type": "date",
+                         "required": True, "options": []},
+                        {"key": "result", "label": "Result", "type": "select",
+                         "required": True, "options": ["Pass", "Fail"]},
+                    ],
+                },
+            ],
+            "implementation_steps": ["Review", "Test"],
+            "security_controls": ["company_id isolation", "owner approval"],
+            "risks": [],
+            "requires_owner_approval": True,
+        },
+    )
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a company equipment register with inspections", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+
+    analysis = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/analyze"
+    )
+    assert analysis.status_code == 200, analysis.text
+    assert analysis.json()["provider"] == "ASI:One"
+    assert analysis.json()["ai_plan"]["requires_owner_approval"] is True
+
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Approved for isolated sandbox"},
+    )
+    assert approved.status_code == 200
+
+    built = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
+        json={},
+    )
+    assert built.status_code == 201, built.text
+    assert built.json()["module"]["name"] == "Company Equipment"
+    assert built.json()["module"]["fields"][0]["key"] == "asset_name"
+    assert built.json()["modules"][1]["name"] == "Equipment Inspections"
+    assert "validated ASI:One declarative plan" in built.json()["request"]["implementation_summary"]
+    assert built.json()["request"]["test_report"] is None
+
+    tested = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert tested.status_code == 200, tested.text
+    assert tested.json()["test_report"]["passed"] is True
+
+
 def test_approved_sandbox_can_be_built_and_validated_without_executing_code(developer_client):
     client, ids, tokens = developer_client
     auth(client, tokens["owner"])
