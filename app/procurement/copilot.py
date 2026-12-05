@@ -239,7 +239,9 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
             return f"Module : {module['name']}. Description : {module.get('description') or 'non fournie'}. Champs : {field_text}. Cette fiche décrit la structure; les enregistrements réels ne sont pas encore connectés au Copilot."
         if language == "en":
             return f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. This is the module schema; live records are not yet connected to Copilot."
-        return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
+        if language == "ar":
+            return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
+        return _localized_local_answer(language, "module", name=module["name"], description=module.get("description") or "not provided", fields=field_text) or f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. Live records are not yet connected to Copilot."
 
     if any(k in q for k in ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
         if language == "fr":
