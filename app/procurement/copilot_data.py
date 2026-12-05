@@ -781,7 +781,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
     domain_terms = (
         "procurement", "procuremnet", "procuremnt", "purchasing", "purchase", "purcahse",
         "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
-        "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management",
+        "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management", "supplier", "suppliers", "vendor", "vendors", "supply", "supply chain", "procurement function", "purchasing function", "purchasing department", "supply continuity",
         "compras", "approvisionnement", "achats", "procurement", "采购", "खरीद", "खरीदारी", "закуп", "einkauf",
         "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
         "خریداری", "خرید", "تأمین", "تامین", "تدارکات", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
@@ -806,7 +806,46 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "خریداری کی حکمت عملی", "خریداری کا منصوبہ", "برنامه راهبردی", "راهبرد", "راهبردی", "بهینه سازی خرید", "کاهش هزینه خرید", "strategia zakupowa",
         "inkoopstrategie", "inkoopplan", "inköpsstrategi", "inköpsplan",
     )
+    # Recognize procurement transformation requests even when users do not say
+    # the literal word "strategy". These are management-level intents, not generic
+    # questions, and must enter the evidence-backed strategy workflow.
+    capability_terms = (
+        "build a procurement function", "build procurement function",
+        "build a purchasing function", "establish procurement", "establish purchasing",
+        "set up procurement", "set up purchasing", "design procurement", "design purchasing",
+        "procurement operating model", "purchasing operating model", "procurement governance",
+        "purchasing governance", "procurement maturity", "procurement transformation",
+        "supplier diversification", "diversify suppliers", "supplier base", "single source",
+        "single-source", "supply continuity", "continuity of supply", "supply resilience",
+        "supply chain resilience", "supply disruption", "critical materials strategy",
+        "category management plan", "category sourcing", "category strategy",
+        "strategic purchasing function", "strategic procurement function",
+        "استمرارية التوريد", "استمرارية الإمداد", "تنويع الموردين",
+        "بناء إدارة المشتريات", "تأسيس إدارة المشتريات", "تأسيس المشتريات",
+        "حوكمة المشتريات", "حوكمة الإنفاق", "نموذج تشغيل المشتريات",
+        "تطوير سلسلة الإمداد", "مرونة سلسلة التوريد", "مخاطر سلسلة الإمداد",
+        "continuité de l'approvisionnement", "continuité des approvisionnements",
+        "diversification des fournisseurs", "gouvernance des achats",
+        "modèle opérationnel achats", "transformation des achats",
+        "continuidad del suministro", "diversificación de proveedores",
+        "gobernanza de compras", "transformación de compras",
+        "Lieferkettenresilienz", "Versorgungssicherheit", "Lieferantendiversifizierung",
+        "Einkaufsorganisation aufbauen", "Beschaffungsorganisation aufbauen",
+        "fornecimento contínuo", "diversificação de fornecedores",
+        "governança de compras", "transformação de compras",
+        "continuità delle forniture", "diversificazione dei fornitori",
+        "tedarik sürekliliği", "tedarikçi çeşitlendirme",
+        "keberlanjutan pasokan", "diversifikasi pemasok",
+        "आपूर्ति निरंतरता", "आपूर्तिकर्ता विविधीकरण",
+        "供应连续性", "供应商多元化", "采购治理",
+        "調達の継続性", "サプライヤーの多様化",
+        "공급 연속성", "공급업체 다변화",
+        "تدارکات کا تسلسل", "سپلائرز میں تنوع",
+        "تداوم تأمین", "تنوع تأمین‌کنندگان",
+    )
     has_domain = any(term in q for term in domain_terms)
+    if has_domain and any(term in q for term in capability_terms):
+        return True
     tokens = q.split()
     fuzzy_domain = any(
         difflib.get_close_matches(token, ("purchase", "procurement", "sourcing", "inventory"), n=1, cutoff=0.76)
