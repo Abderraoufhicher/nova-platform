@@ -36,6 +36,20 @@ SENSITIVE_TABLES = {
 }
 
 
+SUPPORTED_COPILOT_LANGUAGES = {
+    "ar", "en", "fr", "es", "zh", "hi", "pt", "ru", "de", "ja", "ko",
+    "it", "tr", "id", "ur", "fil", "fa", "pl", "nl", "cs", "sv",
+}
+COPILOT_LANGUAGE_NAMES = {
+    "ar": "Arabic", "en": "English", "fr": "French", "es": "Spanish",
+    "zh": "Simplified Chinese", "hi": "Hindi", "pt": "Portuguese",
+    "ru": "Russian", "de": "German", "ja": "Japanese", "ko": "Korean",
+    "it": "Italian", "tr": "Turkish", "id": "Indonesian", "ur": "Urdu",
+    "fil": "Filipino", "fa": "Persian", "pl": "Polish", "nl": "Dutch",
+    "cs": "Czech", "sv": "Swedish",
+}
+
+
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE)
     conversation_id: str | None = Field(default=None, max_length=36)
@@ -311,6 +325,8 @@ def refresh_knowledge(company_id: str, request: Request, db: Session = Depends(g
 def chat(company_id: str, payload: ChatInput, request: Request, db: Session = Depends(get_db),
          user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
+    if payload.language not in SUPPORTED_COPILOT_LANGUAGES:
+        raise HTTPException(status_code=422, detail="Unsupported Copilot language")
     if payload.conversation_id:
         try:
             conversation_id = str(UUID(payload.conversation_id))
