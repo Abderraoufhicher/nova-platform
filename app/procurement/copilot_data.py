@@ -2,7 +2,7 @@
 import re
 from collections import defaultdict
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from app.procurement.models import (
     CompanyMembership,
@@ -102,6 +102,73 @@ def _is_overview_request(message: str) -> bool:
     ))
 
 
+
+def _price_intelligence_answer(db, company_id: str, message: str, language: str):
+    """Compare only recorded quote lines, scoped to this tenant and same unit/currency."""
+    from app.procurement.models import ProcurementQuotationItem, ProcurementRFQItem
+    rows = db.execute(
+        select(ProcurementQuotationItem, ProcurementQuotation, ProcurementRFQItem, ProcurementSupplier)
+        .join(ProcurementQuotation, ProcurementQuotation.id == ProcurementQuotationItem.quotation_id)
+        .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
+        .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
+        .join(ProcurementSupplier, ProcurementSupplier.id == ProcurementRFQSupplier.supplier_id)
+        .where(ProcurementRFQ.company_id == company_id)
+        .order_by(ProcurementQuotation.received_at.desc()).limit(500)
+    ).all()
+    stop = {"the","for","and","show","compare","historical","history","prices","price","benchmark","negotiate","negotiation","analyse","analyze","our","latest","supplier","suppliers","سعر","الأسعار","السعر","تاريخية","التاريخية","قارن","تحليل","حلل","تفاوض","الموردين","المورد","prix","historiques","historique","comparer","analyse","négocier"}
+    tokens = [t for t in re.findall(r"[a-zA-Z0-9\u0600-\u06FF]+", (message or "").casefold()) if len(t)>2 and t not in stop]
+    grouped = defaultdict(list)
+    for line, quote, rfq_item, supplier in rows:
+        desc = (line.quoted_description or rfq_item.item_description or "").strip()
+        if tokens and not any(t in desc.casefold() for t in tokens): continue
+        key = (re.sub(r"\\s+", " ", desc.casefold()), (line.unit or "").casefold(), (line.currency or quote.currency or "").upper())
+        grouped[key].append((float(line.unit_price), supplier.name, quote.received_at, desc))
+    if not grouped:
+        msg = ("No matching historical unit-price records were found. No benchmark was invented." if language=="en" else "Aucun historique de prix correspondant n'est enregistré ; aucun prix de référence n'a été inventé." if language=="fr" else "لا توجد سجلات أسعار تاريخية مطابقة؛ لم يتم اختلاق أي سعر مرجعي.")
+        return {"answer": msg, "source":"company_quotation_history"}
+    chosen = sorted(grouped.values(), key=lambda x:(len(x),max((r[2] for r in x if r[2]),default=datetime.min)), reverse=True)[:5]
+    out = []
+    for values in chosen:
+        prices=sorted(v[0] for v in values); n=len(prices)
+        median=prices[n//2] if n%2 else (prices[n//2-1]+prices[n//2])/2
+        old=min(values,key=lambda v:v[2] or datetime.min); new=max(values,key=lambda v:v[2] or datetime.min)
+        delta=((new[0]-old[0])/old[0]*100) if old[0] else None
+        desc=new[3]; unit=next((k[1] for k,v in grouped.items() if v is values),"")
+        currency=next((k[2] for k,v in grouped.items() if v is values),"")
+        if language=="en":
+            out.append(f"{desc} ({currency}/{unit}): {n} observations; low {prices[0]:g}, median {median:g}, high {prices[-1]:g}; latest {new[0]:g} from {new[1]}." + (f" Change oldest-to-newest: {delta:+.1f}%." if delta is not None and n>1 else ""))
+        elif language=="fr":
+            out.append(f"{desc} ({currency}/{unit}) : {n} observations ; min. {prices[0]:g}, médiane {median:g}, max. {prices[-1]:g} ; dernière offre {new[0]:g} de {new[1]}." + (f" Variation : {delta:+.1f}%." if delta is not None and n>1 else ""))
+        else:
+            out.append(f"{desc} ({currency}/{unit}): عدد الملاحظات {n}؛ الأدنى {prices[0]:g}، الوسيط {median:g}، الأعلى {prices[-1]:g}؛ أحدث سعر {new[0]:g} من {new[1]}." + (f" التغير من الأقدم للأحدث: {delta:+.1f}%." if delta is not None and n>1 else ""))
+    advice = ("Use the median as a discussion reference; verify specifications, quantity, dates and delivery terms before negotiating." if language=="en" else "Utilisez la médiane comme repère et vérifiez les spécifications, quantités et conditions avant négociation." if language=="fr" else "استخدم السعر الوسيط كمرجع تفاوضي، وتحقق من تطابق المواصفات والكميات وشروط التسليم أولاً.")
+    out.append(advice)
+    out.append("Source: company quotation line-item history." if language=="en" else "Source : historique des lignes de devis de cette entreprise." if language=="fr" else "المصدر: سجل بنود عروض الأسعار الخاص بهذه الشركة.")
+    return {"answer":"\\n".join(out),"source":"company_quotation_history"}
+
+
+def _supplier_responsiveness_answer(db, company_id: str, language: str):
+    """Report invitation response metrics, not unsupported quality/delivery ratings."""
+    rows=db.execute(
+        select(ProcurementSupplier.name, func.count(ProcurementRFQSupplier.id),
+               func.sum(case((ProcurementRFQSupplier.responded_at.is_not(None),1),else_=0)),
+               func.count(ProcurementQuotation.id), func.avg(ProcurementQuotation.delivery_days))
+        .join(ProcurementRFQSupplier,ProcurementRFQSupplier.supplier_id==ProcurementSupplier.id)
+        .join(ProcurementRFQ,ProcurementRFQ.id==ProcurementRFQSupplier.rfq_id)
+        .outerjoin(ProcurementQuotation,ProcurementQuotation.rfq_supplier_id==ProcurementRFQSupplier.id)
+        .where(ProcurementSupplier.company_id==company_id,ProcurementRFQ.company_id==company_id)
+        .group_by(ProcurementSupplier.id,ProcurementSupplier.name).order_by(ProcurementSupplier.name).limit(100)
+    ).all()
+    if not rows:
+        return {"answer":"No supplier invitation history is recorded." if language=="en" else "Aucun historique d'invitation fournisseur n'est enregistré." if language=="fr" else "لا توجد سجلات تاريخية لدعوات الموردين.","source":"company_supplier_responsiveness"}
+    rows=sorted(rows,key=lambda r:((int(r[2] or 0)/int(r[1])) if r[1] else 0,int(r[3] or 0)),reverse=True)
+    out=["RFQ invitation responsiveness only — this is not a product-quality or on-time-delivery score." if language=="en" else "Réactivité aux invitations RFQ uniquement — ce n'est pas une note de qualité ni de ponctualité." if language=="fr" else "مؤشر استجابة لدعوات RFQ فقط — وليس تقييماً لجودة المنتج أو الالتزام الفعلي بالتسليم."]
+    for name,invited,responded,quotes,avg_days in rows[:10]:
+        rate=(int(responded or 0)/int(invited)*100) if invited else 0
+        out.append(f"{name}: {int(responded or 0)}/{int(invited)} responses ({rate:.0f}%), {int(quotes or 0)} quotations; " + (f"stated average lead time {float(avg_days):.1f} days." if avg_days is not None else "lead time not recorded."))
+    out.append("Source: company RFQ invitation and quotation records.")
+    return {"answer":"\\n".join(out),"source":"company_supplier_responsiveness"}
+
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
@@ -109,6 +176,17 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     model names, table names, or arbitrary filters from the caller.
     """
     q = (message or "").casefold()
+    price_terms = ("historical price", "price history", "price benchmark", "compare prices", "negotiate", "negotiation", "historical prices", "تحليل الأسعار", "الأسعار التاريخية", "قارن الأسعار", "تفاوض", "التفاوض", "prix historique", "prix historiques", "comparer les prix", "négociation")
+    supplier_terms = ("supplier performance", "supplier responsiveness", "supplier response rate", "supplier score", "أداء الموردين", "تقييم الموردين", "استجابة الموردين", "performance fournisseur", "réactivité fournisseur")
+    if _contains(q, price_terms):
+        if role not in PROCUREMENT_ROLES:
+            return {"answer": "Not authorized." if language == "en" else "Accès non autorisé." if language == "fr" else "غير مصرح لك بالاطلاع على هذه البيانات.", "source": "role_policy"}
+        return _price_intelligence_answer(db, company_id, message, language)
+    if _contains(q, supplier_terms):
+        if role not in PROCUREMENT_ROLES:
+            return {"answer": "Not authorized." if language == "en" else "Accès non autorisé." if language == "fr" else "غير مصرح لك بالاطلاع على هذه البيانات.", "source": "role_policy"}
+        return _supplier_responsiveness_answer(db, company_id, language)
+
     if _is_overview_request(q):
         if role not in PROCUREMENT_ROLES:
             if language == "fr":
