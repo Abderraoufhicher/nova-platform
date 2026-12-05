@@ -147,7 +147,8 @@ def register(
     data: UserCreate,
     db: Session = Depends(get_db),
 ):
-    raise HTTPException(status_code=410, detail="Open registration is disabled. Use the Create a company request form.")
+    if settings.nova_platform_owner_email:
+        raise HTTPException(status_code=410, detail="Open registration is disabled. Use the Create a company request form.")
 
     email = data.email.strip().lower()
 

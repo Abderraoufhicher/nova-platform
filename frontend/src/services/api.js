@@ -137,23 +137,6 @@ function patchJson(path, body = {}) {
 
 // AUTHENTICATION
 
-export async function requestCompanyRegistration(data) {
-  return postJson("/auth/company-registration-requests", {
-    company_name: data.company_name.trim(),
-    legal_name: data.legal_name?.trim() || null,
-    country: (data.country || "AE").toUpperCase(),
-    currency: (data.currency || "AED").toUpperCase(),
-    full_name: data.full_name.trim(),
-    email: data.email.trim().toLowerCase(),
-    phone: data.phone?.trim() || null,
-    password: data.password,
-  });
-}
-
-export async function approveCompanyRegistration(token) {
-  return postJson("/auth/company-registration-approval", { token });
-}
-
 export async function register(data) {
   return postJson("/auth/register", {
     email: data.email.trim().toLowerCase(),
