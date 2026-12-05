@@ -68,7 +68,7 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
   return <section className="nova-developer-card" style={{display:"grid",gap:12}}>
     <div className="nova-developer-head"><h3><Code2 size={16} style={{verticalAlign:"middle",marginInlineEnd:6}}/>{t.title}</h3><button type="button" onClick={load}><RefreshCw size={14}/></button></div>
     <form onSubmit={create} style={{display:"grid",gap:8}}>
-      <input required minLength={2} maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder={t.name}/>
+      <input required minLength={2} maxLength={120} value={name} onChange={e=>setName(e.target.value)} aria-label={t.name} placeholder={t.name}/>
       <input maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder={t.desc}/>
       <textarea value={fields} onChange={e=>setFields(e.target.value)} aria-label={t.fields} style={{minHeight:100}}/>
       <small>{t.hint}</small>
