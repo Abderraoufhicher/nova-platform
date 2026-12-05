@@ -18,6 +18,7 @@ import {
   getRFQQuotations,
   createRFQQuotation,
   compareRFQQuotations,
+  submitAgentTask,
 } from "./services/api";
 
 const translations = {
@@ -211,6 +212,8 @@ export default function QuotationsWorkspace({
 
   const [quotations, setQuotations] = useState([]);
   const [comparison, setComparison] = useState(null);
+  const [agentAnalysis, setAgentAnalysis] = useState(null);
+  const [agentAnalysisError, setAgentAnalysisError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [selectedInvitation, setSelectedInvitation] = useState("");
   const [saving, setSaving] = useState(false);
@@ -274,6 +277,8 @@ export default function QuotationsWorkspace({
       const result = await getRFQQuotations(company.id, rfq.id);
       setQuotations(Array.isArray(result) ? result : []);
       setComparison(null);
+      setAgentAnalysis(null);
+      setAgentAnalysisError("");
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -410,6 +415,35 @@ export default function QuotationsWorkspace({
     try {
       const result = await compareRFQQuotations(company.id, rfq.id);
       setComparison(result);
+      // Run the existing Quotation Analysis specialist and persist its report
+      // in NOVA's Agent Control Center. It is advisory only.
+      try {
+        const firstItem = rfqItems[0];
+        if (!firstItem || !quotations.length) throw new Error("لا توجد بيانات أصناف وعروض كافية لتحليل الوكيل.");
+        const agentPayload = {
+          request_id: String(rfq.rfq_number || rfq.id) + "-quotation-analysis-" + Date.now(),
+          rfq_id: rfq.id,
+          quantity: Number(firstItem.quantity),
+          quotations: quotations.map((quotation) => {
+            const line = (quotation.items || []).find((item) => String(item.rfq_item_id) === String(firstItem.id)) || (quotation.items || [])[0];
+            const invitation = invitations.find((item) => String(item.id) === String(quotation.rfq_supplier_id));
+            const supplier = invitation ? supplierById.get(invitation.supplier_id) : null;
+            return {
+              supplier_name: supplier?.name || "Supplier",
+              unit_price: Number(line?.unit_price ?? 0),
+              currency: quotation.currency || rfq.currency,
+              delivery_days: Number(quotation.delivery_days || line?.lead_time_days || 0),
+              payment_terms: quotation.payment_terms || "",
+              quotation_reference: quotation.quotation_number || quotation.id,
+            };
+          }),
+        };
+        const agentResult = await submitAgentTask(company.id, "quotes", agentPayload);
+        setAgentAnalysis(agentResult);
+        setAgentAnalysisError("");
+      } catch (agentError) {
+        setAgentAnalysisError(agentError.message || "تعذر تشغيل وكيل تحليل العروض. يمكنك مراجعة المقارنة الحسابية أدناه.");
+      }
       setNotice(t.compareSuccess);
     } catch (err) {
       setError(err.message || t.error);
@@ -799,6 +833,20 @@ export default function QuotationsWorkspace({
           </>
         )}
 
+        {agentAnalysisError && <div className="nova-quotes-alert" role="alert">{agentAnalysisError}</div>}
+        {agentAnalysis?.result && (
+          <section className="nova-quotes-comparison" aria-live="polite">
+            <h3>تقرير وكيل تحليل العروض</h3>
+            <p>{agentAnalysis.result.summary || agentAnalysis.result.status}</p>
+            {agentAnalysis.result.ranked_quotations?.length > 0 && (
+              <ol>{agentAnalysis.result.ranked_quotations.map((item,index)=><li key={item.quotation_reference || index}>
+                <strong>{item.supplier_name}</strong> — {Number(item.total_price).toLocaleString()} {item.currency}
+                <span> | {item.delivery_days} يوم | {item.payment_terms || "شروط الدفع غير محددة"}</span>
+              </li>)}</ol>
+            )}
+            <small>تقرير استشاري للمراجعة البشرية فقط؛ لا ينشئ ترسية ولا أمر شراء.</small>
+          </section>
+        )}
         {comparison && (
           <div style={{ marginTop: 14 }}>
             <h4>{t.recommendation}</h4>
