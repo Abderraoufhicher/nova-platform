@@ -1,0 +1,348 @@
+// Central language registry for NOVA. Keep codes BCP-47 compatible and labels in native scripts.
+export const NOVA_LANGUAGES = [
+  {
+    "code": "ar",
+    "label": "العربية"
+  },
+  {
+    "code": "en",
+    "label": "English"
+  },
+  {
+    "code": "fr",
+    "label": "Français"
+  },
+  {
+    "code": "de",
+    "label": "Deutsch"
+  },
+  {
+    "code": "es",
+    "label": "Español"
+  },
+  {
+    "code": "it",
+    "label": "Italiano"
+  },
+  {
+    "code": "pt",
+    "label": "Português"
+  },
+  {
+    "code": "nl",
+    "label": "Nederlands"
+  },
+  {
+    "code": "sv",
+    "label": "Svenska"
+  },
+  {
+    "code": "da",
+    "label": "Dansk"
+  },
+  {
+    "code": "no",
+    "label": "Norsk"
+  },
+  {
+    "code": "nb",
+    "label": "Norsk bokmål"
+  },
+  {
+    "code": "nn",
+    "label": "Norsk nynorsk"
+  },
+  {
+    "code": "fi",
+    "label": "Suomi"
+  },
+  {
+    "code": "is",
+    "label": "Íslenska"
+  },
+  {
+    "code": "ga",
+    "label": "Gaeilge"
+  },
+  {
+    "code": "cy",
+    "label": "Cymraeg"
+  },
+  {
+    "code": "gd",
+    "label": "Gàidhlig"
+  },
+  {
+    "code": "mt",
+    "label": "Malti"
+  },
+  {
+    "code": "el",
+    "label": "Ελληνικά"
+  },
+  {
+    "code": "pl",
+    "label": "Polski"
+  },
+  {
+    "code": "cs",
+    "label": "Čeština"
+  },
+  {
+    "code": "sk",
+    "label": "Slovenčina"
+  },
+  {
+    "code": "hu",
+    "label": "Magyar"
+  },
+  {
+    "code": "ro",
+    "label": "Română"
+  },
+  {
+    "code": "bg",
+    "label": "Български"
+  },
+  {
+    "code": "hr",
+    "label": "Hrvatski"
+  },
+  {
+    "code": "sr",
+    "label": "Српски"
+  },
+  {
+    "code": "bs",
+    "label": "Bosanski"
+  },
+  {
+    "code": "sl",
+    "label": "Slovenščina"
+  },
+  {
+    "code": "mk",
+    "label": "Македонски"
+  },
+  {
+    "code": "sq",
+    "label": "Shqip"
+  },
+  {
+    "code": "uk",
+    "label": "Українська"
+  },
+  {
+    "code": "ru",
+    "label": "Русский"
+  },
+  {
+    "code": "be",
+    "label": "Беларуская"
+  },
+  {
+    "code": "et",
+    "label": "Eesti"
+  },
+  {
+    "code": "lv",
+    "label": "Latviešu"
+  },
+  {
+    "code": "lt",
+    "label": "Lietuvių"
+  },
+  {
+    "code": "lb",
+    "label": "Lëtzebuergesch"
+  },
+  {
+    "code": "ca",
+    "label": "Català"
+  },
+  {
+    "code": "eu",
+    "label": "Euskara"
+  },
+  {
+    "code": "gl",
+    "label": "Galego"
+  },
+  {
+    "code": "oc",
+    "label": "Occitan"
+  },
+  {
+    "code": "br",
+    "label": "Brezhoneg"
+  },
+  {
+    "code": "rm",
+    "label": "Rumantsch"
+  },
+  {
+    "code": "fo",
+    "label": "Føroyskt"
+  },
+  {
+    "code": "tr",
+    "label": "Türkçe"
+  },
+  {
+    "code": "fa",
+    "label": "فارسی"
+  },
+  {
+    "code": "hi",
+    "label": "हिन्दी"
+  },
+  {
+    "code": "fil",
+    "label": "Filipino"
+  },
+  {
+    "code": "zh",
+    "label": "中文（简体）"
+  },
+  {
+    "code": "zh-TW",
+    "label": "繁體中文"
+  },
+  {
+    "code": "ja",
+    "label": "日本語"
+  },
+  {
+    "code": "ko",
+    "label": "한국어"
+  },
+  {
+    "code": "id",
+    "label": "Bahasa Indonesia"
+  },
+  {
+    "code": "ms",
+    "label": "Bahasa Melayu"
+  },
+  {
+    "code": "bn",
+    "label": "বাংলা"
+  },
+  {
+    "code": "ur",
+    "label": "اردو"
+  },
+  {
+    "code": "sw",
+    "label": "Kiswahili"
+  },
+  {
+    "code": "th",
+    "label": "ไทย"
+  },
+  {
+    "code": "vi",
+    "label": "Tiếng Việt"
+  },
+  {
+    "code": "ta",
+    "label": "தமிழ்"
+  },
+  {
+    "code": "te",
+    "label": "తెలుగు"
+  },
+  {
+    "code": "mr",
+    "label": "मराठी"
+  },
+  {
+    "code": "pa",
+    "label": "ਪੰਜਾਬੀ"
+  },
+  {
+    "code": "gu",
+    "label": "ગુજરાતી"
+  },
+  {
+    "code": "ne",
+    "label": "नेपाली"
+  },
+  {
+    "code": "ps",
+    "label": "پښتو"
+  },
+  {
+    "code": "he",
+    "label": "עברית"
+  },
+  {
+    "code": "az",
+    "label": "Azərbaycan dili"
+  },
+  {
+    "code": "hy",
+    "label": "Հայերեն"
+  },
+  {
+    "code": "ka",
+    "label": "ქართული"
+  },
+  {
+    "code": "uz",
+    "label": "O‘zbek"
+  },
+  {
+    "code": "kk",
+    "label": "Қазақша"
+  },
+  {
+    "code": "mn",
+    "label": "Монгол"
+  },
+  {
+    "code": "am",
+    "label": "አማርኛ"
+  },
+  {
+    "code": "ha",
+    "label": "Hausa"
+  },
+  {
+    "code": "yo",
+    "label": "Yorùbá"
+  },
+  {
+    "code": "ig",
+    "label": "Igbo"
+  },
+  {
+    "code": "af",
+    "label": "Afrikaans"
+  },
+  {
+    "code": "zu",
+    "label": "isiZulu"
+  },
+  {
+    "code": "xh",
+    "label": "isiXhosa"
+  },
+  {
+    "code": "ht",
+    "label": "Kreyòl ayisyen"
+  },
+  {
+    "code": "ku",
+    "label": "Kurdî"
+  }
+];
+export const NOVA_LANGUAGE_CODES = new Set(NOVA_LANGUAGES.map(({code})=>code));
+export const NOVA_LANGUAGE_LABELS = Object.fromEntries(NOVA_LANGUAGES.map(({code,label})=>[code,label]));
+export function normalizeNovaLanguage(value, fallback = "en") {
+  const code = String(value || "").trim().replace("_","-");
+  return NOVA_LANGUAGE_CODES.has(code) ? code : fallback;
+}
+export function novaLanguageLabel(code) {
+  return NOVA_LANGUAGE_LABELS[code] || NOVA_LANGUAGE_LABELS.en;
+}
