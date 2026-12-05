@@ -15,6 +15,7 @@ from app.procurement.models import (
     CompanyMembership,
     ProcurementQuotation,
     ProcurementRFQ,
+    ProcurementRFQSupplier,
     ProcurementSupplier,
     PurchaseRequest,
 )
@@ -77,7 +78,8 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
             "rfqs": _count(db, ProcurementRFQ, company_id),
             "quotations": int(db.scalar(
                 select(func.count()).select_from(ProcurementQuotation)
-                .join(ProcurementRFQ, ProcurementQuotation.rfq_id == ProcurementRFQ.id)
+                .join(ProcurementRFQSupplier, ProcurementQuotation.rfq_supplier_id == ProcurementRFQSupplier.id)
+                .join(ProcurementRFQ, ProcurementRFQSupplier.rfq_id == ProcurementRFQ.id)
                 .where(ProcurementRFQ.company_id == company_id)
             ) or 0),
             "purchase_orders": _count(db, PurchaseOrder, company_id),
