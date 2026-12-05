@@ -415,31 +415,34 @@ export default function QuotationsWorkspace({
     try {
       const result = await compareRFQQuotations(company.id, rfq.id);
       setComparison(result);
-      // Run the existing Quotation Analysis specialist and persist its report
-      // in NOVA's Agent Control Center. It is advisory only.
+      // Run the existing Quotation Analysis specialist once per RFQ line,
+      // so different materials and units are never mixed in one calculation.
       try {
-        const firstItem = rfqItems[0];
-        if (!firstItem || !quotations.length) throw new Error("لا توجد بيانات أصناف وعروض كافية لتحليل الوكيل.");
-        const agentPayload = {
-          request_id: String(rfq.rfq_number || rfq.id) + "-quotation-analysis-" + Date.now(),
-          rfq_id: rfq.id,
-          quantity: Number(firstItem.quantity),
-          quotations: quotations.map((quotation) => {
-            const line = (quotation.items || []).find((item) => String(item.rfq_item_id) === String(firstItem.id)) || (quotation.items || [])[0];
-            const invitation = invitations.find((item) => String(item.id) === String(quotation.rfq_supplier_id));
-            const supplier = invitation ? supplierById.get(invitation.supplier_id) : null;
-            return {
-              supplier_name: supplier?.name || "Supplier",
-              unit_price: Number(line?.unit_price ?? 0),
-              currency: quotation.currency || rfq.currency,
-              delivery_days: Number(quotation.delivery_days || line?.lead_time_days || 0),
-              payment_terms: quotation.payment_terms || "",
-              quotation_reference: quotation.quotation_number || quotation.id,
-            };
-          }),
-        };
-        const agentResult = await submitAgentTask(company.id, "quotes", agentPayload);
-        setAgentAnalysis(agentResult);
+        if (!rfqItems.length || !quotations.length) throw new Error("لا توجد بيانات أصناف وعروض كافية لتحليل الوكيل.");
+        const agentReports = await Promise.all(rfqItems.map(async (rfqItem) => {
+          const agentPayload = {
+            request_id: String(rfq.rfq_number || rfq.id) + "-" + String(rfqItem.id) + "-quotation-analysis-" + Date.now(),
+            rfq_id: rfq.id,
+            quantity: Number(rfqItem.quantity),
+            quotations: quotations.map((quotation) => {
+              const line = (quotation.items || []).find((item) => String(item.rfq_item_id) === String(rfqItem.id));
+              const invitation = invitations.find((item) => String(item.id) === String(quotation.rfq_supplier_id));
+              const supplier = invitation ? supplierById.get(invitation.supplier_id) : null;
+              return {
+                supplier_name: supplier?.name || "Supplier",
+                unit_price: Number(line?.unit_price ?? 0),
+                currency: quotation.currency || rfq.currency,
+                delivery_days: Number(line?.lead_time_days ?? quotation.delivery_days ?? 0),
+                payment_terms: quotation.payment_terms || "",
+                quotation_reference: quotation.quotation_number || quotation.id,
+              };
+            }).filter((item) => item.unit_price > 0),
+          };
+          if (!agentPayload.quotations.length) return { item_id: rfqItem.id, item_description: rfqItem.item_description, skipped: true, reason: "No comparable line prices" };
+          const result = await submitAgentTask(company.id, "quotes", agentPayload);
+          return { item_id: rfqItem.id, item_description: rfqItem.item_description, ...result };
+        }));
+        setAgentAnalysis(agentReports);
         setAgentAnalysisError("");
       } catch (agentError) {
         setAgentAnalysisError(agentError.message || "تعذر تشغيل وكيل تحليل العروض. يمكنك مراجعة المقارنة الحسابية أدناه.");
@@ -834,16 +837,23 @@ export default function QuotationsWorkspace({
         )}
 
         {agentAnalysisError && <div className="nova-quotes-alert" role="alert">{agentAnalysisError}</div>}
-        {agentAnalysis?.result && (
+        {Array.isArray(agentAnalysis) && agentAnalysis.length > 0 && (
           <section className="nova-quotes-comparison" aria-live="polite">
             <h3>تقرير وكيل تحليل العروض</h3>
-            <p>{agentAnalysis.result.summary || agentAnalysis.result.status}</p>
-            {agentAnalysis.result.ranked_quotations?.length > 0 && (
-              <ol>{agentAnalysis.result.ranked_quotations.map((item,index)=><li key={item.quotation_reference || index}>
-                <strong>{item.supplier_name}</strong> — {Number(item.total_price).toLocaleString()} {item.currency}
-                <span> | {item.delivery_days} يوم | {item.payment_terms || "شروط الدفع غير محددة"}</span>
-              </li>)}</ol>
-            )}
+            {agentAnalysis.map((report,index) => (
+              <div key={report.item_id || index} style={{marginBottom:14}}>
+                <strong>{report.item_description || "الصنف"}</strong>
+                {report.skipped ? <p>لم تتوفر أسعار قابلة للمقارنة لهذا الصنف.</p> : <>
+                  <p>{report.result?.summary || report.result?.status || report.status}</p>
+                  {report.result?.ranked_quotations?.length > 0 && (
+                    <ol>{report.result.ranked_quotations.map((item,rank)=><li key={item.quotation_reference || rank}>
+                      <strong>{item.supplier_name}</strong> — {Number(item.total_price).toLocaleString()} {item.currency}
+                      <span> | {item.delivery_days} يوم | {item.payment_terms || "شروط الدفع غير محددة"}</span>
+                    </li>)}</ol>
+                  )}
+                </>}
+              </div>
+            ))}
             <small>تقرير استشاري للمراجعة البشرية فقط؛ لا ينشئ ترسية ولا أمر شراء.</small>
           </section>
         )}
