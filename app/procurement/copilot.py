@@ -49,7 +49,7 @@ class ChatInput(BaseModel):
 
 _LANGUAGE_HINTS = {
     "en": ("the", "what", "how", "please", "show", "supplier", "purchase", "inventory", "and", "with"),
-    "fr": ("le", "la", "les", "des", "une", "est", "pour", "bonjour", "fournisseur", "stock", "achats"),
+    "fr": ("le", "la", "les", "des", "une", "est", "pour", "bonjour", "combien", "fournisseur", "fournisseurs", "actifs", "stock", "achats"),
     "es": ("el", "la", "los", "las", "que", "cómo", "cuántos", "activos", "hay", "por", "favor", "proveedor", "proveedores", "compras", "inventario"),
     "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque"),
     "de": ("der", "die", "das", "und", "wie", "bitte", "lieferant", "einkauf", "bestand"),
@@ -90,6 +90,8 @@ def detect_copilot_language(message: str, fallback: str = "en") -> str:
         return "ur"
     if fa_count >= 2 and fa_count > ur_count:
         return "fa"
+    if counts["ja"] and counts["ja"] >= 1:
+        return "ja"
     script, count = max(counts.items(), key=lambda item: item[1])
     if count and count >= max(2, letters * 0.22):
         return script
