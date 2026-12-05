@@ -289,6 +289,7 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
             "model_used": "asi1",
             "summary": ai_plan["summary"],
             "domain": ai_plan["domain"],
+            "domain_label": ai_plan["domain"].replace("_", " ").title(),
             "suggested_modules": proposed_names,
             "implementation_steps": ai_plan["implementation_steps"],
             "quality_gates": ai_plan["security_controls"],
