@@ -1,3 +1,4 @@
+import { NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { getSuppliers, updateSupplier, createSupplier, deactivateSupplier, reactivateSupplier, getSupplierContacts, createSupplierContact, updateSupplierContact } from "./services/api";
@@ -283,7 +284,7 @@ export default function VendorsDirectory({ company, language = "en", onOpenAccou
       </div>
     </div>}
     {active === 0 && <div className="nv-groups">{groups.map(([group, items]) => <div className="nv-group" key={group}><strong>{group}</strong>{items.map(item => <button type="button" key={item} onClick={() => runVendorAction(item)}>{item}</button>)}</div>)}</div>}
-    <div className="nv-title"><h2>{t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
+    <div className="nv-title"><h2>{NOVA_MODULE_TITLES[language]?.vendors || t.all}</h2><select value={view} onChange={e => setView(e.target.value)}><option value="all">{t.view}</option><option value="active">{rtl ? "نشط" : language === "fr" ? "Actifs" : "Active vendors"}</option><option value="hold">{rtl ? "موقوف" : language === "fr" ? "Bloqués" : "On hold"}</option></select></div>
     <div className="nv-filter-row">
       <div style={{position:"relative",flex:"1 1 240px",minWidth:220}}>
         <Search size={14} style={{position:"absolute",top:"50%",insetInlineStart:11,transform:"translateY(-50%)",opacity:.55}}/>
