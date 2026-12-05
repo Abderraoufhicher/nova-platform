@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
 import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask } from "./services/api";
+import { formatAgentReport } from "./agentReportFormat";
 
 const labels = {
   ar: {
@@ -57,11 +58,6 @@ function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
-}
-
-function eventSummary(event) {
-  const p = event?.payload || {};
-  return p.summary || p.result_summary || p.detail || p.message || p.explanation || JSON.stringify(p);
 }
 
 export default function AgentControlCenter({ company, language = "ar" }) {
@@ -224,7 +220,7 @@ export default function AgentControlCenter({ company, language = "ar" }) {
         .nova-agent-section-title{font-size:14px;margin:18px 0 10px}
         .nova-agent-report{border-bottom:1px solid var(--border,rgba(130,130,150,.15));padding:10px 0;display:grid;gap:4px}
         .nova-agent-report:last-child{border-bottom:0}
-        .nova-agent-report small{color:var(--muted,#888);font-size:10px}
+        .nova-agent-report small{color:var(--muted,#888);font-size:10px}\n        .nova-agent-report-lines{margin:5px 0;padding-inline-start:20px;line-height:1.8}\n        .nova-agent-report-lines li{margin:2px 0}
         .nova-agent-alert{padding:9px 11px;border-radius:8px;margin:8px 0;background:rgba(200,70,70,.08);color:var(--danger,#c44)}
         @media(max-width:600px){.nova-agent-grid{grid-template-columns:1fr}}
       `}</style>
@@ -274,9 +270,12 @@ export default function AgentControlCenter({ company, language = "ar" }) {
       <section className="nova-agent-card">
         {!reports.length ? <div className="nova-agent-meta">{t.noReports}</div> : reports.map(event => (
           <div className="nova-agent-report" key={event.id}>
-            <strong>{event.source_agent} — {event.event_type}</strong>
-            <small>{t.time}: {formatDate(event.created_at)} · {t.status}: {event.payload?.status || "—"} · {t.report}: {event.request_id}</small>
-            <div>{String(eventSummary(event) || "").slice(0,1200)}</div>
+            <strong>{event.source_agent || event.agent_name || t.agent} · {String(event.event_type || t.report).replaceAll("_", " ")}</strong>
+            <small>{t.time}: {formatDate(event.created_at)}</small>
+            {(() => {
+              const formatted = formatAgentReport(event, language);
+              return <><ul className="nova-agent-report-lines">{formatted.lines.map((line, index) => <li key={index}>{line}</li>)}</ul><small>{formatted.disclaimer}</small></>;
+            })()}
           </div>
         ))}
       </section>
