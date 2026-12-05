@@ -328,19 +328,23 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
 
     auth(client, tokens["owner"])
     attendance_module = next(row for row in built.json()["modules"] if row["name"] == "Attendance")
-    punch_url = f"/procurement/companies/{ids['a']}/developer/modules/{attendance_module['id']}/attendance/biometric-events"
+    attendance_base = f"/procurement/companies/{ids['a']}/developer/modules/{attendance_module['id']}/attendance"
+    device = client.post(attendance_base + "/devices", json={"device_name": "GATE-01"})
+    assert device.status_code == 201, device.text
+    device_token = device.json()["token"]
+    punch_url = attendance_base + "/biometric-events"
     check_in_payload = {
         "employee_code": "E-001", "device_id": "GATE-01",
         "event_id": "evt-checkin-001", "timestamp": "2026-12-10T08:01:00+04:00",
         "event_type": "check_in",
     }
-    check_in = client.post(punch_url, json=check_in_payload)
+    check_in = client.post(punch_url, json=check_in_payload, headers={"X-Company-Device-Token": device_token})
     assert check_in.status_code == 201, check_in.text
     assert check_in.json()["record"]["data"]["check_in"] == "08:01:00"
-    duplicate_punch = client.post(punch_url, json=check_in_payload)
+    duplicate_punch = client.post(punch_url, json=check_in_payload, headers={"X-Company-Device-Token": device_token})
     assert duplicate_punch.status_code == 201
     assert duplicate_punch.json()["duplicate"] is True
-    check_out = client.post(punch_url, json={
+    check_out = client.post(punch_url, headers={"X-Company-Device-Token": device_token}, json={
         **check_in_payload, "event_id": "evt-checkout-001",
         "timestamp": "2026-12-10T17:05:00+04:00", "event_type": "check_out",
     })
