@@ -497,7 +497,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "developer": return <DeveloperWorkspace company={selectedCompany} language={language} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
-      case "employees": return <><EmployeeRequestsPanel company={selectedCompany} language={language} /><EmployeeManagement company={selectedCompany} language={language} /></>;
+      case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
       case "humanResources": return <DeveloperModulesPanel company={selectedCompany} language={language} titleOverride={t.humanResources} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
       default: return null;
@@ -1437,6 +1437,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
               </aside>
 
               <section className="nova-company-content">
+                <EmployeeRequestsPanel company={selectedCompany} language={language} />
                 {renderSectionContent(activeSection)}
               </section>
             </div>
