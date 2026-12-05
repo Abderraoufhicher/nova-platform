@@ -15,6 +15,7 @@ MembershipRole = Literal[
     "viewer",
     "accounts_manager",
     "accounts_clerk",
+    "hr_manager",
 ]
 
 
@@ -35,6 +36,7 @@ class MembershipInvite(BaseModel):
         "viewer",
         "accounts_manager",
         "accounts_clerk",
+        "hr_manager",
     ] = "requester"
     can_approve_awards: bool = False
 
