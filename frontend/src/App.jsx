@@ -25,6 +25,7 @@ import {
 
 import CompanyWorkspace from "./CompanyWorkspace";
 import { NOVA_LANGUAGES, normalizeNovaLanguage, novaLanguageLabel } from "./i18n/languages";
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common";
 
 import {
   login,
@@ -417,7 +418,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(false);
 
-  const t = translations[language] || translations.en;
+  const t = { ...translations.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(translations[language] || {}) };
   const isArabic = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   useEffect(() => {
