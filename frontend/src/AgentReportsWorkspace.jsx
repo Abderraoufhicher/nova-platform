@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FileBarChart, RefreshCw, Search, ArrowLeft, FileText } from "lucide-react";
+import { RefreshCw, Search, ArrowLeft, FileText } from "lucide-react";
 import { getAgentReports } from "./services/api";
 import { formatAgentReport } from "./agentReportFormat";
 
@@ -95,7 +95,7 @@ export default function AgentReportsWorkspace({ company, language = "ar" }) {
         @media(max-width:600px){.nar-grid{grid-template-columns:1fr}.nar-card{padding:11px}}
       `}</style>
       <div className="nar-head">
-        <div><h2><FileBarChart size={18} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:7}}/>{t.title}</h2><p>{t.subtitle}</p></div>
+        <div><h2><FileText size={18} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:7}}/>{t.title}</h2><p>{t.subtitle}</p></div>
         {selectedAgent && <button className="nar-btn" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>}
       </div>
 
