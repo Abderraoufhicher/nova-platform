@@ -61,22 +61,54 @@ function renderCopilotMarkdown(content) {
     listItems = [];
     listType = null;
   };
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
+  const isTableDivider = (line) => cells(line).length > 0 && cells(line).every(cell => /^:?-{3,}:?$/.test(cell));
 
-  lines.forEach((line, index) => {
-    const trimmed = line.trim();
-    if (!trimmed) { flushParagraph(); flushList(); return; }
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    if (!trimmed) { flushParagraph(); flushList(); continue; }
+
+    if (trimmed.includes("|") && index + 1 < lines.length && isTableDivider(lines[index + 1])) {
+      flushParagraph(); flushList();
+      const headers = cells(trimmed);
+      index += 2;
+      const rows = [];
+      while (index < lines.length && lines[index].trim().includes("|")) {
+        rows.push(cells(lines[index]));
+        index += 1;
+      }
+      index -= 1;
+      const key = "table-" + blocks.length;
+      blocks.push(
+        <div className="nova-copilot-table-wrap" key={key}>
+          <table>
+            <thead><tr>{headers.map((cell, cellIndex) =>
+              <th key={key + "-h-" + cellIndex}>{renderInlineMarkdown(cell, key + "-h-" + cellIndex)}</th>
+            )}</tr></thead>
+            <tbody>{rows.map((row, rowIndex) =>
+              <tr key={key + "-r-" + rowIndex}>{headers.map((_, cellIndex) =>
+                <td key={key + "-r-" + rowIndex + "-c-" + cellIndex}>
+                  {renderInlineMarkdown(row[cellIndex] || "—", key + "-r-" + rowIndex + "-c-" + cellIndex)}
+                </td>
+              )}</tr>
+            )}</tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
 
     const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
       flushParagraph(); flushList();
       const Tag = heading[1].length <= 2 ? "h3" : "h4";
       blocks.push(<Tag key={"h-" + index}>{renderInlineMarkdown(heading[2], "h-" + index)}</Tag>);
-      return;
+      continue;
     }
     if (/^([-*_]\s*){3,}$/.test(trimmed)) {
       flushParagraph(); flushList();
       blocks.push(<hr key={"hr-" + index} />);
-      return;
+      continue;
     }
 
     const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
@@ -87,16 +119,16 @@ function renderCopilotMarkdown(content) {
       if (listType && listType !== nextType) flushList();
       listType = nextType;
       listItems.push((unordered || ordered)[1]);
-      return;
+      continue;
     }
     if (trimmed.startsWith("> ")) {
       flushParagraph(); flushList();
       blocks.push(<blockquote key={"q-" + index}>{renderInlineMarkdown(trimmed.slice(2), "q-" + index)}</blockquote>);
-      return;
+      continue;
     }
     flushList();
     paragraph.push(trimmed);
-  });
+  }
 
   flushParagraph();
   flushList();
@@ -181,6 +213,10 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
     .nova-copilot-md strong { font-weight:750; }
     .nova-copilot-md blockquote { margin:8px 0; padding-inline-start:10px; border-inline-start:3px solid var(--border, #94a3b8); color:var(--muted,#888); }
     .nova-copilot-md hr { border:0; border-top:1px solid var(--border,rgba(130,130,150,.2)); margin:12px 0; }
+    .nova-copilot-table-wrap { max-width:100%; overflow-x:auto; margin:8px 0 12px; }
+    .nova-copilot-md table { width:100%; border-collapse:collapse; font-size:12px; }
+    .nova-copilot-md th,.nova-copilot-md td { padding:7px 9px; border:1px solid var(--border,rgba(130,130,150,.2)); text-align:start; vertical-align:top; }
+    .nova-copilot-md th { font-weight:700; background:var(--surface,rgba(120,120,140,.08)); }
     .nova-copilot-msg.user { align-self:flex-end; color:#fff; background:#1e2a38; }
     .nova-copilot-compose { display:flex; align-items:flex-end; gap:9px; padding:10px; border:1px solid var(--border,rgba(130,130,150,.25)); border-radius:12px; background:var(--surface,transparent); }
     .nova-copilot-compose textarea { flex:1; min-height:44px; max-height:130px; resize:vertical; border:0; outline:0; color:var(--text,inherit); background:transparent; font:inherit; font-size:13px; padding:10px; }
