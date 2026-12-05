@@ -4,7 +4,7 @@ import { getRFQs, getSuppliers } from "./services/api";
 import QuotationsWorkspace from "./QuotationsWorkspace";
 
 export default function SupplierQuotationsDirectory({ company, language = "ar" }) {
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const t = {
     ar: { title:"عروض أسعار الموردين", subtitle:"سجل مركزي لجميع عروض الموردين المرتبطة بطلبات الشراء وطلبات RFQ.", loading:"جارٍ تحميل طلبات عروض الأسعار...", refresh:"تحديث", choose:"اختر طلب عروض الأسعار", empty:"لا توجد طلبات RFQ صادرة بعد. أنشئ طلباً وأصدره أولاً من قسم طلبات عروض الأسعار.", noCompany:"اختر الشركة أولاً.", issued:"صادر", closed:"مغلق", status:"الحالة", instructions:"اختر طلب RFQ لعرض عروض الموردين وإدخال عروض جديدة وتشغيل المقارنة." },
     en: { title:"Supplier Quotations", subtitle:"Central register for supplier offers linked to purchase requests and RFQs.", loading:"Loading RFQs...", refresh:"Refresh", choose:"Select an RFQ", empty:"There are no issued RFQs yet. Create and issue an RFQ first.", noCompany:"Select a company first.", issued:"Issued", closed:"Closed", status:"Status", instructions:"Select an RFQ to view supplier offers, record new quotations and run the comparison." },
