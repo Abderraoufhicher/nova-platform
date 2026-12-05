@@ -448,6 +448,22 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     receipts = int(db.scalar(select(func.count(InventoryReceipt.id)).where(
         InventoryReceipt.company_id == company_id,
     )) or 0)
+    spend_rows = db.execute(
+        select(
+            PurchaseOrder.currency,
+            PurchaseOrder.status,
+            func.count(PurchaseOrder.id),
+            func.sum(PurchaseOrder.total_amount),
+        )
+        .where(PurchaseOrder.company_id == company_id)
+        .group_by(PurchaseOrder.currency, PurchaseOrder.status)
+        .order_by(PurchaseOrder.currency, PurchaseOrder.status)
+    ).all()
+    spend_lines = (
+        [f"- {currency}: {int(count)} {status} PO(s), total {float(amount or 0):,.2f}"
+         for currency, status, count, amount in spend_rows]
+        if spend_rows else ["- No purchase-order value is recorded."]
+    )
 
     # Reuse the existing, tenant-scoped analytics instead of inventing new benchmarks.
     price_result = _price_intelligence_answer(db, company_id, "", language)
@@ -471,6 +487,8 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- عروض الأسعار المسجلة: **{quotes}**",
             f"- أوامر الشراء: **{orders}**",
             f"- سجلات الاستلام: **{receipts}**",
+            "- قيمة أوامر الشراء حسب العملة والحالة:",
+            *spend_lines,
         ]
         diagnosis_heading = "2. التشخيص والأولويات"
         diagnosis = []
