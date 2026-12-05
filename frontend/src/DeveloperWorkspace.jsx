@@ -24,7 +24,7 @@ const copy = {
     requests: "طلبات التطوير", empty: "لا توجد طلبات تطوير بعد.",
     submitted: "بانتظار مراجعة المالك", approved_for_sandbox: "موافق عليه للانتقال إلى بيئة الاختبار",
     rejected: "مرفوض", changes_requested: "مطلوب تعديل الطلب",
-    testSandbox: "تشغيل اختبارات بيئة التطوير", testingSandbox: "جارٍ اختبار البيئة...", testPassed: "اجتازت بيئة الاختبار الفحوصات", publishSandbox: "نشر الوحدة داخل الشركة", publishingSandbox: "جارٍ النشر...", publishedSandbox: "تم نشر الوحدات داخل الشركة", testFailed: "فشلت بعض فحوصات بيئة الاختبار", schemaPreview: "معاينة تصميم الوحدة", fieldCount: "عدد الحقول", relatedPreview: "الوحدات المرتبطة", testReport: "تقرير الاختبارات", approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", eccTitle: "منهجية ECC الهندسية", eccPending: "مراحل مقترحة — لم يبدأ تنفيذها بعد", eccSkills: "المهارات الهندسية المفعّلة", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
+    testSandbox: "تشغيل اختبارات بيئة التطوير", testingSandbox: "جارٍ اختبار البيئة...", testPassed: "اجتازت بيئة الاختبار الفحوصات", publishSandbox: "نشر الوحدة داخل الشركة", publishingSandbox: "جارٍ النشر...", publishedSandbox: "تم نشر الوحدات داخل الشركة", testFailed: "فشلت بعض فحوصات بيئة الاختبار", schemaPreview: "معاينة تصميم الوحدة", fieldCount: "عدد الحقول", relatedPreview: "الوحدات المرتبطة", testReport: "تقرير الاختبارات", approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", eccTitle: "منهجية ECC الهندسية", eccPending: "مراحل مقترحة — لم يبدأ تنفيذها بعد", eccSkills: "المهارات الهندسية المفعّلة", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء مساحة عمل معزولة للشركة.", workspaceTitle:"مساحة التنفيذ المعزولة", workspaceReady:"جاهزة للاختبار", workspaceTested:"اجتازت الفحوصات", workspaceFailed:"تحتاج إلى إصلاح", workspacePublished:"نُشرت داخل الشركة", workspaceChanges:"التغييرات المقترحة", sourceChanges:"ملفات المصدر البرمجي المعدّلة", workspaceSafety:"تنفيذ برمجي عام غير مفعّل؛ تم تشغيل فحوصات المخطط والعزل المسموح بها فقط.",
     approved: "تم تسجيل الموافقة", rejectedNotice: "تم تسجيل الرفض",
     note: "ملاحظة (اختياري)", error: "تعذر إكمال العملية.",
     guardTitle: "حماية مساحة الشركة",
@@ -60,7 +60,7 @@ const copy = {
     requests: "Development requests", empty: "No development requests yet.",
     submitted: "Awaiting company owner review", approved_for_sandbox: "Approved for sandbox stage",
     rejected: "Rejected", changes_requested: "Changes requested",
-    testSandbox: "Run sandbox tests", testingSandbox: "Testing sandbox...", testPassed: "Sandbox checks passed", publishSandbox: "Publish modules to company workspace", publishingSandbox: "Publishing...", publishedSandbox: "Modules published in this company", testFailed: "Some sandbox checks failed", schemaPreview: "Module schema preview", fieldCount: "Field count", relatedPreview: "Related modules", testReport: "Test report", approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", eccTitle: "ECC engineering methodology", eccPending: "Proposed stages — execution has not started", eccSkills: "Engineering practices selected", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
+    testSandbox: "Run sandbox tests", testingSandbox: "Testing sandbox...", testPassed: "Sandbox checks passed", publishSandbox: "Publish modules to company workspace", publishingSandbox: "Publishing...", publishedSandbox: "Modules published in this company", testFailed: "Some sandbox checks failed", schemaPreview: "Module schema preview", fieldCount: "Field count", relatedPreview: "Related modules", testReport: "Test report", approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", eccTitle: "ECC engineering methodology", eccPending: "Proposed stages — execution has not started", eccSkills: "Engineering practices selected", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"An isolated company workspace was created.", workspaceTitle:"Isolated execution workspace", workspaceReady:"Ready for tests", workspaceTested:"Checks passed", workspaceFailed:"Needs fixes", workspacePublished:"Published in this company", workspaceChanges:"Proposed changes", sourceChanges:"Source files changed", workspaceSafety:"General code execution is not enabled; only allowlisted schema and tenant-isolation checks were run.",
     approved: "Approval recorded", rejectedNotice: "Rejection recorded",
     note: "Note (optional)", error: "Could not complete the operation.",
     guardTitle: "Protected company workspace",
@@ -294,6 +294,21 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                         <ShieldCheck size={14}/>{busy === item.id + "test" ? t.testingSandbox : t.testSandbox}
                       </button>
                     )}
+                  </div>
+                )}
+                {item.proposed_plan?.execution_workspace && (
+                  <div className="nova-developer-note" style={{display:"grid",gap:5}}>
+                    <strong>{t.workspaceTitle}</strong>
+                    <p>{({
+                      ready: t.workspaceReady,
+                      tested: t.workspaceTested,
+                      failed: t.workspaceFailed,
+                      published: t.workspacePublished,
+                    })[item.proposed_plan.execution_workspace.status] || item.proposed_plan.execution_workspace.status}</p>
+                    <p>{t.workspaceChanges}: {(item.proposed_plan.execution_workspace.preview?.changes || []).map(change => change.after?.name || change.resource).join("، ")}</p>
+                    <p>{t.sourceChanges}: {item.proposed_plan.execution_workspace.preview?.source_files_changed ?? 0}</p>
+                    <p>{t.workspaceSafety}</p>
+                    <p className="nova-developer-meta">SHA-256: {item.proposed_plan.execution_workspace.snapshot_digest}</p>
                   </div>
                 )}
                 {item.test_report && (
