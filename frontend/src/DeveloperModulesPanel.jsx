@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X, Users } from "lucide-react";
 import {
@@ -72,6 +73,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     registeredDevices:"Registered devices", active:"Active", inactive:"Revoked", lastUsed:"Last connection",
     eventExample:"Example request body; send X-Company-Device-Token header"
   };
+  Object.assign(t, NOVA_COMMON_TRANSLATIONS[language] || {});
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
