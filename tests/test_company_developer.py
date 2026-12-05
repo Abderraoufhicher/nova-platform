@@ -943,6 +943,11 @@ def test_sandbox_draft_is_hidden_until_tested_and_published(developer_client):
     )
     assert published.status_code == 200, published.text
     assert published.json()["published"] is True
+    published_again = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
+    )
+    assert published_again.status_code == 200, published_again.text
+    assert published_again.json()["already_published"] is True
     assert all(row["is_published"] is True for row in published.json()["modules"])
 
     visible_after = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
