@@ -77,7 +77,7 @@ function dateLabel(value) {
 
 export default function DeveloperWorkspace({ company, language = "ar" }) {
   const t = copy[language] || copy.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [requestText, setRequestText] = useState("");
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
