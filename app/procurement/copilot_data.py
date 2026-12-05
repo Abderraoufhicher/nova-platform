@@ -356,7 +356,9 @@ def _is_purchase_strategy_request(message: str) -> bool:
             continue
         cleaned.append(ch if (ch.isalnum() or ch.isspace() or ch == "_") else " ")
         previous_base_latin = ch.isalpha() and "LATIN" in unicodedata.name(ch, "")
-    q = " ".join("".join(cleaned).split())
+    # NFKD helps compare Latin accents, but decomposes Hangul syllables into Jamo.
+    # Recompose the cleaned string so Korean keywords remain searchable.
+    q = unicodedata.normalize("NFC", " ".join("".join(cleaned).split()))
     domain_terms = (
         "procurement", "procuremnet", "procuremnt", "purchasing", "purchase", "purcahse",
         "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
