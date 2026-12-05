@@ -278,14 +278,16 @@ def get_agent_reports(
                 PurchaseRequest.company_id == company_id,
                 or_(
                     PurchaseRequest.id == str(event.request_id),
+                    PurchaseRequest.id == str(purchase_request_reference or ""),
                     PurchaseRequest.request_number == str(event.request_id),
                     PurchaseRequest.request_number == str(purchase_request_reference or ""),
                 ),
             ))
         rfq = None
-        if event.rfq_id:
+        rfq_reference = event.rfq_id or input_data.get("rfq_id") or payload.get("rfq_id")
+        if rfq_reference:
             rfq = db.scalar(select(ProcurementRFQ).where(
-                ProcurementRFQ.id == event.rfq_id,
+                ProcurementRFQ.id == str(rfq_reference),
                 ProcurementRFQ.company_id == company_id,
             ))
         if rfq is None and request is not None:
