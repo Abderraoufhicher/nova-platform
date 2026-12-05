@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, UniqueConstraint, select
+from sqlalchemy import DateTime, ForeignKey, JSON, String, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
@@ -73,11 +73,6 @@ class InfrastructureProfileInput(BaseModel):
     data_classes: list[str] = Field(default_factory=list, max_length=7)
     backup_mode: Literal["provider_managed", "customer_managed", "encrypted_daily", "hybrid"]
     encryption_mode: Literal["provider_managed", "customer_managed_key", "hybrid"]
-    
-    @classmethod
-    def validate_data_classes(cls, values):
-        return values
-
 
 def _member(db: Session, company_id: str, user: User):
     company = db.get(Company, company_id)
