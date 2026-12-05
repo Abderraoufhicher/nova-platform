@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X } from "lucide-react";
+import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X, Users } from "lucide-react";
 import {
   getCompanyDeveloperModules, createCompanyDeveloperModule, archiveCompanyDeveloperModule,
   getCompanyDeveloperRecords, createCompanyDeveloperRecord, updateCompanyDeveloperRecord,
@@ -277,7 +277,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
         </div>)}
       </div>
     </div>}
-    {error&&<p className="nova-developer-error" role="alert">{error}</p>
+    {error&&<p className="nova-developer-error" role="alert">{error}</p>}
     {message&&<p className="nova-developer-success" role="status">{message}</p>}
     <div className={isHRWorkspace ? "nova-hr-module-grid" : "nova-developer-list"}>
       {modules.length===0?<div className={isHRWorkspace ? "nova-hr-empty" : ""}><Users size={24}/><p>{isHRWorkspace ? (ar ? "لم يتم إعداد وحدات الموارد البشرية لهذه الشركة بعد." : fr ? "Aucun module RH n’est encore configuré pour cette entreprise." : "No HR modules have been configured for this company yet.") : t.empty}</p></div>:modules.map(m=><article className={isHRWorkspace ? "nova-hr-module-card" : "nova-developer-request"} key={m.id}>
