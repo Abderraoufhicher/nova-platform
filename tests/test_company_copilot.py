@@ -303,3 +303,45 @@ def test_copilot_rejects_locales_not_in_nova_language_registry(copilot_client):
             json={"message": "How does security work?", "language": language},
         )
         assert response.status_code == 422, f"{language}: {response.text}"
+
+
+def test_copilot_recognizes_native_count_and_security_intents(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    examples = {
+        "es": ("¿Cuántos módulos hay?", "¿Cómo funciona la seguridad?"),
+        "zh": ("有多少个模块？", "安全和权限如何管理？"),
+        "hi": ("कितने मॉड्यूल हैं?", "सुरक्षा और अनुमति कैसे काम करती है?"),
+        "pt": ("Quantos módulos existem?", "Como funciona a segurança?"),
+        "ru": ("Сколько модулей?", "Как работает безопасность?"),
+        "de": ("Wie viele Module gibt es?", "Wie funktioniert die Sicherheit?"),
+        "ja": ("モジュールはいくつありますか？", "セキュリティと権限はどうなっていますか？"),
+        "ko": ("모듈이 몇 개 있나요?", "보안과 권한은 어떻게 작동하나요?"),
+        "it": ("Quanti moduli ci sono?", "Come funziona la sicurezza?"),
+        "tr": ("Kaç modül var?", "Güvenlik ve yetkiler nasıl çalışır?"),
+        "id": ("Ada berapa modul?", "Bagaimana keamanan bekerja?"),
+        "ur": ("کتنے ماڈیول ہیں؟", "سیکیورٹی اور اجازت کیسے کام کرتی ہے؟"),
+        "fa": ("چند ماژول وجود دارد؟", "امنیت و مجوزها چگونه کار می‌کنند؟"),
+        "fil": ("Ilang module ang mayroon?", "Paano gumagana ang seguridad?"),
+        "pl": ("Ile jest modułów?", "Jak działa bezpieczeństwo?"),
+        "nl": ("Hoeveel modules zijn er?", "Hoe werkt de beveiliging?"),
+        "cs": ("Kolik je modulů?", "Jak funguje zabezpečení?"),
+        "sv": ("Hur många moduler finns det?", "Hur fungerar säkerheten?"),
+    }
+    for language, (count_question, security_question) in examples.items():
+        count_response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": count_question, "language": language},
+        )
+        assert count_response.status_code == 200, f"{language}: {count_response.text}"
+        assert count_response.json()["mode"] == "local_metadata_fallback"
+        security_response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": security_question, "language": language},
+        )
+        assert security_response.status_code == 200, f"{language}: {security_response.text}"
+        assert security_response.json()["mode"] == "local_metadata_fallback"
+        assert security_response.json()["answer"].strip()
