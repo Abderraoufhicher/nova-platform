@@ -241,7 +241,7 @@ def enroll_infrastructure_connector(
         CompanyInfrastructureProfile.company_id == company_id
     ))
     if profile is None or profile.deployment_mode not in {
-        "customer_hosted", "customer_managed_database", "hybrid"
+        "customer_hosted", "hybrid"
     }:
         raise HTTPException(status_code=409, detail="Save a customer-managed or hybrid hosting preference before enrolling a connector")
 
