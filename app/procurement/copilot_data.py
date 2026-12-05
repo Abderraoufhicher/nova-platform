@@ -366,7 +366,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "استراتيجية", "استراتيجي", "استراتيجيه", "خطة", "خطه", "تخطيط", "تحسين",
         "تطوير", "خفض التكاليف", "ترشيد التكاليف", "تقليل التكلفة", "توفير التكاليف",
         "سياسة المشتريات", "سياسة الشراء", "إدارة الإنفاق", "إدارة الموردين",
-        "stratégie", "planification", "feuille de route", "améliorer", "réduire les coûts",
+        "stratégie", "strategie", "planification", "planification stratégique", "feuille de route", "améliorer", "ameliorer", "réduire les coûts", "reduire les couts",
         "estrategia", "planificación", "mejorar", "reducir costos", "采购策略", "采购计划",
         "采购优化", "降低采购成本", "खरीद रणनीति", "खरीद योजना", "लागत कम",
         "закупочная стратегия", "план закупок", "снижение затрат", "einkaufsstrategie",
