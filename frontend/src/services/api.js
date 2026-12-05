@@ -758,6 +758,18 @@ export async function revokeCompanyInfrastructureConnector(companyId) {
   });
 }
 
+export async function getCompanyInfrastructurePlans(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/plans`);
+}
+export async function createCompanyInfrastructurePlan(companyId, environmentName = "production") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/plans`, {
+    environment_name: environmentName,
+  });
+}
+export async function getCompanyInfrastructurePlan(companyId, planId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/plans/${encodeURIComponent(planId)}`);
+}
+
 // COMPANY-ISOLATED NOVA DEVELOPER
 export async function getCompanyDeveloperRequests(companyId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests`);
