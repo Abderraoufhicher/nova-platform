@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.models import User
-from app.procurement.copilot import router as copilot_router
+from app.procurement.copilot import router as copilot_router, detect_copilot_language
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -345,3 +345,38 @@ def test_copilot_recognizes_native_count_and_security_intents(copilot_client, mo
         assert security_response.status_code == 200, f"{language}: {security_response.text}"
         assert security_response.json()["mode"] == "local_metadata_fallback"
         assert security_response.json()["answer"].strip()
+
+
+@pytest.mark.parametrize(
+    ("message", "fallback", "expected"),
+    [
+        ("ما عدد الموردين النشطين؟", "en", "ar"),
+        ("¿Cuántos proveedores activos hay?", "en", "es"),
+        ("Combien de fournisseurs actifs ?", "en", "fr"),
+        ("Wie viele aktive Lieferanten gibt es?", "en", "de"),
+        ("Сколько активных поставщиков?", "en", "ru"),
+        ("请显示采购概览", "en", "zh"),
+        ("सक्रिय आपूर्तिकर्ता कितने हैं?", "en", "hi"),
+        ("فعال سپلائرز کتنے ہیں؟", "en", "ur"),
+        ("تعداد تأمین‌کنندگان فعال چقدر است؟", "en", "fa"),
+        ("¿Cuántos proveedores activos hay?", "ru", "es"),
+        ("How many active suppliers are there?", "ar", "en"),
+    ],
+)
+def test_copilot_detects_message_language_independently(message, fallback, expected):
+    assert detect_copilot_language(message, fallback) == expected
+
+
+def test_copilot_answer_language_is_independent_of_interface_locale(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "اعرض ملخص المشتريات والمخاطر", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    answer = response.json()["answer"]
+    assert any("\\u0600" <= ch <= "\\u06ff" for ch in answer)
