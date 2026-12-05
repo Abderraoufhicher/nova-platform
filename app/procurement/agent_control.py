@@ -252,7 +252,6 @@ def get_agent_reports(
     """Return company-scoped, agent-filterable reports with canonical procurement references."""
     _membership(db, company_id, user)
     limit = max(1, min(limit, 500))
-    source_keys = [key for key, aliases in SOURCE_AGENT_ALIASES.items() if aliases == agent_key] if agent_key in AGENTS else []
     query = select(AgentEvent).where(AgentEvent.company_id == company_id)
     if agent_key:
         if agent_key not in AGENTS:
@@ -265,16 +264,16 @@ def get_agent_reports(
     for event in events:
         item = _event_out(event)
         payload = event.payload if isinstance(event.payload, dict) else {}
-        request = None
-        if event.request_id:
-            input_data = payload.get("agent_input") if isinstance(payload.get("agent_input"), dict) else {}
+        input_data = payload.get("agent_input") if isinstance(payload.get("agent_input"), dict) else {}
         result_data = payload.get("agent_result") if isinstance(payload.get("agent_result"), dict) else {}
         purchase_request_reference = (
             payload.get("purchase_request_number") or payload.get("pr_number")
             or input_data.get("purchase_request_number") or input_data.get("pr_number")
             or input_data.get("purchase_request_id") or input_data.get("request_number")
         )
-        request = db.scalar(select(PurchaseRequest).where(
+        request = None
+        if event.request_id or purchase_request_reference:
+            request = db.scalar(select(PurchaseRequest).where(
                 PurchaseRequest.company_id == company_id,
                 or_(
                     PurchaseRequest.id == str(event.request_id),
@@ -339,7 +338,7 @@ def get_agent_reports(
             )),
             "rfq_number": rfq.rfq_number if rfq else payload.get("rfq_number"),
             "suppliers": sorted(supplier_names, key=str.casefold),
-            "reference_missing": not bool(request or rfq or payload.get("purchase_request_number") or payload.get("pr_number")),
+            "reference_missing": not bool(request or rfq or purchase_request_reference),
         }
         output.append(item)
     return output
