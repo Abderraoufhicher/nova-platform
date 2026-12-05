@@ -17,7 +17,6 @@ import {
   Banknote,
   Mail,
   Bot,
-  FileBarChart,
   LayoutDashboard,
   BarChart3,
   Menu,
@@ -256,7 +255,7 @@ const sections = [
     mobile: false,
   },
   { id: "procurementReports", icon: BarChart3, label: "procurementReports", mobile: false },
-  { id: "agentReports", icon: FileBarChart, label: "agentReports", mobile: false },
+  { id: "agentReports", icon: BarChart3, label: "agentReports", mobile: false },
   { id: "paymentTerms", icon: FileText, label: "paymentTerms", mobile: false },
   {
     id: "accounts",
