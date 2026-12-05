@@ -474,7 +474,7 @@ def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkey
             json={"message": message, "language": language},
         )
         assert response.status_code == 200, response.text
-        assert response.json()["data_source"] == "company_purchase_strategy_read_only", f"strategy intent missed: {message!r}; source={response.json().get('data_source')!r}", f"strategy intent not recognized for: {message!r}; got {response.json()['data_source']!r}"
+        assert response.json()["data_source"] == "company_purchase_strategy_read_only", f"strategy intent not recognized for: {message!r}; got {response.json()['data_source']!r}"
 
 
 def test_copilot_strategy_followup_reuses_context_and_refreshes_evidence(copilot_client, monkeypatch):
