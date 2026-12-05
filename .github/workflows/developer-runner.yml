@@ -34,7 +34,7 @@ jobs:
             "request_id": "ci-request",
             "files": {
               "src/main.py": "answer = 42\n",
-              "tests/test_main.py": "import os, unittest\nfrom src.main import answer\nclass TestAnswer(unittest.TestCase):\n    def test_answer(self): self.assertEqual(answer, 42)\n    def test_no_queue_group(self): self.assertNotIn(10001, os.getgroups())\n"
+              "tests/test_main.py": "import os, unittest\nfrom src.main import answer\nclass TestAnswer(unittest.TestCase):\n    def test_answer(self): self.assertEqual(answer, 42)\n    def test_no_queue_group(self): self.assertNotIn(10001, os.getgroups())\n    def test_cannot_read_private_queue(self):\n        with self.assertRaises(PermissionError): os.listdir('/developer-jobs')\n    def test_no_provider_secrets(self): self.assertNotIn('ASI_ONE_API_KEY', os.environ)\n"
             }
           }
           JOB
