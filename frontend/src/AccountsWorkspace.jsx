@@ -151,7 +151,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
 
   const selectedInvoice = invoices.find((invoice) => String(invoice.id) === String(selectedInvoiceId));
 
-  return <section className="nova-accounts" dir={language === "ar" ? "rtl" : "ltr"}>
+  return <section className="nova-accounts" dir={["ar", "fa", "ur", "ps", "he"].includes(language) ? "rtl" : "ltr"}>
     <style>{`
       .nova-accounts{display:grid;gap:18px;color:var(--text-primary,var(--text,inherit));min-width:0}
       .nova-accounts-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
