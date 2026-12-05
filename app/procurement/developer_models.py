@@ -43,7 +43,7 @@ class CompanyDevelopmentAudit(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
-    request_id: Mapped[str] = mapped_column(ForeignKey("company_development_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
