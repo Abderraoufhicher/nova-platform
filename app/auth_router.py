@@ -269,22 +269,28 @@ def login(
 
 @router.post("/service-token", response_model=Token)
 def issue_service_token(
+    request: Request,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
     """Issue a revocable 90-day API key to the dedicated service account."""
     email = form.username.strip().lower()
+    email_key = f"service-token-email:{email}"
+    ip_key = f"service-token-ip:{get_client_ip(request)}"
+    check_login_attempts([email_key, ip_key])
     user = db.scalar(select(User).where(User.email == email))
     if (
         user is None
         or user.role != "service"
         or not verify_password(form.password, user.hashed_password)
     ):
+        record_login_failure([email_key, ip_key])
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid service account credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    clear_login_failures(email_key)
 
     raw_key = "nova_" + token_urlsafe(40)
     now = datetime.now(timezone.utc)
