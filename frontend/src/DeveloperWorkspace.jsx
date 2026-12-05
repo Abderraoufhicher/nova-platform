@@ -92,7 +92,8 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
     setError("");
     try {
       const rows = await getCompanyDeveloperRequests(company.id);
-      setRequests(Array.isArray(rows) ? rows : []);\n      setPlans(Object.fromEntries((Array.isArray(rows) ? rows : []).filter(row => row.proposed_plan?.analysis).map(row => [row.id, row.proposed_plan.analysis])));
+      setRequests(Array.isArray(rows) ? rows : []);
+      setPlans(Object.fromEntries((Array.isArray(rows) ? rows : []).filter(row => row.proposed_plan?.analysis).map(row => [row.id, row.proposed_plan.analysis])));
     } catch (err) {
       setError(err.message || t.error);
     } finally {
