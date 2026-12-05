@@ -706,6 +706,28 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
 
 
 
+def test_generic_company_overview_uses_cross_functional_assistant(copilot_client):
+    from unittest.mock import patch
+
+    client, ids, tokens, _ = copilot_client
+    captured = {}
+
+    def fake_provider(messages, catalog, language, role, operational_context=None, task_type=None, company_evidence=None):
+        captured["task_type"] = task_type
+        return "Cross-functional company overview"
+
+    auth(client, tokens["a"])
+    with patch("app.procurement.copilot._provider_answer", side_effect=fake_provider):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "Give me a company overview", "language": "en"},
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] == "Cross-functional company overview"
+    assert captured["task_type"] == "company_assistant"
+
+
 def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copilot_client):
     client, ids, tokens, engine = copilot_client
     with Session(engine) as db:
