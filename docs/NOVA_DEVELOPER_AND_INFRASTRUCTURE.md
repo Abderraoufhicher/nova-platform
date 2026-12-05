@@ -13,8 +13,8 @@ The platform already contains a company-scoped NOVA Developer foundation:
 - Development requests and audit events are stored with `company_id`.
 - Active company membership is checked on each request.
 - Only `company_admin` can approve, reject, test and publish generated sandbox modules.
-- The current planner is explicitly deterministic/offline; it does not call an LLM.
-- The current sandbox creates declarative company modules and records. It does not execute generated Python, JavaScript or shell commands.
+- ASI:One planning uses a dedicated private bridge task and sends only the request plus existing module names; the deterministic offline planner remains the fallback when the bridge is unavailable or returns invalid structured output.
+- The sandbox creates declarative company modules and records from validated ASI:One module plans or deterministic templates. It does not execute generated Python, JavaScript or shell commands.
 - Sandbox checks cover schema validity, record validation, tenant ownership, and the fact that NOVA Core is not modified.
 - Publishing exposes tested declarative modules in that company's workspace; it is not a source-code deployment.
 - Existing tests exercise company isolation, approval gates, sandbox build/test/publish and HR approval workflows.
