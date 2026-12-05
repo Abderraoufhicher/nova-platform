@@ -144,25 +144,58 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
     tables = catalog["platform"]["tables"]
     endpoints = catalog["platform"]["company_endpoints"]
 
-    if any(k in q for k in ("قسم", "module", "modules", "département", "section", "أقسام")):
+    if any(k in q for k in ("count", "how many", "number of", "عدد", "كم", "combien", "nombre")):
+        if language == "fr":
+            return f"L'index de {company} contient {len(modules)} modules personnalisés publiés, {len(tables)} schémas de tables et {len(endpoints)} routes API d'entreprise."
+        if language == "en":
+            return f"{company}'s catalog currently contains {len(modules)} published custom modules, {len(tables)} table schemas and {len(endpoints)} company API routes."
+        return f"يحتوي فهرس {company} حالياً على {len(modules)} وحدة مخصصة منشورة و{len(tables)} مخطط جدول و{len(endpoints)} مسار API للشركات."
+
+    # Retrieve the closest published custom module from its name, description and field labels.
+    stop = {"the", "and", "for", "what", "which", "about", "tell", "me", "is", "are", "how",
+            "ما", "هو", "هي", "عن", "في", "من", "هل", "كيف", "ماهي", "قسم", "وما", "الذي",
+            "les", "des", "une", "que", "quoi", "comment", "dans", "pour", "est", "sont"}
+    tokens = {x for x in re.findall(r"[a-zA-Z0-9_\u0600-\u06ff]+", q) if len(x) > 1 and x not in stop}
+    ranked = []
+    for module in modules:
+        searchable = " ".join([module.get("name", ""), module.get("description", "")] +
+                              [str(f.get("label", "")) + " " + str(f.get("key", "")) for f in module.get("fields", [])]).casefold()
+        score = sum(1 for token in tokens if token in searchable)
+        if score:
+            ranked.append((score, module))
+    if ranked:
+        ranked.sort(key=lambda row: (-row[0], row[1].get("name", "")))
+        module = ranked[0][1]
+        fields = module.get("fields", [])
+        field_text = ", ".join(
+            f"{f.get('label') or f.get('key')} ({f.get('type')})" for f in fields[:20]
+        ) or ("aucun champ décrit" if language == "fr" else "no fields described" if language == "en" else "لا توجد حقول موصوفة")
+        if language == "fr":
+            return f"Module : {module['name']}. Description : {module.get('description') or 'non fournie'}. Champs : {field_text}. Cette fiche décrit la structure; les enregistrements réels ne sont pas encore connectés au Copilot."
+        if language == "en":
+            return f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. This is the module schema; live records are not yet connected to Copilot."
+        return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
+
+    if any(k in q for k in ("section", "module", "modules", "قسم", "أقسام", "وحدات", "département")):
         names = [m["name"] for m in modules]
-        names += [t["name"] for t in tables]
         if language == "fr":
-            return f"Je connais la structure de {company}. Modules d'entreprise publiés : {', '.join(names[:35]) or 'aucun module personnalisé publié'}. Le catalogue contient {len(tables)} tables et {len(endpoints)} routes d'entreprise."
+            return f"Modules personnalisés publiés dans {company} : {', '.join(names) or 'aucun pour le moment'}. L'index comprend {len(tables)} schémas de tables et {len(endpoints)} routes d'entreprise."
         if language == "en":
-            return f"I have indexed {company}'s platform structure. Published company modules: {', '.join(names[:35]) or 'no published custom modules yet'}. The catalog currently contains {len(tables)} table schemas and {len(endpoints)} company API routes."
-        return f"تم فهرسة بنية منصة {company}. الوحدات المنشورة: {', '.join(names[:35]) or 'لا توجد وحدات مخصصة منشورة حالياً'}. يحتوي الفهرس على {len(tables)} مخطط جدول و{len(endpoints)} مسار API خاص بالشركات."
-    if any(k in q for k in ("كيف", "how", "comment", "صلاح", "permission", "sécurité", "security")):
+            return f"Published custom modules in {company}: {', '.join(names) or 'none yet'}. The index includes {len(tables)} table schemas and {len(endpoints)} company routes."
+        return f"الأقسام المخصصة المنشورة في {company}: {', '.join(names) or 'لا توجد حالياً'}. ويحتوي الفهرس على {len(tables)} مخطط جدول و{len(endpoints)} مساراً خاصاً بالشركات."
+
+    if any(k in q for k in ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
         if language == "fr":
-            return "L'accès est limité à votre entreprise et à votre rôle. Le Copilot actuel est en lecture seule et n'exécute aucune opération métier."
+            return "L'accès est limité à votre entreprise et à votre rôle. Le Copilot actuel est en lecture seule; il n'exécute aucune opération métier."
         if language == "en":
-            return "Access is restricted to your company and membership role. This Copilot is currently read-only and cannot execute business operations."
-        return "الوصول محصور في شركتك ووفق دور عضويتك. يعمل Copilot حالياً بوضع القراءة فقط ولا ينفّذ أي إجراء تشغيلي."
+            return "Access is restricted to your company and membership role. This Copilot is read-only and cannot execute business operations."
+        return "الوصول محصور في شركتك ووفق دور عضويتك. يعمل Copilot بوضع القراءة فقط ولا ينفّذ أي إجراء تشغيلي."
+
     if language == "fr":
-        return f"Je suis connecté à l'espace de {company}. J'ai automatiquement indexé la structure technique et les modules publiés. Pour répondre à des questions sur les transactions réelles, les connecteurs métier autorisés doivent être activés; aucune donnée opérationnelle n'est inventée."
+        return f"Je suis connecté à l'espace isolé de {company}. J'ai indexé automatiquement la structure technique, les routes et les modules publiés. Les données transactionnelles réelles nécessitent des connecteurs métier autorisés; je ne vais pas inventer de chiffres ni de statuts."
     if language == "en":
-        return f"I'm connected to {company}'s isolated workspace. I automatically indexed its technical structure and published modules. To answer questions about live transactions, approved business-data connectors must be enabled; I will not invent operational data."
-    return f"أنا متصل بمساحة {company} المعزولة. قمت بفهرسة البنية التقنية والوحدات المنشورة تلقائياً. للإجابة عن المعاملات الفعلية، يجب تفعيل موصلات البيانات التشغيلية المصرح بها؛ لن أخمّن بيانات غير متاحة."
+        return f"I'm connected to {company}'s isolated workspace. I automatically indexed its technical structure, API routes and published modules. Live transaction data requires approved business-data connectors; I will not invent figures or statuses."
+    return f"أنا متصل بمساحة {company} المعزولة. فهرست تلقائياً البنية التقنية ومسارات API والأقسام المنشورة. البيانات التشغيلية الفعلية تحتاج إلى موصلات أعمال مصرح بها؛ لن أختلق أرقاماً أو حالات غير متاحة."
 
 
 def _provider_answer(messages: list[dict], catalog: dict, language: str):
