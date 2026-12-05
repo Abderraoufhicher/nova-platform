@@ -42,14 +42,14 @@ import {
 
 
 // Storage access can throw in restricted/private browser contexts. Keep startup resilient.
-function safeStorageGet(storage, key, fallback = null) {
-  try { return storage?.getItem(key) ?? fallback; } catch { return fallback; }
+function safeStorageGet(storageName, key, fallback = null) {
+  try { return window[storageName]?.getItem(key) ?? fallback; } catch { return fallback; }
 }
-function safeStorageSet(storage, key, value) {
-  try { storage?.setItem(key, value); } catch { /* Storage is optional; the app must still render. */ }
+function safeStorageSet(storageName, key, value) {
+  try { window[storageName]?.setItem(key, value); } catch { /* Storage is optional; the app must still render. */ }
 }
-function safeStorageRemove(storage, key) {
-  try { storage?.removeItem(key); } catch { /* Storage is optional; the app must still render. */ }
+function safeStorageRemove(storageName, key) {
+  try { window[storageName]?.removeItem(key); } catch { /* Storage is optional; the app must still render. */ }
 }
 
 const translations = {
