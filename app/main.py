@@ -37,6 +37,7 @@ from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
+from app.procurement.developer_runner import router as developer_runner_router
 from app.procurement.infrastructure import router as infrastructure_router
 from app.procurement.infrastructure_planning import router as infrastructure_planning_router
 from app.procurement.infrastructure_execution import router as infrastructure_execution_router
@@ -93,6 +94,7 @@ app.include_router(email_senders_router)
 app.include_router(agent_control_router)
 app.include_router(developer_router)
 app.include_router(developer_extensions_router)
+app.include_router(developer_runner_router)
 app.include_router(infrastructure_router)
 app.include_router(infrastructure_planning_router)
 app.include_router(infrastructure_execution_router)
