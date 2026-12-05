@@ -27,6 +27,7 @@ const translations = {
     connectorTokenNotice: "انسخ الرمز الآن وضعه في ملف .env على خادم الشركة. لن تتمكن NOVA من عرضه مرة أخرى.",
     connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
     connectorOwner: "إنشاء الرمز أو تدويره أو إلغاؤه متاح لمدير الشركة فقط.",
+    viewOnly: "يمكنك الاطلاع على الإعدادات والحالة. التعديل وإدارة الموصل متاحان لمدير الشركة فقط.",
     health: { healthy: "سليم", degraded: "متدهور", unavailable: "غير متاح", unknown: "غير معروف" },
     backupState: { current: "حديث", missing: "غير موجود", failed: "قديم أو فاشل", unknown: "غير معروف" },
     connectorError: "تعذر إدارة موصل البنية التحتية.",
@@ -92,6 +93,7 @@ const translations = {
     connectorTokenNotice: "Copy this token now and place it in the company server's .env file. NOVA cannot show it again.",
     connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
     connectorOwner: "Only the company owner/admin can create, rotate or revoke this token.",
+    viewOnly: "You can view settings and status. Editing and connector management are restricted to company admins.",
     health: { healthy: "Healthy", degraded: "Degraded", unavailable: "Unavailable", unknown: "Unknown" },
     backupState: { current: "Current", missing: "Missing", failed: "Stale or failed", unknown: "Unknown" },
     connectorError: "Could not manage the infrastructure connector.",
@@ -157,6 +159,7 @@ const translations = {
     connectorTokenNotice: "Copiez ce jeton maintenant dans le fichier .env du serveur de l’entreprise. NOVA ne pourra plus l’afficher.",
     connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
     connectorOwner: "Seul le propriétaire ou l’administrateur peut créer, renouveler ou révoquer ce jeton.",
+    viewOnly: "Vous pouvez consulter les paramètres et l’état. La modification est réservée aux administrateurs de l’entreprise.",
     health: { healthy: "Opérationnel", degraded: "Dégradé", unavailable: "Indisponible", unknown: "Inconnu" },
     backupState: { current: "À jour", missing: "Absent", failed: "Ancien ou en échec", unknown: "Inconnu" },
     connectorError: "Impossible de gérer le connecteur d’infrastructure.",
@@ -224,6 +227,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
   const rtl = language === "ar";
   const [form, setForm] = useState(defaults);
   const [configured, setConfigured] = useState(false);
+  const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -243,6 +247,7 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
         getCompanyInfrastructureConnector(company.id),
       ]);
       setConfigured(Boolean(result?.configured));
+      setCanManage(Boolean(result?.can_manage && connectorResult?.can_manage));
       setConnector(connectorResult || { configured: false });
       setForm({
         deployment_mode: result?.deployment_mode || defaults.deployment_mode,
@@ -342,20 +347,20 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
       <p>{t.intro}</p>
       <div className="nova-infra-grid">
         <label>{t.mode}
-          <select value={form.deployment_mode} onChange={e => setForm(current => ({ ...current, deployment_mode: e.target.value }))}>
+          <select disabled={!canManage || loading} value={form.deployment_mode} onChange={e => setForm(current => ({ ...current, deployment_mode: e.target.value }))}>
             {Object.entries(t.modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         <label>{t.region}
-          <input value={form.data_region} maxLength={100} onChange={e => setForm(current => ({ ...current, data_region: e.target.value }))} placeholder={t.regionPlaceholder}/>
+          <input disabled={!canManage || loading} value={form.data_region} maxLength={100} onChange={e => setForm(current => ({ ...current, data_region: e.target.value }))} placeholder={t.regionPlaceholder}/>
         </label>
         <label>{t.backup}
-          <select value={form.backup_mode} onChange={e => setForm(current => ({ ...current, backup_mode: e.target.value }))}>
+          <select disabled={!canManage || loading} value={form.backup_mode} onChange={e => setForm(current => ({ ...current, backup_mode: e.target.value }))}>
             {Object.entries(t.backups).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         <label>{t.encryption}
-          <select value={form.encryption_mode} onChange={e => setForm(current => ({ ...current, encryption_mode: e.target.value }))}>
+          <select disabled={!canManage || loading} value={form.encryption_mode} onChange={e => setForm(current => ({ ...current, encryption_mode: e.target.value }))}>
             {Object.entries(t.encryptionModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
@@ -364,16 +369,17 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           <div className="nova-infra-checks">
             {dataKeys.map(key => (
               <label key={key}>
-                <input type="checkbox" checked={form.data_classes.includes(key)} onChange={() => toggleDataClass(key)}/>
+                <input type="checkbox" disabled={!canManage || loading} checked={form.data_classes.includes(key)} onChange={() => toggleDataClass(key)}/>
                 {t.dataClasses[key]}
               </label>
             ))}
           </div>
         </div>
         <div style={{gridColumn:"1 / -1",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-          <button className="primary" type="button" onClick={save} disabled={saving || loading || !company?.id}>
+          <button className="primary" type="button" onClick={save} disabled={!canManage || saving || loading || !company?.id}>
             <Save size={14}/>{saving ? t.saving : t.save}
           </button>
+          <span className="nova-infra-status">{canManage ? t.owner : t.viewOnly}</span>
           <span className="nova-infra-status"><ShieldCheck size={13} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:4}}/>{t.owner}</span>
         </div>
       </div>
@@ -399,13 +405,13 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           </div>
         </>}
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-          <button type="button" className="primary" onClick={() => manageConnector("enroll")} disabled={connectorBusy || !configured || !["customer_hosted", "hybrid"].includes(form.deployment_mode)}>
+          <button type="button" className="primary" onClick={() => manageConnector("enroll")} disabled={!canManage || connectorBusy || !configured || !["customer_hosted", "hybrid"].includes(form.deployment_mode)}>
             <ShieldCheck size={14}/>{connector?.configured ? t.connectorRotate : t.connectorEnroll}
           </button>
           {connector?.configured && connector.status === "active" &&
-            <button type="button" onClick={() => manageConnector("revoke")} disabled={connectorBusy}>{t.connectorRevoke}</button>}
+            <button type="button" onClick={() => manageConnector("revoke")} disabled={!canManage || connectorBusy}>{t.connectorRevoke}</button>}
         </div>
-        <span className="nova-infra-status">{t.connectorOwner}</span>
+        {canManage && <span className="nova-infra-status">{t.connectorOwner}</span>}
         {connectorToken && <div style={{display:"grid",gap:6}}>
           <strong>{t.connectorTokenTitle}</strong>
           <p>{t.connectorTokenNotice}</p>
