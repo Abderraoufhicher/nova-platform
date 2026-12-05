@@ -267,12 +267,19 @@ def get_agent_reports(
         payload = event.payload if isinstance(event.payload, dict) else {}
         request = None
         if event.request_id:
-            request = db.scalar(select(PurchaseRequest).where(
+            input_data = payload.get("agent_input") if isinstance(payload.get("agent_input"), dict) else {}
+        result_data = payload.get("agent_result") if isinstance(payload.get("agent_result"), dict) else {}
+        purchase_request_reference = (
+            payload.get("purchase_request_number") or payload.get("pr_number")
+            or input_data.get("purchase_request_number") or input_data.get("pr_number")
+            or input_data.get("purchase_request_id") or input_data.get("request_number")
+        )
+        request = db.scalar(select(PurchaseRequest).where(
                 PurchaseRequest.company_id == company_id,
                 or_(
                     PurchaseRequest.id == str(event.request_id),
                     PurchaseRequest.request_number == str(event.request_id),
-                    PurchaseRequest.request_number == str(payload.get("purchase_request_number") or payload.get("pr_number") or ""),
+                    PurchaseRequest.request_number == str(purchase_request_reference or ""),
                 ),
             ))
         rfq = None
@@ -312,17 +319,17 @@ def get_agent_reports(
             supplier_names.update(row[1] for row in po_rows if row[1])
 
         for key in ("supplier_name", "recommended_supplier", "selected_supplier"):
-            value = payload.get(key)
+            value = payload.get(key) or input_data.get(key) or result_data.get(key)
             if isinstance(value, str) and value.strip():
                 supplier_names.add(value.strip())
         for key in ("supplier_names", "suppliers"):
-            value = payload.get(key)
+            value = payload.get(key) or input_data.get(key) or result_data.get(key)
             if isinstance(value, list):
                 supplier_names.update(str(name).strip() for name in value if str(name).strip())
 
         item["references"] = {
             "purchase_request_number": request.request_number if request else (
-                payload.get("purchase_request_number") or payload.get("pr_number") or None
+                purchase_request_reference or None
             ),
             "purchase_order_numbers": list(dict.fromkeys(
                 [row[0] for row in po_rows if row[0]]
