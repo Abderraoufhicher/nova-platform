@@ -769,6 +769,21 @@ export async function createCompanyInfrastructurePlan(companyId, environmentName
 export async function getCompanyInfrastructurePlan(companyId, planId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/plans/${encodeURIComponent(planId)}`);
 }
+export async function getCompanyInfrastructureExecutions(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/executions`);
+}
+export async function requestCompanyInfrastructureExecution(companyId, planId, planDigest) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/plans/${encodeURIComponent(planId)}/executions`, {
+    plan_digest: planDigest,
+    acknowledge_zero_spend: true,
+  });
+}
+export async function approveCompanyInfrastructureExecution(companyId, executionId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/executions/${encodeURIComponent(executionId)}/approve`, {});
+}
+export async function runCompanyInfrastructureExecution(companyId, executionId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/executions/${encodeURIComponent(executionId)}/run`, {});
+}
 
 // COMPANY-ISOLATED NOVA DEVELOPER
 export async function getCompanyDeveloperRequests(companyId) {
