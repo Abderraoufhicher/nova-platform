@@ -24,6 +24,8 @@ esac
 
 umask 077
 mkdir -p /backups
+chgrp 10001 /backups
+chmod 0750 /backups
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 target="/backups/nova-${stamp}.sql.gz.age"
 temporary="/backups/.nova-${stamp}.sql.gz.age.tmp"

@@ -961,3 +961,150 @@ def test_sandbox_cannot_be_published_before_tests_pass(developer_client):
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
     )
     assert response.status_code == 409
+
+
+def test_infrastructure_connector_is_company_scoped_and_heartbeat_only(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    saved = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_region": "UAE",
+            "data_classes": ["business_records"],
+            "backup_mode": "encrypted_daily",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    assert saved.status_code == 200
+
+    enrolled = client.post(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector/enroll"
+    )
+    assert enrolled.status_code == 200, enrolled.text
+    token = enrolled.json()["token"]
+    assert len(token) >= 48
+    assert "shown once" in enrolled.json()["notice"]
+
+    # The status endpoint never returns the bearer credential or its hash.
+    status = client.get(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector"
+    )
+    assert status.status_code == 200
+    assert status.json()["configured"] is True
+    assert "token" not in status.json()
+    assert "token_hash" not in status.json()
+
+    # The connector can report only a fixed set of read-only status values.
+    heartbeat = client.post(
+        "/procurement/infrastructure/connector/heartbeat",
+        headers={"Authorization": "Bearer " + token},
+        json={
+            "connector_version": "1.0.0",
+            "health_status": "healthy",
+            "backup_status": "current",
+            "capabilities": ["api_health", "encrypted_backup_status"],
+        },
+    )
+    assert heartbeat.status_code == 200, heartbeat.text
+    assert heartbeat.json() == {
+        "accepted": True,
+        "health_status": "healthy",
+        "backup_status": "current",
+    }
+
+    refreshed = client.get(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector"
+    )
+    assert refreshed.json()["health_status"] == "healthy"
+    assert refreshed.json()["backup_status"] == "current"
+    assert refreshed.json()["last_heartbeat_at"] is not None
+
+    # Another tenant cannot read the connector record or reuse its enrollment.
+    auth(client, tokens["other_owner"])
+    foreign = client.get(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector"
+    )
+    assert foreign.status_code == 403
+
+
+def test_infrastructure_connector_requires_admin_and_can_be_revoked(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    saved = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "hybrid",
+            "data_classes": ["business_records"],
+            "backup_mode": "hybrid",
+            "encryption_mode": "hybrid",
+        },
+    )
+    assert saved.status_code == 200
+
+    auth(client, tokens["manager"])
+    denied = client.post(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector/enroll"
+    )
+    assert denied.status_code == 403
+
+    auth(client, tokens["owner"])
+    enrolled = client.post(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector/enroll"
+    )
+    assert enrolled.status_code == 200
+    token = enrolled.json()["token"]
+
+    revoked = client.delete(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector"
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] is True
+
+    replay = client.post(
+        "/procurement/infrastructure/connector/heartbeat",
+        headers={"Authorization": "Bearer " + token},
+        json={
+            "connector_version": "1.0.0",
+            "health_status": "healthy",
+            "backup_status": "current",
+            "capabilities": ["api_health"],
+        },
+    )
+    assert replay.status_code == 401
+
+    # Re-enrollment rotates the credential and does not reactivate the old token.
+    rotated = client.post(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector/enroll"
+    )
+    assert rotated.status_code == 200
+    assert rotated.json()["token"] != token
+
+
+def test_infrastructure_connector_rejects_unapproved_capabilities(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_classes": ["business_records"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    enrolled = client.post(
+        f"/procurement/companies/{ids['a']}/infrastructure/connector/enroll"
+    )
+    token = enrolled.json()["token"]
+    invalid = client.post(
+        "/procurement/infrastructure/connector/heartbeat",
+        headers={"Authorization": "Bearer " + token},
+        json={
+            "connector_version": "1.0.0",
+            "health_status": "healthy",
+            "backup_status": "current",
+            "capabilities": ["shell", "sql"],
+        },
+    )
+    assert invalid.status_code == 422

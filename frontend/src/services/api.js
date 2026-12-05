@@ -746,6 +746,17 @@ export async function saveCompanyInfrastructureProfile(companyId, payload) {
     body: JSON.stringify(payload),
   });
 }
+export async function getCompanyInfrastructureConnector(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/connector`);
+}
+export async function enrollCompanyInfrastructureConnector(companyId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/connector/enroll`);
+}
+export async function revokeCompanyInfrastructureConnector(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/connector`, {
+    method: "DELETE",
+  });
+}
 
 // COMPANY-ISOLATED NOVA DEVELOPER
 export async function getCompanyDeveloperRequests(companyId) {

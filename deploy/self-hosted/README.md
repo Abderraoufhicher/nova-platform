@@ -70,7 +70,7 @@ The API container applies Alembic migrations before starting. The database is no
 
 ## Encrypted scheduled backups and restore
 
-The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and age's authenticated encryption; plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host, with restrictive file permissions. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
+The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and age's authenticated encryption; plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host. The backup service sets directory permissions to `0750` with group ID `10001`; encrypted archive files remain mode `0600`. The connector shares only the directory's read/list permission and cannot read the archive contents. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
 
 The private age identity is separate from the database password and NOVA signing key. Keep it offline in the company's approved secrets vault, and keep a second copy of encrypted backups outside this server. If the private identity is lost, the backups cannot be decrypted. The local backup folder alone is not disaster recovery: arrange an encrypted off-host copy to a company-controlled destination and monitor backup freshness.
 
@@ -117,17 +117,54 @@ The restore check is a separate database and does not change the live NOVA datab
 - Keep encrypted backups off-host as well as locally, protect the private age identity in a secrets vault, and test restores.
 - This initial package does not provide a remote management connector. NOVA Developer cannot run commands on this server.
 
+## Optional outbound-only Infrastructure Manager connector
+
+After the company saves a customer-hosted or hybrid profile in NOVA, a company admin can create a connector token from the Infrastructure Preferences panel. The token is displayed once. Copy it into the protected `.env` file on the customer server:
+
+```dotenv
+NOVA_INFRA_CONTROL_PLANE_URL=https://nova-api-xpv0.onrender.com
+NOVA_INFRA_CONNECTOR_TOKEN=PASTE_THE_ONE_TIME_TOKEN_HERE
+NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS=1200
+```
+
+Start the optional connector profile:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile infra-connector up -d --build connector
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --tail=50 connector
+```
+
+The connector initiates HTTPS requests outbound to NOVA every 20 minutes by default, with short retries to handle a sleeping free-tier API. You can set the interval to 300 seconds for five-minute reporting, but more frequent requests may keep a free web service awake and consume its monthly free-instance hours. It reports only local API health and the freshness state of encrypted backup files. The backup folder is mounted read-only. The container runs as an unprivileged user, has a read-only root filesystem, exposes no port, and receives no Docker socket, database credentials, shell, SQL client, or arbitrary command runner.
+
+To rotate the credential, use the Infrastructure Preferences panel to create a new token, replace `NOVA_INFRA_CONNECTOR_TOKEN` in the server's protected `.env`, then recreate the connector container. Rotation invalidates the previous token immediately. To disconnect, revoke the connector in NOVA and stop the optional connector service:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile infra-connector stop connector
+```
+
+The control plane stores the credential hash, not the raw token. The token is scoped to one company, can be rotated or revoked in the UI, and permits only the fixed heartbeat schema. No remote command execution, update, restore, file transfer, or database access is implemented by this connector. Do not interpret a heartbeat as proof of full server security or successful off-host backup replication.
+
 ## Optional ASI:One / NOVA Developer connection
 
 The platform can use the existing private NOVA agent bridge for ASI:One-assisted planning when the customer deliberately configures it. Set `NOVA_AGENT_BRIDGE_URL` to the HTTPS bridge endpoint and `NOVA_AGENT_BRIDGE_TOKEN` to a private, server-side credential in the protected `.env` file. Never put this token in frontend build arguments, browser storage, screenshots or support logs.
 
 If the bridge is not configured or returns an invalid structured plan, NOVA Developer falls back to its deterministic local planner. The bridge addition does not automatically authorize sending arbitrary company records to ASI:One. Review the company's data-sharing policy before enabling any AI feature that transmits company context.
 
+## Hosted-to-self-hosted migration boundary
+
+The encrypted backup utility backs up an entire PostgreSQL database. It must not be run against NOVA's shared hosted database to extract one company: that dump would include other tenants' records. There is no automated company-only export/import workflow in this release. A safe move from a shared NOVA database requires a separately tested tenant-aware exporter/importer that inventories every company-owned table, related records, attachments, identity references and external integrations. Until that exists, do not attempt a direct shared-database dump or copy.
+
+The current backup/restore process is suitable for recovery or migration of a dedicated single-company database. For that case, freeze writes, create and verify an encrypted backup, transfer only the encrypted archive, restore to a separate target database, validate users, company scope, records, attachments and integrations, and switch traffic only after owner sign-off. Keep the source read-only until the company confirms the target.
+
+## High-availability boundary
+
+This Compose stack is a single-node starter, not a high-availability deployment. It does not provide database replication, automatic failover, multiple API replicas, a load balancer, point-in-time recovery, or replicated file storage. A high-availability production topology needs a supported PostgreSQL HA service or tested replication/failover, at least two API instances behind a TLS load balancer, shared durable file/object storage, centralized rate-limit/session coordination where required, off-site encrypted backups, monitoring and a tested disaster-recovery runbook. These components have their own infrastructure costs and are not provisioned by this package.
+
 ## Current limitations
 
 - Single-node deployment only; no high availability or automatic failover.
 - Automatic local encrypted backups are included; off-host replication, key rotation and automated restore orchestration are still customer-operated.
-- No customer-side outbound management connector yet.
+- The outbound connector currently reports read-only health and backup freshness only; remote management actions are deliberately not enabled.
 - No verified automated migration of an existing hosted company's data to this stack.
 - Optional AI and third-party integrations need their own approved configuration. Do not send sensitive company records to an external model unless the company has explicitly enabled that data flow.
 - Before production use, perform a company-specific installation, restore drill, access-control review and security assessment.
