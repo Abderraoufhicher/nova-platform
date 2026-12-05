@@ -499,7 +499,7 @@ export default function PurchaseOrdersDirectory({
   onOpenInventory,
 }) {
   const t = translations[language] || translations.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const filterLabels = language === "ar" ? {
     filters:"الفلاتر",clear:"مسح",po:"رقم أمر الشراء",vendor:"اسم المورد",project:"مقاولة المشروع",vendorAccount:"حساب المورد",
     invoice:"حساب الفاتورة",type:"نوع الشراء",approval:"حالة الموافقة",status:"حالة أمر الشراء",currency:"العملة",
