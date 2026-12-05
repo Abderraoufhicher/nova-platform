@@ -144,6 +144,16 @@ The platform can use the existing private NOVA agent bridge for ASI:One-assisted
 
 If the bridge is not configured or returns an invalid structured plan, NOVA Developer falls back to its deterministic local planner. The bridge addition does not automatically authorize sending arbitrary company records to ASI:One. Review the company's data-sharing policy before enabling any AI feature that transmits company context.
 
+## Hosted-to-self-hosted migration boundary
+
+The encrypted backup utility backs up an entire PostgreSQL database. It must not be run against NOVA's shared hosted database to extract one company: that dump would include other tenants' records. There is no automated company-only export/import workflow in this release. A safe move from a shared NOVA database requires a separately tested tenant-aware exporter/importer that inventories every company-owned table, related records, attachments, identity references and external integrations. Until that exists, do not attempt a direct shared-database dump or copy.
+
+The current backup/restore process is suitable for recovery or migration of a dedicated single-company database. For that case, freeze writes, create and verify an encrypted backup, transfer only the encrypted archive, restore to a separate target database, validate users, company scope, records, attachments and integrations, and switch traffic only after owner sign-off. Keep the source read-only until the company confirms the target.
+
+## High-availability boundary
+
+This Compose stack is a single-node starter, not a high-availability deployment. It does not provide database replication, automatic failover, multiple API replicas, a load balancer, point-in-time recovery, or replicated file storage. A high-availability production topology needs a supported PostgreSQL HA service or tested replication/failover, at least two API instances behind a TLS load balancer, shared durable file/object storage, centralized rate-limit/session coordination where required, off-site encrypted backups, monitoring and a tested disaster-recovery runbook. These components have their own infrastructure costs and are not provisioned by this package.
+
 ## Current limitations
 
 - Single-node deployment only; no high availability or automatic failover.
