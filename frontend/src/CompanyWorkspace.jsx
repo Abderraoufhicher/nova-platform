@@ -17,6 +17,7 @@ import {
   Banknote,
   Mail,
   Bot,
+  FileBarChart,
   LayoutDashboard,
   BarChart3,
   Menu,
@@ -33,6 +34,7 @@ import AccountsWorkspace from "./AccountsWorkspace";
 import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
+import AgentReportsWorkspace from "./AgentReportsWorkspace";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
@@ -67,6 +69,7 @@ const translations = {
     chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
+    agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
     inventory: "المخزون",
@@ -119,6 +122,7 @@ const translations = {
     chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
+    agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
     employees: "Employés",
     inventory: "Stocks",
@@ -171,6 +175,7 @@ const translations = {
     chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
+    agentReports: "Agent Report",
     dashboard: "Dashboard",
     employees: "Employees",
     inventory: "Inventory",
@@ -251,6 +256,7 @@ const sections = [
     mobile: false,
   },
   { id: "procurementReports", icon: BarChart3, label: "procurementReports", mobile: false },
+  { id: "agentReports", icon: FileBarChart, label: "agentReports", mobile: false },
   { id: "paymentTerms", icon: FileText, label: "paymentTerms", mobile: false },
   {
     id: "accounts",
@@ -468,6 +474,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} />;
+      case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
       default: return null;
