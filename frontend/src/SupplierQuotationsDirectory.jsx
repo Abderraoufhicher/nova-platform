@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { FileSpreadsheet, RefreshCw, AlertCircle } from "lucide-react";
 import { getRFQs, getSuppliers } from "./services/api";
@@ -10,7 +11,7 @@ export default function SupplierQuotationsDirectory({ company, language = "ar" }
     en: { title:"Supplier Quotations", subtitle:"Central register for supplier offers linked to purchase requests and RFQs.", loading:"Loading RFQs...", refresh:"Refresh", choose:"Select an RFQ", empty:"There are no issued RFQs yet. Create and issue an RFQ first.", noCompany:"Select a company first.", issued:"Issued", closed:"Closed", status:"Status", instructions:"Select an RFQ to view supplier offers, record new quotations and run the comparison." },
     fr: { title:"Offres des fournisseurs", subtitle:"Registre central des offres liées aux demandes d'achat et RFQ.", loading:"Chargement des RFQ...", refresh:"Actualiser", choose:"Sélectionner un RFQ", empty:"Aucun RFQ émis. Créez et émettez d'abord un RFQ.", noCompany:"Sélectionnez d'abord une entreprise.", issued:"Émis", closed:"Clôturé", status:"Statut", instructions:"Sélectionnez un RFQ pour consulter les offres, saisir les devis et lancer la comparaison." }
   }[language] || null;
-  const labels = t || { title:"عروض أسعار الموردين", subtitle:"إدارة عروض الموردين", loading:"جارٍ التحميل...", refresh:"تحديث", choose:"اختر RFQ", empty:"لا توجد طلبات RFQ صادرة.", noCompany:"اختر الشركة أولاً.", issued:"صادر", closed:"مغلق", status:"الحالة", instructions:"اختر طلب RFQ." };
+  const labels = { ...(t || { title:"Supplier Quotations", subtitle:"Manage supplier offers", loading:"Loading...", refresh:"Refresh", choose:"Select an RFQ", empty:"No issued RFQs found.", noCompany:"Select a company first.", issued:"Issued", closed:"Closed", status:"Status", instructions:"Select an RFQ." }), ...(NOVA_COMMON_TRANSLATIONS[language] || {}) };
   const [rfqs,setRfqs]=useState([]);
   const [suppliers,setSuppliers]=useState([]);
   const [selectedId,setSelectedId]=useState("");
