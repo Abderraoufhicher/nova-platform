@@ -226,7 +226,7 @@ def test_copilot_supplier_intelligence_respects_role(copilot_client):
     )
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
-    assert "Not authorized" in response.json()["answer"]
+    assert "not authorized" in response.json()["answer"].casefold()
 
 
 PRIMARY_COPILOT_LANGUAGES = (
