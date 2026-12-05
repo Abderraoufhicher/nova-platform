@@ -1,0 +1,35 @@
+name: NOVA Self-Hosted Container Build
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "frontend/Dockerfile"
+      - "frontend/nginx.selfhost.conf"
+      - "frontend/src/services/api.js"
+      - "deploy/self-hosted/**"
+      - ".github/workflows/self-hosted-images.yml"
+
+jobs:
+  build-images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: |
+          cp deploy/self-hosted/.env.example deploy/self-hosted/.env
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
+
+      - name: Build NOVA API image
+        run: docker build --tag nova-api:selfhost-test .
+
+      - name: Build self-hosted frontend image
+        run: |
+          docker build \
+            --build-arg VITE_SELF_HOSTED=true \
+            --build-arg VITE_API_BASE_URL= \
+            --tag nova-web:selfhost-test \
+            ./frontend
