@@ -813,6 +813,44 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
     }
 
 
+def _asi1_module_blueprint(request: CompanyDevelopmentRequest):
+    """Materialize only a previously validated ASI plan as typed declarative modules."""
+    analysis = ((request.proposed_plan or {}).get("analysis") or {})
+    ai_plan = analysis.get("ai_plan") if isinstance(analysis, dict) else None
+    if not isinstance(ai_plan, dict) or ai_plan.get("requires_owner_approval") is not True:
+        return None
+    modules = ai_plan.get("modules")
+    if not isinstance(modules, list) or not 1 <= len(modules) <= 8:
+        return None
+    normalized = []
+    seen_names = set()
+    for spec in modules:
+        if not isinstance(spec, dict):
+            return None
+        try:
+            validated = ModuleCreate.model_validate(spec)
+        except Exception:
+            return None
+        normalized_name = validated.name.strip().casefold()
+        if normalized_name in seen_names:
+            return None
+        seen_names.add(normalized_name)
+        normalized.append({
+            "name": validated.name.strip(),
+            "description": validated.description or "",
+            "fields": [field.model_dump() for field in validated.fields],
+        })
+    return {
+        "generator": "asi1_structured_declarative_v1",
+        "module_name": normalized[0]["name"],
+        "fields": normalized[0]["fields"],
+        "related_modules": normalized[1:],
+        "scope": "company_only",
+        "arbitrary_code_execution": False,
+        "ai_plan_summary": str(ai_plan.get("summary", ""))[:1200],
+    }
+
+
 @router.post("/companies/{company_id}/developer/requests/{request_id}/build-sandbox-module", status_code=201)
 def build_sandbox_module_from_request(
     company_id: str,
@@ -899,7 +937,7 @@ def build_sandbox_module_from_request(
                 "test_report": request_item.test_report,
             }, "reused": True}
 
-    blueprint = _request_module_blueprint(request_item)
+    blueprint = _asi1_module_blueprint(request_item) or _request_module_blueprint(request_item)
     item = CompanyCustomModule(
         company_id=company_id,
         created_by=user.id,
@@ -922,10 +960,12 @@ def build_sandbox_module_from_request(
         related_items.append(related_item)
         related_ids.append(related_item.id)
 
-    request_item.proposed_plan = {**blueprint, "sandbox_module_id": item.id, "related_module_ids": related_ids, "generated_at": now().isoformat()}
+    request_item.proposed_plan = {**(request_item.proposed_plan or {}), **blueprint, "sandbox_module_id": item.id, "related_module_ids": related_ids, "generated_at": now().isoformat()}
     request_item.implementation_summary = (
-        "Created an editable company-only sandbox module from a built-in template. "
-        "No application source code was generated or executed; production and NOVA Core were not changed."
+        ("Created an editable company-only sandbox from a validated ASI:One declarative plan. "
+         if blueprint.get("generator") == "asi1_structured_declarative_v1"
+         else "Created an editable company-only sandbox module from a built-in template. ")
+        + "No application source code was generated or executed; production and NOVA Core were not changed."
     )
     request_item.test_report = None  # Tests are not reported as passed until the validator actually runs.
     request_item.updated_at = now()
