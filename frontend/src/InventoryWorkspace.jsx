@@ -609,7 +609,7 @@ function displayValue(value) {
 
 export default function InventoryWorkspace({ company, language = "ar" }) {
   const t = words[language] || words.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [section, setSection] = useState("overview");
   const [warehouses, setWarehouses] = useState([]);
