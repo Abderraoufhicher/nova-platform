@@ -1353,10 +1353,6 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             return {"answer": _role_denied(language), "source": "role_policy"}
         return _supplier_responsiveness_answer(db, company_id, language)
 
-    if _is_overview_request(q):
-        if role not in PROCUREMENT_ROLES:
-            return {"answer": _role_denied(language), "source": "role_policy"}
-        return _overview_answer(db, company_id, language)
     supplier_terms = ("supplier", "suppliers", "vendor", "vendors", "مورد", "الموردين", "المورد", "fournisseur", "fournisseurs", "proveedor", "proveedores", "lieferant", "lieferanten", "fornecedor", "fornecedores", "fornitore", "fornitori", "leverancier", "leveranciers", "dostawca", "dostawcy", "dodavatel", "dodavatelé", "leverantör", "leverantörer", "仕入先", "供应商", "공급업체", "आपूर्तिकर्ता", "tedarikçi", "pemasok", "تأمین‌کننده", "سپلائر")
     rfq_terms = ("rfq", "request for quotation", "requests for quotation", "طلب عرض", "طلبات عروض", "appel d'offres", "solicitud de cotización", "solicitudes de cotización", "询价", "报价请求", "कोटेशन अनुरोध", "solicitação de cotação", "запрос предложений", "angebot anfordern", "見積依頼", "견적 요청", "richiesta di offerta", "teklif talebi", "permintaan penawaran", "ofertaanvraag", "zapytanie ofertowe", "poptávka", "offertförfrågan")
     quotation_terms = ("quotation", "quotations", "quote", "quotes", "عرض سعر", "عروض الأسعار", "devis", "cotización", "cotizaciones", "报价", "कोटेशन", "orçamento", "предложение", "angebot", "見積", "견적", "preventivo", "teklif", "penawaran", "offerte", "oferta", "nabídka", "offert")
@@ -1375,6 +1371,18 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     elif _contains(q, stock_terms):
         intent = "inventory"
     if intent is None:
+        # Generic company overviews belong to the cross-functional ASI assistant.
+        # Only explicitly procurement-scoped overviews use this procurement report.
+        procurement_scope_terms = (
+            "procurement", "purchas", "achats", "achat", "compras", "采购",
+            "खरीद", "einkauf", "調達", "구매", "acquisti", "satın alma",
+            "pengadaan", "خرید", "المشتريات", "الشراء", "przegląd zakupów",
+            "inkoop", "nákup", "inköp",
+        )
+        if _is_overview_request(q) and _contains(q, procurement_scope_terms):
+            if role not in PROCUREMENT_ROLES:
+                return {"answer": _role_denied(language), "source": "role_policy"}
+            return _overview_answer(db, company_id, language)
         return None
 
     allowed_roles = INVENTORY_ROLES if intent == "inventory" else PROCUREMENT_ROLES
