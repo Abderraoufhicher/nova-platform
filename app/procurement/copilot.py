@@ -527,6 +527,17 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
                 "اختصر", "بشكل مفصل", "بمزيد من التفصيل", "ترجم",
                 "plus de détails", "développe", "continue", "résume",
                 "más detalle", "amplía", "continúa", "подробнее", "详细",
+                "mais detalhes", "detalhe mais", "continue", "resuma",
+                "mehr details", "ausführlicher", "weiter", "erkläre genauer",
+                "もっと詳しく", "詳しく", "続けて", "要約",
+                "더 자세히", "자세히 설명", "계속", "요약",
+                "più dettagli", "approfondisci", "continua", "riassumi",
+                "daha fazla ayrıntı", "daha detaylı", "devam et", "özetle",
+                "lebih detail", "lebih rinci", "lanjutkan", "ringkas",
+                "और विस्तार से", "विस्तार से बताएं", "जारी रखें", "संक्षेप में",
+                "مزید تفصیل", "تفصیل سے", "جاری رکھیں", "مختصر کریں",
+                "جزئیات بیشتر", "بیشتر توضیح بده", "ادامه بده", "خلاصه کن",
+                "mas detalyado", "ipagpatuloy", "buod",
             )
             normalized_followup = payload.message.strip().casefold()
             if any(term in normalized_followup for term in followup_terms):
