@@ -343,27 +343,33 @@ def _is_purchase_strategy_request(message: str) -> bool:
     import difflib
     q = re.sub(r"[^\w\s]", " ", (message or "").casefold())
     q = " ".join(q.split())
-    terms = (
+    strategy_terms = (
         "strategy", "strategic", "strategies", "stratgey", "stratagy", "plan", "planning",
-        "procurement", "purchasing", "purchase", "sourcing", "buying", "inventory",
-        "supply chain", "optimization", "optimisation", "roadmap", "approach",
-        "استراتيجية", "استراتيجي", "خطة", "المشتريات", "الشراء", "التوريد", "المخزون",
-        "stratégie", "plan d achat", "approvisionnement", "compras", "estrategia",
-        "采购策略", "采购计划", "खरीद रणनीति", "योजना", "estratégia", "закупочная стратегия",
-        "beschaffungsstrategie", "einkaufsstrategie", "調達戦略", "구매 전략", "strategia acquisti",
-        "satın alma stratejisi", "strategi pengadaan", "خریداری کی حکمت عملی", "strategia zakupowa",
-        "inkoopstrategie", "inköpsstrategi",
+        "roadmap", "approach", "استراتيجية", "استراتيجي", "خطة", "استراتيجيه",
+        "stratégie", "estrategia", "采购策略", "采购计划", "खरीद रणनीति", "योजना",
+        "закупочная стратегия", "beschaffungsstrategie", "einkaufsstrategie", "調達戦略",
+        "구매 전략", "strategia acquisti", "satın alma stratejisi", "strategi pengadaan",
+        "خریداری کی حکمت عملی", "strategia zakupowa", "inkoopstrategie", "inköpsstrategi",
     )
-    if any(term in q for term in terms):
+    domain_terms = (
+        "procurement", "purchasing", "purchase", "sourcing", "buying", "inventory",
+        "supply chain", "stock", "compras", "approvisionnement", "采购", "खरीद",
+        "закуп", "einkauf", "調達", "구매", "acquisti", "satın alma", "pengadaan",
+        "خریداری", "مشتريات", "الشراء", "التوريد", "المخزون", "zakup", "inkoop", "inköp",
+    )
+    has_domain = any(term in q for term in domain_terms)
+    has_strategy = any(term in q for term in strategy_terms)
+    if has_domain and has_strategy:
         return True
+    # Allow misspellings, but require an explicit strategy/planning signal and a procurement domain.
     tokens = q.split()
-    # tolerate common misspellings such as "stratgey" and "purcahse".
-    fuzzy_targets = ("strategy", "purchase", "procurement", "sourcing", "inventory", "planning")
-    return any(
-        difflib.get_close_matches(token, fuzzy_targets, n=1, cutoff=0.78)
+    fuzzy_strategy = any(
+        difflib.get_close_matches(token, ("strategy", "planning", "purchase", "procurement", "sourcing", "inventory"), n=1, cutoff=0.78)
         for token in tokens if len(token) >= 6
-    ) and any(token in q for token in ("plan", "give", "make", "create", "need", "want", "recommend", "strategy", "stratgey", "purchase", "procurement"))
-
+    )
+    return has_domain and fuzzy_strategy and any(
+        token in q for token in ("plan", "give", "make", "create", "need", "want", "recommend", "strategy", "stratgey", "roadmap")
+    )
 
 def _purchase_strategy_answer(db, company_id: str, language: str):
     """Evidence-aware purchasing strategy. Read-only, tenant-scoped and honest about missing data."""
