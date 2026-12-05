@@ -17,7 +17,6 @@ import {
   Banknote,
   Mail,
   Bot,
-  Code2,
   LayoutDashboard,
   BarChart3,
   Menu,
