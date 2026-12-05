@@ -18,6 +18,10 @@ The platform already contains a company-scoped NOVA Developer foundation:
 - Sandbox checks cover schema validity, record validation, tenant ownership, and the fact that NOVA Core is not modified.
 - Publishing exposes tested declarative modules in that company's workspace; it is not a source-code deployment.
 - Existing tests exercise company isolation, approval gates, sandbox build/test/publish and HR approval workflows.
+- NOVA Developer analysis can now call the private ASI:One bridge with a dedicated `developer_plan` task. Only the request text and existing module names are sent; no business records or credentials are included.
+- ASI output is accepted only as strict JSON matching typed module/field schemas, and only when owner approval is explicitly required. Invalid or unavailable AI output falls back to the deterministic planner.
+- After owner approval, validated AI module definitions can be materialized as unpublished company-only declarative sandbox modules and run through the existing sandbox validator. This does not generate or execute arbitrary source code.
+- A first Infrastructure Manager profile API records company hosting preferences (customer-hosted, customer-managed database, hybrid or current cloud-hosted), region, data classes, backup mode and encryption mode. It is company-scoped, owner-write-only and audited. The profile is desired-state metadata only; it does not connect to or modify a customer server.
 
 The existing implementation is useful and should be extended, not replaced.
 
