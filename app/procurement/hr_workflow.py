@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
+from app.procurement.developer_extensions import CompanyCustomModule, CompanyCustomRecord
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement/companies/{company_id}/hr", tags=["Human Resources Workflow"])
@@ -324,6 +325,28 @@ def hr_decision(company_id: str, request_id: str, payload: Decision,
             raise HTTPException(422, f"Insufficient annual leave balance. Available: {employee_profile.annual_leave_balance:g} days.")
         employee_profile.annual_leave_balance -= row.days
         employee_profile.updated_at = utcnow()
+        # Keep the generated HR employee register in sync when its employee
+        # record is linked by the authenticated company email address.
+        requester_membership = db.get(CompanyMembership, row.requester_membership_id)
+        requester_user = db.get(User, requester_membership.user_id) if requester_membership else None
+        if requester_user and requester_user.email:
+            employee_modules = db.scalars(select(CompanyCustomModule).where(
+                CompanyCustomModule.company_id == company_id,
+                CompanyCustomModule.is_active.is_(True))).all()
+            for employee_module in employee_modules:
+                field_keys = {field.get("key") for field in (employee_module.fields or []) if isinstance(field, dict)}
+                if not {"email", "annual_leave_balance"}.issubset(field_keys):
+                    continue
+                records = db.scalars(select(CompanyCustomRecord).where(
+                    CompanyCustomRecord.company_id == company_id,
+                    CompanyCustomRecord.module_id == employee_module.id)).all()
+                for employee_record in records:
+                    record_email = str((employee_record.data or {}).get("email") or "").strip().lower()
+                    if record_email == requester_user.email.strip().lower():
+                        updated_data = dict(employee_record.data or {})
+                        updated_data["annual_leave_balance"] = employee_profile.annual_leave_balance
+                        employee_record.data = updated_data
+                        employee_record.updated_at = utcnow()
     row.hr_decision = payload.decision
     row.hr_note = payload.note
     row.hr_decided_by = user.id
