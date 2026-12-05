@@ -67,6 +67,17 @@ class DeveloperAIPlan(BaseModel):
     requires_owner_approval: bool
 
 
+class DeveloperAIReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    review_status: Literal["pass", "needs_changes"]
+    summary: str = Field(min_length=5, max_length=1200)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=12)
+    test_cases: list[str] = Field(min_length=1, max_length=16)
+    security_findings: list[str] = Field(default_factory=list, max_length=12)
+    blocking_findings: list[str] = Field(default_factory=list, max_length=12)
+    requires_owner_approval: bool
+
+
 def _asi1_development_plan(request_text: str, language: str, existing_modules: list[str], role: str):
     """Request a structured, non-executable plan through the private ASI:One bridge."""
     bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
@@ -152,6 +163,77 @@ def _out(item: CompanyDevelopmentRequest):
         "updated_at": item.updated_at,
         "approved_at": item.approved_at,
     }
+
+
+def _asi1_development_review(request_text: str, language: str, plan: dict, role: str):
+    """Run the ECC-inspired independent review role through the configured ASI:One bridge."""
+    bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
+    bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
+    if not bridge_base.startswith("https://") or len(bridge_token) < 32:
+        return None
+    methodology = build_ecc_context(language, [], role)
+    evidence = json.dumps({
+        "request": request_text[:4000],
+        "proposed_plan": plan,
+        "ecc_methodology": methodology,
+        "review_policy": [
+            "Act as an independent senior engineer, test engineer and security reviewer.",
+            "Review only the supplied plan; do not invent repository inspection or test execution.",
+            "Check company isolation, least privilege, input validation, data integrity and backward compatibility.",
+            "Provide concrete acceptance criteria and test cases, including negative and cross-company tests.",
+            "Never approve production publication; requires_owner_approval must be true.",
+            "If a blocking risk remains, set review_status to needs_changes and explain it.",
+            "Return only JSON matching the requested schema; no markdown fences.",
+        ],
+        "required_schema": {
+            "review_status": "pass | needs_changes",
+            "summary": "string",
+            "acceptance_criteria": ["string"],
+            "test_cases": ["string"],
+            "security_findings": ["string"],
+            "blocking_findings": ["string"],
+            "requires_owner_approval": True,
+        },
+    }, ensure_ascii=False)
+    try:
+        with httpx.Client(timeout=httpx.Timeout(42.0, connect=5.0)) as client:
+            response = client.post(
+                bridge_base + "/api/copilot/answer",
+                json={
+                    "question": "Perform the independent ECC engineering and security review of this NOVA Developer plan.",
+                    "evidence": evidence[:10000],
+                    "language": language,
+                    "role": role,
+                    "task_type": "developer_ecc_review",
+                    "history": [],
+                },
+                headers={"Authorization": "Bearer " + bridge_token},
+            )
+            response.raise_for_status()
+            result = response.json()
+        if not (
+            result.get("provider") == "ASI:One"
+            and result.get("model") == "asi1"
+            and result.get("status") == "completed"
+            and isinstance(result.get("answer"), str)
+        ):
+            return None
+        review = DeveloperAIReview.model_validate(json.loads(result["answer"]))
+        if review.requires_owner_approval is not True:
+            return None
+        if review.review_status == "pass" and review.blocking_findings:
+            return None
+        return {
+            **review.model_dump(),
+            "provider": "ASI:One",
+            "model": "asi1",
+            "role": "independent_ecc_engineering_review",
+            "methodology": "nova-ecc-engineering-v1",
+            "status": "reviewed_not_executed",
+            "production_changed": False,
+        }
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, ValidationError):
+        return None
 
 
 def _offline_development_plan(request_text: str, language: str, existing_modules: list[str]):
@@ -322,6 +404,27 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
         blueprint_names.extend(proposed_names)
     else:
         plan["provider_status"] = "asi1_unavailable_or_invalid_plan_using_local_fallback"
+    if ai_plan:
+        review = _asi1_development_review(item.request_text, item.language, ai_plan, membership.role)
+        if review:
+            plan["engineering_review"] = review
+            plan["engineering_review_status"] = review["review_status"]
+        else:
+            plan["engineering_review"] = {
+                "status": "not_completed",
+                "provider": "ASI:One",
+                "role": "independent_ecc_engineering_review",
+                "reason": "Reviewer unavailable or response failed strict schema validation; manual review remains required.",
+                "production_changed": False,
+            }
+            plan["engineering_review_status"] = "not_completed"
+    else:
+        plan["engineering_review"] = {
+            "status": "not_run",
+            "reason": "ASI:One planner was unavailable; deterministic local planning was used.",
+            "production_changed": False,
+        }
+        plan["engineering_review_status"] = "not_run"
     plan = attach_engineering_workflow(plan)
     plan["blueprint_preview"] = blueprint
     plan["existing_name_conflicts"] = sorted({name for name in blueprint_names if name.casefold() in existing_names})

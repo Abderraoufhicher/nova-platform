@@ -792,6 +792,25 @@ def test_approved_asi_plan_builds_only_typed_company_sandbox_modules(developer_c
     auth(client, tokens["owner"])
     monkeypatch.setattr(
         developer_module,
+        "_asi1_development_review",
+        lambda *args, **kwargs: {
+            "review_status": "pass",
+            "summary": "The proposal is company-scoped and testable.",
+            "acceptance_criteria": ["Every read and write is scoped to the company."],
+            "test_cases": ["A foreign company cannot access the workspace."],
+            "security_findings": ["No generated source code is executed."],
+            "blocking_findings": [],
+            "requires_owner_approval": True,
+            "provider": "ASI:One",
+            "model": "asi1",
+            "role": "independent_ecc_engineering_review",
+            "methodology": "nova-ecc-engineering-v1",
+            "status": "reviewed_not_executed",
+            "production_changed": False,
+        },
+    )
+    monkeypatch.setattr(
+        developer_module,
         "_asi1_development_plan",
         lambda *args, **kwargs: {
             "summary": "Build a company-only equipment register.",
@@ -837,6 +856,9 @@ def test_approved_asi_plan_builds_only_typed_company_sandbox_modules(developer_c
     assert analysis.status_code == 200, analysis.text
     assert analysis.json()["provider"] == "ASI:One"
     assert analysis.json()["ai_plan"]["requires_owner_approval"] is True
+    assert analysis.json()["engineering_review"]["role"] == "independent_ecc_engineering_review"
+    assert analysis.json()["engineering_review_status"] == "pass"
+    assert analysis.json()["engineering_review"]["production_changed"] is False
 
     approved = client.post(
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
