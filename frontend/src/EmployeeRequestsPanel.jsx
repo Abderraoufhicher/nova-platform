@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useState } from "react";
 import { getToken } from "./services/api";
 
@@ -41,6 +42,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
     directory:"Reporting lines", department:"Department", manager:"Direct manager", balance:"Annual leave balance", save:"Save", employee:"Employee", noManager:"No manager assigned",
     annual:"Annual", sick:"Sick", unpaid:"Unpaid", emergency:"Emergency"
   };
+  Object.assign(t, NOVA_COMMON_TRANSLATIONS[language] || {});
 
   async function load() {
     if (!company?.id) return;
