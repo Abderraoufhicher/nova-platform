@@ -122,12 +122,12 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
       {t.prompts.map(prompt => <button key={prompt} type="button" className="nova-copilot-prompt" onClick={() => setDraft(prompt)}>{prompt}</button>)}
     </div>
     <div className="nova-copilot-chat" aria-live="polite">
-      {messages.map((item,index) => <div key={index} className={`nova-copilot-msg ${item.role}`}>{item.content}{item.role === "assistant" && item.mode && <span className="nova-copilot-source">{item.mode === "live_data_read_only" ? t.live : item.mode === "configured_llm" ? t.ai : item.mode === "role_restricted" ? t.restricted : t.catalog}</span>}</div>)}
+      {messages.map((item,index) => <div key={index} dir="auto" lang={undefined} className={`nova-copilot-msg ${item.role}`}>{item.content}{item.role === "assistant" && item.mode && <span className="nova-copilot-source">{item.mode === "live_data_read_only" ? t.live : item.mode === "configured_llm" ? t.ai : item.mode === "role_restricted" ? t.restricted : t.catalog}</span>}</div>)}
       {busy && <div className="nova-copilot-muted"><Sparkles size={13} style={{display:"inline",verticalAlign:"middle"}}/> {t.syncing}</div>}
     </div>
     {error && <div className="nova-copilot-error">{error}</div>}
     <form className="nova-copilot-compose" onSubmit={send}>
-      <textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder} maxLength={4000} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send(e);}}}/>
+      <textarea dir="auto" value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder} maxLength={4000} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send(e);}}}/>
       <button className="nova-copilot-send" type="submit" disabled={busy || !draft.trim()} aria-label={t.send}><Send size={17}/></button>
     </form>
   </section>;
