@@ -355,6 +355,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   const selectedCompany = companies.find(
     (company) => String(company.id) === String(selectedId)
@@ -430,6 +431,7 @@ export default function CompanyWorkspace({ language = "ar" }) {
       );
 
       setActiveSection("agents");
+      setShowCreateForm(false);
       setName("");
       setLegalName("");
       setNotice(t.success);
@@ -538,6 +540,27 @@ export default function CompanyWorkspace({ language = "ar" }) {
       font: inherit;
       font-size: 12px;
     }
+
+    .nova-company-create-trigger {
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 13px;
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      background: var(--accent, #6752d5);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 750;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .nova-company-create-trigger:hover { filter: brightness(1.06); }
+    .nova-company-create-trigger:disabled { opacity: .6; cursor: wait; }
 
     .nova-company-refresh {
       width: 40px;
@@ -1180,6 +1203,15 @@ export default function CompanyWorkspace({ language = "ar" }) {
           </div>
 
           <div className="nova-company-header-actions">
+            <button
+              type="button"
+              className="nova-company-create-trigger"
+              onClick={() => setShowCreateForm((open) => !open)}
+              aria-expanded={showCreateForm}
+            >
+              <Plus size={16} />
+              {t.create}
+            </button>
             {selectedCompany && (
               <button
                 type="button"
@@ -1235,6 +1267,48 @@ export default function CompanyWorkspace({ language = "ar" }) {
             <CheckCircle2 size={17} />
             <span>{notice}</span>
           </div>
+        )}
+
+        {showCreateForm && selectedCompany && !loading && (
+          <section className="nova-company-panel" style={{ marginBottom: 18 }}>
+            <div className="nova-company-form-heading">
+              <div className="nova-company-empty-icon"><Building2 size={23} /></div>
+              <div>
+                <h2>{t.create}</h2>
+                <p>{t.emptyHint}</p>
+              </div>
+            </div>
+            <form onSubmit={handleCreate}>
+              <div className="nova-company-form">
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-name-new">{t.companyName}</label>
+                  <input id="nova-company-name-new" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={200} required />
+                </div>
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-legal-new">{t.legalName}</label>
+                  <input id="nova-company-legal-new" value={legalName} onChange={(event) => setLegalName(event.target.value)} maxLength={250} />
+                </div>
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-country-new">{t.country}</label>
+                  <select id="nova-company-country-new" value={country} onChange={(event) => setCountry(event.target.value)}>
+                    {t.countries.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </div>
+                <div className="nova-company-field">
+                  <label htmlFor="nova-company-currency-new">{t.currency}</label>
+                  <select id="nova-company-currency-new" value={currency} onChange={(event) => setCurrency(event.target.value)}>
+                    {currencies.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="nova-company-actions">
+                <button className="nova-company-primary" type="submit" disabled={saving}>
+                  <Plus size={16} />{saving ? t.saving : t.createButton}
+                </button>
+                <button type="button" className="nova-company-refresh" onClick={() => setShowCreateForm(false)} aria-label={t.close} title={t.close}><X size={16}/></button>
+              </div>
+            </form>
+          </section>
         )}
 
         {loading ? (
