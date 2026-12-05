@@ -75,6 +75,7 @@ const translations = {
     subtotal: "المجموع قبل الضريبة والخصم",
     notAvailable: "غير محدد",
     quotationCount: "عدد العروض",
+    agentReport: "ملخص تحليل الوكيل",
   },
   fr: {
     title: "Offres des fournisseurs",
@@ -128,6 +129,7 @@ const translations = {
     subtotal: "Sous-total avant taxe et remise",
     notAvailable: "Non précisé",
     quotationCount: "Nombre d'offres",
+    agentReport: "Résumé de l'analyse",
   },
   en: {
     title: "Supplier Quotations",
@@ -181,6 +183,7 @@ const translations = {
     subtotal: "Subtotal before tax and discount",
     notAvailable: "Not specified",
     quotationCount: "Number of quotations",
+    agentReport: "Agent analysis summary",
   },
 };
 
