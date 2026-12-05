@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -608,7 +609,7 @@ function displayValue(value) {
 }
 
 export default function InventoryWorkspace({ company, language = "ar" }) {
-  const t = words[language] || words.ar;
+  const t = { ...words.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(words[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [section, setSection] = useState("overview");
