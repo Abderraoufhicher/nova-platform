@@ -32,15 +32,15 @@ jobs:
             "request_id": "ci-request",
             "files": {
               "src/main.py": "answer = 42\n",
-              "tests/test_main.py": "import unittest\nfrom src.main import answer\nclass TestAnswer(unittest.TestCase):\n    def test_answer(self): self.assertEqual(answer, 42)\n"
+              "tests/test_main.py": "import os, unittest\nfrom src.main import answer\nclass TestAnswer(unittest.TestCase):\n    def test_answer(self): self.assertEqual(answer, 42)\n    def test_no_queue_group(self): self.assertNotIn(10001, os.getgroups())\n"
             }
           }
           JOB
-          sudo chown -R 10001:0 "$queue"
+          sudo chown -R 10001:10001 "$queue"
           sudo chmod 0770 "$queue" "$queue/inbox" "$queue/outbox"
           sudo chmod 0644 "$queue/inbox/0123456789abcdef0123456789abcdef.json"
           docker run -d --name nova-runner-ci \
-            --network none --read-only \
+            --network none --read-only --user 0:10001 \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
             --mount "type=bind,src=$queue,dst=/developer-jobs" \
             --cap-drop ALL --cap-add SETUID --cap-add SETGID \
