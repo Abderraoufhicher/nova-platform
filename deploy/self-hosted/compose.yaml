@@ -76,6 +76,33 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  connector:
+    build:
+      context: ./connector
+      dockerfile: Dockerfile
+    image: nova-infrastructure-connector:selfhost-test
+    profiles: ["infra-connector"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      NOVA_INFRA_CONTROL_PLANE_URL: ${NOVA_INFRA_CONTROL_PLANE_URL:-}
+      NOVA_INFRA_CONNECTOR_TOKEN: ${NOVA_INFRA_CONNECTOR_TOKEN:-}
+      NOVA_INFRA_LOCAL_API_HEALTH_URL: http://api:8000/health
+      NOVA_INFRA_BACKUP_DIRECTORY: /backups
+      NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS: ${NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS:-300}
+    volumes:
+      - ./backups:/backups:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      backup:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
   web:
     image: nova-web:selfhost-test
     build:
