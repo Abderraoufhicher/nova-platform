@@ -29,7 +29,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     biometricInfo:"واجهة ربط أجهزة البصمة: أرسل أحداث الحضور والانصراف إلى هذا المسار باستخدام رمز مصادقة الشركة. لا تُرسل صور البصمة أو القوالب البيومترية؛ تُرسل معرف الموظف ووقت الحدث فقط.",
     copyEndpoint:"نسخ مسار الربط", deviceName:"اسم جهاز البصمة", registerDevice:"تسجيل جهاز البصمة",
     deviceToken:"رمز الجهاز (يظهر مرة واحدة)", copyToken:"نسخ الرمز", revokeDevice:"إلغاء ربط الجهاز",
-    registeredDevices:"الأجهزة المسجلة", active:"نشط", inactive:"ملغى", lastUsed:"آخر اتصال"
+    registeredDevices:"الأجهزة المسجلة", active:"نشط", inactive:"ملغى", lastUsed:"آخر اتصال",
+    eventExample:"مثال البيانات المرسلة مع ترويسة X-Company-Device-Token"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -47,7 +48,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     biometricInfo:"Point d'intégration des appareils biométriques : envoyez les événements avec l'authentification de l'entreprise. N'envoyez aucune empreinte ni modèle biométrique, uniquement l'identifiant employé et l'heure.",
     copyEndpoint:"Copier le chemin", deviceName:"Nom de l'appareil", registerDevice:"Enregistrer l'appareil",
     deviceToken:"Jeton de l'appareil (affiché une seule fois)", copyToken:"Copier le jeton", revokeDevice:"Révoquer l'appareil",
-    registeredDevices:"Appareils enregistrés", active:"Actif", inactive:"Révoqué", lastUsed:"Dernière connexion"
+    registeredDevices:"Appareils enregistrés", active:"Actif", inactive:"Révoqué", lastUsed:"Dernière connexion",
+    eventExample:"Exemple de requête avec l'en-tête X-Company-Device-Token"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -65,7 +67,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     biometricInfo:"Biometric device integration endpoint. Send events with company authentication. Do not send fingerprint images or biometric templates; send only employee ID and event time.",
     copyEndpoint:"Copy endpoint", deviceName:"Device name", registerDevice:"Register biometric device",
     deviceToken:"Device token (shown once)", copyToken:"Copy token", revokeDevice:"Revoke device",
-    registeredDevices:"Registered devices", active:"Active", inactive:"Revoked", lastUsed:"Last connection"
+    registeredDevices:"Registered devices", active:"Active", inactive:"Revoked", lastUsed:"Last connection",
+    eventExample:"Example request body; send X-Company-Device-Token header"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -270,6 +273,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
         <strong>{t.biometricInfo}</strong>
         <code style={{overflowWrap:"anywhere",fontSize:11}}>{biometricEndpoint}</code>
         <button type="button" onClick={()=>navigator.clipboard?.writeText(biometricEndpoint)}>{t.copyEndpoint}</button>
+        <small>{t.eventExample}</small>
+        <pre style={{whiteSpace:"pre-wrap",fontSize:10,overflowWrap:"anywhere",margin:0}}>{'{ "employee_code": "E-001", "device_id": "GATE-01", "event_id": "unique-event-id", "timestamp": "2026-12-05T08:00:00+04:00", "event_type": "check_in" }'}</pre>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <input value={deviceName} onChange={e=>setDeviceName(e.target.value)} placeholder={t.deviceName} maxLength={120}/>
           <button type="button" className="primary" disabled={busy||deviceName.trim().length<2} onClick={registerBiometricDevice}>{t.registerDevice}</button>
