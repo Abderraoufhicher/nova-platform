@@ -10,7 +10,7 @@ from app.models import User
 from app.procurement.copilot import router as copilot_router
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
-from app.procurement.models import Company, CompanyMembership
+from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
 from app.security import create_access_token
 
 
@@ -118,3 +118,41 @@ def test_active_non_admin_employee_can_use_read_only_copilot(copilot_client):
     )
     assert response.status_code == 200, response.text
     assert response.json()["read_only"] is True
+
+
+
+def test_copilot_reads_company_scoped_supplier_count_without_external_llm(copilot_client, monkeypatch):
+    client, ids, tokens, engine = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    with Session(engine) as db:
+        db.add_all([
+            ProcurementSupplier(company_id=ids["a"], name="Company A Supplier", is_active=True),
+            ProcurementSupplier(company_id=ids["b"], name="Company B Supplier", is_active=True),
+        ])
+        db.commit()
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "How many suppliers are registered?", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "live_data_read_only"
+    assert "1" in response.json()["answer"]
+    assert "Company B Supplier" not in response.json()["answer"]
+
+
+def test_copilot_blocks_operational_procurement_data_for_employee(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        db.add(ProcurementSupplier(company_id=ids["a"], name="Restricted Supplier", is_active=True))
+        db.commit()
+    auth(client, tokens["employee"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "How many suppliers are registered?", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "role_restricted"
+    assert "not authorized" in response.json()["answer"]
