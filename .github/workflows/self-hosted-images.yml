@@ -55,6 +55,9 @@ jobs:
           BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' | head -n 1)"
           test -n "$BACKUP_FILE"
           docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -t"
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db createdb -U nova nova_restore_check
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -dc | psql -h db -U \"$PGUSER\" -d nova_restore_check -v ON_ERROR_STOP=1"
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db psql -U nova -d nova_restore_check -v ON_ERROR_STOP=1 -c "SELECT version_num FROM alembic_version"
         env:
           COMPOSE_HTTP_TIMEOUT: "180"
 
