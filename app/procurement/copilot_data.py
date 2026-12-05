@@ -404,7 +404,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         ProcurementSupplier, ProcurementRFQ, ProcurementQuotation,
         ProcurementRFQSupplier,
     )
-    from app.procurement.purchase_orders import PurchaseOrder
+    from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
 
     items = db.scalars(
         select(InventoryItem).where(
