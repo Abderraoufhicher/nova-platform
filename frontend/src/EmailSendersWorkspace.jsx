@@ -10,7 +10,7 @@ const labels = {
 
 export default function EmailSendersWorkspace({ company, language = "ar" }) {
   const t = labels[language] || labels.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [items, setItems] = useState([]);
   const [audit, setAudit] = useState([]);
   const [limit, setLimit] = useState(20);
