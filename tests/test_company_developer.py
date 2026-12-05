@@ -280,7 +280,28 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert built.status_code == 201, built.text
     assert built.json()["module"]["name"] == "Employees and Leave"
     assert built.json()["request"]["test_report"]["passed"] is True
+    assert len(built.json()["modules"]) == 3
     module_id = built.json()["module"]["id"]
+    leave_module = next(row for row in built.json()["modules"] if row["name"] == "Leave Requests")
+    leave = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records",
+        json={"data": {
+            "employee_code": "E-001", "employee_name": "Test Employee",
+            "leave_type": "Annual", "start_date": "2026-12-10",
+            "end_date": "2026-12-12", "days": 3, "status": "Pending",
+        }},
+    )
+    assert leave.status_code == 201, leave.text
+    leave_id = leave.json()["id"]
+    auth(client, tokens["manager"])
+    decision = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{leave_module['id']}/records/{leave_id}/leave-decision",
+        json={"decision": "Approved", "note": "Approved by manager"},
+    )
+    assert decision.status_code == 200, decision.text
+    assert decision.json()["data"]["status"] == "Approved"
+    assert decision.json()["data"]["review_note"] == "Approved by manager"
+    auth(client, tokens["owner"])
 
     repeated = client.post(
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module",
