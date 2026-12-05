@@ -1,0 +1,114 @@
+name: NOVA Encrypted PostgreSQL Backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-postgres-backup
+  cancel-in-progress: false
+
+jobs:
+  backup-and-restore-check:
+    runs-on: ubuntu-latest
+    container: postgres:18
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: restore-test-only
+          POSTGRES_DB: nova_restore
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nova_restore"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NOVA_BACKUP_DATABASE_URL: ${{ secrets.NOVA_BACKUP_DATABASE_URL }}
+      NOVA_BACKUP_ENCRYPTION_KEY: ${{ secrets.NOVA_BACKUP_ENCRYPTION_KEY }}
+      RESTORE_DATABASE_URL: postgresql://postgres:restore-test-only@postgres:5432/nova_restore
+    steps:
+      - name: Check backup secrets without exposing their values
+        id: readiness
+        shell: bash
+        run: |
+          if [ -z "$NOVA_BACKUP_DATABASE_URL" ] || [ -z "$NOVA_BACKUP_ENCRYPTION_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Backup is not configured. Add NOVA_BACKUP_DATABASE_URL and NOVA_BACKUP_ENCRYPTION_KEY as GitHub Actions secrets."
+            exit 0
+          fi
+          if [ "${#NOVA_BACKUP_ENCRYPTION_KEY}" -lt 32 ]; then
+            echo "::error::NOVA_BACKUP_ENCRYPTION_KEY must contain at least 32 characters."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install encryption utility
+        if: steps.readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends openssl ca-certificates
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Create PostgreSQL custom-format backup
+        if: steps.readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set +x
+          pg_dump --no-owner --no-privileges --format=custom \
+            --dbname="$NOVA_BACKUP_DATABASE_URL" \
+            --file="$RUNNER_TEMP/nova-production.dump"
+
+      - name: Restore into an isolated temporary PostgreSQL database
+        if: steps.readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set +x
+          pg_restore --exit-on-error --no-owner --no-privileges \
+            --dbname="$RESTORE_DATABASE_URL" \
+            "$RUNNER_TEMP/nova-production.dump"
+          restored="$(psql "$RESTORE_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+            "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('users','companies')")"
+          if [ "$restored" != "2" ]; then
+            echo "::error::Restore verification failed: required NOVA tables were not found."
+            exit 1
+          fi
+          echo "Backup restore verification passed. No production records were printed."
+
+      - name: Encrypt backup and create checksum
+        if: steps.readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set +x
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in "$RUNNER_TEMP/nova-production.dump" \
+            -out "$RUNNER_TEMP/nova-production.dump.enc" \
+            -pass env:NOVA_BACKUP_ENCRYPTION_KEY
+          cd "$RUNNER_TEMP"
+          sha256sum nova-production.dump.enc > nova-production.dump.enc.sha256
+          rm -f nova-production.dump
+
+      - name: Store encrypted backup artifact
+        if: steps.readiness.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-postgres-encrypted-backup-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/nova-production.dump.enc
+            ${{ runner.temp }}/nova-production.dump.enc.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Remove temporary encrypted file
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/nova-production.dump" "$RUNNER_TEMP/nova-production.dump.enc" "$RUNNER_TEMP/nova-production.dump.enc.sha256"
