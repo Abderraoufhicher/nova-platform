@@ -285,8 +285,18 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     )
     assert built.status_code == 201, built.text
     assert built.json()["module"]["name"] == "Employees and Leave"
-    assert built.json()["request"]["test_report"]["passed"] is True
+    assert built.json()["request"]["test_report"] is None
     assert len(built.json()["modules"]) == 6
+
+    sandbox_tests = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert sandbox_tests.status_code == 200, sandbox_tests.text
+    assert sandbox_tests.json()["test_report"]["passed"] is True
+    published = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
+    )
+    assert published.status_code == 200, published.text
     module_id = built.json()["module"]["id"]
     employee = client.post(
         f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
