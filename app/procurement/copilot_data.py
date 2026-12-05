@@ -308,6 +308,30 @@ _ROLE_DENIED = {
 "cs":"Vaše aktuální role nemá oprávnění zobrazit provozní údaje nákupu. Obraťte se na vedoucího nákupu.",
 "sv":"Din nuvarande roll har inte behörighet att visa operativa inköpsdata. Kontakta inköpschefen."
 }
+_STATUS_LABELS = {
+"es":{"breakdown":"Desglose por estado","none":"ninguno","source":"Fuente"},
+"zh":{"breakdown":"状态分布","none":"无","source":"来源"},
+"hi":{"breakdown":"स्थिति के अनुसार विवरण","none":"कोई नहीं","source":"स्रोत"},
+"pt":{"breakdown":"Detalhamento por status","none":"nenhum","source":"Fonte"},
+"ru":{"breakdown":"Распределение по статусам","none":"нет","source":"Источник"},
+"de":{"breakdown":"Statusübersicht","none":"keine","source":"Quelle"},
+"ja":{"breakdown":"ステータス内訳","none":"なし","source":"出典"},
+"ko":{"breakdown":"상태별 내역","none":"없음","source":"출처"},
+"it":{"breakdown":"Dettaglio per stato","none":"nessuno","source":"Fonte"},
+"tr":{"breakdown":"Duruma göre dağılım","none":"yok","source":"Kaynak"},
+"id":{"breakdown":"Rincian status","none":"tidak ada","source":"Sumber"},
+"ur":{"breakdown":"حیثیت کے لحاظ سے تفصیل","none":"کوئی نہیں","source":"ماخذ"},
+"fa":{"breakdown":"تفکیک بر اساس وضعیت","none":"هیچ‌کدام","source":"منبع"},
+"fil":{"breakdown":"Pagkakahati ayon sa status","none":"wala","source":"Pinagmulan"},
+"pl":{"breakdown":"Podział według statusu","none":"brak","source":"Źródło"},
+"nl":{"breakdown":"Uitsplitsing naar status","none":"geen","source":"Bron"},
+"cs":{"breakdown":"Rozdělení podle stavu","none":"žádné","source":"Zdroj"},
+"sv":{"breakdown":"Fördelning efter status","none":"inga","source":"Källa"}
+}
+def _status_text(language: str, key: str, fallback: str) -> str:
+    return _STATUS_LABELS.get(language, {}).get(key, fallback)
+
+
 def _role_denied(language: str) -> str:
     return _ROLE_DENIED.get(language, _ROLE_DENIED["en"])
 
@@ -375,13 +399,13 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             .group_by(ProcurementRFQ.status)).all()
         counts = {str(status or "unknown"): int(count) for status, count in rows}
         total = sum(counts.values())
-        details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "none"
+        details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or _status_text(language, "none", "none")
         if language in {"en", "fr", "ar"}:
-            answer = f"RFQs: {total} total. Status breakdown: {details}. Source: this company's RFQ register." if language == "en" else f"Demandes de prix (RFQ) : {total} au total. Répartition par statut : {details}. Source : registre RFQ de cette entreprise." if language == "fr" else f"طلبات عروض الأسعار (RFQ): {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل RFQ الخاص بهذه الشركة."
+            answer = f"RFQs: {total} total. {_status_text(language, "breakdown", "Status breakdown")}: {details}. {_status_text(language, "source", "Source")}: this company's RFQ register." if language == "en" else f"Demandes de prix (RFQ) : {total} au total. Répartition par statut : {details}. Source : registre RFQ de cette entreprise." if language == "fr" else f"طلبات عروض الأسعار (RFQ): {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل RFQ الخاص بهذه الشركة."
         else:
             rfq_names = {"es":"Solicitudes de cotización (RFQ)","zh":"询价请求（RFQ）","hi":"कोटेशन अनुरोध (RFQ)","pt":"Solicitações de cotação (RFQ)","ru":"Запросы предложений (RFQ)","de":"Angebotsanfragen (RFQ)","ja":"見積依頼（RFQ）","ko":"견적 요청(RFQ)","it":"Richieste di offerta (RFQ)","tr":"Teklif talepleri (RFQ)","id":"Permintaan penawaran (RFQ)","ur":"RFQ کی درخواستیں","fa":"درخواست‌های استعلام قیمت (RFQ)","fil":"Mga kahilingan sa quotation (RFQ)","pl":"Zapytania ofertowe (RFQ)","nl":"Offerteaanvragen (RFQ)","cs":"Poptávky (RFQ)","sv":"Offertförfrågningar (RFQ)"}
             rfq_sources = {"es":"registro RFQ de esta empresa","zh":"本公司的 RFQ 登记册","hi":"इस कंपनी का RFQ रजिस्टर","pt":"registro de RFQ desta empresa","ru":"реестр RFQ этой компании","de":"RFQ-Register dieses Unternehmens","ja":"この会社のRFQ台帳","ko":"이 회사의 RFQ 등록부","it":"registro RFQ di questa azienda","tr":"bu şirketin RFQ kaydı","id":"daftar RFQ perusahaan ini","ur":"اس کمپنی کا RFQ رجسٹر","fa":"دفتر RFQ این شرکت","fil":"talaan ng RFQ ng kumpanyang ito","pl":"rejestr RFQ tej firmy","nl":"RFQ-register van dit bedrijf","cs":"registr RFQ této společnosti","sv":"företagets RFQ-register"}
-            answer = f"{rfq_names.get(language, 'RFQs')}: {total}. Status breakdown: {details}. Source: {rfq_sources.get(language, 'company RFQ register')}."
+            answer = f"{rfq_names.get(language, 'RFQs')}: {total}. {_status_text(language, "breakdown", "Status breakdown")}: {details}. {_status_text(language, "source", "Source")}: {rfq_sources.get(language, 'company RFQ register')}."
         return {"answer": answer, "source": "procurement_rfqs"}
 
     if intent == "quotations":
@@ -406,12 +430,12 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             .group_by(PurchaseOrder.status)).all()
         counts = {str(status or "unknown"): int(count) for status, count in rows}
         total = sum(counts.values())
-        details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "none"
+        details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or _status_text(language, "none", "none")
         if language in {"en", "fr", "ar"}:
-            answer = f"Purchase orders: {total} total. Status breakdown: {details}. Source: this company's purchase-order register." if language == "en" else f"Bons de commande : {total} au total. Répartition par statut : {details}. Source : registre des bons de commande de cette entreprise." if language == "fr" else f"أوامر الشراء: {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل أوامر الشراء الخاص بهذه الشركة."
+            answer = f"Purchase orders: {total} total. {_status_text(language, "breakdown", "Status breakdown")}: {details}. {_status_text(language, "source", "Source")}: this company's purchase-order register." if language == "en" else f"Bons de commande : {total} au total. Répartition par statut : {details}. Source : registre des bons de commande de cette entreprise." if language == "fr" else f"أوامر الشراء: {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل أوامر الشراء الخاص بهذه الشركة."
         else:
             labels = _OP_TEXT.get(language)
-            answer = f"{labels[4]}: {total}. Status breakdown: {details}. Source: {labels[5]}." if labels else f"Purchase orders: {total} total. Status breakdown: {details}. Source: this company's purchase-order register."
+            answer = f"{labels[4]}: {total}. {_status_text(language, "breakdown", "Status breakdown")}: {details}. {_status_text(language, "source", "Source")}: {labels[5]}." if labels else f"Purchase orders: {total} total. {_status_text(language, "breakdown", "Status breakdown")}: {details}. {_status_text(language, "source", "Source")}: this company's purchase-order register."
         return {"answer": answer, "source": "procurement_purchase_orders"}
 
     if intent == "inventory":
@@ -437,7 +461,7 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             answer = f"{labels[6]}: {len(items)}. {labels[7]}: {len(low)}. Source: {labels[8]}." if labels else f"Active inventory items: {len(items)}. Items at or below minimum stock: {len(low)}. Source: this company's inventory items and balances."
         if low:
             sample = "; ".join(f"{name}: {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8])
-            answer += (" Articles concernés : " if language == "fr" else " Affected items: " if language == "en" else " الأصناف المعنية: ") + sample
+            answer += " " + _report_term(language, "affected", "Affected items") + ": " + sample
         return {"answer": answer, "source": "inventory_items_and_balances"}
 
     return None
