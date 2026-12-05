@@ -556,8 +556,8 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
     spend_rows = merge_totals(spend_rows, manual_spend_rows, 2)
     category_spend_rows = merge_totals(category_spend_rows, manual_category_rows, 2)
     supplier_spend_rows = merge_totals(supplier_spend_rows, manual_supplier_rows, 2)
-    category_spend_rows.sort(key=lambda row: row[4], reverse=True)
-    supplier_spend_rows.sort(key=lambda row: row[4], reverse=True)
+    category_spend_rows.sort(key=lambda row: row[3], reverse=True)
+    supplier_spend_rows.sort(key=lambda row: row[3], reverse=True)
     category_spend_rows = category_spend_rows[:10]
     supplier_spend_rows = supplier_spend_rows[:10]
     if language == "ar":

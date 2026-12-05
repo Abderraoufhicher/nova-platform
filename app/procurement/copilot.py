@@ -403,7 +403,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                 response.raise_for_status()
                 answer = response.json().get("answer")
                 if isinstance(answer, str) and answer.strip():
-                    return answer.strip()[:14000]
+                    return answer.strip()[:22000]
         except Exception as exc:
             # Keep secrets and company content out of logs; make silent fallback observable.
             logger.warning("Copilot private model gateway unavailable; using local evidence report (%s)", type(exc).__name__)
