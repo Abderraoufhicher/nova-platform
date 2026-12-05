@@ -6,6 +6,7 @@ import {
   createCompanyDeveloperRequest,
   approveCompanyDeveloperRequest,
   rejectCompanyDeveloperRequest,
+  buildCompanyDeveloperSandboxModule,
 } from "./services/api";
 
 const copy = {
@@ -18,7 +19,7 @@ const copy = {
     requests: "طلبات التطوير", empty: "لا توجد طلبات تطوير بعد.",
     submitted: "بانتظار مراجعة المالك", approved_for_sandbox: "موافق عليه للانتقال إلى بيئة الاختبار",
     rejected: "مرفوض", changes_requested: "مطلوب تعديل الطلب",
-    approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض",
+    approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
     approved: "تم تسجيل الموافقة", rejectedNotice: "تم تسجيل الرفض",
     note: "ملاحظة (اختياري)", error: "تعذر إكمال العملية.",
     guardTitle: "حماية مساحة الشركة",
@@ -36,7 +37,7 @@ const copy = {
     requests: "Demandes de développement", empty: "Aucune demande pour le moment.",
     submitted: "En attente du propriétaire", approved_for_sandbox: "Approuvé pour l'environnement de test",
     rejected: "Refusé", changes_requested: "Modifications demandées",
-    approve: "Approuver pour les tests", reject: "Refuser",
+    approve: "Approuver pour les tests", reject: "Refuser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
     approved: "Approbation enregistrée", rejectedNotice: "Refus enregistré",
     note: "Note (facultatif)", error: "Impossible de terminer l'opération.",
     guardTitle: "Espace d'entreprise protégé",
@@ -54,7 +55,7 @@ const copy = {
     requests: "Development requests", empty: "No development requests yet.",
     submitted: "Awaiting company owner review", approved_for_sandbox: "Approved for sandbox stage",
     rejected: "Rejected", changes_requested: "Changes requested",
-    approve: "Approve for testing", reject: "Reject",
+    approve: "Approve for testing", reject: "Reject", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
     approved: "Approval recorded", rejectedNotice: "Rejection recorded",
     note: "Note (optional)", error: "Could not complete the operation.",
     guardTitle: "Protected company workspace",
@@ -81,6 +82,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
+  const [modulesRefresh, setModulesRefresh] = useState(0);
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -125,6 +127,20 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
         setNotice(t.rejectedNotice);
       }
       setDecisionNote("");
+      await load();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function buildSandbox(item) {
+    setBusy(item.id + "build"); setError(""); setNotice("");
+    try {
+      await buildCompanyDeveloperSandboxModule(company.id, item.id);
+      setNotice(t.builtSandbox);
+      setModulesRefresh(value => value + 1);
       await load();
     } catch (err) {
       setError(err.message || t.error);
@@ -182,7 +198,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
       {error && <div className="nova-developer-error" role="alert">{error}</div>}
       {notice && <div className="nova-developer-success" role="status">{notice}</div>}
 
-      <DeveloperModulesPanel company={company} language={language} />
+      <DeveloperModulesPanel key={modulesRefresh} company={company} language={language} />
 
       <section className="nova-developer-card">
         <div className="nova-developer-head"><h3>{t.requests}</h3><span className="nova-developer-meta">{requests.length}</span></div>
@@ -195,6 +211,14 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                   <span className="nova-developer-meta">{dateLabel(item.created_at)}</span>
                 </div>
                 <p>{item.request_text}</p>
+                {item.status === "approved_for_sandbox" && (
+                  <div className="nova-developer-actions">
+                    <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => buildSandbox(item)}>
+                      <Code2 size={14}/>{t.buildSandbox}
+                    </button>
+                  </div>
+                )}
+                {item.implementation_summary && <p className="nova-developer-meta">{item.implementation_summary}</p>}
                 {item.status === "submitted" && (
                   <div className="nova-developer-actions">
                     <input aria-label={t.note} value={decisionNote} onChange={e => setDecisionNote(e.target.value)} placeholder={t.note} style={{flex:"1 1 180px",minWidth:0,padding:"9px",border:"1px solid var(--border,rgba(130,130,150,.25))",borderRadius:8,background:"var(--surface-2,transparent)",color:"inherit"}}/>
