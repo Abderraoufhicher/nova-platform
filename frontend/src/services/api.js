@@ -735,10 +735,10 @@ export async function executeAgentCommand(companyId, command, agentKey, language
 
  // COMPANY-CONTROLLED NOVA INFRASTRUCTURE PREFERENCES
 export async function getCompanyInfrastructureProfile(companyId) {
-  return request(`/procurement/companies/\${encodeURIComponent(companyId)}/infrastructure/profile`);
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/profile`);
 }
 export async function saveCompanyInfrastructureProfile(companyId, payload) {
-  return request(`/procurement/companies/\${encodeURIComponent(companyId)}/infrastructure/profile`, {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/infrastructure/profile`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
