@@ -63,6 +63,7 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8080/health
           BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | head -n 1)"
           test -n "$BACKUP_FILE"
+          docker run --rm --user 10001:10001 -v "$PWD/deploy/self-hosted/backups:/backups:ro" --entrypoint python nova-infrastructure-connector:selfhost-test -c "from pathlib import Path; p=list(Path('/backups').glob('nova-*.sql.gz.age')); assert p and p[0].stat().st_size > 0"
           BACKUP_CONTAINER="$(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml ps -q backup)"
           docker cp deploy/self-hosted/backups/age-test-identity.txt "$BACKUP_CONTAINER:/tmp/age-test-identity.txt"
           BACKUP_NAME="$(basename "$BACKUP_FILE")"
