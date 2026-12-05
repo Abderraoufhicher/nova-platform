@@ -41,6 +41,7 @@ class CompanyCustomModule(Base):
     description: Mapped[str | None] = mapped_column(Text)
     fields: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    is_published: Mapped[bool] = mapped_column(default=True, nullable=False, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
 
@@ -153,12 +154,15 @@ def membership(db: Session, company_id: str, user: User):
     return member
 
 
-def module_or_404(db: Session, company_id: str, module_id: str):
-    item = db.scalar(select(CompanyCustomModule).where(
+def module_or_404(db: Session, company_id: str, module_id: str, include_drafts: bool = False):
+    conditions = [
         CompanyCustomModule.id == module_id,
         CompanyCustomModule.company_id == company_id,
         CompanyCustomModule.is_active.is_(True),
-    ))
+    ]
+    if not include_drafts:
+        conditions.append(CompanyCustomModule.is_published.is_(True))
+    item = db.scalar(select(CompanyCustomModule).where(*conditions))
     if item is None:
         raise HTTPException(404, "Custom module not found")
     return item
@@ -242,6 +246,7 @@ def apply_payroll_calculation(module: CompanyCustomModule, data: dict, previous:
 def module_out(item):
     return {"id": item.id, "company_id": item.company_id, "name": item.name,
             "description": item.description, "fields": item.fields,
+            "is_published": item.is_published,
             "created_at": item.created_at, "updated_at": item.updated_at}
 
 
@@ -256,6 +261,7 @@ def list_modules(company_id: str, db: Session = Depends(get_db), user: User = De
     rows = db.scalars(select(CompanyCustomModule).where(
         CompanyCustomModule.company_id == company_id,
         CompanyCustomModule.is_active.is_(True),
+        CompanyCustomModule.is_published.is_(True),
     ).order_by(CompanyCustomModule.created_at.desc())).all()
     return [module_out(row) for row in rows]
 
@@ -862,7 +868,7 @@ def build_sandbox_module_from_request(
                 if related_item is None:
                     related_item = CompanyCustomModule(
                         company_id=company_id, created_by=user.id, name=spec["name"],
-                        description=spec["description"], fields=spec["fields"],
+                        description=spec["description"], fields=spec["fields"], is_published=False,
                     )
                     db.add(related_item)
                     db.flush()
@@ -900,6 +906,7 @@ def build_sandbox_module_from_request(
         name=blueprint["module_name"],
         description="Generated from an approved development request. Safe declarative sandbox template.",
         fields=blueprint["fields"],
+        is_published=False,
     )
     db.add(item)
     db.flush()
@@ -908,7 +915,7 @@ def build_sandbox_module_from_request(
     for spec in blueprint.get("related_modules", []):
         related_item = CompanyCustomModule(
             company_id=company_id, created_by=user.id, name=spec["name"],
-            description=spec["description"], fields=spec["fields"],
+            description=spec["description"], fields=spec["fields"], is_published=False,
         )
         db.add(related_item)
         db.flush()
@@ -966,7 +973,7 @@ def test_company_developer_sandbox(
     if not module_id:
         raise HTTPException(409, "Build the sandbox module before running tests")
 
-    module = module_or_404(db, company_id, module_id)
+    module = module_or_404(db, company_id, module_id, include_drafts=True)
     checks = []
     failures = []
 
@@ -983,7 +990,7 @@ def test_company_developer_sandbox(
         checks.append({"name": "related_modules", "passed": False, "detail": "Duplicate related module IDs"})
     else:
         try:
-            related_rows = [module_or_404(db, company_id, related_id) for related_id in related_ids]
+            related_rows = [module_or_404(db, company_id, related_id, include_drafts=True) for related_id in related_ids]
             for related_row in related_rows:
                 ModuleCreate(name=related_row.name, description=related_row.description, fields=related_row.fields)
             checks.append({"name": "related_modules", "passed": True, "detail": f"{len(related_rows)} related modules belong to this company and have valid schemas"})
@@ -1043,3 +1050,57 @@ def test_company_developer_sandbox(
     ))
     db.commit()
     return {"request_id": request_item.id, "status": request_item.status, "test_report": report}
+
+
+@router.post("/companies/{company_id}/developer/requests/{request_id}/publish-sandbox")
+def publish_company_developer_sandbox(
+    company_id: str,
+    request_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Publish a tested declarative draft into this company's visible module workspace."""
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company owner/admin can publish sandbox modules")
+    request_item = db.scalar(select(CompanyDevelopmentRequest).where(
+        CompanyDevelopmentRequest.id == request_id,
+        CompanyDevelopmentRequest.company_id == company_id,
+    ))
+    if request_item is None:
+        raise HTTPException(404, "Development request not found")
+    if request_item.status != "approved_for_sandbox":
+        raise HTTPException(409, "The request is not approved for sandbox work")
+    if not request_item.test_report or request_item.test_report.get("passed") is not True:
+        raise HTTPException(409, "Sandbox tests must pass before publishing")
+    plan = request_item.proposed_plan or {}
+    module_ids = [plan.get("sandbox_module_id"), *plan.get("related_module_ids", [])]
+    if not module_ids[0]:
+        raise HTTPException(409, "No sandbox module has been generated")
+    if len(module_ids) != len(set(module_ids)):
+        raise HTTPException(409, "Duplicate sandbox module references detected")
+    modules = [module_or_404(db, company_id, module_id, include_drafts=True) for module_id in module_ids]
+    if any(module.is_published for module in modules):
+        # Idempotent only when every referenced module is already published.
+        if all(module.is_published for module in modules):
+            return {"published": True, "already_published": True, "modules": [module_out(row) for row in modules]}
+        raise HTTPException(409, "Sandbox modules are in an inconsistent publication state")
+    for module in modules:
+        module.is_published = True
+        module.updated_at = now()
+    request_item.implementation_summary = (
+        "Validated declarative modules were published into this company workspace. "
+        "No application source code or NOVA Core files were changed."
+    )
+    request_item.updated_at = now()
+    db.add(CompanyDevelopmentAudit(
+        company_id=company_id,
+        request_id=request_item.id,
+        actor_id=user.id,
+        action="sandbox_modules_published",
+        details={"module_ids": module_ids, "scope": "company_only", "test_engine": request_item.test_report.get("engine")},
+    ))
+    db.commit()
+    for module in modules:
+        db.refresh(module)
+    return {"published": True, "already_published": False, "modules": [module_out(row) for row in modules]}
