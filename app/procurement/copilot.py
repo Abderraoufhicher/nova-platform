@@ -191,6 +191,31 @@ def _localized_local_answer(language: str, key: str, **values):
     template = _LOCAL_COPILOT_TEXT.get(language, {}).get(key)
     return template.format(**values) if template else None
 
+_LOCAL_INTENT_TERMS = {
+"es":{"count":("cuántos","cuántas","cantidad","número"),"security":("seguridad","permisos","acceso")},
+"zh":{"count":("多少","数量","几个"),"security":("安全","权限","访问")},
+"hi":{"count":("कितने","कितनी","संख्या","कुल"),"security":("सुरक्षा","अनुमति","पहुँच")},
+"pt":{"count":("quantos","quantas","quantidade","número"),"security":("segurança","permissão","acesso")},
+"ru":{"count":("сколько","количество","число"),"security":("безопасность","доступ","разрешение")},
+"de":{"count":("wie viele","anzahl","menge"),"security":("sicherheit","berechtigung","zugriff")},
+"ja":{"count":("いくつ","何件","数量","何社"),"security":("セキュリティ","権限","アクセス")},
+"ko":{"count":("몇 개","몇건","개수","수량"),"security":("보안","권한","접근")},
+"it":{"count":("quanti","quante","quantità","numero"),"security":("sicurezza","permessi","accesso")},
+"tr":{"count":("kaç","sayı","miktar"),"security":("güvenlik","yetki","erişim")},
+"id":{"count":("berapa","jumlah","banyak"),"security":("keamanan","izin","akses")},
+"ur":{"count":("کتنے","کتنی","تعداد","مقدار"),"security":("سیکیورٹی","اجازت","رسائی")},
+"fa":{"count":("چند","تعداد","مقدار"),"security":("امنیت","مجوز","دسترسی")},
+"fil":{"count":("ilan","ilang","bilang","dami"),"security":("seguridad","pahintulot","access")},
+"pl":{"count":("ile","liczba","ilość"),"security":("bezpieczeństwo","uprawnienia","dostęp")},
+"nl":{"count":("hoeveel","aantal","hoe groot"),"security":("beveiliging","toestemming","toegang")},
+"cs":{"count":("kolik","počet","množství"),"security":("bezpečnost","oprávnění","přístup")},
+"sv":{"count":("hur många","antal","mängd"),"security":("säkerhet","behörighet","åtkomst")}
+}
+def _has_local_intent(message: str, language: str, intent: str, base_terms: tuple[str, ...]) -> bool:
+    q = (message or "").casefold()
+    return any(term in q for term in base_terms + _LOCAL_INTENT_TERMS.get(language, {}).get(intent, ()))
+
+
 def _local_answer(message: str, catalog: dict, language: str) -> str:
     q = message.casefold()
     company = catalog["company"]["name"]
@@ -198,7 +223,7 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
     tables = catalog["platform"]["tables"]
     endpoints = catalog["platform"]["company_endpoints"]
 
-    if any(k in q for k in ("count", "how many", "number of", "عدد", "كم", "combien", "nombre")):
+    if _has_local_intent(q, language, "count", ("count", "how many", "number of", "عدد", "كم", "combien", "nombre")):
         if language == "fr":
             return f"L'index de {company} contient {len(modules)} modules personnalisés publiés, {len(tables)} schémas de tables et {len(endpoints)} routes API d'entreprise."
         if language == "en":
@@ -234,7 +259,7 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
             return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
         return _localized_local_answer(language, "module", name=module["name"], description=module.get("description") or "not provided", fields=field_text) or f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. Live records are not yet connected to Copilot."
 
-    if any(k in q for k in ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
+    if _has_local_intent(q, language, "security", ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
         if language == "fr":
             return "L'accès est limité à votre entreprise et à votre rôle. Le Copilot actuel est en lecture seule; il n'exécute aucune opération métier."
         if language == "en":
