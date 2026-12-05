@@ -413,7 +413,16 @@ export default function QuotationsWorkspace({
     setSaving(true);
 
     try {
-      const result = await compareRFQQuotations(company.id, rfq.id);
+      const result = await compareRFQQuotations(company.id, rfq.id, {
+        weights: {
+          price: 50,
+          delivery: 25,
+          payment_terms: 0,
+          delivery_terms: 0,
+          validity: 15,
+          completeness: 10,
+        },
+      });
       setComparison(result);
       // Run the existing Quotation Analysis specialist once per RFQ line,
       // so different materials and units are never mixed in one calculation.
