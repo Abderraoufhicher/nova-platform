@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import React, { useCallback, useEffect, useState } from "react";
 import { FileUp, RefreshCw, Check, X, Download, AlertTriangle } from "lucide-react";
 import { getToken, getSuppliers, getAccountsInvoices, uploadAccountsInvoice, reviewAccountsInvoice, getAccountsInvoiceFile, getInvoiceInstallments, scheduleInvoiceInstallments, recordInvoiceInstallmentPayment } from "./services/api";
@@ -174,7 +174,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       @media(max-width:760px){.nova-accounts-form{grid-template-columns:1fr 1fr}.nova-accounts-table{min-width:720px}.nova-accounts-list{overflow-x:auto}}
       @media(max-width:480px){.nova-accounts-form{grid-template-columns:1fr}}
     `}</style>
-    <div className="nova-accounts-head"><div><h2>{t.title}</h2><p>{t.subtitle}</p></div><button onClick={load} disabled={loading}><RefreshCw size={14}/> {t.refresh}</button></div>
+    <div className="nova-accounts-head"><div><h2>{(NOVA_MODULE_TITLES[language]?.accounts || t.title)}</h2><p>{t.subtitle}</p></div><button onClick={load} disabled={loading}><RefreshCw size={14}/> {t.refresh}</button></div>
     <DocumentActionBar language={language} selectedLabel={selectedInvoice ? (t.invoiceNo + ": " + selectedInvoice.invoice_number) : ""} onView={selectedInvoice ? () => openFile(selectedInvoice, "view") : undefined} onDownload={selectedInvoice ? () => openFile(selectedInvoice, "download") : undefined} onPrint={selectedInvoice ? () => openFile(selectedInvoice, "print") : undefined} />
     {error && <div className="nova-accounts-alert">{error}</div>}
     {notice && <div className="nova-accounts-alert" style={{color:"var(--success,#239c70)",background:"rgba(35,165,110,.09)"}}>{notice}</div>}
@@ -211,7 +211,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       </form>
     </div>
     <div className="nova-accounts-panel">
-      <strong style={{fontSize:14}}>{t.title}</strong>
+      <strong style={{fontSize:14}}>{(NOVA_MODULE_TITLES[language]?.accounts || t.title)}</strong>
       <label className="nova-accounts-field" style={{maxWidth:420,marginTop:10}}>{t.note}<input value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} placeholder={t.note}/></label>
       {loading ? <p style={{padding:14}}>{t.loading}</p> : invoices.length === 0 ? <p style={{padding:14}}>{t.empty}</p> :
         <div className="nova-accounts-list"><table className="nova-accounts-table"><thead><tr><th></th><th>{t.invoiceNo}</th><th>{t.total}</th><th>{t.status}</th><th>{t.match}</th><th></th></tr></thead><tbody>
