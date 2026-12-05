@@ -566,7 +566,7 @@ def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
         ("it", "piano strategico degli acquisti e delle forniture", "Piano strategico degli acquisti", "Piano di attuazione"),
         ("tr", "satın alma ve tedarik yönetimi stratejik planı", "Satın alma ve tedarik yönetimi", "uygulama yol haritası"),
         ("id", "rencana strategis pengadaan dan pasokan", "Rencana strategis pengadaan", "Peta jalan pelaksanaan"),
-        ("ur", "خریداری کی حکمت عملی", "خریداری اور سپلائی مینجمنٹ", "عملی نقشہ"),
+        ("ur", "خریداری کی حکمت عملی اور ٹینڈر ٹیم", "خریداری اور سپلائی مینجمنٹ", "عملی نقشہ"),
         ("fil", "istratehikong plano sa procurement at suplay", "Istratehikong plano sa procurement", "plano"),
         ("fa", "برنامه راهبردی خرید و تأمین و گزارش", "برنامه راهبردی خرید", "نقشه راه اجرایی"),
     ],
