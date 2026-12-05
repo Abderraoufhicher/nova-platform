@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Bot, BrainCircuit, RefreshCw, Save, FileText, ShieldCheck, AlertTriangle } from "lucide-react";
-import { getAgentControl, getAgentReports, updateAgentInstructions, submitAgentTask, executeAgentCommand } from "./services/api";
+import { getAgentControl, updateAgentInstructions, submitAgentTask, executeAgentCommand } from "./services/api";
 import { formatAgentReport } from "./agentReportFormat";
 
 const labels = {
@@ -60,11 +60,10 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
-export default function AgentControlCenter({ company, language = "ar" }) {
+export default function AgentControlCenter({ company, language = "ar", onNavigate }) {
   const t = labels[language] || labels.ar;
   const rtl = language === "ar";
   const [control, setControl] = useState(null);
-  const [reports, setReports] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState("");
@@ -80,12 +79,8 @@ export default function AgentControlCenter({ company, language = "ar" }) {
     if (!company?.id) return;
     setLoading(true); setError("");
     try {
-      const [snapshot, history] = await Promise.all([
-        getAgentControl(company.id),
-        getAgentReports(company.id, 100)
-      ]);
+      const snapshot = await getAgentControl(company.id);
       setControl(snapshot);
-      setReports(Array.isArray(history) ? history : []);
       setDrafts(Object.fromEntries((snapshot.agents || []).map(a => [a.agent_key, a.instructions || ""])));
     } catch (e) {
       setError(e.message || t.error);
@@ -326,16 +321,16 @@ export default function AgentControlCenter({ company, language = "ar" }) {
 
       <h3 className="nova-agent-section-title">{t.reports}</h3>
       <section className="nova-agent-card">
-        {!reports.length ? <div className="nova-agent-meta">{t.noReports}</div> : reports.map(event => (
-          <div className="nova-agent-report" key={event.id}>
-            <strong>{event.source_agent || event.agent_name || t.agent} · {String(event.event_type || t.report).replaceAll("_", " ")}</strong>
-            <small>{t.time}: {formatDate(event.created_at)}</small>
-            {(() => {
-              const formatted = formatAgentReport(event, language);
-              return <><ul className="nova-agent-report-lines">{formatted.lines.map((line, index) => <li key={index}>{line}</li>)}</ul><small>{formatted.disclaimer}</small></>;
-            })()}
-          </div>
-        ))}
+        <div className="nova-agent-meta">
+          {language === "ar"
+            ? "تم نقل التقارير التفصيلية إلى قسم Agent Report، حيث تُعرض تقارير كل وكيل في فرع مستقل مع مراجع طلبات الشراء وأوامر الشراء والموردين."
+            : language === "fr"
+              ? "Les rapports détaillés sont disponibles dans Agent Report, séparés par agent et liés aux demandes d'achat, bons de commande et fournisseurs."
+              : "Detailed reports are available in Agent Report, separated by agent and linked to purchase requests, purchase orders and suppliers."}
+        </div>
+        <button className="nova-agent-btn" style={{marginTop:10}} onClick={() => onNavigate?.("agentReports")}>
+          <FileText size={14}/>{language === "ar" ? "فتح Agent Report" : language === "fr" ? "Ouvrir Agent Report" : "Open Agent Report"}
+        </button>
       </section>
     </div>
   );
