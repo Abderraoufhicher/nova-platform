@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, RefreshCw, ShoppingCart, Bot, Boxes, FileText, Plus, AlertCircle } from "lucide-react";
 import { getAgentControl, getAccountsInvoices } from "./services/api";
@@ -14,7 +15,7 @@ function label(value) { return value ?? "—"; }
 function statusText(item) { return item?.status || item?.request_status || item?.po_status || item?.approval_status || "—"; }
 
 export default function DashboardOverview({ company, language="ar", onNavigate }) {
-  const t = copy[language] || copy.ar;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [data,setData] = useState({orders:[],agents:[],invoices:[]});
   const [loading,setLoading] = useState(true);
