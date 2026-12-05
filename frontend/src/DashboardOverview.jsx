@@ -15,7 +15,7 @@ function statusText(item) { return item?.status || item?.request_status || item?
 
 export default function DashboardOverview({ company, language="ar", onNavigate }) {
   const t = copy[language] || copy.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [data,setData] = useState({orders:[],agents:[],invoices:[]});
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
