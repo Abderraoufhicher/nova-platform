@@ -3,7 +3,8 @@
 This module creates company-owned data modules (fields + records) without executing
 arbitrary Python/JavaScript or touching shared NOVA Core.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from math import isfinite
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -68,9 +69,12 @@ class FieldDefinition(BaseModel):
     @field_validator("options")
     @classmethod
     def validate_options(cls, value):
-        if any(not item.strip() or len(item) > 80 for item in value):
+        cleaned = [item.strip() for item in value]
+        if any(not item or len(item) > 80 for item in cleaned):
             raise ValueError("Invalid select option")
-        return value
+        if len(cleaned) != len(set(cleaned)):
+            raise ValueError("Select options must be unique")
+        return cleaned
 
 
 class ModuleCreate(BaseModel):
@@ -137,20 +141,24 @@ def validate_data(module: CompanyCustomModule, data: dict):
             continue
         kind = definition["type"]
         if kind == "text":
-            if not isinstance(value, str):
-                raise HTTPException(422, detail=f"{definition['label']} must be text")
-            clean[key] = value[:4000]
+            if not isinstance(value, str) or len(value) > 4000:
+                raise HTTPException(422, detail=f"{definition['label']} must be text up to 4000 characters")
+            clean[key] = value
         elif kind == "number":
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise HTTPException(422, detail=f"{definition['label']} must be a number")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+                raise HTTPException(422, detail=f"{definition['label']} must be a finite number")
             clean[key] = value
         elif kind == "boolean":
             if not isinstance(value, bool):
                 raise HTTPException(422, detail=f"{definition['label']} must be true or false")
             clean[key] = value
         elif kind == "date":
-            if not isinstance(value, str) or len(value) > 30:
-                raise HTTPException(422, detail=f"{definition['label']} must be a date string")
+            if not isinstance(value, str):
+                raise HTTPException(422, detail=f"{definition['label']} must be a date")
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                raise HTTPException(422, detail=f"{definition['label']} must use ISO date format")
             clean[key] = value
         elif kind == "select":
             if value not in definition.get("options", []):
