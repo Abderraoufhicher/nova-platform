@@ -13,6 +13,7 @@ const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 
 export default function DeveloperModulesPanel({ company, language = "ar", titleOverride = "" }) {
   const ar = language === "ar";
   const fr = language === "fr";
+  const isHRWorkspace = Boolean(titleOverride);
   const t = ar ? {
     title:"وحدات الشركة المخصصة", name:"اسم الوحدة", desc:"وصف مختصر (اختياري)",
     fieldLabel:"اسم الحقل", type:"نوع البيانات", required:"إلزامي", options:"الخيارات (افصل بينها بفاصلة)",
@@ -236,13 +237,19 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
   const biometricEndpoint=selectedModule?"/procurement/companies/"+encodeURIComponent(company.id)+"/developer/modules/"+encodeURIComponent(selectedModule.id)+"/attendance/biometric-events":"";
   const typeLabels={text:t.text,number:t.number,date:t.date,boolean:t.boolean,select:t.select};
 
-  return <section className="nova-developer-card" style={{display:"grid",gap:14}}>
-    <div className="nova-developer-head">
-      <h3><Code2 size={16} style={{verticalAlign:"middle",marginInlineEnd:6}}/>{titleOverride||t.title}</h3>
+  return <section className={isHRWorkspace ? "nova-hr-workspace" : "nova-developer-card"} style={{display:"grid",gap:14}}>
+    <div className={isHRWorkspace ? "nova-hr-head" : "nova-developer-head"}>
+      <div className={isHRWorkspace ? "nova-hr-heading" : ""}>
+        {isHRWorkspace && <span className="nova-hr-heading-icon"><Users size={22}/></span>}
+        <div>
+          <h2>{titleOverride||t.title}</h2>
+          {isHRWorkspace && <p>{ar ? "إدارة الموظفين والطلبات والإجراءات اليومية من مساحة موحدة." : fr ? "Gérez les employés, les demandes et les opérations quotidiennes depuis un espace unique." : "Manage employees, requests and day-to-day operations in one organized workspace."}</p>}
+        </div>
+      </div>
       <button type="button" onClick={load} disabled={busy}><RefreshCw size={14}/>{t.refresh}</button>
     </div>
-    <p className="nova-developer-meta">{t.hint}</p>
-    <form onSubmit={create} style={{display:"grid",gap:10}}>
+    {!isHRWorkspace && <p className="nova-developer-meta">{t.hint}</p>}
+    {!isHRWorkspace && <form onSubmit={create} style={{display:"grid",gap:10}}>
       <input required minLength={2} maxLength={120} value={name} onChange={e=>setName(e.target.value)} aria-label={t.name} placeholder={t.name}/>
       <input maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder={t.desc}/>
       <div style={{display:"grid",gap:9}}>
@@ -260,8 +267,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
         <button type="button" onClick={addField}><Plus size={14}/>{t.addField}</button>
         <button className="primary" type="submit" disabled={busy||!company?.id}><Plus size={14}/>{t.create}</button>
       </div>
-    </form>
-    <div style={{display:"grid",gap:8}}>
+    </form>}
+    {!isHRWorkspace && <div style={{display:"grid",gap:8}}>
       <strong>{t.preview}</strong>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8}}>
         {fields.map((f,i)=><div key={f.key} style={{padding:9,border:"1px dashed var(--border,rgba(130,130,150,.3))",borderRadius:8}}>
@@ -269,11 +276,11 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
           <div className="nova-developer-meta">{typeLabels[f.type]}{f.type==="select"&&f.optionsText?" · "+f.optionsText:""}</div>
         </div>)}
       </div>
-    </div>
-    {error&&<p className="nova-developer-error" role="alert">{error}</p>}
+    </div>}
+    {error&&<p className="nova-developer-error" role="alert">{error}</p>
     {message&&<p className="nova-developer-success" role="status">{message}</p>}
-    <div className="nova-developer-list">
-      {modules.length===0?<p>{t.empty}</p>:modules.map(m=><article className="nova-developer-request" key={m.id}>
+    <div className={isHRWorkspace ? "nova-hr-module-grid" : "nova-developer-list"}>
+      {modules.length===0?<div className={isHRWorkspace ? "nova-hr-empty" : ""}><Users size={24}/><p>{isHRWorkspace ? (ar ? "لم يتم إعداد وحدات الموارد البشرية لهذه الشركة بعد." : fr ? "Aucun module RH n’est encore configuré pour cette entreprise." : "No HR modules have been configured for this company yet.") : t.empty}</p></div>:modules.map(m=><article className={isHRWorkspace ? "nova-hr-module-card" : "nova-developer-request"} key={m.id}>
         <div className="nova-developer-request-top"><strong>{m.name}</strong><div style={{display:"flex",gap:6}}>
           <button type="button" onClick={()=>open(m.id)}><Eye size={14}/>{t.open}</button>
           <button type="button" onClick={()=>archive(m.id)} disabled={busy}><Archive size={14}/>{t.archive}</button>
@@ -282,7 +289,7 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
         <small>{(m.fields||[]).map(f=>f.label).join(" · ")}</small>
       </article>)}
     </div>
-    {selectedModule&&<div style={{display:"grid",gap:9,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
+    {selectedModule&&<div className={isHRWorkspace ? "nova-hr-records" : ""} style={{display:"grid",gap:9,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
       <div className="nova-developer-head"><h4>{t.records}: {selectedModule.name}</h4><button type="button" onClick={()=>setSelected(null)}><X size={14}/>{t.close}</button></div>
       {isAttendance&&<div style={{padding:10,border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:9,display:"grid",gap:7}}>
         <strong>{t.biometricInfo}</strong>
