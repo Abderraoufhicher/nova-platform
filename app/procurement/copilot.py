@@ -411,7 +411,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                     bridge_base + "/api/copilot/answer",
                     json={
                         "question": question[:4000],
-                        "evidence": "\\n\\n".join(evidence_parts)[:22000],
+                        "evidence": "\n\n".join(evidence_parts)[:22000],
                         "language": language,
                         "role": membership_role,
                         "task_type": gateway_task,
@@ -429,7 +429,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
             if task_type == "company_assistant":
                 return None
 
-    if task_type == "company_assistant":
+    if task_type in {"company_assistant", "procurement_strategy"}:
         return None
 
     base = os.getenv("NOVA_COPILOT_BASE_URL", "").strip().rstrip("/")
