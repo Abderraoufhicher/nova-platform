@@ -15,6 +15,7 @@ import {
   FileCheck,
   Calculator,
   Banknote,
+  Code2,
   Mail,
   Bot,
   LayoutDashboard,
