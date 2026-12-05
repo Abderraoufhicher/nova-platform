@@ -335,6 +335,150 @@ export const NOVA_LANGUAGES = [
   {
     "code": "ku",
     "label": "Kurdî"
+  },
+  {
+    "code": "co",
+    "label": "Corsu"
+  },
+  {
+    "code": "sc",
+    "label": "Sardu"
+  },
+  {
+    "code": "fur",
+    "label": "Furlan"
+  },
+  {
+    "code": "lld",
+    "label": "Ladin"
+  },
+  {
+    "code": "an",
+    "label": "Aragonés"
+  },
+  {
+    "code": "ast",
+    "label": "Asturianu"
+  },
+  {
+    "code": "mwl",
+    "label": "Mirandés"
+  },
+  {
+    "code": "szl",
+    "label": "Ślōnskŏ godka"
+  },
+  {
+    "code": "csb",
+    "label": "Kaszëbsczi"
+  },
+  {
+    "code": "dsb",
+    "label": "Dolnoserbšćina"
+  },
+  {
+    "code": "hsb",
+    "label": "Hornjoserbšćina"
+  },
+  {
+    "code": "kw",
+    "label": "Kernewek"
+  },
+  {
+    "code": "gv",
+    "label": "Gaelg"
+  },
+  {
+    "code": "yi",
+    "label": "ייִדיש"
+  },
+  {
+    "code": "se",
+    "label": "Davvisámegiella"
+  },
+  {
+    "code": "sma",
+    "label": "Åarjelsaemien"
+  },
+  {
+    "code": "smj",
+    "label": "Julevsámegiella"
+  },
+  {
+    "code": "smn",
+    "label": "Anarâškielâ"
+  },
+  {
+    "code": "sms",
+    "label": "Sääʹmǩiõll"
+  },
+  {
+    "code": "krl",
+    "label": "Karjalan kieli"
+  },
+  {
+    "code": "vep",
+    "label": "Vepsän kel’"
+  },
+  {
+    "code": "cv",
+    "label": "Чӑвашла"
+  },
+  {
+    "code": "tt",
+    "label": "Татарча"
+  },
+  {
+    "code": "ba",
+    "label": "Башҡортса"
+  },
+  {
+    "code": "os",
+    "label": "Ирон"
+  },
+  {
+    "code": "av",
+    "label": "МагӀарул мацӀ"
+  },
+  {
+    "code": "ce",
+    "label": "Нохчийн мотт"
+  },
+  {
+    "code": "lez",
+    "label": "Лезги чӀал"
+  },
+  {
+    "code": "sah",
+    "label": "Саха тыла"
+  },
+  {
+    "code": "kom",
+    "label": "Коми кыв"
+  },
+  {
+    "code": "udm",
+    "label": "Удмурт кыл"
+  },
+  {
+    "code": "myv",
+    "label": "Эрзянь кель"
+  },
+  {
+    "code": "mdf",
+    "label": "Мокшень кяль"
+  },
+  {
+    "code": "crh",
+    "label": "Qırımtatar tili"
+  },
+  {
+    "code": "gag",
+    "label": "Gagauz dili"
+  },
+  {
+    "code": "rom",
+    "label": "Romani ćhib"
   }
 ];
 export const NOVA_LANGUAGE_CODES = new Set(NOVA_LANGUAGES.map(({code})=>code));
