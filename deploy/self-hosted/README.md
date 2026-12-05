@@ -164,7 +164,7 @@ the threat model:
 ```bash
 docker compose --env-file deploy/self-hosted/.env \
   -f deploy/self-hosted/compose.yaml \
-  --profile developer-runner up -d --build api developer-runner
+  --profile developer-runner up -d --build api developer-runner-queue-init developer-runner
 ```
 
 The company owner/admin can then submit a bounded Python draft through the
