@@ -9,6 +9,7 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
+from app.procurement.hr_workflow import router as hr_workflow_router
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -30,28 +31,33 @@ def developer_client():
     application = FastAPI()
     application.include_router(developer_router)
     application.include_router(developer_extensions_router)
+    application.include_router(hr_workflow_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
         owner = User(email="owner-a@example.com", email_verified=True, full_name="Owner A", hashed_password="unused", role="client")
         other_owner = User(email="owner-b@example.com", email_verified=True, full_name="Owner B", hashed_password="unused", role="client")
         manager = User(email="manager-a@example.com", email_verified=True, full_name="Manager A", hashed_password="unused", role="client")
+        hr_manager = User(email="hr-a@example.com", email_verified=True, full_name="HR Manager A", hashed_password="unused", role="client")
         company_a = Company(name="Company A")
         company_b = Company(name="Company B")
-        db.add_all([owner, other_owner, manager, company_a, company_b])
+        db.add_all([owner, other_owner, manager, hr_manager, company_a, company_b])
         db.flush()
-        db.add_all([
-            CompanyMembership(company_id=company_a.id, user_id=owner.id, role="company_admin", is_active=True),
-            CompanyMembership(company_id=company_b.id, user_id=other_owner.id, role="company_admin", is_active=True),
-            CompanyMembership(company_id=company_a.id, user_id=manager.id, role="procurement_manager", is_active=True),
-        ])
+        owner_membership = CompanyMembership(company_id=company_a.id, user_id=owner.id, role="company_admin", is_active=True)
+        other_membership = CompanyMembership(company_id=company_b.id, user_id=other_owner.id, role="company_admin", is_active=True)
+        manager_membership = CompanyMembership(company_id=company_a.id, user_id=manager.id, role="procurement_manager", is_active=True)
+        hr_membership = CompanyMembership(company_id=company_a.id, user_id=hr_manager.id, role="hr_manager", is_active=True)
+        db.add_all([owner_membership, other_membership, manager_membership, hr_membership])
+        db.flush()
         db.commit()
         tokens = {
             "owner": create_access_token(str(owner.id)),
             "other_owner": create_access_token(str(other_owner.id)),
             "manager": create_access_token(str(manager.id)),
+            "hr": create_access_token(str(hr_manager.id)),
         }
-        ids = {"a": company_a.id, "b": company_b.id}
+        ids = {"a": company_a.id, "b": company_b.id, "owner_membership": owner_membership.id,
+               "manager_membership": manager_membership.id, "hr_membership": hr_membership.id}
 
     with TestClient(application) as client:
         yield client, ids, tokens
