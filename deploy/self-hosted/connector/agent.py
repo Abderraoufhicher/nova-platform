@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 CONTROL_PLANE = os.getenv("NOVA_INFRA_CONTROL_PLANE_URL", "").strip().rstrip("/")
 TOKEN = os.getenv("NOVA_INFRA_CONNECTOR_TOKEN", "").strip()
@@ -25,8 +26,17 @@ MAX_BACKUP_AGE_SECONDS = 36 * 60 * 60
 
 
 def validate_configuration() -> None:
-    if not CONTROL_PLANE.startswith("https://"):
-        raise SystemExit("NOVA_INFRA_CONTROL_PLANE_URL must use HTTPS")
+    parts = urlsplit(CONTROL_PLANE)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+    ):
+        raise SystemExit("NOVA_INFRA_CONTROL_PLANE_URL must be an HTTPS origin without credentials, path, query or fragment")
     if len(TOKEN) < 48:
         raise SystemExit("NOVA_INFRA_CONNECTOR_TOKEN is missing or invalid")
     if not LOCAL_API_HEALTH_URL.startswith(("http://", "https://")):
@@ -82,8 +92,14 @@ def send_heartbeat() -> None:
         },
         method="POST",
     )
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            # Never forward the connector bearer token to a redirect destination.
+            return None
+
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        opener = urllib.request.build_opener(NoRedirect)
+        with opener.open(request, timeout=15) as response:
             if response.status != 200:
                 raise RuntimeError("control plane rejected heartbeat")
         print(json.dumps({
