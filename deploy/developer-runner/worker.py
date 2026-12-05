@@ -82,7 +82,7 @@ def execute_job(job: dict) -> dict:
             cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, timeout=MAX_RUNTIME_SECONDS,
             env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-            user=65534, group=65534, extra_groups=(),
+            user=65534, group=65534,
             check=False,
         )
         if compile_result.returncode != 0:
