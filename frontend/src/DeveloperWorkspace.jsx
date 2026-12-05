@@ -110,9 +110,18 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
     if (requestText.trim().length < 10) { setError(t.min); return; }
     setBusy("submit"); setError(""); setNotice("");
     try {
-      await createCompanyDeveloperRequest(company.id, requestText.trim(), language);
+      const created = await createCompanyDeveloperRequest(company.id, requestText.trim(), language);
       setRequestText("");
       setNotice(t.submitted);
+      // Start the free, company-scoped planner immediately so NOVA responds to the
+      // owner's instruction without requiring a second "Analyze" click.
+      const plan = await analyzeCompanyDeveloperRequest(company.id, created.id);
+      setPlans(current => ({ ...current, [created.id]: plan }));
+      setNotice(language === "ar"
+        ? "حلّل NOVA طلبك وأنشأ خطة تطوير أولية. راجع الخطة ثم وافق للانتقال إلى مساحة الاختبار."
+        : language === "fr"
+          ? "NOVA a analysé votre demande et préparé un plan initial. Examinez-le puis approuvez le passage au sandbox."
+          : "NOVA analyzed your request and prepared an initial development plan. Review it, then approve the sandbox stage.");
       await load();
     } catch (err) {
       setError(err.message || t.error);
