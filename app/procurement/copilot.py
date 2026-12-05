@@ -137,16 +137,6 @@ def _refresh_if_changed(application, db: Session, company: Company):
     return saved
 
 
-def refresh_all_company_copilots(application, db: Session) -> int:
-    """Rebuild tenant-specific knowledge snapshots after every successful app startup."""
-    companies = db.scalars(select(Company).where(Company.is_active.is_(True))).all()
-    refreshed = 0
-    for company in companies:
-        _refresh_if_changed(application, db, company)
-        refreshed += 1
-    return refreshed
-
-
 def _local_answer(message: str, catalog: dict, language: str) -> str:
     q = message.casefold()
     company = catalog["company"]["name"]
