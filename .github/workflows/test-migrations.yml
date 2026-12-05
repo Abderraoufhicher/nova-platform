@@ -128,11 +128,13 @@ jobs:
               "procurement_manual_purchase_orders",
               "procurement_manual_purchase_order_items",
               "procurement_manual_purchase_order_audits",
+              "company_developer_workspaces",
               "material_catalog_items",
               "material_catalog_categories",
               "material_catalog_units",
               "company_payment_terms",
               "user_ui_preferences",
+              "company_developer_workspaces",
           }
 
           missing = (legacy | procurement) - existing
