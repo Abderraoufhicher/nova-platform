@@ -341,7 +341,7 @@ def _role_denied(language: str) -> str:
 def _is_purchase_strategy_request(message: str) -> bool:
     """Semantic, typo-tolerant intent detection for procurement strategy requests."""
     import difflib
-    q = re.sub(r"[^\\w\\s]", " ", (message or "").casefold())
+    q = re.sub(r"[^\w\s]", " ", (message or "").casefold())
     q = " ".join(q.split())
     terms = (
         "strategy", "strategic", "strategies", "stratgey", "stratagy", "plan", "planning",
