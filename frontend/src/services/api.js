@@ -745,6 +745,9 @@ export async function approveCompanyDeveloperRequest(companyId, requestId, note 
 export async function rejectCompanyDeveloperRequest(companyId, requestId, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/reject`, { note });
 }
+export async function analyzeCompanyDeveloperRequest(companyId, requestId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/analyze`, {});
+}
 export async function buildCompanyDeveloperSandboxModule(companyId, requestId) {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/build-sandbox-module`, {});
 }
