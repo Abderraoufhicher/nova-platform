@@ -46,3 +46,82 @@ def test_security_guardrails_prohibit_generated_code_execution():
     guardrails = " ".join(context["security_guardrails"]).lower()
     assert "do not execute model-generated" in guardrails
     assert "other companies" in guardrails
+
+
+def test_asi1_ecc_review_is_strict_and_never_approves_production(monkeypatch):
+    import json
+    from app.procurement import developer as developer_module
+
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+    valid_review = {
+        "review_status": "pass",
+        "summary": "The proposal is bounded to one company workspace.",
+        "acceptance_criteria": ["Every module query includes the company ID."],
+        "test_cases": ["A different company cannot read the draft."],
+        "security_findings": ["No credentials are included in the planner evidence."],
+        "blocking_findings": [],
+        "requires_owner_approval": True,
+    }
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "provider": "ASI:One",
+                "model": "asi1",
+                "status": "completed",
+                "answer": json.dumps(captured["payload"]),
+            }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            captured["request"] = {"url": url, **kwargs}
+            return FakeResponse()
+
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    captured["payload"] = valid_review
+    result = developer_module._asi1_development_review(
+        "Add a company-only asset register", "en",
+        {"domain": "asset_management", "modules": [{"name": "Assets"}]},
+        "company_admin",
+    )
+    assert result["provider"] == "ASI:One"
+    assert result["role"] == "independent_ecc_engineering_review"
+    assert result["review_status"] == "pass"
+    assert result["requires_owner_approval"] is True
+    assert result["production_changed"] is False
+    request = captured["request"]["json"]
+    assert request["task_type"] == "developer_ecc_review"
+    assert "security_guardrails" in request["evidence"]
+    assert "company-only" in request["evidence"]
+
+    captured["payload"] = {**valid_review, "requires_owner_approval": False}
+    assert developer_module._asi1_development_review(
+        "Add a company-only asset register", "en",
+        {"domain": "asset_management", "modules": [{"name": "Assets"}]},
+        "company_admin",
+    ) is None
+
+    captured["payload"] = {
+        **valid_review,
+        "review_status": "pass",
+        "blocking_findings": ["Cross-tenant access is not adequately constrained."],
+    }
+    assert developer_module._asi1_development_review(
+        "Add a company-only asset register", "en",
+        {"domain": "asset_management", "modules": [{"name": "Assets"}]},
+        "company_admin",
+    ) is None
