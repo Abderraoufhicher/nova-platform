@@ -283,9 +283,13 @@ def create_record(company_id: str, module_id: str, payload: RecordPayload, db: S
         raise HTTPException(403, "Not allowed to add records")
     module = module_or_404(db, company_id, module_id)
     raw_data = dict(payload.data)
-    if any(field.get("key") == "leave_type" for field in module.fields):
+    module_keys = {field.get("key") for field in module.fields}
+    if "leave_type" in module_keys:
         raw_data["status"] = "Pending"
         raw_data["review_note"] = ""
+    if {"pay_period", "gross_pay", "net_pay"}.issubset(module_keys):
+        raw_data["status"] = "Draft"
+        raw_data["approval_note"] = ""
     clean_data = validate_data(module, raw_data)
     clean_data = apply_payroll_calculation(module, clean_data)
     item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=user.id,
@@ -309,7 +313,12 @@ def update_record(company_id: str, module_id: str, record_id: str, payload: Reco
     ))
     if item is None:
         raise HTTPException(404, "Record not found")
-    clean_data = validate_data(module, payload.data)
+    update_data = dict(payload.data)
+    module_keys = {field.get("key") for field in module.fields}
+    if {"pay_period", "gross_pay", "net_pay"}.issubset(module_keys):
+        update_data["status"] = item.data.get("status", "Draft")
+        update_data["approval_note"] = item.data.get("approval_note", "")
+    clean_data = validate_data(module, update_data)
     clean_data = apply_payroll_calculation(module, clean_data, item.data)
     if any(field.get("key") == "leave_type" for field in module.fields):
         clean_data["status"] = item.data.get("status", "Pending")
