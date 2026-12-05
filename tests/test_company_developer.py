@@ -16,6 +16,8 @@ from app.procurement.hr_workflow import router as hr_workflow_router
 from app.procurement.infrastructure import (
     router as infrastructure_router,
 )
+from app.procurement import developer_runner as developer_runner_module
+from app.procurement.developer_runner import router as developer_runner_router
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -39,6 +41,7 @@ def developer_client():
     application.include_router(developer_extensions_router)
     application.include_router(hr_workflow_router)
     application.include_router(infrastructure_router)
+    application.include_router(developer_runner_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
