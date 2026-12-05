@@ -5,6 +5,7 @@ import {
   getCompanyDeveloperRecords, createCompanyDeveloperRecord, updateCompanyDeveloperRecord,
   deleteCompanyDeveloperRecord, decideCompanyLeaveRequest, decideCompanyPayrollRecord,
   createCompanyBiometricDevice, getCompanyBiometricDevices, revokeCompanyBiometricDevice,
+  getCompanyDeveloperRequests, buildCompanyDeveloperSandboxModule,
 } from "./services/api";
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
@@ -88,9 +89,23 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
   const selectedModule = useMemo(()=>modules.find(m=>m.id===selected)||null,[modules,selected]);
   const load=useCallback(async()=>{
     if(!company?.id)return;
-    try{const data=await getCompanyDeveloperModules(company.id);setModules(Array.isArray(data)?data:[]);setError("");}
-    catch(e){setError(e.message||t.error);}
-  },[company?.id,t.error]);
+    try{
+      let data=await getCompanyDeveloperModules(company.id);
+      if(titleOverride&&!data.some(module=>module.fields?.some(field=>field.key==="pay_period"))){
+        try{
+          const requests=await getCompanyDeveloperRequests(company.id);
+          const approvedHR=(Array.isArray(requests)?requests:[]).find(request=>
+            request.status==="approved_for_sandbox"&&/(hr|human resources|موارد بشرية|الموظف|الموظفين|إجاز|راتب|رواتب)/i.test(request.request_text||"")
+          );
+          if(approvedHR){
+            await buildCompanyDeveloperSandboxModule(company.id,approvedHR.id);
+            data=await getCompanyDeveloperModules(company.id);
+          }
+        }catch(_upgradeError){}
+      }
+      setModules(Array.isArray(data)?data:[]);setError("");
+    }catch(e){setError(e.message||t.error);}
+  },[company?.id,t.error,titleOverride]);
   useEffect(()=>{load();},[load]);
 
   function updateField(index,patch){
