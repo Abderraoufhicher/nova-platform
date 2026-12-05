@@ -322,3 +322,199 @@ html,body,#root{min-height:100%;margin:0}
     margin-bottom: 13px !important;
   }
 }
+
+
+/* NOVA global workspace consistency pass — December 2026 */
+:root {
+  --nova-font-body: 13px;
+  --nova-font-small: 12px;
+  --nova-font-label: 12px;
+  --nova-font-section: 21px;
+  --nova-control-height: 38px;
+  --nova-control-radius: 6px;
+  --nova-space-page: clamp(14px, 2vw, 28px);
+}
+html, body, #root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+}
+body { min-height: 100vh; min-height: 100dvh; }
+.app-shell {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.app-shell .dashboard-page {
+  flex: 1 0 auto !important;
+  min-height: 0;
+}
+.app-shell .nova-company {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: calc(100vh - 60px);
+  min-height: calc(100dvh - 60px);
+}
+.app-shell .nova-company-header {
+  position: sticky;
+  top: 60px;
+  z-index: 110;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 64px;
+  height: auto;
+  padding: 9px var(--nova-space-page);
+}
+.app-shell .nova-company-heading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.app-shell .nova-company-heading > div:last-child { min-width: 0; }
+.app-shell .nova-company-heading h2 {
+  max-width: min(62vw, 720px);
+  margin: 0;
+  color: var(--text, var(--nova-text));
+  font-size: clamp(15px, 1.25vw, 18px) !important;
+  font-weight: 750 !important;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.app-shell .nova-company-heading p {
+  margin: 3px 0 0;
+  color: var(--muted, var(--nova-muted));
+  font-size: 11px;
+  line-height: 1.45;
+}
+.app-shell .nova-company-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.app-shell .nova-company-layout {
+  flex: 1 0 auto;
+  min-height: calc(100vh - 124px);
+  min-height: calc(100dvh - 124px);
+  align-items: stretch !important;
+}
+.app-shell .nova-company-sidebar {
+  height: calc(100vh - 124px);
+  height: calc(100dvh - 124px);
+  top: 124px !important;
+}
+.app-shell .nova-company-content {
+  min-height: calc(100vh - 124px);
+  min-height: calc(100dvh - 124px);
+  padding: var(--nova-space-page);
+  font-size: var(--nova-font-body);
+  line-height: 1.55;
+}
+.app-shell .nova-company-content :is(h1,h2,h3) {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.app-shell .nova-company-content :is(h1) { font-size: clamp(20px, 1.8vw, 25px); }
+.app-shell .nova-company-content :is(h2) { font-size: var(--nova-font-section); }
+.app-shell .nova-company-content :is(h3) { font-size: 15px; }
+.app-shell .nova-company-content :is(label,th,.field-label) {
+  font-size: var(--nova-font-label);
+  font-weight: 650;
+}
+.app-shell .nova-company-content :is(p,small,.muted) { line-height: 1.55; }
+.app-shell :is(button,.button,[role="button"]) {
+  font-family: inherit;
+}
+.app-shell .nova-company-content button,
+.app-shell .nova-company-header-actions button {
+  min-height: var(--nova-control-height);
+  border-radius: var(--nova-control-radius);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.app-shell .nova-company-content :is(input,select,textarea) {
+  font-family: inherit;
+  font-size: 13px;
+  border-radius: var(--nova-control-radius) !important;
+}
+.app-shell .nova-company-content :is(input,select) { min-height: var(--nova-control-height); }
+.app-shell .nova-company-content :is(button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible) {
+  outline: 2px solid var(--nova-primary);
+  outline-offset: 2px;
+}
+.app-shell .nova-company-content :is(.nova-dash-heading,.nova-agent-head,.nova-accounts-head,.nova-cheques-head,.nova-emp-head,.inv-head,.nova-items-head,.npt-head,.nova-proc-report-head,.nova-po-directory-head,.nova-po-list-title,.nv-title,.nova-proc-head,.nova-rfq-head) {
+  align-items: center;
+}
+.app-shell .nova-company-alert { margin: 10px var(--nova-space-page); }
+.app-shell .nova-company-loading {
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
+  min-height: 42vh;
+}
+.app-shell .nova-company-content > :first-child { margin-top: 0; }
+.app-shell .nova-company-content :is(table) { width: 100%; }
+.app-shell.dark .nova-company-header {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.app-shell.dark .nova-company-content { background: var(--bg); }
+.app-shell.dark .nova-company-content :is(.nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-dash-card,.nova-cheques-panel,.dashboard-card) {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .app-shell .nova-company { min-height: calc(100dvh - 60px); }
+  .app-shell .nova-company-header {
+    top: 60px;
+    min-height: 56px;
+    padding: 7px 12px;
+    gap: 8px;
+  }
+  .app-shell .nova-company-heading { gap: 8px; }
+  .app-shell .nova-company-heading h2 {
+    max-width: 48vw;
+    font-size: 13px !important;
+    line-height: 1.35;
+  }
+  .app-shell .nova-company-heading p { display: none; }
+  .app-shell .nova-company-icon { width: 31px !important; height: 31px !important; }
+  .app-shell .nova-company-header-actions { gap: 6px; }
+  .app-shell .nova-company-header-actions .nova-floating-window-launch {
+    width: 36px;
+    min-width: 36px;
+    overflow: hidden;
+    justify-content: center;
+    padding: 0;
+    font-size: 0;
+  }
+  .app-shell .nova-company-layout {
+    min-height: calc(100dvh - 116px);
+  }
+  .app-shell .nova-company-content {
+    min-height: calc(100dvh - 116px);
+    padding: 14px 12px 28px;
+  }
+  .app-shell .nova-company-sidebar {
+    top: 0 !important;
+    height: 100dvh;
+  }
+  .app-shell .nova-company-content :is(h1) { font-size: 20px; }
+  .app-shell .nova-company-content :is(h2) { font-size: 18px; }
+  .app-shell .nova-company-content :is(h3) { font-size: 14px; }
+}
+@media (max-width: 420px) {
+  .app-shell .nova-company-heading h2 { max-width: 42vw; }
+  .app-shell .nova-company-refresh { min-width: 34px; }
+}
