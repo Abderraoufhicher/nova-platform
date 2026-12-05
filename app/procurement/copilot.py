@@ -50,10 +50,10 @@ class ChatInput(BaseModel):
 
 
 _LANGUAGE_HINTS = {
-    "en": ("the", "what", "how", "please", "show", "supplier", "suppliers", "purchase", "procurement", "strategy", "planning", "inventory", "and", "with", "make", "more", "detail", "detailed", "expand", "elaborate", "explain", "continue", "shorter", "summarize", "give", "plan", "management"),
+    "en": ("the", "what", "how", "please", "show", "supplier", "suppliers", "purchase", "inventory", "and", "with", "make", "more", "detail", "detailed", "expand", "elaborate", "explain", "continue", "shorter", "summarize"),
     "fr": ("le", "la", "les", "des", "une", "est", "pour", "bonjour", "combien", "fournisseur", "fournisseurs", "actifs", "stock", "achats"),
     "es": ("el", "la", "los", "las", "que", "cómo", "cuántos", "activos", "hay", "por", "favor", "proveedor", "proveedores", "compras", "inventario"),
-    "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque"),
+    "pt": ("o", "os", "as", "uma", "como", "por", "favor", "fornecedor", "compras", "estoque", "plano", "estrategico", "abastecimento"),
     "de": ("der", "die", "das", "und", "wie", "bitte", "lieferant", "einkauf", "bestand"),
     "it": ("il", "lo", "gli", "come", "per", "favore", "fornitore", "acquisti", "magazzino"),
     "tr": ("ve", "bir", "için", "nasıl", "lütfen", "tedarikçi", "satın", "stok"),
