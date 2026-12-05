@@ -551,7 +551,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             "- **Compare quotations:** normalize specifications, quantities, payment, delivery and warranty; assess total cost, quality and reliability, not price alone.",
             "- **Track performance:** monitor savings, on-time delivery, lead time, stockouts, PO cycle time and supplier quality.",
         ]
-        plan_heading = "4) 30 / 60 / 90-day implementation plan"
+        plan_heading = "4) 30/60/90-day implementation plan"
         plan = [
             "- **First 30 days:** clean item and supplier records, identify critical materials and validate stock balances.",
             "- **By day 60:** assemble consumption, quotation and actual lead-time history; qualify alternatives and compare like-for-like prices.",
