@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -336,10 +337,22 @@ def execute_agent_command(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=90) as response:
-            body = response.read().decode("utf-8")
-            result = json.loads(body) if body else {}
-            return result
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=240) as response:
+                    body = response.read().decode("utf-8")
+                    result = json.loads(body) if body else {}
+                    return result
+            except urllib.error.HTTPError as retry_exc:
+                if retry_exc.code in (502, 503, 504) and attempt < 2:
+                    time.sleep(4 * (attempt + 1))
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError) as retry_exc:
+                if attempt < 2:
+                    time.sleep(4 * (attempt + 1))
+                    continue
+                raise
     except urllib.error.HTTPError as exc:
         try:
             detail = json.loads(exc.read().decode("utf-8")).get("detail", "")
@@ -353,7 +366,7 @@ def execute_agent_command(
             raise HTTPException(status_code=422, detail=detail or "The command could not be validated.") from exc
         raise HTTPException(status_code=502, detail="The agent bridge returned HTTP {}".format(exc.code)) from exc
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=502, detail="Could not reach the NOVA agent bridge") from exc
+        raise HTTPException(status_code=502, detail="Could not reach the NOVA agent bridge after safe retries") from exc
 
 
 
