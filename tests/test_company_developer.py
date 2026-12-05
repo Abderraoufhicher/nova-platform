@@ -710,6 +710,68 @@ def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer
 
 
 
+
+def test_asi1_developer_plan_rejects_empty_modules_and_invalid_select_options(monkeypatch):
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+
+    class FakeResponse:
+        def __init__(self, plan):
+            self.plan = plan
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"provider": "ASI:One", "model": "asi1", "status": "completed",
+                    "answer": json.dumps(self.plan)}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse(current_plan["value"])
+
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    empty_modules = {
+        "summary": "No modules supplied.",
+        "domain": "custom",
+        "modules": [],
+        "implementation_steps": ["Review"],
+        "security_controls": ["Owner approval"],
+        "risks": [],
+        "requires_owner_approval": True,
+    }
+    current_plan = {"value": empty_modules}
+    assert developer_module._asi1_development_plan("Create a module", "en", [], "company_admin") is None
+
+    missing_options = {
+        "summary": "Create a status register.",
+        "domain": "custom",
+        "modules": [{
+            "name": "Status Register",
+            "description": "Track statuses.",
+            "fields": [{
+                "key": "status", "label": "Status", "type": "select",
+                "required": True, "options": []
+            }]
+        }],
+        "implementation_steps": ["Review"],
+        "security_controls": ["Owner approval"],
+        "risks": [],
+        "requires_owner_approval": True,
+    }
+    current_plan["value"] = missing_options
+    assert developer_module._asi1_development_plan("Create a module", "en", [], "company_admin") is None
+
+
 def test_approved_asi_plan_builds_only_typed_company_sandbox_modules(developer_client, monkeypatch):
     client, ids, tokens = developer_client
     auth(client, tokens["owner"])
