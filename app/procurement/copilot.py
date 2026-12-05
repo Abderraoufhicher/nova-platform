@@ -23,6 +23,7 @@ from app.models import User
 from app.procurement.models import Company, CompanyMembership
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.copilot_data import operational_answer
+from app.language_registry import SUPPORTED_NOVA_LANGUAGES, PRIMARY_NOVA_LANGUAGE_NAMES
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Company Copilot"])
@@ -36,18 +37,8 @@ SENSITIVE_TABLES = {
 }
 
 
-SUPPORTED_COPILOT_LANGUAGES = {
-    "ar", "en", "fr", "es", "zh", "hi", "pt", "ru", "de", "ja", "ko",
-    "it", "tr", "id", "ur", "fil", "fa", "pl", "nl", "cs", "sv",
-}
-COPILOT_LANGUAGE_NAMES = {
-    "ar": "Arabic", "en": "English", "fr": "French", "es": "Spanish",
-    "zh": "Simplified Chinese", "hi": "Hindi", "pt": "Portuguese",
-    "ru": "Russian", "de": "German", "ja": "Japanese", "ko": "Korean",
-    "it": "Italian", "tr": "Turkish", "id": "Indonesian", "ur": "Urdu",
-    "fil": "Filipino", "fa": "Persian", "pl": "Polish", "nl": "Dutch",
-    "cs": "Czech", "sv": "Swedish",
-}
+SUPPORTED_COPILOT_LANGUAGES = SUPPORTED_NOVA_LANGUAGES
+COPILOT_LANGUAGE_NAMES = PRIMARY_NOVA_LANGUAGE_NAMES
 
 
 class ChatInput(BaseModel):
