@@ -103,7 +103,6 @@ services:
     cap_add:
       - SETUID
       - SETGID
-      - FOWNER
     pids_limit: 32
     mem_limit: 256m
     cpus: 0.50
