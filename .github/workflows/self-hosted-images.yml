@@ -18,10 +18,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate Docker Compose configuration
+      - name: Prepare temporary test secrets
         run: |
           cp deploy/self-hosted/.env.example deploy/self-hosted/.env
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
+          DB_PASSWORD="$(openssl rand -hex 32)"
+          APP_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          sed -i "s/REPLACE_WITH_A_LONG_RANDOM_HEX_PASSWORD/${DB_PASSWORD}/g" deploy/self-hosted/.env
+          sed -i "s/REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS/${APP_SECRET}/g" deploy/self-hosted/.env
+
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
 
       - name: Build NOVA API image
         run: docker build --tag nova-api:selfhost-test .
@@ -33,3 +39,14 @@ jobs:
             --build-arg VITE_API_BASE_URL= \
             --tag nova-web:selfhost-test \
             ./frontend
+
+      - name: Start self-hosted stack and verify same-origin API
+        run: |
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 180
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+        env:
+          COMPOSE_HTTP_TIMEOUT: "180"
+
+      - name: Stop test stack
+        if: always()
+        run: docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml down -v
