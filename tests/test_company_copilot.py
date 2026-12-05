@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -10,6 +10,10 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.copilot import router as copilot_router, detect_copilot_language, _provider_answer
 from app.procurement.copilot_data import _is_purchase_strategy_request
+from app.procurement.copilot_enterprise_data import company_intelligence_evidence
+from app.procurement.hr_workflow import EmployeeProfile
+from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.inventory_models import InventoryWarehouse
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -107,7 +111,7 @@ def test_copilot_strategy_uses_existing_private_asi1_gateway(monkeypatch):
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
     fake_response = MagicMock()
-    fake_response.json.return_value = {"answer": "# Strategic plan\\n\\nEvidence-led recommendations."}
+    fake_response.json.return_value = {"answer": "# Strategic plan\\n\\nEvidence-led recommendations.", "provider": "ASI:One", "model": "asi1", "status": "completed"}
     fake_client = MagicMock()
     fake_client.__enter__.return_value.post.return_value = fake_response
 
@@ -136,7 +140,7 @@ def test_copilot_uses_local_fallback_without_provider_credentials(copilot_client
     result = client.post(f"/procurement/companies/{ids['a']}/copilot/chat",
                          json={"message": "How does security work?", "language": "en"})
     assert result.status_code == 200, result.text
-    assert result.json()["mode"] == "local_metadata_fallback"
+    assert result.json()["mode"] == "asi1_unavailable_local_fallback"
     assert "read-only" in result.json()["answer"]
 
 
@@ -366,13 +370,13 @@ def test_copilot_recognizes_native_count_and_security_intents(copilot_client, mo
             json={"message": count_question, "language": language},
         )
         assert count_response.status_code == 200, f"{language}: {count_response.text}"
-        assert count_response.json()["mode"] == "local_metadata_fallback"
+        assert count_response.json()["mode"] == "asi1_unavailable_local_fallback"
         security_response = client.post(
             f"/procurement/companies/{ids['a']}/copilot/chat",
             json={"message": security_question, "language": language},
         )
         assert security_response.status_code == 200, f"{language}: {security_response.text}"
-        assert security_response.json()["mode"] == "local_metadata_fallback"
+        assert security_response.json()["mode"] == "asi1_unavailable_local_fallback"
         assert security_response.json()["answer"].strip()
 
 
@@ -641,7 +645,7 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
     fake_response = MagicMock()
-    fake_response.json.return_value = {"answer": "A practical finance and operations answer."}
+    fake_response.json.return_value = {"answer": "A practical finance and operations answer.", "provider": "ASI:One", "model": "asi1", "status": "completed"}
     fake_client = MagicMock()
     fake_client.__enter__.return_value.post.return_value = fake_response
 
@@ -656,4 +660,100 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
     assert call.args[0].endswith("/api/copilot/answer")
     assert call.kwargs["json"]["task_type"] == "company_assistant"
     assert call.kwargs["json"]["role"] == "finance_manager"
-    assert "No additional live records" in call.kwargs["json"]["evidence"]
+    assert "No authorized live company records" in call.kwargs["json"]["evidence"]
+
+
+
+def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        member_a = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
+        member_b = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["b"]))
+        supplier = ProcurementSupplier(company_id=ids["a"], name="Tenant A Supplier", is_active=True)
+        warehouse = InventoryWarehouse(
+            company_id=ids["a"], warehouse_code="WH-A", name="Main Warehouse",
+            created_by=member_a.user_id,
+        )
+        item = InventoryItem(
+            company_id=ids["a"], sku="SKU-A", name="Steel Bar", unit="kg",
+            minimum_stock=Decimal("10"), created_by=member_a.user_id,
+        )
+        db.add_all([
+            EmployeeProfile(company_id=ids["a"], membership_id=member_a.id, department="Finance"),
+            EmployeeProfile(company_id=ids["b"], membership_id=member_b.id, department="Engineering"),
+            supplier, warehouse, item,
+        ])
+        db.flush()
+        db.add_all([
+            AccountsInvoice(
+                company_id=ids["a"], supplier_id=supplier.id, invoice_number="INV-A",
+                currency="AED", subtotal=Decimal("100"), total_amount=Decimal("100"),
+                original_filename="invoice.pdf", content_type="application/pdf",
+                file_size=10, file_data=b"%PDF-test", uploaded_by=member_a.user_id,
+            ),
+            InventoryBalance(
+                company_id=ids["a"], warehouse_id=warehouse.id, item_id=item.id,
+                quantity=Decimal("25"),
+            ),
+        ])
+        db.commit()
+        evidence = company_intelligence_evidence(db, ids["a"], "company_admin")
+        hr = evidence["domains"]["human_resources"]
+        assert hr["employee_profiles"] == 1
+        assert hr["departments_from_employee_profiles"] == [
+            {"department": "Finance", "employee_profiles": 1}
+        ]
+        assert "Engineering" not in str(evidence)
+        finance = evidence["domains"]["finance_accounting"]
+        assert finance["invoice_count"] == 1
+        assert finance["invoices_by_currency_and_status"][0]["total_amount"] == "100.0000"
+        inventory = evidence["domains"]["inventory_warehousing"]
+        assert inventory["active_items"] == 1
+        assert inventory["active_warehouses"] == 1
+        assert inventory["on_hand_quantity_by_unit"][0]["quantity"] == "25.0000"
+
+        employee_evidence = company_intelligence_evidence(db, ids["a"], "employee")
+        assert employee_evidence["domains"]["human_resources"] == {
+            "access": "not included for this role"
+        }
+        assert employee_evidence["domains"]["finance_accounting"] == {
+            "access": "not included for this role"
+        }
+
+
+def test_general_company_question_sends_scoped_data_to_asi_and_exposes_provider_status(copilot_client, monkeypatch):
+    from unittest.mock import patch
+
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        member = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
+        db.add(EmployeeProfile(company_id=ids["a"], membership_id=member.id, department="Operations"))
+        db.commit()
+
+    captured = {}
+    def fake_provider(messages, catalog, language, role, operational_context=None, task_type=None, company_evidence=None):
+        captured.update({
+            "task_type": task_type,
+            "role": role,
+            "company_evidence": company_evidence,
+            "operational_context": operational_context,
+        })
+        return "ASI-backed company answer"
+
+    auth(client, tokens["a"])
+    with patch("app.procurement.copilot._provider_answer", side_effect=fake_provider):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "What departments are registered?", "language": "en"},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["answer"] == "ASI-backed company answer"
+    assert body["ai_provider"] == "ASI:One"
+    assert body["ai_model"] == "asi1"
+    assert body["ai_status"] == "connected"
+    assert body["ai_used"] is True
+    assert captured["task_type"] == "company_assistant"
+    assert captured["role"] == "company_admin"
+    assert "Operations" in captured["company_evidence"]
