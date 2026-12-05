@@ -46,6 +46,7 @@ def _overview_answer(db, company_id: str, language: str):
     """Build a compact, explainable procurement snapshot from tenant-scoped counts."""
     from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
     from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
+    from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
     from app.procurement.inventory_models import InventoryBalance, InventoryItem
 
     suppliers = int(db.scalar(select(func.count(ProcurementSupplier.id)).where(
