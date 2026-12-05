@@ -505,6 +505,13 @@ def build_sandbox_module_from_request(
         ))
         if existing is not None:
             blueprint = _request_module_blueprint(request_item)
+            if blueprint.get("related_modules"):
+                current_fields = list(existing.fields or [])
+                known_keys = {field.get("key") for field in current_fields}
+                additions = [field for field in blueprint["fields"] if field.get("key") not in known_keys]
+                if additions:
+                    existing.fields = current_fields + additions
+                    existing.updated_at = now()
             saved_ids = list((request_item.proposed_plan or {}).get("related_module_ids", []))
             related = []
             for index, spec in enumerate(blueprint.get("related_modules", [])):
