@@ -1,7 +1,7 @@
-"""Company-owned deployment preferences for NOVA Infrastructure Manager.
+"""Company-scoped hosting preferences and a heartbeat-only infrastructure connector.
 
-This first slice stores hosting intent only. It does not connect to, inspect, or
-execute commands on customer infrastructure and never stores credentials.
+The connector stores only a hash of its one-time-issued bearer token and accepts a
+strict read-only heartbeat schema. It cannot receive or execute remote commands.
 """
 from datetime import datetime, timezone
 import hashlib
