@@ -381,16 +381,16 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
     # configured ASI:One credential, so no model secret is copied into the platform API.
     bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
     bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
-    if task_type == "procurement_strategy" and bridge_base.startswith("https://") and bridge_token and operational_context:
+    if task_type == "procurement_strategy" and bridge_base.startswith("https://") and len(bridge_token) >= 32 and operational_context:
         try:
             question = messages[-1].get("content", "") if messages else ""
-            history = messages[:-1][-8:] if len(messages) > 1 else []
+            history = [{"role": item.get("role"), "content": str(item.get("content", ""))[:1000]} for item in (messages[:-1][-4:] if len(messages) > 1 else [])]
             with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
                 response = client.post(
                     bridge_base + "/api/copilot/answer",
                     json={
                         "question": question[:4000],
-                        "evidence": operational_context[:22000],
+                        "evidence": operational_context[:18000],
                         "language": language,
                         "role": membership_role,
                         "task_type": task_type,
