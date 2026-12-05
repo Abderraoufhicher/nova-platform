@@ -50,7 +50,7 @@ const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLoca
 
 export default function ItemsManagement({ company, language = "ar" }) {
   const t = copy[language] || copy.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [items, setItems] = useState([]);
   const [units, setUnits] = useState(BASE_UNITS);
   const [loading, setLoading] = useState(true);
