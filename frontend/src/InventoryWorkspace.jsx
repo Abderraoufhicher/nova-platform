@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -1000,7 +1000,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       <section className="nova-inventory" dir={rtl ? "rtl" : "ltr"}>
         <header className="inv-head">
           <div>
-            <h2>{t.title}</h2>
+            <h2>{(NOVA_MODULE_TITLES[language]?.inventory || t.title)}</h2>
             <p>{t.subtitle}</p>
           </div>
 
