@@ -559,3 +559,66 @@ def test_approved_sandbox_can_be_built_and_validated_without_executing_code(deve
         f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
     )
     assert foreign_test.status_code == 403
+
+
+def test_sandbox_draft_is_hidden_until_tested_and_published(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a project management module with project tasks and budgets", "language": "en"},
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+    approved = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": "Sandbox only"},
+    )
+    assert approved.status_code == 200, approved.text
+    built = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module"
+    )
+    assert built.status_code == 201, built.text
+    assert built.json()["module"]["is_published"] is False
+
+    visible_before = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
+    assert visible_before.status_code == 200
+    assert built.json()["module"]["id"] not in [row["id"] for row in visible_before.json()]
+
+    tested = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/test-sandbox"
+    )
+    assert tested.status_code == 200, tested.text
+    assert tested.json()["test_report"]["passed"] is True
+
+    published = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
+    )
+    assert published.status_code == 200, published.text
+    assert published.json()["published"] is True
+    assert all(row["is_published"] is True for row in published.json()["modules"])
+
+    visible_after = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
+    visible_ids = [row["id"] for row in visible_after.json()]
+    assert built.json()["module"]["id"] in visible_ids
+
+
+def test_sandbox_cannot_be_published_before_tests_pass(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests",
+        json={"request_text": "Create a project management module", "language": "en"},
+    )
+    request_id = created.json()["id"]
+    client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/approve",
+        json={"note": ""},
+    )
+    client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/build-sandbox-module"
+    )
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/developer/requests/{request_id}/publish-sandbox"
+    )
+    assert response.status_code == 409
