@@ -170,6 +170,14 @@ def validate_data(module: CompanyCustomModule, data: dict):
             if value not in definition.get("options", []):
                 raise HTTPException(422, detail=f"Invalid option for {definition['label']}")
             clean[key] = value
+    if "leave_type" in definitions:
+        start_value = clean.get("start_date")
+        end_value = clean.get("end_date")
+        days_value = clean.get("days")
+        if start_value and end_value and date.fromisoformat(end_value) < date.fromisoformat(start_value):
+            raise HTTPException(422, detail="Leave end date cannot be earlier than start date")
+        if days_value is not None and days_value <= 0:
+            raise HTTPException(422, detail="Leave days must be greater than zero")
     return clean
 
 
@@ -236,8 +244,12 @@ def create_record(company_id: str, module_id: str, payload: RecordPayload, db: S
     if member.role not in WRITE_ROLES:
         raise HTTPException(403, "Not allowed to add records")
     module = module_or_404(db, company_id, module_id)
+    clean_data = validate_data(module, payload.data)
+    if any(field.get("key") == "leave_type" for field in module.fields):
+        clean_data["status"] = "Pending"
+        clean_data["review_note"] = ""
     item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=user.id,
-        data=validate_data(module, payload.data))
+        data=clean_data)
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -257,7 +269,11 @@ def update_record(company_id: str, module_id: str, record_id: str, payload: Reco
     ))
     if item is None:
         raise HTTPException(404, "Record not found")
-    item.data = validate_data(module, payload.data)
+    clean_data = validate_data(module, payload.data)
+    if any(field.get("key") == "leave_type" for field in module.fields):
+        clean_data["status"] = item.data.get("status", "Pending")
+        clean_data["review_note"] = item.data.get("review_note", "")
+    item.data = clean_data
     item.updated_at = now()
     db.commit()
     db.refresh(item)
