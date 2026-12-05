@@ -169,6 +169,28 @@ def _supplier_responsiveness_answer(db, company_id: str, language: str):
     out.append("Source: company RFQ invitation and quotation records.")
     return {"answer":"\\n".join(out),"source":"company_supplier_responsiveness"}
 
+
+_OP_TEXT = {
+"es":("Proveedores activos registrados","registro de proveedores de esta empresa","Cotizaciones de proveedores recibidas","registro de cotizaciones","Órdenes de compra","registro de órdenes de compra","Artículos activos en inventario","Artículos en el nivel mínimo o por debajo","artículos y saldos de inventario de esta empresa"),
+"zh":("已登记的活跃供应商","本公司的供应商登记册","已收到的供应商报价","报价登记册","采购订单","本公司的采购订单登记册","活跃库存物料","库存达到或低于最低水平的物料","本公司的库存物料及余额"),
+"hi":("पंजीकृत सक्रिय आपूर्तिकर्ता","इस कंपनी का आपूर्तिकर्ता रजिस्टर","प्राप्त आपूर्तिकर्ता कोटेशन","कोटेशन रजिस्टर","खरीद आदेश","इस कंपनी का खरीद आदेश रजिस्टर","सक्रिय इन्वेंटरी आइटम","न्यूनतम स्तर पर या उससे नीचे के आइटम","इस कंपनी के इन्वेंटरी आइटम और शेष मात्रा"),
+"pt":("Fornecedores ativos cadastrados","cadastro de fornecedores desta empresa","Cotações de fornecedores recebidas","registro de cotações","Pedidos de compra","registro de pedidos de compra desta empresa","Itens ativos no estoque","Itens no nível mínimo ou abaixo dele","itens e saldos de estoque desta empresa"),
+"ru":("Зарегистрированные активные поставщики","реестр поставщиков этой компании","Полученные предложения поставщиков","реестр предложений","Заказы на закупку","реестр заказов на закупку этой компании","Активные складские позиции","Позиции на минимальном уровне или ниже","складские позиции и остатки этой компании"),
+"de":("Registrierte aktive Lieferanten","Lieferantenregister dieses Unternehmens","Eingegangene Lieferantenangebote","Angebotsregister","Bestellungen","Bestellregister dieses Unternehmens","Aktive Lagerartikel","Artikel auf oder unter dem Mindestbestand","Lagerartikel und Bestände dieses Unternehmens"),
+"ja":("登録済みの有効な仕入先","この会社の仕入先台帳","受領した仕入先見積","見積台帳","発注書","この会社の発注台帳","有効な在庫品目","最低在庫数以下の品目","この会社の在庫品目と在庫残高"),
+"ko":("등록된 활성 공급업체","이 회사의 공급업체 등록부","접수된 공급업체 견적","견적 등록부","구매 주문","이 회사의 구매 주문 등록부","활성 재고 품목","최소 재고 수준 이하 품목","이 회사의 재고 품목 및 잔량"),
+"it":("Fornitori attivi registrati","registro fornitori di questa azienda","Offerte dei fornitori ricevute","registro delle offerte","Ordini di acquisto","registro ordini di acquisto di questa azienda","Articoli attivi in magazzino","Articoli al livello minimo o inferiore","articoli e saldi di magazzino di questa azienda"),
+"tr":("Kayıtlı aktif tedarikçiler","bu şirketin tedarikçi kaydı","Alınan tedarikçi teklifleri","teklif kaydı","Satın alma siparişleri","bu şirketin satın alma siparişi kaydı","Aktif stok kalemleri","Minimum stok seviyesinde veya altındaki kalemler","bu şirketin stok kalemleri ve bakiyeleri"),
+"id":("Pemasok aktif terdaftar","daftar pemasok perusahaan ini","Penawaran pemasok yang diterima","daftar penawaran","Pesanan pembelian","daftar pesanan pembelian perusahaan ini","Item inventaris aktif","Item pada atau di bawah stok minimum","item dan saldo inventaris perusahaan ini"),
+"ur":("رجسٹرڈ فعال سپلائرز","اس کمپنی کا سپلائر رجسٹر","موصولہ سپلائر کوٹیشنز","کوٹیشن رجسٹر","خریداری کے آرڈرز","اس کمپنی کا خریداری آرڈر رجسٹر","فعال اسٹاک آئٹمز","کم از کم سطح یا اس سے کم والے آئٹمز","اس کمپنی کے اسٹاک آئٹمز اور بیلنس"),
+"fa":("تأمین‌کنندگان فعال ثبت‌شده","دفتر ثبت تأمین‌کنندگان این شرکت","پیشنهادهای دریافتی تأمین‌کنندگان","دفتر پیشنهادها","سفارش‌های خرید","دفتر سفارش‌های خرید این شرکت","اقلام فعال موجودی","اقلام در سطح حداقل یا پایین‌تر","اقلام و مانده موجودی این شرکت"),
+"fil":("Mga rehistradong aktibong supplier","talaan ng supplier ng kumpanyang ito","Mga natanggap na quotation ng supplier","talaan ng quotation","Mga purchase order","talaan ng purchase order ng kumpanyang ito","Mga aktibong item sa imbentaryo","Mga item na nasa minimum o mas mababa","mga item at balanse ng imbentaryo ng kumpanyang ito"),
+"pl":("Zarejestrowani aktywni dostawcy","rejestr dostawców tej firmy","Otrzymane oferty dostawców","rejestr ofert","Zamówienia zakupu","rejestr zamówień zakupu tej firmy","Aktywne pozycje magazynowe","Pozycje na poziomie minimalnym lub poniżej","pozycje i stany magazynowe tej firmy"),
+"nl":("Geregistreerde actieve leveranciers","leveranciersregister van dit bedrijf","Ontvangen leveranciersoffertes","offerteregister","Inkooporders","inkooporderregister van dit bedrijf","Actieve voorraadartikelen","Artikelen op of onder het minimumvoorraadniveau","voorraadartikelen en saldi van dit bedrijf"),
+"cs":("Registrovaní aktivní dodavatelé","registr dodavatelů této společnosti","Přijaté nabídky dodavatelů","registr nabídek","Nákupní objednávky","registr nákupních objednávek této společnosti","Aktivní skladové položky","Položky na minimální úrovni nebo pod ní","skladové položky a zůstatky této společnosti"),
+"sv":("Registrerade aktiva leverantörer","företagets leverantörsregister","Mottagna leverantörsofferter","offertregister","Inköpsorder","företagets inköpsorderregister","Aktiva lagerartiklar","Artiklar på eller under miniminivån","företagets lagerartiklar och lagersaldon")
+}
+
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
@@ -227,12 +249,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             ProcurementSupplier.company_id == company_id,
             ProcurementSupplier.is_active.is_(True),
         )) or 0
-        if language == "fr":
-            answer = f"Fournisseurs actifs enregistrés : {total}. Source : registre des fournisseurs de cette entreprise."
-        elif language == "en":
-            answer = f"Active suppliers registered: {total}. Source: this company's supplier register."
+        if language in {"en", "fr", "ar"}:
+            answer = f"Active suppliers registered: {total}. Source: this company's supplier register." if language == "en" else f"Fournisseurs actifs enregistrés : {total}. Source : registre des fournisseurs de cette entreprise." if language == "fr" else f"عدد الموردين النشطين المسجلين: {total}. المصدر: سجل الموردين الخاص بهذه الشركة."
         else:
-            answer = f"عدد الموردين النشطين المسجلين: {total}. المصدر: سجل الموردين الخاص بهذه الشركة."
+            labels = _OP_TEXT.get(language)
+            answer = f"{labels[0]}: {total}. Source: {labels[1]}." if labels else f"Active suppliers registered: {total}. Source: this company's supplier register."
         return {"answer": answer, "source": "procurement_suppliers"}
 
     if intent == "rfqs":
@@ -257,12 +278,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
             .where(ProcurementRFQ.company_id == company_id)
         ) or 0
-        if language == "fr":
-            answer = f"Offres fournisseurs reçues : {total}. Le décompte est limité aux RFQ de cette entreprise. Source : registre des offres."
-        elif language == "en":
-            answer = f"Supplier quotations received: {total}. The count is limited to this company's RFQs. Source: quotation register."
+        if language in {"en", "fr", "ar"}:
+            answer = f"Supplier quotations received: {total}. The count is limited to this company's RFQs. Source: quotation register." if language == "en" else f"Offres fournisseurs reçues : {total}. Le décompte est limité aux RFQ de cette entreprise. Source : registre des offres." if language == "fr" else f"عدد عروض الأسعار المستلمة: {total}. تم حصر العدد في طلبات RFQ التابعة لهذه الشركة. المصدر: سجل عروض الأسعار."
         else:
-            answer = f"عدد عروض الأسعار المستلمة: {total}. تم حصر العدد في طلبات RFQ التابعة لهذه الشركة. المصدر: سجل عروض الأسعار."
+            labels = _OP_TEXT.get(language)
+            answer = f"{labels[2]}: {total}. Source: {labels[3]}." if labels else f"Supplier quotations received: {total}. Source: quotation register."
         return {"answer": answer, "source": "procurement_quotations"}
 
     if intent == "purchase_orders":
@@ -274,12 +294,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
         counts = {str(status or "unknown"): int(count) for status, count in rows}
         total = sum(counts.values())
         details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "none"
-        if language == "fr":
-            answer = f"Bons de commande : {total} au total. Répartition par statut : {details}. Source : registre des bons de commande de cette entreprise."
-        elif language == "en":
-            answer = f"Purchase orders: {total} total. Status breakdown: {details}. Source: this company's purchase-order register."
+        if language in {"en", "fr", "ar"}:
+            answer = f"Purchase orders: {total} total. Status breakdown: {details}. Source: this company's purchase-order register." if language == "en" else f"Bons de commande : {total} au total. Répartition par statut : {details}. Source : registre des bons de commande de cette entreprise." if language == "fr" else f"أوامر الشراء: {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل أوامر الشراء الخاص بهذه الشركة."
         else:
-            answer = f"أوامر الشراء: {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل أوامر الشراء الخاص بهذه الشركة."
+            labels = _OP_TEXT.get(language)
+            answer = f"{labels[4]}: {total}. Status breakdown: {details}. Source: {labels[5]}." if labels else f"Purchase orders: {total} total. Status breakdown: {details}. Source: this company's purchase-order register."
         return {"answer": answer, "source": "procurement_purchase_orders"}
 
     if intent == "inventory":
@@ -298,12 +317,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
             minimum = float(item.minimum_stock or 0)
             if on_hand <= minimum:
                 low.append((item.name, on_hand, minimum, item.unit))
-        if language == "fr":
-            answer = f"Articles actifs en stock : {len(items)}. Articles au seuil minimum ou en dessous : {len(low)}. Source : articles et soldes d'inventaire de cette entreprise."
-        elif language == "en":
-            answer = f"Active inventory items: {len(items)}. Items at or below minimum stock: {len(low)}. Source: this company's inventory items and balances."
+        if language in {"en", "fr", "ar"}:
+            answer = f"Active inventory items: {len(items)}. Items at or below minimum stock: {len(low)}. Source: this company's inventory items and balances." if language == "en" else f"Articles actifs en stock : {len(items)}. Articles au seuil minimum ou en dessous : {len(low)}. Source : articles et soldes d'inventaire de cette entreprise." if language == "fr" else f"عدد أصناف المخزون النشطة: {len(items)}. الأصناف عند الحد الأدنى أو دونه: {len(low)}. المصدر: أصناف وأرصدة مخزون هذه الشركة."
         else:
-            answer = f"عدد أصناف المخزون النشطة: {len(items)}. الأصناف عند الحد الأدنى أو دونه: {len(low)}. المصدر: أصناف وأرصدة مخزون هذه الشركة."
+            labels = _OP_TEXT.get(language)
+            answer = f"{labels[6]}: {len(items)}. {labels[7]}: {len(low)}. Source: {labels[8]}." if labels else f"Active inventory items: {len(items)}. Items at or below minimum stock: {len(low)}. Source: this company's inventory items and balances."
         if low:
             sample = "; ".join(f"{name}: {qty:g} {unit} (minimum {minimum:g})" for name, qty, minimum, unit in low[:8])
             answer += (" Articles concernés : " if language == "fr" else " Affected items: " if language == "en" else " الأصناف المعنية: ") + sample
