@@ -802,3 +802,17 @@ export async function getCompanyBiometricDevices(companyId, moduleId) {
 export async function revokeCompanyBiometricDevice(companyId, moduleId, deviceId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/attendance/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
 }
+
+
+// Company-isolated Copilot
+export async function refreshCompanyCopilotKnowledge(companyId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/copilot/refresh`, {});
+}
+export async function getCompanyCopilotKnowledge(companyId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/copilot/knowledge`);
+}
+export async function chatWithCompanyCopilot(companyId, message, conversationId = null, language = "ar") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/copilot/chat`, {
+    message, conversation_id: conversationId, language,
+  });
+}
