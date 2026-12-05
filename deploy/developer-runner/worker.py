@@ -10,11 +10,9 @@ from __future__ import annotations
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import tempfile
 import time
-import uuid
 from datetime import datetime, timezone
 
 QUEUE = pathlib.Path(os.getenv("NOVA_DEVELOPER_RUNNER_QUEUE", "/developer-jobs"))
@@ -63,6 +61,8 @@ def execute_job(job: dict) -> dict:
         if total > MAX_SOURCE_BYTES:
             raise ValueError("Source bundle exceeds 256 KiB")
         validated.append((safe_path, encoded))
+    if os.geteuid() != 0:
+        raise RuntimeError("The isolated runner supervisor must start as root to drop jobs to uid 65534")
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="nova-job-") as temp_dir:
         root = pathlib.Path(temp_dir)
@@ -94,7 +94,7 @@ def execute_job(job: dict) -> dict:
             }
         tests_dir = root / "tests"
         if tests_dir.is_dir():
-            command = ["/usr/local/bin/python", "-I", "-S", "-m", "unittest", "discover", "-s", str(tests_dir), "-v"]
+            command = ["/usr/local/bin/python", "-I", "-S", "-c", "import os,sys,unittest; sys.path.insert(0, os.getcwd()); suite=unittest.defaultTestLoader.discover(\'tests\'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"]
             phase = "tests"
         else:
             command = ["/usr/local/bin/python", "-I", "-S", "-c", "print('Compilation passed; no tests/ directory supplied')"]
@@ -130,6 +130,9 @@ def main():
     INBOX.mkdir(parents=True, exist_ok=True)
     OUTBOX.mkdir(parents=True, exist_ok=True)
     while True:
+        heartbeat_tmp = QUEUE / "worker.heartbeat.tmp"
+        heartbeat_tmp.write_text(str(time.time()), encoding="ascii")
+        heartbeat_tmp.replace(QUEUE / "worker.heartbeat")
         for path in sorted(INBOX.glob("*.json"))[:4]:
             claimed = path.with_suffix(".working")
             try:
