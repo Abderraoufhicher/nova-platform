@@ -62,7 +62,7 @@ function formatDate(value) {
 
 export default function AgentControlCenter({ company, language = "ar", onNavigate }) {
   const t = labels[language] || labels.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [control, setControl] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(true);
