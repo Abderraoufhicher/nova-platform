@@ -559,8 +559,10 @@ export async function getEmailSenderAudit(companyId) {
 export async function getAgentControl(companyId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-control`);
 }
-export async function getAgentReports(companyId, limit = 100) {
-  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-reports?limit=${encodeURIComponent(limit)}`);
+export async function getAgentReports(companyId, limit = 200, agentKey = "") {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (agentKey) query.set("agent_key", agentKey);
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-reports?${query.toString()}`);
 }
 export async function updateAgentInstructions(companyId, agentKey, instructions) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-instructions/${encodeURIComponent(agentKey)}`, {
