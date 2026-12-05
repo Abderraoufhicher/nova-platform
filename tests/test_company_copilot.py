@@ -400,13 +400,12 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     data = response.json()
     assert data["mode"] == "live_data_read_only"
     assert data["data_source"] == "company_purchase_strategy_read_only"
-    assert "Procurement & Inventory Strategy" in data["answer"]
+    assert "Procurement Strategy & Supply Management Plan" in data["answer"]
     assert "Steel bar:" in data["answer"]
     assert "0 kg on hand vs. minimum 100" in data["answer"]
     assert "Recommended strategy — operating pillars" in data["answer"]
     assert "30 / 60 / 90-day execution roadmap" in data["answer"]
     assert "Procurement KPIs and definitions" in data["answer"]
-    assert "30 / 60 / 90-day execution roadmap" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
 
