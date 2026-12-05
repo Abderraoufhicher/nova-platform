@@ -85,6 +85,7 @@ def execute_job(job: dict) -> dict:
             check=False,
         )
         if compile_result.returncode != 0:
+            os.chown(root, 0, 0)
             return {
                 "job_id": job_id, "status": "failed", "phase": "compile",
                 "exit_code": compile_result.returncode,
@@ -108,6 +109,7 @@ def execute_job(job: dict) -> dict:
                 user=65534, group=65534, extra_groups=(), preexec_fn=_limits,
                 check=False,
             )
+            os.chown(root, 0, 0)
             return {
                 "job_id": job_id,
                 "status": "passed" if result.returncode == 0 else "failed",
@@ -117,6 +119,7 @@ def execute_job(job: dict) -> dict:
                 "duration_ms": int((time.monotonic() - started) * 1000),
             }
         except subprocess.TimeoutExpired as exc:
+            os.chown(root, 0, 0)
             return {
                 "job_id": job_id, "status": "timeout", "phase": phase,
                 "exit_code": None,
@@ -129,6 +132,7 @@ def execute_job(job: dict) -> dict:
 def main():
     INBOX.mkdir(parents=True, exist_ok=True)
     OUTBOX.mkdir(parents=True, exist_ok=True)
+    print("NOVA isolated developer runner online", flush=True)
     while True:
         heartbeat_tmp = QUEUE / "worker.heartbeat.tmp"
         heartbeat_tmp.write_text(str(time.time()), encoding="ascii")
@@ -139,10 +143,12 @@ def main():
                 path.rename(claimed)
             except FileNotFoundError:
                 continue
+            print(f"Claimed isolated job {claimed.stem}", flush=True)
             try:
                 job = json.loads(claimed.read_text(encoding="utf-8"))
                 result = execute_job(job)
             except Exception as exc:
+                print(f"Rejected isolated job {claimed.stem}: {exc}", flush=True)
                 result = {"job_id": claimed.stem, "status": "rejected", "phase": "validation", "error": str(exc)[:500]}
             result["completed_at"] = datetime.now(timezone.utc).isoformat()
             output = OUTBOX / (claimed.stem + ".json")
@@ -150,6 +156,7 @@ def main():
             temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             temp.replace(output)
             claimed.unlink(missing_ok=True)
+            print(f"Completed isolated job {claimed.stem}: {result.get('status')}", flush=True)
         time.sleep(1)
 
 
