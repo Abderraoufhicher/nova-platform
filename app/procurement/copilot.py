@@ -22,6 +22,7 @@ from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
+from app.procurement.copilot_data import operational_answer
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Company Copilot"])
@@ -332,10 +333,18 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
     db.flush()
     provider_messages = [{"role": row.role, "content": row.content} for row in history]
     provider_messages.append({"role": "user", "content": payload.message.strip()})
-    answer = _provider_answer(provider_messages, saved.catalog, payload.language, membership.role)
-    mode = "configured_llm" if answer else "local_metadata_fallback"
-    if not answer:
-        answer = _local_answer(payload.message, saved.catalog, payload.language)
+    # Operational answers use fixed, allowlisted ORM queries with a mandatory
+    # company_id predicate. They bypass external LLM providers by design.
+    live_result = operational_answer(db, company_id, membership.role,
+                                     payload.message.strip(), payload.language)
+    if live_result is not None:
+        answer = live_result["answer"]
+        mode = "live_data_read_only" if live_result.get("source") != "role_policy" else "role_restricted"
+    else:
+        answer = _provider_answer(provider_messages, saved.catalog, payload.language, membership.role)
+        mode = "configured_llm" if answer else "local_metadata_fallback"
+        if not answer:
+            answer = _local_answer(payload.message, saved.catalog, payload.language)
     db.add(CompanyCopilotMessage(company_id=company_id, user_id=user.id,
         conversation_id=conversation_id, role="assistant", content=answer))
     db.commit()
