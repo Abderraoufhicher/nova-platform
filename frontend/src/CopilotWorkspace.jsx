@@ -27,6 +27,82 @@ const copy = {
 };
 
 
+function renderInlineMarkdown(value, keyPrefix) {
+  const parts = String(value || "").split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, index) => {
+    const key = keyPrefix + "-" + index;
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={key}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+
+// Render a safe Markdown subset; model output is never injected as HTML.
+function renderCopilotMarkdown(content) {
+  const lines = String(content || "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let paragraph = [];
+  let listItems = [];
+  let listType = null;
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const key = "p-" + blocks.length;
+    blocks.push(<p key={key}>{renderInlineMarkdown(paragraph.join(" "), key)}</p>);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!listItems.length) return;
+    const Tag = listType === "ol" ? "ol" : "ul";
+    const key = "list-" + blocks.length;
+    blocks.push(<Tag key={key}>{listItems.map((item, index) =>
+      <li key={key + "-" + index}>{renderInlineMarkdown(item, key + "-" + index)}</li>
+    )}</Tag>);
+    listItems = [];
+    listType = null;
+  };
+
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed) { flushParagraph(); flushList(); return; }
+
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); flushList();
+      const Tag = heading[1].length <= 2 ? "h3" : "h4";
+      blocks.push(<Tag key={"h-" + index}>{renderInlineMarkdown(heading[2], "h-" + index)}</Tag>);
+      return;
+    }
+    if (/^([-*_]\s*){3,}$/.test(trimmed)) {
+      flushParagraph(); flushList();
+      blocks.push(<hr key={"hr-" + index} />);
+      return;
+    }
+
+    const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
+    const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (unordered || ordered) {
+      flushParagraph();
+      const nextType = ordered ? "ol" : "ul";
+      if (listType && listType !== nextType) flushList();
+      listType = nextType;
+      listItems.push((unordered || ordered)[1]);
+      return;
+    }
+    if (trimmed.startsWith("> ")) {
+      flushParagraph(); flushList();
+      blocks.push(<blockquote key={"q-" + index}>{renderInlineMarkdown(trimmed.slice(2), "q-" + index)}</blockquote>);
+      return;
+    }
+    flushList();
+    paragraph.push(trimmed);
+  });
+
+  flushParagraph();
+  flushList();
+  return blocks;
+}
+
 export default function CopilotWorkspace({ company, language = "ar" }) {
   const t = copy[language] || copy.en;
   const [messages, setMessages] = useState([{ role: "assistant", content: t.greeting }]);
@@ -94,6 +170,17 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
     .nova-copilot-chat { display:flex; flex:1; flex-direction:column; gap:12px; min-height:360px; max-height:calc(100vh - 340px); overflow:auto; padding:16px; border:1px solid var(--border,rgba(130,130,150,.2)); border-radius:13px; background:var(--surface,transparent); }
     .nova-copilot-msg { max-width:min(82%,760px); white-space:pre-wrap; line-height:1.7; font-size:13px; padding:11px 14px; border-radius:12px; }
     .nova-copilot-msg.assistant { align-self:flex-start; background:var(--surface-2,rgba(120,120,140,.08)); border:1px solid var(--border,rgba(130,130,150,.16)); }
+    .nova-copilot-md { white-space:normal; overflow-wrap:anywhere; }
+    .nova-copilot-md p { margin:0 0 9px; }
+    .nova-copilot-md p:last-child { margin-bottom:0; }
+    .nova-copilot-md h3 { margin:15px 0 7px; font-size:14px; line-height:1.5; font-weight:750; color:var(--text-primary,var(--text,inherit)); }
+    .nova-copilot-md h3:first-child { margin-top:0; }
+    .nova-copilot-md h4 { margin:11px 0 6px; font-size:13px; font-weight:700; }
+    .nova-copilot-md ul,.nova-copilot-md ol { margin:5px 0 11px; padding-inline-start:23px; }
+    .nova-copilot-md li { margin:4px 0; padding-inline-start:2px; }
+    .nova-copilot-md strong { font-weight:750; }
+    .nova-copilot-md blockquote { margin:8px 0; padding-inline-start:10px; border-inline-start:3px solid var(--border, #94a3b8); color:var(--muted,#888); }
+    .nova-copilot-md hr { border:0; border-top:1px solid var(--border,rgba(130,130,150,.2)); margin:12px 0; }
     .nova-copilot-msg.user { align-self:flex-end; color:#fff; background:#1e2a38; }
     .nova-copilot-compose { display:flex; align-items:flex-end; gap:9px; padding:10px; border:1px solid var(--border,rgba(130,130,150,.25)); border-radius:12px; background:var(--surface,transparent); }
     .nova-copilot-compose textarea { flex:1; min-height:44px; max-height:130px; resize:vertical; border:0; outline:0; color:var(--text,inherit); background:transparent; font:inherit; font-size:13px; padding:10px; }
@@ -122,7 +209,7 @@ export default function CopilotWorkspace({ company, language = "ar" }) {
       {t.prompts.map(prompt => <button key={prompt} type="button" className="nova-copilot-prompt" onClick={() => setDraft(prompt)}>{prompt}</button>)}
     </div>
     <div className="nova-copilot-chat" aria-live="polite">
-      {messages.map((item,index) => <div key={index} dir="auto" className={`nova-copilot-msg ${item.role}`}>{item.content}{item.role === "assistant" && item.mode && <span className="nova-copilot-source">{item.mode === "live_data_read_only" ? t.live : item.mode === "configured_llm" ? t.ai : item.mode === "role_restricted" ? t.restricted : t.catalog}</span>}</div>)}
+      {messages.map((item,index) => <div key={index} dir="auto" className={`nova-copilot-msg ${item.role}`}>{item.role === "assistant" ? <div className="nova-copilot-md">{renderCopilotMarkdown(item.content)}</div> : item.content}{item.role === "assistant" && item.mode && <span className="nova-copilot-source">{item.mode === "live_data_read_only" ? t.live : item.mode === "configured_llm" ? t.ai : item.mode === "role_restricted" ? t.restricted : t.catalog}</span>}</div>)}
       {busy && <div className="nova-copilot-muted"><Sparkles size={13} style={{display:"inline",verticalAlign:"middle"}}/> {t.syncing}</div>}
     </div>
     {error && <div className="nova-copilot-error">{error}</div>}
