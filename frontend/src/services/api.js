@@ -734,6 +734,9 @@ export async function approveCompanyDeveloperRequest(companyId, requestId, note 
 export async function rejectCompanyDeveloperRequest(companyId, requestId, note = "") {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/reject`, { note });
 }
+export async function buildCompanyDeveloperSandboxModule(companyId, requestId) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/requests/${encodeURIComponent(requestId)}/build-sandbox-module`, {});
+}
 
 
 // Company-isolated NOVA Developer modules (declarative, no arbitrary code execution).
