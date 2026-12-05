@@ -783,7 +783,7 @@ def _is_purchase_strategy_request(message: str) -> bool:
         "purchse", "sourcing", "strategic sourcing", "buying", "inventory", "inventroy",
         "stock", "supply chain", "supply management", "category management", "contract", "contracts", "tender", "tenders", "vendor management", "supplier management", "materials management", "supplier", "suppliers", "vendor", "vendors", "supply", "supply chain", "procurement function", "purchasing function", "purchasing department", "supply continuity",
         "compras", "approvisionnement", "achats", "procurement", "采购", "खरीद", "खरीदारी", "закуп", "einkauf",
-        "beschaffung", "調達", "구매", "acquisti", "satın alma", "pengadaan",
+        "beschaffung", "調達", "구매", "공급", "供应", "供应链", "供应商", "आपूर्ति", "suministro", "Lieferant", "Lieferanten", "Lieferkette", "Lieferketten", "Versorgung", "acquisti", "satın alma", "pengadaan",
         "خریداری", "خرید", "تأمین", "تامین", "تدارکات", "مشتريات", "الشراء", "التوريد", "المخزون", "الشراء والتوريد",
         "zakup", "inkoop", "inköp", "inkop",
     )
