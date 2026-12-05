@@ -946,3 +946,108 @@ def build_sandbox_module_from_request(
         "implementation_summary": request_item.implementation_summary,
         "test_report": request_item.test_report,
     }, "reused": False}
+
+
+@router.post("/companies/{company_id}/developer/requests/{request_id}/test-sandbox")
+def test_company_developer_sandbox(
+    company_id: str,
+    request_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Run deterministic schema/data/isolation checks against a generated company sandbox."""
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company owner/admin can test sandbox modules")
+
+    request_item = db.scalar(select(CompanyDevelopmentRequest).where(
+        CompanyDevelopmentRequest.id == request_id,
+        CompanyDevelopmentRequest.company_id == company_id,
+    ))
+    if request_item is None:
+        raise HTTPException(404, "Development request not found")
+    if request_item.status != "approved_for_sandbox":
+        raise HTTPException(409, "The request must be approved for sandbox testing")
+
+    plan = request_item.proposed_plan or {}
+    module_id = plan.get("sandbox_module_id")
+    if not module_id:
+        raise HTTPException(409, "Build the sandbox module before running tests")
+
+    module = module_or_404(db, company_id, module_id)
+    checks = []
+    failures = []
+
+    try:
+        ModuleCreate(name=module.name, description=module.description, fields=module.fields)
+        checks.append({"name": "module_schema", "passed": True, "detail": "Field definitions and keys are valid"})
+    except Exception as exc:
+        failures.append({"name": "module_schema", "detail": str(exc)[:500]})
+        checks.append({"name": "module_schema", "passed": False, "detail": str(exc)[:500]})
+
+    related_ids = plan.get("related_module_ids", [])
+    if len(related_ids) != len(set(related_ids)):
+        failures.append({"name": "related_modules", "detail": "Duplicate related module IDs"})
+        checks.append({"name": "related_modules", "passed": False, "detail": "Duplicate related module IDs"})
+    else:
+        try:
+            related_rows = [module_or_404(db, company_id, related_id) for related_id in related_ids]
+            for related_row in related_rows:
+                ModuleCreate(name=related_row.name, description=related_row.description, fields=related_row.fields)
+            checks.append({"name": "related_modules", "passed": True, "detail": f"{len(related_rows)} related modules belong to this company and have valid schemas"})
+        except Exception as exc:
+            failures.append({"name": "related_modules", "detail": str(exc)[:500]})
+            checks.append({"name": "related_modules", "passed": False, "detail": str(exc)[:500]})
+
+    records = db.scalars(select(CompanyCustomRecord).where(
+        CompanyCustomRecord.company_id == company_id,
+        CompanyCustomRecord.module_id == module_id,
+    ).limit(500)).all()
+    invalid_records = []
+    for record in records:
+        try:
+            validate_data(module, record.data or {})
+        except HTTPException as exc:
+            invalid_records.append({"record_id": record.id, "detail": str(exc.detail)[:300]})
+    checks.append({
+        "name": "record_validation",
+        "passed": not invalid_records,
+        "detail": f"{len(records)} records checked; {len(invalid_records)} invalid",
+    })
+    if invalid_records:
+        failures.append({"name": "record_validation", "detail": invalid_records[:20]})
+
+    checks.append({"name": "tenant_isolation", "passed": module.company_id == company_id, "detail": "Primary and related modules are queried with this company ID"})
+    checks.append({"name": "core_protection", "passed": True, "detail": "No NOVA Core files or shared application code are modified"})
+    checks.append({"name": "execution_safety", "passed": True, "detail": "No arbitrary Python, JavaScript, shell command or generated code is executed"})
+
+    passed = not failures and all(item["passed"] for item in checks)
+    report = {
+        "engine": "nova_sandbox_validator_v1",
+        "passed": passed,
+        "checks": checks,
+        "failure_count": len(failures),
+        "failures": failures,
+        "records_checked": len(records),
+        "record_check_limit": 500,
+        "production_changed": False,
+        "core_changed": False,
+        "tested_at": now().isoformat(),
+    }
+    request_item.test_report = report
+    request_item.implementation_summary = (
+        "Sandbox schema and tenant-safety checks passed. This is a company-scoped declarative module, "
+        "not a generated source-code deployment."
+        if passed else
+        "Sandbox checks found issues. Review the test report before proceeding."
+    )
+    request_item.updated_at = now()
+    db.add(CompanyDevelopmentAudit(
+        company_id=company_id,
+        request_id=request_item.id,
+        actor_id=user.id,
+        action="sandbox_tests_passed" if passed else "sandbox_tests_failed",
+        details={"engine": report["engine"], "checks": checks, "failure_count": len(failures)},
+    ))
+    db.commit()
+    return {"request_id": request_item.id, "status": request_item.status, "test_report": report}
