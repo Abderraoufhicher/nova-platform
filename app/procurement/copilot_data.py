@@ -254,6 +254,33 @@ _OP_TEXT = {
 "sv":("Registrerade aktiva leverantörer","företagets leverantörsregister","Mottagna leverantörsofferter","offertregister","Inköpsorder","företagets inköpsorderregister","Aktiva lagerartiklar","Artiklar på eller under miniminivån","företagets lagerartiklar och lagersaldon")
 }
 
+_ROLE_DENIED = {
+"ar":"دورك الحالي لا يسمح بالاطلاع على بيانات المشتريات التشغيلية. يرجى التواصل مع مدير المشتريات.",
+"en":"Your current role is not authorized to view procurement operational data. Contact your procurement manager.",
+"fr":"Votre rôle actuel ne permet pas de consulter les données opérationnelles des achats. Contactez le responsable des achats.",
+"es":"Su función actual no permite consultar los datos operativos de compras. Póngase en contacto con el responsable de compras.",
+"zh":"您当前的角色无权查看采购运营数据。请联系采购经理。",
+"hi":"आपकी वर्तमान भूमिका को खरीद संबंधी परिचालन डेटा देखने की अनुमति नहीं है। खरीद प्रबंधक से संपर्क करें।",
+"pt":"Sua função atual não está autorizada a consultar dados operacionais de compras. Entre em contato com o gerente de compras.",
+"ru":"Ваша текущая роль не позволяет просматривать операционные данные закупок. Обратитесь к руководителю отдела закупок.",
+"de":"Ihre aktuelle Rolle ist nicht berechtigt, operative Beschaffungsdaten einzusehen. Wenden Sie sich an die Einkaufsleitung.",
+"ja":"現在の役割では調達の運用データを閲覧できません。調達マネージャーにお問い合わせください。",
+"ko":"현재 역할에는 구매 운영 데이터를 조회할 권한이 없습니다. 구매 관리자에게 문의하세요.",
+"it":"Il tuo ruolo attuale non è autorizzato a visualizzare i dati operativi degli acquisti. Contatta il responsabile acquisti.",
+"tr":"Mevcut rolünüz satın alma operasyon verilerini görüntüleme yetkisine sahip değil. Satın alma yöneticinizle iletişime geçin.",
+"id":"Peran Anda saat ini tidak berwenang melihat data operasional pengadaan. Hubungi manajer pengadaan.",
+"ur":"آپ کے موجودہ کردار کو خریداری کا عملی ڈیٹا دیکھنے کی اجازت نہیں۔ خریداری مینیجر سے رابطہ کریں۔",
+"fil":"Walang pahintulot ang kasalukuyan mong tungkulin na tingnan ang datos ng procurement. Makipag-ugnayan sa procurement manager.",
+"fa":"نقش فعلی شما مجاز به مشاهده داده‌های عملیاتی خرید نیست. با مدیر خرید تماس بگیرید.",
+"pl":"Twoja obecna rola nie uprawnia do przeglądania danych operacyjnych zakupów. Skontaktuj się z kierownikiem zakupów.",
+"nl":"Uw huidige rol geeft geen toegang tot operationele inkoopgegevens. Neem contact op met de inkoopmanager.",
+"cs":"Vaše aktuální role nemá oprávnění zobrazit provozní údaje nákupu. Obraťte se na vedoucího nákupu.",
+"sv":"Din nuvarande roll har inte behörighet att visa operativa inköpsdata. Kontakta inköpschefen."
+}
+def _role_denied(language: str) -> str:
+    return _ROLE_DENIED.get(language, _ROLE_DENIED["en"])
+
+
 def operational_answer(db, company_id: str, role: str, message: str, language: str):
     """Answer only supported operational intents using tenant-filtered ORM queries.
 
@@ -274,11 +301,7 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
 
     if _is_overview_request(q):
         if role not in PROCUREMENT_ROLES:
-            if language == "fr":
-                return {"answer": "Votre rôle ne permet pas de consulter les indicateurs opérationnels des achats.", "source": "role_policy"}
-            if language == "en":
-                return {"answer": "Your role is not authorized to view procurement operational metrics.", "source": "role_policy"}
-            return {"answer": "دورك لا يسمح بالاطلاع على المؤشرات التشغيلية للمشتريات.", "source": "role_policy"}
+            return {"answer": _role_denied(language), "source": "role_policy"}
         return _overview_answer(db, company_id, language)
     supplier_terms = ("supplier", "suppliers", "vendor", "vendors", "مورد", "الموردين", "المورد", "fournisseur", "fournisseurs", "proveedor", "proveedores", "lieferant", "lieferanten", "fornecedor", "fornecedores", "fornitore", "fornitori", "leverancier", "leveranciers", "dostawca", "dostawcy", "dodavatel", "dodavatelé", "leverantör", "leverantörer", "仕入先", "供应商", "공급업체", "आपूर्तिकर्ता", "tedarikçi", "pemasok", "تأمین‌کننده", "سپلائر")
     rfq_terms = ("rfq", "request for quotation", "requests for quotation", "طلب عرض", "طلبات عروض", "appel d'offres", "solicitud de cotización", "solicitudes de cotización", "询价", "报价请求", "कोटेशन अनुरोध", "solicitação de cotação", "запрос предложений", "angebot anfordern", "見積依頼", "견적 요청", "richiesta di offerta", "teklif talebi", "permintaan penawaran", "ofertaanvraag", "zapytanie ofertowe", "poptávka", "offertförfrågan")
@@ -301,11 +324,7 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
         return None
 
     if role not in PROCUREMENT_ROLES:
-        if language == "fr":
-            return {"answer": "Votre rôle actuel ne permet pas de consulter les données opérationnelles des achats. Contactez le responsable des achats.", "source": "role_policy"}
-        if language == "en":
-            return {"answer": "Your current role is not authorized to view procurement operational data. Contact your procurement manager.", "source": "role_policy"}
-        return {"answer": "دورك الحالي لا يسمح بالاطلاع على البيانات التشغيلية للمشتريات. يرجى التواصل مع مدير المشتريات.", "source": "role_policy"}
+        return {"answer": _role_denied(language), "source": "role_policy"}
 
     if intent == "suppliers":
         total = db.scalar(select(func.count(ProcurementSupplier.id)).where(
