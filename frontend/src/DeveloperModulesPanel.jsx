@@ -4,6 +4,7 @@ import {
   getCompanyDeveloperModules, createCompanyDeveloperModule, archiveCompanyDeveloperModule,
   getCompanyDeveloperRecords, createCompanyDeveloperRecord, updateCompanyDeveloperRecord,
   deleteCompanyDeveloperRecord, decideCompanyLeaveRequest, decideCompanyPayrollRecord,
+  createCompanyBiometricDevice, revokeCompanyBiometricDevice,
 } from "./services/api";
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
@@ -26,7 +27,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     editRecord:"تعديل", deleteRecord:"حذف السجل", updated:"تم تحديث السجل",
     approvePayroll:"اعتماد كشف الراتب", markPaid:"تسجيل الصرف", payrollUpdated:"تم تحديث حالة كشف الراتب",
     biometricInfo:"واجهة ربط أجهزة البصمة: أرسل أحداث الحضور والانصراف إلى هذا المسار باستخدام رمز مصادقة الشركة. لا تُرسل صور البصمة أو القوالب البيومترية؛ تُرسل معرف الموظف ووقت الحدث فقط.",
-    copyEndpoint:"نسخ مسار الربط"
+    copyEndpoint:"نسخ مسار الربط", deviceName:"اسم جهاز البصمة", registerDevice:"تسجيل جهاز البصمة",
+    deviceToken:"رمز الجهاز (يظهر مرة واحدة)", copyToken:"نسخ الرمز", revokeDevice:"إلغاء ربط الجهاز"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -42,7 +44,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     editRecord:"Modifier", deleteRecord:"Supprimer", updated:"Enregistrement mis à jour",
     approvePayroll:"Approuver la paie", markPaid:"Marquer comme payé", payrollUpdated:"Statut de paie mis à jour",
     biometricInfo:"Point d'intégration des appareils biométriques : envoyez les événements avec l'authentification de l'entreprise. N'envoyez aucune empreinte ni modèle biométrique, uniquement l'identifiant employé et l'heure.",
-    copyEndpoint:"Copier le chemin"
+    copyEndpoint:"Copier le chemin", deviceName:"Nom de l'appareil", registerDevice:"Enregistrer l'appareil",
+    deviceToken:"Jeton de l'appareil (affiché une seule fois)", copyToken:"Copier le jeton", revokeDevice:"Révoquer l'appareil"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -58,7 +61,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
     editRecord:"Edit", deleteRecord:"Delete record", updated:"Record updated",
     approvePayroll:"Approve payroll", markPaid:"Mark as paid", payrollUpdated:"Payroll status updated",
     biometricInfo:"Biometric device integration endpoint. Send events with company authentication. Do not send fingerprint images or biometric templates; send only employee ID and event time.",
-    copyEndpoint:"Copy endpoint"
+    copyEndpoint:"Copy endpoint", deviceName:"Device name", registerDevice:"Register biometric device",
+    deviceToken:"Device token (shown once)", copyToken:"Copy token", revokeDevice:"Revoke device"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -68,6 +72,8 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
   const [records,setRecords]=useState([]);
   const [recordValues,setRecordValues]=useState({});
   const [editingRecordId,setEditingRecordId]=useState(null);
+  const [deviceName,setDeviceName]=useState("");
+  const [deviceCredential,setDeviceCredential]=useState(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
@@ -169,6 +175,23 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
       setMessage(t.leaveReviewed);
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
+  async function registerBiometricDevice(){
+    if(!selectedModule||!deviceName.trim())return;
+    setBusy(true);setError("");setMessage("");setDeviceCredential(null);
+    try{
+      const result=await createCompanyBiometricDevice(company.id,selectedModule.id,deviceName.trim());
+      setDeviceCredential(result);setDeviceName("");
+      setMessage(t.registerDevice);
+    }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
+  }
+  async function revokeBiometricDevice(){
+    if(!selectedModule||!deviceCredential?.id)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      await revokeCompanyBiometricDevice(company.id,selectedModule.id,deviceCredential.id);
+      setDeviceCredential(null);setMessage(t.revokeDevice);
+    }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
+  }
   async function reviewPayroll(recordId, decision){
     if(!selectedModule)return;
     setBusy(true);setError("");setMessage("");
@@ -236,6 +259,18 @@ export default function DeveloperModulesPanel({ company, language = "ar", titleO
         <strong>{t.biometricInfo}</strong>
         <code style={{overflowWrap:"anywhere",fontSize:11}}>{biometricEndpoint}</code>
         <button type="button" onClick={()=>navigator.clipboard?.writeText(biometricEndpoint)}>{t.copyEndpoint}</button>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <input value={deviceName} onChange={e=>setDeviceName(e.target.value)} placeholder={t.deviceName} maxLength={120}/>
+          <button type="button" className="primary" disabled={busy||deviceName.trim().length<2} onClick={registerBiometricDevice}>{t.registerDevice}</button>
+        </div>
+        {deviceCredential&&<div style={{display:"grid",gap:6}}>
+          <strong>{t.deviceToken}</strong>
+          <code style={{overflowWrap:"anywhere"}}>{deviceCredential.token}</code>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <button type="button" onClick={()=>navigator.clipboard?.writeText(deviceCredential.token)}>{t.copyToken}</button>
+            <button type="button" disabled={busy} onClick={revokeBiometricDevice}>{t.revokeDevice}</button>
+          </div>
+        </div>}
       </div>}
       <form onSubmit={addRecord} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:9}}>
         {(selectedModule.fields||[]).filter(field=>{
