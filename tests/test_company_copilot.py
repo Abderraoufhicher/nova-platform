@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.models import User
-from app.procurement.copilot import router as copilot_router, detect_copilot_language
+from app.procurement.copilot import router as copilot_router, detect_copilot_language, _provider_answer
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -96,6 +96,32 @@ def test_copilot_reindexes_when_company_module_is_added(copilot_client):
     assert after.status_code == 200, after.text
     assert after.json()["version"] > before_version
     assert any(module["name"] == "Fleet Operations" for module in after.json()["catalog"]["company_modules"])
+
+
+def test_copilot_strategy_uses_existing_private_asi1_gateway(monkeypatch):
+    from unittest.mock import MagicMock, patch
+
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+    fake_response = MagicMock()
+    fake_response.json.return_value = {"answer": "# Strategic plan\\n\\nEvidence-led recommendations."}
+    fake_client = MagicMock()
+    fake_client.__enter__.return_value.post.return_value = fake_response
+
+    with patch("app.procurement.copilot.httpx.Client", return_value=fake_client):
+        answer = _provider_answer(
+            [{"role": "user", "content": "Build a procurement strategy"}],
+            {"company_modules": []}, "en", "procurement_manager",
+            operational_context="Verified facts: 2 active suppliers; 4 RFQs.",
+            task_type="procurement_strategy",
+        )
+
+    assert "Evidence-led recommendations" in answer
+    call = fake_client.__enter__.return_value.post.call_args
+    assert call.args[0].endswith("/api/copilot/answer")
+    assert call.kwargs["headers"]["Authorization"] == "Bearer " + "T" * 48
+    assert call.kwargs["json"]["evidence"].startswith("Verified facts:")
+    assert call.kwargs["json"]["role"] == "procurement_manager"
 
 
 def test_copilot_uses_local_fallback_without_provider_credentials(copilot_client, monkeypatch):
