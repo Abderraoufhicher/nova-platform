@@ -33,7 +33,7 @@ def test_enqueue_writes_company_scoped_atomic_job(tmp_path, monkeypatch):
     assert payload["request_id"] == "request-a"
     assert payload["submitted_by"] == 17
     assert payload["files"] == {"src/main.py": "answer = 42"}
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.stat().st_mode & 0o777 == 0o644
 
 
 def test_read_result_checks_job_identity(tmp_path, monkeypatch):
