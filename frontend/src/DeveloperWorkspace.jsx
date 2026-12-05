@@ -82,7 +82,8 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
-  const [modulesRefresh, setModulesRefresh] = useState(0);\n  const [plans, setPlans] = useState({});
+  const [modulesRefresh, setModulesRefresh] = useState(0);
+  const [plans, setPlans] = useState({});
 
   const load = useCallback(async () => {
     if (!company?.id) return;
