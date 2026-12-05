@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import LastPurchasePrices from "./LastPurchasePrices";
 import { createMaterialCatalogItem, updateMaterialCatalogItem, deleteMaterialCatalogItem, updateMaterialCatalogSettings, getMaterialCatalog } from "./services/api";
@@ -49,7 +50,7 @@ const copy = {
 const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase();
 
 export default function ItemsManagement({ company, language = "ar" }) {
-  const t = copy[language] || copy.ar;
+  const t = { ...copy.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(copy[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [items, setItems] = useState([]);
   const [units, setUnits] = useState(BASE_UNITS);
