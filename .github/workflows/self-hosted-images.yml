@@ -29,6 +29,32 @@ jobs:
       - name: Validate Docker Compose configuration
         run: docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
 
+      - name: Verify container secret isolation
+        run: |
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --format json > /tmp/nova-compose.json
+          python - <<'PY'
+          import json
+          with open("/tmp/nova-compose.json", encoding="utf-8") as handle:
+              services = json.load(handle)["services"]
+          env = {name: service.get("environment", {}) for name, service in services.items()}
+          assert "NOVA_INFRA_CONNECTOR_TOKEN" in env["connector"]
+          assert "NOVA_INFRA_CONNECTOR_TOKEN" not in env["api"]
+          assert "NOVA_INFRA_CONNECTOR_TOKEN" not in env["db"]
+          assert "NOVA_INFRA_CONNECTOR_TOKEN" not in env["backup"]
+          assert "DATABASE_URL" not in env["connector"]
+          assert "DATABASE_URL" not in env["backup"]
+          assert "POSTGRES_PASSWORD" not in env["api"]
+          assert "POSTGRES_PASSWORD" not in env["connector"]
+          assert "BACKUP_AGE_RECIPIENT" in env["backup"]
+          assert "BACKUP_AGE_RECIPIENT" not in env["api"]
+          assert "SMTP_PASSWORD" in env["api"]
+          assert "SMTP_PASSWORD" not in env["db"]
+          assert "SMTP_PASSWORD" not in env["backup"]
+          assert "NOVA_AGENT_BRIDGE_TOKEN" in env["api"]
+          assert "NOVA_AGENT_BRIDGE_TOKEN" not in env["connector"]
+          print("Container secret isolation checks passed.")
+          PY
+
       - name: Build NOVA API image
         run: docker build --tag nova-api:selfhost-test .
 
