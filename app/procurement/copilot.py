@@ -251,7 +251,7 @@ def get_knowledge(company_id: str, request: Request, db: Session = Depends(get_d
 def refresh_knowledge(company_id: str, request: Request, db: Session = Depends(get_db),
                       user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
-    saved = _refresh_if_changed(request, db, company, membership)
+    saved = _refresh_if_changed(request.app, db, company)
     return {"company_id": company_id, "version": saved.version,
             "refreshed_at": saved.refreshed_at, "module_count": len(saved.catalog.get("company_modules", [])),
             "table_count": len(saved.catalog.get("platform", {}).get("tables", [])),
