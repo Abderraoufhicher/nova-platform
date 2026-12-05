@@ -111,13 +111,14 @@ def get_infrastructure_profile(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    _member(db, company_id, user)
+    membership = _member(db, company_id, user)
     profile = db.scalar(select(CompanyInfrastructureProfile).where(
         CompanyInfrastructureProfile.company_id == company_id
     ))
     if profile is None:
-        return {"company_id": company_id, "configured": False, "status": "not_configured"}
-    return {"configured": True, **_out(profile)}
+        return {"company_id": company_id, "configured": False, "status": "not_configured",
+                "can_manage": membership.role in ADMIN_ROLES}
+    return {"configured": True, "can_manage": membership.role in ADMIN_ROLES, **_out(profile)}
 
 
 @router.put("/companies/{company_id}/infrastructure/profile")
@@ -290,13 +291,15 @@ def get_infrastructure_connector(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    _member(db, company_id, user)
+    membership = _member(db, company_id, user)
     connector = db.scalar(select(CompanyInfrastructureConnector).where(
         CompanyInfrastructureConnector.company_id == company_id
     ))
     if connector is None:
-        return {"configured": False, "status": "not_enrolled"}
-    return {"configured": True, **_connector_out(connector)}
+        return {"configured": False, "status": "not_enrolled",
+                "can_manage": membership.role in ADMIN_ROLES}
+    return {"configured": True, "can_manage": membership.role in ADMIN_ROLES,
+            **_connector_out(connector)}
 
 
 @router.delete("/companies/{company_id}/infrastructure/connector")
