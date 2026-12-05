@@ -65,7 +65,7 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
     evidence: dict[str, Any] = {
         "scope": "Only this company; all records are read-only and filtered by company_id.",
         "domains": {},
-        "not_connected": ["Projects", "Sales and CRM", "Payroll"],
+        "not_connected": ["Projects", "Sales and CRM", "Payroll", "General ledger", "Budgets and cash-flow forecasts"],
     }
 
     if role in PROCUREMENT_ROLES:
@@ -109,6 +109,7 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
         ).all()
         evidence["domains"]["finance_accounting"] = {
             "invoice_count": _count(db, AccountsInvoice, company_id),
+            "coverage_note": "Available finance records are invoices and cheque requests; no general-ledger, budget, revenue, or cash-flow forecast records are connected.",
             "invoices_by_currency_and_status": [
                 {"currency": str(currency), "status": str(status), "count": int(count), "total_amount": str(total)}
                 for currency, status, count, total in invoice_rows
@@ -143,6 +144,8 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
         evidence["domains"]["human_resources"] = {
             "active_company_members": membership_count,
             "employee_profiles": _count(db, EmployeeProfile, company_id),
+            "department_count_from_employee_profiles": len([name for name, _ in department_rows if name and str(name).strip()]),
+            "department_source_note": "Distinct non-empty department labels recorded on employee profiles; this is not proof of a complete official organization chart.",
             "departments_from_employee_profiles": [
                 {"department": str(name or "Unassigned"), "employee_profiles": int(count)}
                 for name, count in department_rows
@@ -167,7 +170,27 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
             .group_by(InventoryItem.unit)
             .order_by(InventoryItem.unit)
         ).all()
+        stock_totals = (
+            select(
+                InventoryBalance.item_id.label("item_id"),
+                func.sum(InventoryBalance.quantity).label("quantity"),
+            )
+            .where(InventoryBalance.company_id == company_id)
+            .group_by(InventoryBalance.item_id)
+            .subquery()
+        )
+        low_stock_items = int(db.scalar(
+            select(func.count())
+            .select_from(InventoryItem)
+            .outerjoin(stock_totals, stock_totals.c.item_id == InventoryItem.id)
+            .where(
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+                func.coalesce(stock_totals.c.quantity, 0) < InventoryItem.minimum_stock,
+            )
+        ) or 0)
         evidence["domains"]["inventory_warehousing"] = {
+            "low_stock_items_below_minimum": low_stock_items,
             "active_items": int(db.scalar(select(func.count()).select_from(InventoryItem).where(
                 InventoryItem.company_id == company_id,
                 InventoryItem.is_active.is_(True),
