@@ -249,10 +249,10 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
         return "الوصول محصور في شركتك ووفق دور عضويتك. يعمل Copilot بوضع القراءة فقط ولا ينفّذ أي إجراء تشغيلي."
 
     if language == "fr":
-        return f"Je suis connecté à l'espace isolé de {company}. J'ai indexé automatiquement la structure technique, les routes et les modules publiés. Les données transactionnelles réelles nécessitent des connecteurs métier autorisés; je ne vais pas inventer de chiffres ni de statuts."
+        return f"Je suis connecté à l'espace isolé de {company}. J'ai indexé automatiquement la structure technique, les routes et les modules publiés. Les données en lecture seule sont connectées pour les fournisseurs, RFQ, offres, bons de commande et stocks. Les autres modules nécessitent encore des connecteurs autorisés; je ne vais pas inventer de chiffres ni de statuts."
     if language == "en":
         return f"I'm connected to {company}'s isolated workspace. I automatically indexed its technical structure, API routes and published modules. Live transaction data requires approved business-data connectors; I will not invent figures or statuses."
-    return f"أنا متصل بمساحة {company} المعزولة. فهرست تلقائياً البنية التقنية ومسارات API والأقسام المنشورة. البيانات التشغيلية الفعلية تحتاج إلى موصلات أعمال مصرح بها؛ لن أختلق أرقاماً أو حالات غير متاحة."
+    return f"أنا متصل بمساحة {company} المعزولة. فهرست تلقائياً البنية التقنية ومسارات API والأقسام المنشورة. البيانات التشغيلية للقراءة فقط متصلة حالياً بالموردين وطلبات RFQ وعروض الأسعار وأوامر الشراء والمخزون. الأقسام الأخرى تحتاج إلى موصلات مصرح بها؛ لن أختلق أرقاماً أو حالات غير متاحة."
 
 
 def _provider_answer(messages: list[dict], catalog: dict, language: str, membership_role: str):
