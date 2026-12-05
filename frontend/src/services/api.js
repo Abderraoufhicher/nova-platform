@@ -6,16 +6,27 @@ const API_BASE_URL = (
 
 const TOKEN_KEY = "nova_access_token";
 
+// Browser storage is optional: private/restricted contexts may throw even on access.
+function readStoredToken() {
+  try { return window.localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+function writeStoredToken(token) {
+  try { window.localStorage.setItem(TOKEN_KEY, token); } catch { /* Login can still report storage failure via API flow. */ }
+}
+function removeStoredToken() {
+  try { window.localStorage.removeItem(TOKEN_KEY); } catch { /* Storage is optional. */ }
+}
+
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  return readStoredToken();
 }
 
 export function saveToken(token) {
-  localStorage.setItem(TOKEN_KEY, token);
+  writeStoredToken(token);
 }
 
 export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
+  removeStoredToken();
 }
 
 function formatErrorDetail(detail) {
