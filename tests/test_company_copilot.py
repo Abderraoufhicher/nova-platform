@@ -1,0 +1,105 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.models import User
+from app.procurement.copilot import router as copilot_router
+from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
+from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
+from app.procurement.models import Company, CompanyMembership
+from app.security import create_access_token
+
+
+@pytest.fixture
+def copilot_client():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        with Session(engine) as db:
+            yield db
+
+    application = FastAPI()
+    application.include_router(copilot_router)
+    application.include_router(developer_extensions_router)
+    application.dependency_overrides[get_db] = override_get_db
+
+    with Session(engine) as db:
+        owner_a = User(email="copilot-a@example.com", email_verified=True, full_name="Owner A", hashed_password="unused", role="client")
+        owner_b = User(email="copilot-b@example.com", email_verified=True, full_name="Owner B", hashed_password="unused", role="client")
+        company_a = Company(name="Isolated Company A")
+        company_b = Company(name="Isolated Company B")
+        db.add_all([owner_a, owner_b, company_a, company_b])
+        db.flush()
+        db.add_all([
+            CompanyMembership(company_id=company_a.id, user_id=owner_a.id, role="company_admin", is_active=True),
+            CompanyMembership(company_id=company_b.id, user_id=owner_b.id, role="company_admin", is_active=True),
+        ])
+        db.commit()
+        ids = {"a": company_a.id, "b": company_b.id}
+        tokens = {"a": create_access_token(str(owner_a.id)), "b": create_access_token(str(owner_b.id))}
+
+    with TestClient(application) as client:
+        yield client, ids, tokens, engine
+
+    application.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def auth(client, token):
+    client.headers.update({"Authorization": "Bearer " + token})
+
+
+def test_copilot_is_company_isolated_and_conversation_is_user_owned(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["a"])
+    answer = client.post(f"/procurement/companies/{ids['a']}/copilot/chat",
+                         json={"message": "What modules do you know?", "language": "en"})
+    assert answer.status_code == 200, answer.text
+    conversation_id = answer.json()["conversation_id"]
+    assert answer.json()["company_id"] == ids["a"]
+    assert answer.json()["read_only"] is True
+
+    auth(client, tokens["b"])
+    foreign_knowledge = client.get(f"/procurement/companies/{ids['a']}/copilot/knowledge")
+    foreign_chat = client.get(f"/procurement/companies/{ids['a']}/copilot/conversations/{conversation_id}")
+    assert foreign_knowledge.status_code == 403
+    assert foreign_chat.status_code == 403
+
+
+def test_copilot_reindexes_when_company_module_is_added(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["a"])
+    before = client.get(f"/procurement/companies/{ids['a']}/copilot/knowledge")
+    assert before.status_code == 200, before.text
+    before_version = before.json()["version"]
+
+    created = client.post(f"/procurement/companies/{ids['a']}/developer/modules", json={
+        "name": "Fleet Operations",
+        "description": "Company vehicle and fleet management",
+        "fields": [{"key": "vehicle_code", "label": "Vehicle code", "type": "text", "required": True}],
+    })
+    assert created.status_code == 201, created.text
+
+    after = client.get(f"/procurement/companies/{ids['a']}/copilot/knowledge")
+    assert after.status_code == 200, after.text
+    assert after.json()["version"] > before_version
+    assert any(module["name"] == "Fleet Operations" for module in after.json()["catalog"]["company_modules"])
+
+
+def test_copilot_uses_local_fallback_without_provider_credentials(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    result = client.post(f"/procurement/companies/{ids['a']}/copilot/chat",
+                         json={"message": "How does security work?", "language": "en"})
+    assert result.status_code == 200, result.text
+    assert result.json()["mode"] == "local_metadata_fallback"
+    assert "read-only" in result.json()["answer"]
