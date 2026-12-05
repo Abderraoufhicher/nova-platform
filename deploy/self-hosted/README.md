@@ -124,7 +124,7 @@ After the company saves a customer-hosted or hybrid profile in NOVA, a company a
 ```dotenv
 NOVA_INFRA_CONTROL_PLANE_URL=https://nova-api-xpv0.onrender.com
 NOVA_INFRA_CONNECTOR_TOKEN=PASTE_THE_ONE_TIME_TOKEN_HERE
-NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS=300
+NOVA_INFRA_HEARTBEAT_INTERVAL_SECONDS=1200
 ```
 
 Start the optional connector profile:
@@ -134,7 +134,7 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml logs --tail=50 connector
 ```
 
-The connector initiates HTTPS requests outbound to NOVA. It reports only local API health and the freshness state of encrypted backup files. The backup folder is mounted read-only. The container runs as an unprivileged user, has a read-only root filesystem, exposes no port, and receives no Docker socket, database credentials, shell, SQL client, or arbitrary command runner.
+The connector initiates HTTPS requests outbound to NOVA every 20 minutes by default, with short retries to handle a sleeping free-tier API. You can set the interval to 300 seconds for five-minute reporting, but more frequent requests may keep a free web service awake and consume its monthly free-instance hours. It reports only local API health and the freshness state of encrypted backup files. The backup folder is mounted read-only. The container runs as an unprivileged user, has a read-only root filesystem, exposes no port, and receives no Docker socket, database credentials, shell, SQL client, or arbitrary command runner.
 
 The control plane stores the credential hash, not the raw token. The token is scoped to one company, can be rotated or revoked in the UI, and permits only the fixed heartbeat schema. No remote command execution, update, restore, file transfer, or database access is implemented by this connector. Do not interpret a heartbeat as proof of full server security or successful off-host backup replication.
 
