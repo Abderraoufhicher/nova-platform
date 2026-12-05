@@ -312,7 +312,7 @@ const sections = [
 
 export default function CompanyWorkspace({ language = "ar", openCreateOnMount = false, onCreateFormOpened }) {
   const t = translations[language] || translations.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState("");
