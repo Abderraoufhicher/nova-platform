@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useState } from "react";
 import { getToken } from "./services/api";
 
@@ -102,7 +102,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
 
   return <section style={{ marginBottom:18, padding:16, border:"1px solid var(--border, rgba(130,130,150,.22))", borderRadius:14, background:"var(--surface, transparent)", display:"grid", gap:14 }} dir={rtl ? "rtl" : "ltr"}>
     <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-      <div><h3 style={{margin:"0 0 5px",fontSize:16}}>{t.title}</h3><p style={{margin:0,fontSize:12,color:"var(--muted,#888)"}}>{t.subtitle}</p></div>
+      <div><h3 style={{margin:"0 0 5px",fontSize:16}}>{(NOVA_MODULE_TITLES[language]?.employeeRequests || t.title)}</h3><p style={{margin:0,fontSize:12,color:"var(--muted,#888)"}}>{t.subtitle}</p></div>
       <button type="button" onClick={load} disabled={loading} style={{...btn,background:"var(--surface-2,rgba(120,120,140,.08))",color:"inherit"}}>{t.refresh}</button>
     </header>
     {error && <p role="alert" style={{margin:0,color:"var(--danger,#c44)",fontSize:12}}>{error}</p>}
