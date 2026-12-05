@@ -456,6 +456,16 @@ def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkey
         ("تحسين إدارة الموردين والمخزون", "ar"),
         ("plan stratégique des achats", "fr"),
         ("采购策略和降低采购成本", "zh"),
+        ("plano de compras e redução de custos", "pt"),
+        ("Einkaufsstrategie und Effizienz", "de"),
+        ("satın alma planı ve verimlilik", "tr"),
+        ("rencana pengadaan dan efisiensi", "id"),
+        ("خریداری کی حکمت عملی", "ur"),
+        ("strategia zakupowa", "pl"),
+        ("inköpsplan och effektivisering", "sv"),
+        ("खरीद योजना और दक्षता", "hi"),
+        ("調達戦略とコスト削減", "ja"),
+        ("구매 전략 및 비용 절감", "ko"),
     ):
         response = client.post(
             f"/procurement/companies/{ids['a']}/copilot/chat",
