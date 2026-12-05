@@ -2,6 +2,7 @@ import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useState } from "react";
 import { Code2, RefreshCw, Send, ShieldCheck, Check, XCircle, Clock3, LockKeyhole } from "lucide-react";
 import DeveloperModulesPanel from "./DeveloperModulesPanel";
+import InfrastructurePreferencesPanel from "./InfrastructurePreferencesPanel";
 import {
   getCompanyDeveloperRequests,
   createCompanyDeveloperRequest,
@@ -251,6 +252,8 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
 
       {error && <div className="nova-developer-error" role="alert">{error}</div>}
       {notice && <div className="nova-developer-success" role="status">{notice}</div>}
+
+      <InfrastructurePreferencesPanel company={company} language={language} />
 
       <DeveloperModulesPanel key={modulesRefresh} company={company} language={language} />
 
