@@ -390,7 +390,7 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
             "options": options or [],
         }
 
-    if any(term in text_value for term in ("hr", "human resources", "employee", "employees", "موارد بشرية", "الموظف", "الموظفين", "إجاز", "rh", "ressources humaines", "employé", "congé")):
+    if any(term in text_value for term in ("hr", "human resources", "employee", "employees", "موارد بشرية", "الموظف", "الموظفين", "إجاز", "راتب", "رواتب", "توظيف", "عقد", "عقود", "بصمة", "rh", "ressources humaines", "employé", "congé", "paie", "recrutement", "contrat")):
         module_name = {"ar": "إدارة الموظفين والإجازات", "fr": "Employés et congés", "en": "Employees and Leave"}.get(language)
         fields = [
             field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
@@ -404,6 +404,10 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
             field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
             field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
             field("annual_leave_balance", {"ar":"رصيد الإجازة السنوية","fr":"Solde de congé annuel","en":"Annual leave balance"}, "number"),
+            field("basic_salary", {"ar":"الراتب الأساسي","fr":"Salaire de base","en":"Basic salary"}, "number"),
+            field("allowance_total", {"ar":"إجمالي البدلات","fr":"Total des indemnités","en":"Total allowances"}, "number"),
+            field("bank_name", {"ar":"اسم البنك","fr":"Banque","en":"Bank name"}),
+            field("iban", {"ar":"رقم IBAN","fr":"IBAN","en":"IBAN"}),
         ]
         related_modules = [
             {
@@ -431,6 +435,57 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
                     field("check_in", {"ar":"وقت الحضور","fr":"Heure d'arrivée","en":"Check-in"}),
                     field("check_out", {"ar":"وقت الانصراف","fr":"Heure de départ","en":"Check-out"}),
                     field("status", {"ar":"الحالة","fr":"Statut","en":"Status"}, "select", True, ["Present","Late","Absent","Remote"]),
+                    field("source", {"ar":"مصدر التسجيل","fr":"Source du pointage","en":"Punch source"}, "select", False, ["Manual","Biometric device","Import"]),
+                    field("device_id", {"ar":"معرف جهاز البصمة","fr":"ID appareil","en":"Biometric device ID"}),
+                    field("biometric_event_id", {"ar":"معرف حدث البصمة","fr":"ID événement biométrique","en":"Biometric event ID"}),
+                ],
+            },
+            {
+                "name": {"ar":"الرواتب وكشوف الأجور","fr":"Paie et bulletins","en":"Payroll and Payslips"}[language],
+                "description": {"ar":"احتساب الراتب والبدلات والاستقطاعات وصافي المستحق","fr":"Calcul des salaires, indemnités et retenues","en":"Salary periods, allowances, deductions and net pay"}[language],
+                "fields": [
+                    field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}, required=True),
+                    field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
+                    field("pay_period", {"ar":"فترة الراتب YYYY-MM","fr":"Période YYYY-MM","en":"Pay period YYYY-MM"}, required=True),
+                    field("basic_salary", {"ar":"الراتب الأساسي","fr":"Salaire de base","en":"Basic salary"}, "number", True),
+                    field("allowances", {"ar":"البدلات","fr":"Indemnités","en":"Allowances"}, "number"),
+                    field("overtime", {"ar":"العمل الإضافي","fr":"Heures supplémentaires","en":"Overtime"}, "number"),
+                    field("deductions", {"ar":"الاستقطاعات","fr":"Retenues","en":"Deductions"}, "number"),
+                    field("gross_pay", {"ar":"إجمالي الراتب","fr":"Salaire brut","en":"Gross pay"}, "number"),
+                    field("net_pay", {"ar":"صافي الراتب","fr":"Salaire net","en":"Net pay"}, "number"),
+                    field("payment_date", {"ar":"تاريخ الدفع","fr":"Date de paiement","en":"Payment date"}, "date"),
+                    field("status", {"ar":"حالة الصرف","fr":"Statut de paiement","en":"Payment status"}, "select", True, ["Draft","Approved","Paid"]),
+                    field("notes", {"ar":"ملاحظات","fr":"Notes","en":"Notes"}),
+                ],
+            },
+            {
+                "name": {"ar":"طلبات التوظيف والوظائف","fr":"Recrutement et postes","en":"Recruitment and Vacancies"}[language],
+                "description": {"ar":"إدارة الوظائف الشاغرة والمرشحين والمقابلات","fr":"Suivi des postes, candidats et entretiens","en":"Track job openings, candidates and interviews"}[language],
+                "fields": [
+                    field("candidate_name", {"ar":"اسم المرشح","fr":"Nom du candidat","en":"Candidate name"}, required=True),
+                    field("position", {"ar":"الوظيفة المطلوبة","fr":"Poste demandé","en":"Position"}, required=True),
+                    field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
+                    field("phone", {"ar":"رقم الهاتف","fr":"Téléphone","en":"Phone"}),
+                    field("application_date", {"ar":"تاريخ التقديم","fr":"Date de candidature","en":"Application date"}, "date"),
+                    field("interview_date", {"ar":"موعد المقابلة","fr":"Date d'entretien","en":"Interview date"}, "date"),
+                    field("stage", {"ar":"مرحلة التوظيف","fr":"Étape","en":"Hiring stage"}, "select", True, ["New","Screening","Interview","Offer","Hired","Rejected"]),
+                    field("expected_salary", {"ar":"الراتب المتوقع","fr":"Salaire souhaité","en":"Expected salary"}, "number"),
+                    field("notes", {"ar":"ملاحظات","fr":"Notes","en":"Notes"}),
+                ],
+            },
+            {
+                "name": {"ar":"عقود الموظفين","fr":"Contrats des employés","en":"Employee Contracts"}[language],
+                "description": {"ar":"متابعة العقود ومددها والتنبيه قبل انتهاء الصلاحية","fr":"Suivi des contrats et échéances","en":"Track employee contracts and expiry dates"}[language],
+                "fields": [
+                    field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}, required=True),
+                    field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
+                    field("contract_type", {"ar":"نوع العقد","fr":"Type de contrat","en":"Contract type"}, "select", True, ["Full-time","Part-time","Fixed-term","Unlimited","Temporary"]),
+                    field("start_date", {"ar":"تاريخ البداية","fr":"Date de début","en":"Start date"}, "date", True),
+                    field("end_date", {"ar":"تاريخ الانتهاء","fr":"Date de fin","en":"End date"}, "date"),
+                    field("probation_end", {"ar":"نهاية فترة التجربة","fr":"Fin de période d'essai","en":"Probation end"}, "date"),
+                    field("contract_file_reference", {"ar":"مرجع ملف العقد","fr":"Référence du contrat","en":"Contract file reference"}),
+                    field("status", {"ar":"الحالة","fr":"Statut","en":"Status"}, "select", True, ["Draft","Active","Expired","Terminated"]),
+                    field("renewal_notice_days", {"ar":"التنبيه قبل الانتهاء (أيام)","fr":"Préavis (jours)","en":"Expiry notice days"}, "number"),
                 ],
             },
         ]
