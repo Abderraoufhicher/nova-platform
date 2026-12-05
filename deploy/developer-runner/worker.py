@@ -70,9 +70,12 @@ def execute_job(job: dict) -> dict:
             target = root.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
-            os.chown(target, 65534, 65534)
-            os.chown(target.parent, 65534, 65534)
-        os.chown(root, 65534, 65534)
+            os.chmod(target, 0o666)
+            os.chmod(target.parent, 0o777)
+        # The job directory is unique, contains no secrets or shared files, and
+        # is writable only on the runner's private tmpfs. Keep it root-owned so
+        # the supervisor can reliably clean it after the unprivileged child exits.
+        os.chmod(root, 0o777)
         # Compile and run only the standard-library unittest discovery entrypoint.
         # -I and -S isolate Python startup; no pip, shell, arbitrary test command,
         # network interface, credentials, or host mounts are exposed to the child.
@@ -85,7 +88,6 @@ def execute_job(job: dict) -> dict:
             check=False,
         )
         if compile_result.returncode != 0:
-            os.chown(root, 0, 0)
             return {
                 "job_id": job_id, "status": "failed", "phase": "compile",
                 "exit_code": compile_result.returncode,
@@ -109,7 +111,6 @@ def execute_job(job: dict) -> dict:
                 user=65534, group=65534, extra_groups=(), preexec_fn=_limits,
                 check=False,
             )
-            os.chown(root, 0, 0)
             return {
                 "job_id": job_id,
                 "status": "passed" if result.returncode == 0 else "failed",
