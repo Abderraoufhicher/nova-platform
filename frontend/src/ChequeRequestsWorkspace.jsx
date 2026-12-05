@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Banknote, Check, Clock3, FileText, RefreshCw, Send, X, Paperclip, Download } from "lucide-react";
 import {
@@ -367,7 +367,7 @@ export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
     <style>{styles}</style>
     <section className="nova-cheques" dir={rtl ? "rtl" : "ltr"}>
       <div className="nova-cheques-head">
-        <div><h2><Banknote size={19} style={{ verticalAlign: "middle" }} /> {t.title}</h2><p>{t.subtitle} · {company?.name}</p></div>
+        <div><h2><Banknote size={19} style={{ verticalAlign: "middle" }} /> {(NOVA_MODULE_TITLES[language]?.chequeRequests || t.title)}</h2><p>{t.subtitle} · {company?.name}</p></div>
         <button type="button" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>
       </div>
       <div className="nova-cheques-note">{t.accessNote}</div>
