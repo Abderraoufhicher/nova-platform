@@ -513,4 +513,4 @@ def test_free_developer_analysis_is_company_scoped_and_does_not_deploy(developer
     wrong_company = client.post(
         f"/procurement/companies/{ids['b']}/developer/requests/{request_id}/analyze"
     )
-    assert wrong_company.status_code == 404
+    assert wrong_company.status_code == 403
