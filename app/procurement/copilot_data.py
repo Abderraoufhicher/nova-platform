@@ -14,6 +14,9 @@ from app.procurement.models import (
 
 
 PROCUREMENT_ROLES = {"company_admin", "procurement_manager", "procurement_user"}
+INVENTORY_ROLES = PROCUREMENT_ROLES | {
+    "warehouse_manager", "warehouse_user", "operations_manager",
+}
 
 
 def _contains(text: str, terms: tuple[str, ...]) -> bool:
@@ -1374,7 +1377,8 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     if intent is None:
         return None
 
-    if role not in PROCUREMENT_ROLES:
+    allowed_roles = INVENTORY_ROLES if intent == "inventory" else PROCUREMENT_ROLES
+    if role not in allowed_roles:
         return {"answer": _role_denied(language), "source": "role_policy"}
 
     if intent == "suppliers":
