@@ -263,12 +263,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
         counts = {str(status or "unknown"): int(count) for status, count in rows}
         total = sum(counts.values())
         details = ", ".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "none"
-        if language == "fr":
-            answer = f"Demandes de prix (RFQ) : {total} au total. Répartition par statut : {details}. Source : registre RFQ de cette entreprise."
-        elif language == "en":
-            answer = f"RFQs: {total} total. Status breakdown: {details}. Source: this company's RFQ register."
+        if language in {"en", "fr", "ar"}:
+            answer = f"RFQs: {total} total. Status breakdown: {details}. Source: this company's RFQ register." if language == "en" else f"Demandes de prix (RFQ) : {total} au total. Répartition par statut : {details}. Source : registre RFQ de cette entreprise." if language == "fr" else f"طلبات عروض الأسعار (RFQ): {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل RFQ الخاص بهذه الشركة."
         else:
-            answer = f"طلبات عروض الأسعار (RFQ): {total} إجمالاً. التوزيع حسب الحالة: {details}. المصدر: سجل RFQ الخاص بهذه الشركة."
+            rfq_names = {"es":"Solicitudes de cotización (RFQ)","zh":"询价请求（RFQ）","hi":"कोटेशन अनुरोध (RFQ)","pt":"Solicitações de cotação (RFQ)","ru":"Запросы предложений (RFQ)","de":"Angebotsanfragen (RFQ)","ja":"見積依頼（RFQ）","ko":"견적 요청(RFQ)","it":"Richieste di offerta (RFQ)","tr":"Teklif talepleri (RFQ)","id":"Permintaan penawaran (RFQ)","ur":"RFQ کی درخواستیں","fa":"درخواست‌های استعلام قیمت (RFQ)","fil":"Mga kahilingan sa quotation (RFQ)","pl":"Zapytania ofertowe (RFQ)","nl":"Offerteaanvragen (RFQ)","cs":"Poptávky (RFQ)","sv":"Offertförfrågningar (RFQ)"}
+            answer = f"{rfq_names.get(language, 'RFQs')}: {total}. Status breakdown: {details}. Source: {_OP_TEXT.get(language, ('','','','','','','','',''))[1] or 'company RFQ register'}."
         return {"answer": answer, "source": "procurement_rfqs"}
 
     if intent == "quotations":
