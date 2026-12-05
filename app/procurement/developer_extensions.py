@@ -106,6 +106,11 @@ class LeaveDecision(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class PayrollDecision(BaseModel):
+    decision: str = Field(pattern=r"^(Approved|Paid)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
 def membership(db: Session, company_id: str, user: User):
     company = db.get(Company, company_id)
     if company is None or not company.is_active:
@@ -181,6 +186,31 @@ def validate_data(module: CompanyCustomModule, data: dict):
     return clean
 
 
+def apply_payroll_calculation(module: CompanyCustomModule, data: dict, previous: dict | None = None):
+    keys = {field.get("key") for field in module.fields}
+    if not {"pay_period", "basic_salary", "allowances", "deductions", "gross_pay", "net_pay"}.issubset(keys):
+        return data
+    period = data.get("pay_period")
+    try:
+        date.fromisoformat(str(period) + "-01")
+    except ValueError:
+        raise HTTPException(422, detail="Pay period must use YYYY-MM format")
+    basic = float(data.get("basic_salary") or 0)
+    allowances = float(data.get("allowances") or 0)
+    overtime = float(data.get("overtime") or 0)
+    deductions = float(data.get("deductions") or 0)
+    if min(basic, allowances, overtime, deductions) < 0:
+        raise HTTPException(422, detail="Payroll amounts cannot be negative")
+    gross = round(basic + allowances + overtime, 2)
+    net = round(gross - deductions, 2)
+    if net < 0:
+        raise HTTPException(422, detail="Deductions cannot exceed gross pay")
+    data["gross_pay"] = gross
+    data["net_pay"] = net
+    data["status"] = (previous or {}).get("status", "Draft")
+    return data
+
+
 def module_out(item):
     return {"id": item.id, "company_id": item.company_id, "name": item.name,
             "description": item.description, "fields": item.fields,
@@ -249,6 +279,7 @@ def create_record(company_id: str, module_id: str, payload: RecordPayload, db: S
         raw_data["status"] = "Pending"
         raw_data["review_note"] = ""
     clean_data = validate_data(module, raw_data)
+    clean_data = apply_payroll_calculation(module, clean_data)
     item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=user.id,
         data=clean_data)
     db.add(item)
@@ -271,6 +302,7 @@ def update_record(company_id: str, module_id: str, record_id: str, payload: Reco
     if item is None:
         raise HTTPException(404, "Record not found")
     clean_data = validate_data(module, payload.data)
+    clean_data = apply_payroll_calculation(module, clean_data, item.data)
     if any(field.get("key") == "leave_type" for field in module.fields):
         clean_data["status"] = item.data.get("status", "Pending")
         clean_data["review_note"] = item.data.get("review_note", "")
@@ -351,6 +383,42 @@ def decide_leave_request(
             action="leave_request_" + payload.decision.lower(),
             details={"module_id": module_id, "record_id": record_id, "decision": payload.decision},
         ))
+    db.commit()
+    db.refresh(item)
+    return record_out(item)
+
+
+@router.post("/companies/{company_id}/developer/modules/{module_id}/records/{record_id}/payroll-decision")
+def decide_payroll_record(
+    company_id: str,
+    module_id: str,
+    record_id: str,
+    payload: PayrollDecision,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company admin can approve or mark payroll as paid")
+    module = module_or_404(db, company_id, module_id)
+    if not {"pay_period", "net_pay", "gross_pay"}.issubset({field.get("key") for field in module.fields}):
+        raise HTTPException(409, "This module is not a payroll register")
+    item = db.scalar(select(CompanyCustomRecord).where(
+        CompanyCustomRecord.id == record_id,
+        CompanyCustomRecord.company_id == company_id,
+        CompanyCustomRecord.module_id == module_id,
+    ))
+    if item is None:
+        raise HTTPException(404, "Payroll record not found")
+    current = item.data.get("status", "Draft")
+    allowed = {"Draft": "Approved", "Approved": "Paid"}
+    if allowed.get(current) != payload.decision:
+        raise HTTPException(409, "Payroll status transition is not allowed")
+    updated = dict(item.data)
+    updated["status"] = payload.decision
+    updated["approval_note"] = (payload.note or "").strip()
+    item.data = validate_data(module, updated)
+    item.updated_at = now()
     db.commit()
     db.refresh(item)
     return record_out(item)
