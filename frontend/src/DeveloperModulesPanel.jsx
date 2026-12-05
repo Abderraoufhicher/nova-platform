@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X } from "lucide-react";
 import {
   getCompanyDeveloperModules, createCompanyDeveloperModule, archiveCompanyDeveloperModule,
-  getCompanyDeveloperRecords, createCompanyDeveloperRecord,
+  getCompanyDeveloperRecords, createCompanyDeveloperRecord, decideCompanyLeaveRequest,
 } from "./services/api";
 
 const emptyField = () => ({ key: "field_" + Math.random().toString(36).slice(2, 8), label: "", type: "text", required: false, options: [] });
@@ -20,7 +20,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     preview:"معاينة الحقول", archive:"أرشفة الوحدة", noRecords:"لا توجد سجلات بعد",
     close:"إغلاق", refresh:"تحديث", choose:"اختر", text:"نص", number:"رقم", date:"تاريخ",
     boolean:"نعم / لا", select:"قائمة اختيار", selectValue:"اختر قيمة",
-    requiredError:"أدخل اسم الحقل لكل الحقول المضافة.", nameError:"أدخل اسم الوحدة."
+    requiredError:"أدخل اسم الحقل لكل الحقول المضافة.", nameError:"أدخل اسم الوحدة.",
+    approveLeave:"موافقة على الإجازة", rejectLeave:"رفض الإجازة", leaveReviewed:"تم تحديث قرار الإجازة"
   } : fr ? {
     title:"Modules personnalisés", name:"Nom du module", desc:"Description (facultative)",
     fieldLabel:"Nom du champ", type:"Type", required:"Obligatoire", options:"Options (séparées par virgule)",
@@ -31,7 +32,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     preview:"Aperçu des champs", archive:"Archiver", noRecords:"Aucun enregistrement",
     close:"Fermer", refresh:"Actualiser", choose:"Choisir", text:"Texte", number:"Nombre", date:"Date",
     boolean:"Oui / Non", select:"Liste", selectValue:"Choisir une valeur",
-    requiredError:"Veuillez nommer chaque champ.", nameError:"Veuillez nommer le module."
+    requiredError:"Veuillez nommer chaque champ.", nameError:"Veuillez nommer le module.",
+    approveLeave:"Approuver le congé", rejectLeave:"Refuser le congé", leaveReviewed:"Décision de congé mise à jour"
   } : {
     title:"Custom company modules", name:"Module name", desc:"Short description (optional)",
     fieldLabel:"Field name", type:"Data type", required:"Required", options:"Options (comma separated)",
@@ -42,7 +44,8 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
     preview:"Field preview", archive:"Archive module", noRecords:"No records yet",
     close:"Close", refresh:"Refresh", choose:"Choose", text:"Text", number:"Number", date:"Date",
     boolean:"Yes / No", select:"Select list", selectValue:"Choose a value",
-    requiredError:"Please name every field.", nameError:"Please enter a module name."
+    requiredError:"Please name every field.", nameError:"Please enter a module name.",
+    approveLeave:"Approve leave", rejectLeave:"Reject leave", leaveReviewed:"Leave decision updated"
   };
   const [modules,setModules]=useState([]);
   const [name,setName]=useState("");
@@ -119,6 +122,16 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
       setMessage(t.archived);await load();
     }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
   }
+  async function reviewLeave(recordId, decision){
+    if(!selectedModule)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      await decideCompanyLeaveRequest(company.id,selectedModule.id,recordId,decision);
+      const rows=await getCompanyDeveloperRecords(company.id,selectedModule.id);
+      setRecords(Array.isArray(rows)?rows:[]);
+      setMessage(t.leaveReviewed);
+    }catch(e){setError(e.message||t.error);}finally{setBusy(false);}
+  }
   const typeLabels={text:t.text,number:t.number,date:t.date,boolean:t.boolean,select:t.select};
 
   return <section className="nova-developer-card" style={{display:"grid",gap:14}}>
@@ -180,6 +193,10 @@ export default function DeveloperModulesPanel({ company, language = "ar" }) {
       </form>
       {records.length===0?<p className="nova-developer-meta">{t.noRecords}</p>:records.map(row=><article className="nova-developer-request" key={row.id}>
         {(selectedModule.fields||[]).map(field=><div key={field.key} style={{display:"flex",gap:8,flexWrap:"wrap"}}><strong>{field.label}:</strong><span>{String(row.data?.[field.key]??"—")}</span></div>)}
+        {selectedModule.fields?.some(field=>field.key==="status")&&row.data?.status==="Pending"&&selectedModule.fields?.some(field=>field.key==="leave_type")&&<div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
+          <button type="button" className="primary" disabled={busy} onClick={()=>reviewLeave(row.id,"Approved")}>{t.approveLeave}</button>
+          <button type="button" disabled={busy} onClick={()=>reviewLeave(row.id,"Rejected")}>{t.rejectLeave}</button>
+        </div>}
       </article>)}
     </div>}
   </section>;
