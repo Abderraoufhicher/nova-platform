@@ -34,8 +34,7 @@ def _safe_file_path(value: str) -> pathlib.PurePosixPath:
 
 
 def _limits():
-    import resource
-    resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
+        resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
     resource.setrlimit(resource.RLIMIT_AS, (192 * 1024 * 1024, 192 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024 * 1024, 2 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
@@ -83,7 +82,7 @@ def execute_job(job: dict) -> dict:
             cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, timeout=MAX_RUNTIME_SECONDS,
             env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-            user=65534, group=65534, extra_groups=(), preexec_fn=_limits,
+            user=65534, group=65534, extra_groups=(),
             check=False,
         )
         if compile_result.returncode != 0:
