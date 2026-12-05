@@ -371,3 +371,72 @@ html body .app-shell .nova-company-content td {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Human Resources — align with NOVA's standard company workspaces */
+.nova-hr-workspace {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border, rgba(130,130,150,.2));
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, var(--text, inherit));
+}
+.nova-hr-head {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:14px; flex-wrap:wrap; padding-bottom:14px;
+  border-bottom:1px solid var(--border, rgba(130,130,150,.16));
+}
+.nova-hr-heading { display:flex; align-items:center; gap:12px; min-width:0; }
+.nova-hr-heading-icon {
+  width:46px;height:46px;flex:0 0 46px;border-radius:13px;
+  display:grid;place-items:center;color:var(--accent,#3B82F6);
+  background:var(--accent-soft,rgba(59,130,246,.11));
+}
+.nova-hr-heading h2 { margin:0 0 4px;font-size:19px;font-weight:800;line-height:1.4; }
+.nova-hr-heading p { margin:0;color:var(--muted,#6B7280);font-size:12px;line-height:1.65; }
+.nova-hr-workspace button {
+  min-height:34px;padding:7px 11px;border:1px solid var(--border,rgba(130,130,150,.24));
+  border-radius:8px;background:var(--surface,transparent);color:inherit;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:inherit;font-size:12px;font-weight:650;cursor:pointer;
+}
+.nova-hr-workspace button.primary {background:var(--accent,#3B82F6);border-color:var(--accent,#3B82F6);color:#fff;}
+.nova-hr-workspace button:disabled {opacity:.55;cursor:wait;}
+.nova-hr-module-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px; }
+.nova-hr-module-card {
+  min-width:0;display:grid;gap:10px;padding:15px;
+  border:1px solid var(--border,rgba(130,130,150,.2));border-radius:11px;
+  background:var(--surface,transparent);box-shadow:0 2px 9px rgba(20,35,60,.035);
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.nova-hr-module-card:hover { border-color:var(--accent,#3B82F6);transform:translateY(-1px);box-shadow:0 7px 18px rgba(20,35,60,.07); }
+.nova-hr-module-card .nova-developer-request-top { align-items:center; }
+.nova-hr-module-card .nova-developer-request-top strong {font-size:14px;font-weight:750;}
+.nova-hr-module-card small {color:var(--muted,#6B7280);font-size:11px;line-height:1.7;overflow-wrap:anywhere;}
+.nova-hr-empty {
+  grid-column:1/-1;display:grid;justify-items:center;gap:8px;
+  padding:32px 16px;border:1px dashed var(--border,rgba(130,130,150,.3));
+  border-radius:11px;color:var(--muted,#6B7280);text-align:center;
+}
+.nova-hr-empty p {margin:0;font-size:12px;line-height:1.7;}
+.nova-hr-records {padding:15px;border:1px solid var(--border,rgba(130,130,150,.18));border-radius:12px;background:var(--surface,transparent);}
+.nova-hr-records h4 {margin:0;font-size:14px;font-weight:750;}
+.nova-hr-records form {padding:14px;border:1px solid var(--border,rgba(130,130,150,.16));border-radius:10px;background:var(--surface-2,rgba(120,130,150,.035));}
+.nova-hr-records input:not([type="checkbox"]),.nova-hr-records select,.nova-hr-records textarea {
+  width:100%;min-width:0;min-height:36px;padding:8px 10px;
+  border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;
+  background:var(--surface,transparent);color:inherit;font:inherit;font-size:12px;box-sizing:border-box;
+}
+.nova-hr-records label {line-height:1.6;font-size:12px;}
+.nova-hr-records .nova-developer-request {
+  padding:12px;border:1px solid var(--border,rgba(130,130,150,.17));
+  border-radius:10px;background:var(--surface,transparent);
+}
+.nova-hr-records .nova-developer-request>div:first-child {font-size:12px;line-height:1.6;}
+@media(max-width:650px){
+  .nova-hr-workspace{padding:12px;}
+  .nova-hr-heading h2{font-size:17px;}
+  .nova-hr-module-grid{grid-template-columns:1fr;}
+  .nova-hr-records{padding:10px;}
+}
