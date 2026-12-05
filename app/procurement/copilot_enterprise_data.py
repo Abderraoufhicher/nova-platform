@@ -123,6 +123,88 @@ def company_intelligence_evidence(db, company_id: str, role: str) -> dict[str, A
             ),
             "rfq_statuses": _status_counts(db, ProcurementRFQ, company_id),
         }
+
+        # Cross-functional project context is deliberately limited to references
+        # already recorded on procurement documents. It is not a project register:
+        # no schedules, budgets, progress, revenue, or project master data are inferred.
+        rfq_project_rows = db.execute(
+            select(
+                ProcurementRFQ.project_name,
+                ProcurementRFQ.cost_center,
+                ProcurementRFQ.status,
+                func.count(),
+            )
+            .where(
+                ProcurementRFQ.company_id == company_id,
+                (ProcurementRFQ.project_name.is_not(None))
+                | (ProcurementRFQ.cost_center.is_not(None)),
+            )
+            .group_by(
+                ProcurementRFQ.project_name,
+                ProcurementRFQ.cost_center,
+                ProcurementRFQ.status,
+            )
+            .order_by(
+                ProcurementRFQ.project_name,
+                ProcurementRFQ.cost_center,
+                ProcurementRFQ.status,
+            )
+        ).all()
+        po_project_rows = db.execute(
+            select(
+                PurchaseOrder.project_name,
+                PurchaseOrder.cost_center,
+                PurchaseOrder.currency,
+                PurchaseOrder.status,
+                func.count(),
+                func.coalesce(func.sum(PurchaseOrder.total_amount), 0),
+            )
+            .where(
+                PurchaseOrder.company_id == company_id,
+                (PurchaseOrder.project_name.is_not(None))
+                | (PurchaseOrder.cost_center.is_not(None)),
+            )
+            .group_by(
+                PurchaseOrder.project_name,
+                PurchaseOrder.cost_center,
+                PurchaseOrder.currency,
+                PurchaseOrder.status,
+            )
+            .order_by(
+                PurchaseOrder.project_name,
+                PurchaseOrder.cost_center,
+                PurchaseOrder.currency,
+                PurchaseOrder.status,
+            )
+        ).all()
+        procurement["project_procurement_context"] = {
+            "rfqs_by_project_reference": [
+                {
+                    "project_name": str(project_name) if project_name else None,
+                    "cost_center": str(cost_center) if cost_center else None,
+                    "status": str(status or "unspecified"),
+                    "count": int(count),
+                }
+                for project_name, cost_center, status, count in rfq_project_rows
+            ],
+            "purchase_orders_by_project_reference": [
+                {
+                    "project_name": str(project_name) if project_name else None,
+                    "cost_center": str(cost_center) if cost_center else None,
+                    "currency": str(currency),
+                    "status": str(status or "unspecified"),
+                    "count": int(count),
+                    "total_amount": str(total_amount),
+                }
+                for project_name, cost_center, currency, status, count, total_amount in po_project_rows
+            ],
+            "coverage_note": (
+                "This is procurement-document linkage only, sourced from this company's "
+                "RFQ and purchase-order project_name/cost_center fields. It is not a project "
+                "master register and does not provide project schedules, budgets, progress, "
+                "revenue, or forecasts."
+            ),
+        }
         evidence["domains"]["procurement"] = procurement
     else:
         evidence["domains"]["procurement"] = {"access": "not included for this role"}
