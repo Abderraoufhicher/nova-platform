@@ -186,6 +186,8 @@ def set_employee_profile(company_id: str, membership_id: str, payload: ProfileUp
             raise HTTPException(422, "The direct manager must be an active member of this company")
         if manager.id == employee.id:
             raise HTTPException(422, "An employee cannot be their own manager")
+        if manager.role == "hr_manager":
+            raise HTTPException(422, "The HR manager is the final approver and cannot be assigned as the direct manager")
     profile = db.scalar(select(EmployeeProfile).where(EmployeeProfile.membership_id == membership_id))
     if profile is None:
         profile = EmployeeProfile(company_id=company_id, membership_id=membership_id)
