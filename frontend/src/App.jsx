@@ -46,6 +46,8 @@ const translations = {
     subtitle: "منصة موحدة لإدارة المشتريات والموردين والمخزون وعمليات شركتك.",
     login: "تسجيل الدخول",
     register: "إنشاء حساب",
+    createCompanyEntry: "إنشاء شركة جديدة",
+    createCompanyLoginHint: "سجّل الدخول أولاً، وبعدها ستظهر لك استمارة إنشاء الشركة.",
     createTitle: "أنشئ حسابك",
     loginTitle: "مرحباً بعودتك",
     loginSubtitle: "أدخل بياناتك للوصول إلى منصة NOVA.",
@@ -107,6 +109,8 @@ const translations = {
     subtitle: "Une plateforme unifiée pour gérer les achats, les fournisseurs, les stocks et les opérations de votre entreprise.",
     login: "Connexion",
     register: "Créer un compte",
+    createCompanyEntry: "Créer une entreprise",
+    createCompanyLoginHint: "Connectez-vous d’abord pour accéder au formulaire de création de l’entreprise.",
     createTitle: "Créez votre compte",
     loginTitle: "Heureux de vous revoir",
     loginSubtitle: "Entrez vos identifiants pour accéder à NOVA.",
@@ -168,6 +172,8 @@ const translations = {
     subtitle: "One platform to manage company procurement, suppliers, inventory and operations.",
     login: "Sign in",
     register: "Create account",
+    createCompanyEntry: "Create a company",
+    createCompanyLoginHint: "Sign in first, then the company creation form will open.",
     createTitle: "Create your account",
     loginTitle: "Welcome back",
     loginSubtitle: "Enter your details to access NOVA.",
@@ -332,6 +338,7 @@ function App() {
   const [confirm, setConfirm] = useState("");
   const [actionToken, setActionToken] = useState("");
   const [toast, setToast] = useState("");
+  const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(() => sessionStorage.getItem("nova_open_create_company_after_login") === "1");
 
   const t = translations[language];
   const isArabic = language === "ar";
@@ -436,6 +443,14 @@ function App() {
       active = false;
     };
   }, [mode, actionToken]);
+
+  function startCompanyCreation() {
+    sessionStorage.setItem("nova_open_create_company_after_login", "1");
+    setOpenCreateCompanyAfterLogin(true);
+    setNotice(t.createCompanyLoginHint);
+    setError("");
+    setMode("login");
+  }
 
   function clearMessages() {
     setNotice("");
@@ -794,6 +809,28 @@ function App() {
           }
         }
 
+        .nova-create-company-entry {
+          width: 100%;
+          min-height: 46px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          margin: 0 auto 14px;
+          padding: 0 16px;
+          border: 1px solid var(--accent);
+          border-radius: 12px;
+          color: var(--accent);
+          background: var(--surface);
+          font: inherit;
+          font-size: 13px;
+          font-weight: 750;
+          cursor: pointer;
+        }
+        .nova-create-company-entry:hover {
+          background: var(--accent-soft);
+        }
+
         .nova-auth-top-actions {
           display: flex;
           align-items: center;
@@ -966,7 +1003,7 @@ function App() {
             </div>
           </section>
 
-          <CompanyWorkspace language={language} />
+          <CompanyWorkspace language={language} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { sessionStorage.removeItem("nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
         </main>
       ) : (
         <main className="auth-layout">
@@ -1008,6 +1045,12 @@ function App() {
           </section>
 
           <section className="auth-panel">
+            {(mode === "login" || mode === "register") && (
+              <button type="button" className="nova-create-company-entry" onClick={startCompanyCreation}>
+                <Building2 size={18} />
+                {t.createCompanyEntry}
+              </button>
+            )}
             <div className="auth-card">
               {mode !== "verify" && (
                 <div className="auth-tabs">
