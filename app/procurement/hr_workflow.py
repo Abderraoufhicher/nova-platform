@@ -84,7 +84,7 @@ class ProfileUpdate(BaseModel):
 
 
 class LeaveCreate(BaseModel):
-    leave_type: str = Field(min_length=2, max_length=30)
+    leave_type: str = Field(min_length=2, max_length=30, pattern=r"^(Annual|Sick|Unpaid|Emergency)$")
     start_date: date
     end_date: date
     days: float = Field(gt=0, le=365)
@@ -112,7 +112,7 @@ def active_member(db: Session, company_id: str, user: User) -> CompanyMembership
 
 def manager_only(member: CompanyMembership):
     if member.role not in ("company_admin", "procurement_manager", "hr_manager"):
-        raise HTTPException(403, "Only company administrators can configure reporting lines")
+        raise HTTPException(403, "Only authorized company HR or management roles can configure reporting lines")
 
 
 def out(row: LeaveWorkflowRequest, db: Session):
