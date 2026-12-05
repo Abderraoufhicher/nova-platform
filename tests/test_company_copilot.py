@@ -458,6 +458,19 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     assert "2,500.00" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
+    # A different tenant must not see the manual PO, supplier, category or value.
+    auth(client, tokens["b"])
+    other_company = client.post(
+        f"/procurement/companies/{ids['b']}/copilot/chat",
+        json={"message": "give plan for purchase strategy", "language": "en"},
+    )
+    assert other_company.status_code == 200, other_company.text
+    other_answer = other_company.json()["answer"]
+    assert "Test Steel Ltd" not in other_answer
+    assert "Structural Steel" not in other_answer
+    assert "2,500.00" not in other_answer
+    assert "Purchase orders: **0**" in other_answer
+
 
 def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkeypatch):
     client, ids, tokens, _ = copilot_client
