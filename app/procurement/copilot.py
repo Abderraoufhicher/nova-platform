@@ -82,19 +82,16 @@ def detect_copilot_language(message: str, fallback: str = "en") -> str:
         "ko": sum("\uac00" <= ch <= "\ud7af" for ch in text),
         "ru": sum("\u0400" <= ch <= "\u04ff" for ch in text),
     }
-    script, count = max(counts.items(), key=lambda item: item[1])
     letters = sum(ch.isalpha() for ch in text)
+    # Detect Arabic-derived languages first because their Unicode blocks overlap.
+    ur_count = sum(ch in "ٹڈڑںھہے" for ch in text)
+    fa_count = sum(ch in "پچژگکی" for ch in text)
+    if ur_count >= 2 and ur_count >= fa_count:
+        return "ur"
+    if fa_count >= 2 and fa_count > ur_count:
+        return "fa"
+    script, count = max(counts.items(), key=lambda item: item[1])
     if count and count >= max(2, letters * 0.22):
-        # Arabic-derived scripts overlap: use distinctive letters before generic Arabic.
-        if script == "ar":
-            ur_count = sum(ch in "ٹڈڑںھہے" for ch in text)
-            fa_count = sum(ch in "پچژگکی" for ch in text)
-            if ur_count >= 2 and ur_count >= fa_count:
-                return "ur"
-            if fa_count >= 2 and fa_count > ur_count:
-                return "fa"
-        if script == "ru":
-            return "ru"
         return script
     normalized = " " + re.sub(r"[^\wÀ-ž]+", " ", text.casefold()) + " "
     words = set(normalized.split())
