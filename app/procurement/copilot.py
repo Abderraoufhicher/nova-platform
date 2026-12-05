@@ -56,7 +56,7 @@ def _member(db: Session, company_id: str, user: User):
     return company, member
 
 
-def _platform_catalog(request, db: Session, company: Company, membership: CompanyMembership):
+def _platform_catalog(application, db: Session, company: Company):
     from app.procurement.developer_extensions import CompanyCustomModule
 
     tables = []
@@ -89,7 +89,7 @@ def _platform_catalog(request, db: Session, company: Company, membership: Compan
     } for item in modules]
 
     endpoints = []
-    for route in request.app.routes:
+    for route in application.routes:
         path = getattr(route, "path", "")
         methods = sorted(m for m in (getattr(route, "methods", set()) or set())
                          if m in {"GET", "POST", "PUT", "PATCH", "DELETE"})
@@ -104,7 +104,7 @@ def _platform_catalog(request, db: Session, company: Company, membership: Compan
         "company": {"id": company.id, "name": company.name, "country": company.country,
                     "currency": company.currency},
         "access_context": {"tenant_scoped": True},
-        "platform": {"api_version": request.app.version, "tables": tables, "company_endpoints": endpoints},
+        "platform": {"api_version": application.version, "tables": tables, "company_endpoints": endpoints},
         "company_modules": custom_modules,
         "security": {
             "tenant_scope": "company_id enforced server-side",
@@ -114,8 +114,8 @@ def _platform_catalog(request, db: Session, company: Company, membership: Compan
     }
 
 
-def _refresh_if_changed(request, db: Session, company: Company, membership: CompanyMembership):
-    catalog = _platform_catalog(request, db, company, membership)
+def _refresh_if_changed(application, db: Session, company: Company):
+    catalog = _platform_catalog(application, db, company)
     canonical = json.dumps(catalog, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     saved = db.get(CompanyCopilotKnowledge, company.id)
@@ -135,6 +135,16 @@ def _refresh_if_changed(request, db: Session, company: Company, membership: Comp
     db.commit()
     db.refresh(saved)
     return saved
+
+
+def refresh_all_company_copilots(application, db: Session) -> int:
+    """Rebuild tenant-specific knowledge snapshots after every successful app startup."""
+    companies = db.scalars(select(Company).where(Company.is_active.is_(True))).all()
+    refreshed = 0
+    for company in companies:
+        _refresh_if_changed(application, db, company)
+        refreshed += 1
+    return refreshed
 
 
 def _local_answer(message: str, catalog: dict, language: str) -> str:
@@ -231,7 +241,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str):
 def get_knowledge(company_id: str, request: Request, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
     company, membership = _member(db, company_id, user)
-    saved = _refresh_if_changed(request, db, company, membership)
+    saved = _refresh_if_changed(request.app, db, company)
     return {"company_id": company_id, "version": saved.version,
             "refreshed_at": saved.refreshed_at, "catalog": saved.catalog,
             "auto_discovery": True, "mode": "metadata_and_published_modules"}
