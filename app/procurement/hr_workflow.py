@@ -98,7 +98,7 @@ def active_member(db: Session, company_id: str, user: User) -> CompanyMembership
 
 
 def manager_only(member: CompanyMembership):
-    if member.role not in ("company_admin", "procurement_manager"):
+    if member.role not in ("company_admin", "procurement_manager", "hr_manager"):
         raise HTTPException(403, "Only company administrators can configure reporting lines")
 
 
