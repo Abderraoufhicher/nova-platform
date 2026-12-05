@@ -20,6 +20,7 @@ from app.company_registration import router as company_registration_router
 from app.token_router import router as token_router
 from app.procurement.router import router as procurement_router
 from app.procurement.members import router as members_router
+from app.procurement.hr_workflow import router as hr_workflow_router
 from app.procurement.rfq_router import router as rfq_router
 from app.procurement.quotations import router as quotations_router
 from app.procurement.awards import router as awards_router
@@ -77,6 +78,7 @@ app.include_router(token_router)
 # Procurement
 app.include_router(procurement_router)
 app.include_router(members_router)
+app.include_router(hr_workflow_router)
 app.include_router(rfq_router)
 app.include_router(quotations_router)
 app.include_router(inventory_router)
