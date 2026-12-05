@@ -199,13 +199,39 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
             return f"Module: {module['name']}. Description: {module.get('description') or 'not provided'}. Fields: {field_text}. This is the module schema; live records are not yet connected to Copilot."
         return f"القسم: {module['name']}. الوصف: {module.get('description') or 'لم يقدّم وصفاً'}. الحقول: {field_text}. هذه معلومات هيكل القسم؛ سجلاته الفعلية لم تُربط بالمساعد بعد."
 
-    if any(k in q for k in ("section", "module", "modules", "قسم", "أقسام", "وحدات", "département")):
-        names = [m["name"] for m in modules]
+    api_modules = catalog["platform"].get("api_modules", [])
+    api_ranked = []
+    for module in api_modules:
+        operations = module.get("operations", [])
+        searchable = " ".join(
+            [module.get("name", "")] +
+            [str(op.get("summary", "")) + " " + str(op.get("description", "")) + " " + str(op.get("path", ""))
+             for op in operations]
+        ).casefold()
+        score = sum(1 for token in tokens if token in searchable)
+        if score:
+            api_ranked.append((score, module))
+    if api_ranked:
+        api_ranked.sort(key=lambda row: (-row[0], row[1].get("name", "")))
+        module = api_ranked[0][1]
+        operations = module.get("operations", [])[:8]
+        details = "; ".join(
+            ", ".join(op.get("methods", [])) + " " + (op.get("summary") or op.get("path", ""))
+            for op in operations
+        )
         if language == "fr":
-            return f"Modules personnalisés publiés dans {company} : {', '.join(names) or 'aucun pour le moment'}. L'index comprend {len(tables)} schémas de tables et {len(endpoints)} routes d'entreprise."
+            return "Domaine API : " + module["name"] + ". " + str(module["route_count"]) + " opérations découvertes. Exemples : " + details + ". Les données transactionnelles nécessitent des connecteurs autorisés."
         if language == "en":
-            return f"Published custom modules in {company}: {', '.join(names) or 'none yet'}. The index includes {len(tables)} table schemas and {len(endpoints)} company routes."
-        return f"الأقسام المخصصة المنشورة في {company}: {', '.join(names) or 'لا توجد حالياً'}. ويحتوي الفهرس على {len(tables)} مخطط جدول و{len(endpoints)} مساراً خاصاً بالشركات."
+            return "API area: " + module["name"] + ". I discovered " + str(module["route_count"]) + " operations. Examples: " + details + ". Live transaction records require approved connectors."
+        return "مجال المنصة: " + module["name"] + ". اكتشفت " + str(module["route_count"]) + " عملية API. أمثلة: " + details + ". السجلات التشغيلية تحتاج إلى موصلات مصرح بها."
+
+    if any(k in q for k in ("section", "module", "modules", "قسم", "أقسام", "وحدات", "département")):
+        names = [m["name"] for m in modules] + [m["name"] for m in api_modules]
+        if language == "fr":
+            return f"Modules et domaines API publiés dans {company} : {', '.join(names) or 'aucun pour le moment'}. L'index comprend {len(tables)} schémas de tables et {len(endpoints)} routes d'entreprise."
+        if language == "en":
+            return f"Published modules and API areas in {company}: {', '.join(names) or 'none yet'}. The index includes {len(tables)} table schemas and {len(endpoints)} company routes."
+        return f"الأقسام ومجالات API المنشورة في {company}: {', '.join(names) or 'لا توجد حالياً'}. ويحتوي الفهرس على {len(tables)} مخطط جدول و{len(endpoints)} مساراً خاصاً بالشركات."
 
     if any(k in q for k in ("how", "security", "permission", "صلاح", "أمان", "حماية", "كيف", "sécurité", "autorisation")):
         if language == "fr":
