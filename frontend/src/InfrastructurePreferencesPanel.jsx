@@ -3,10 +3,31 @@ import { Database, HardDrive, RefreshCw, Save, ShieldCheck } from "lucide-react"
 import {
   getCompanyInfrastructureProfile,
   saveCompanyInfrastructureProfile,
+  getCompanyInfrastructureConnector,
+  enrollCompanyInfrastructureConnector,
+  revokeCompanyInfrastructureConnector,
 } from "./services/api";
 
 const translations = {
   ar: {
+    connectorTitle: "موصل البنية التحتية",
+    connectorIntro: "موصل صادر فقط يرسل حالة API ونسخ قاعدة البيانات الاحتياطية المشفرة. لا يملك أوامر Shell أو SQL ولا يغيّر الخادم.",
+    connectorEnroll: "إنشاء رمز اتصال",
+    connectorRotate: "تدوير رمز الاتصال",
+    connectorRevoke: "إلغاء الاتصال",
+    connectorActive: "الموصل مسجل",
+    connectorPending: "بانتظار أول إشارة اتصال",
+    connectorMissing: "لم يتم تسجيل موصل",
+    connectorHealth: "حالة API",
+    connectorBackup: "حالة النسخ الاحتياطي",
+    connectorHeartbeat: "آخر اتصال",
+    connectorTokenTitle: "رمز الموصل — يظهر مرة واحدة فقط",
+    connectorTokenNotice: "انسخ الرمز الآن وضعه في ملف .env على خادم الشركة. لن تتمكن NOVA من عرضه مرة أخرى.",
+    connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
+    connectorOwner: "إنشاء الرمز أو تدويره أو إلغاؤه متاح لمدير الشركة فقط.",
+    health: { healthy: "سليم", degraded: "متدهور", unavailable: "غير متاح", unknown: "غير معروف" },
+    backupState: { current: "حديث", missing: "غير موجود", failed: "قديم أو فاشل", unknown: "غير معروف" },
+    connectorError: "تعذر إدارة موصل البنية التحتية.",
     title: "استضافة بيانات الشركة",
     intro: "اختر أين تريد استضافة بيانات شركتك. هذه التفضيلات لا تنشئ اتصالاً بالخادم ولا تنقل البيانات بعد.",
     mode: "نموذج الاستضافة",
@@ -52,6 +73,24 @@ const translations = {
     },
   },
   en: {
+    connectorTitle: "Infrastructure connector",
+    connectorIntro: "An outbound-only monitor that reports API health and encrypted database-backup freshness. It has no Shell or SQL commands and cannot change the server.",
+    connectorEnroll: "Create connector token",
+    connectorRotate: "Rotate connector token",
+    connectorRevoke: "Revoke connector",
+    connectorActive: "Connector enrolled",
+    connectorPending: "Waiting for first heartbeat",
+    connectorMissing: "No connector enrolled",
+    connectorHealth: "API health",
+    connectorBackup: "Backup status",
+    connectorHeartbeat: "Last heartbeat",
+    connectorTokenTitle: "Connector token — shown once only",
+    connectorTokenNotice: "Copy this token now and place it in the company server's .env file. NOVA cannot show it again.",
+    connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
+    connectorOwner: "Only the company owner/admin can create, rotate or revoke this token.",
+    health: { healthy: "Healthy", degraded: "Degraded", unavailable: "Unavailable", unknown: "Unknown" },
+    backupState: { current: "Current", missing: "Missing", failed: "Stale or failed", unknown: "Unknown" },
+    connectorError: "Could not manage the infrastructure connector.",
     title: "Company data hosting",
     intro: "Choose where company data should be hosted. These preferences do not connect a server or move data yet.",
     mode: "Hosting model",
@@ -97,6 +136,24 @@ const translations = {
     },
   },
   fr: {
+    connectorTitle: "Connecteur d’infrastructure",
+    connectorIntro: "Un moniteur sortant uniquement qui signale l’état de l’API et la fraîcheur des sauvegardes chiffrées. Aucun accès Shell ou SQL, aucune modification du serveur.",
+    connectorEnroll: "Créer un jeton",
+    connectorRotate: "Renouveler le jeton",
+    connectorRevoke: "Révoquer le connecteur",
+    connectorActive: "Connecteur enregistré",
+    connectorPending: "En attente du premier signal",
+    connectorMissing: "Aucun connecteur enregistré",
+    connectorHealth: "État de l’API",
+    connectorBackup: "État des sauvegardes",
+    connectorHeartbeat: "Dernier signal",
+    connectorTokenTitle: "Jeton du connecteur — affiché une seule fois",
+    connectorTokenNotice: "Copiez ce jeton maintenant dans le fichier .env du serveur de l’entreprise. NOVA ne pourra plus l’afficher.",
+    connectorTokenEnv: "NOVA_INFRA_CONNECTOR_TOKEN",
+    connectorOwner: "Seul le propriétaire ou l’administrateur peut créer, renouveler ou révoquer ce jeton.",
+    health: { healthy: "Opérationnel", degraded: "Dégradé", unavailable: "Indisponible", unknown: "Inconnu" },
+    backupState: { current: "À jour", missing: "Absent", failed: "Ancien ou en échec", unknown: "Inconnu" },
+    connectorError: "Impossible de gérer le connecteur d’infrastructure.",
     title: "Hébergement des données de l’entreprise",
     intro: "Choisissez où héberger les données. Ces préférences ne connectent aucun serveur et ne déplacent pas encore les données.",
     mode: "Mode d’hébergement",
@@ -165,14 +222,21 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [connector, setConnector] = useState({ configured: false });
+  const [connectorToken, setConnectorToken] = useState("");
+  const [connectorBusy, setConnectorBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!company?.id) return;
     setLoading(true);
     setError("");
     try {
-      const result = await getCompanyInfrastructureProfile(company.id);
+      const [result, connectorResult] = await Promise.all([
+        getCompanyInfrastructureProfile(company.id),
+        getCompanyInfrastructureConnector(company.id),
+      ]);
       setConfigured(Boolean(result?.configured));
+      setConnector(connectorResult || { configured: false });
       setForm({
         deployment_mode: result?.deployment_mode || defaults.deployment_mode,
         data_region: result?.data_region || "",
@@ -196,6 +260,30 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
         ? current.data_classes.filter(value => value !== key)
         : [...current.data_classes, key],
     }));
+  }
+
+  async function manageConnector(action) {
+    if (!company?.id) return;
+    setConnectorBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (action === "revoke") {
+        const result = await revokeCompanyInfrastructureConnector(company.id);
+        setConnector({ configured: true, ...result.connector });
+        setConnectorToken("");
+        setNotice(t.connectorRevoke);
+      } else {
+        const result = await enrollCompanyInfrastructureConnector(company.id);
+        setConnector({ configured: true, ...result.connector });
+        setConnectorToken(result.token || "");
+        setNotice(result.notice || t.connectorTokenNotice);
+      }
+    } catch (err) {
+      setError(err.message || t.connectorError);
+    } finally {
+      setConnectorBusy(false);
+    }
   }
 
   async function save() {
@@ -281,6 +369,38 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
           </button>
           <span className="nova-infra-status"><ShieldCheck size={13} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:4}}/>{t.owner}</span>
         </div>
+      </div>
+      <div className="nova-infra-connector" style={{display:"grid",gap:8,borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}>
+        <strong>{t.connectorTitle}</strong>
+        <p>{t.connectorIntro}</p>
+        <div className="nova-infra-status">
+          {connector?.configured
+            ? (connector.last_heartbeat_at ? t.connectorActive : t.connectorPending)
+            : t.connectorMissing}
+        </div>
+        {connector?.configured && <>
+          <div className="nova-infra-grid">
+            <span>{t.connectorHealth}: <strong>{t.health?.[connector.health_status] || t.health.unknown}</strong></span>
+            <span>{t.connectorBackup}: <strong>{t.backupState?.[connector.backup_status] || t.backupState.unknown}</strong></span>
+            <span style={{gridColumn:"1 / -1"}}>{t.connectorHeartbeat}: {connector.last_heartbeat_at ? new Date(connector.last_heartbeat_at).toLocaleString() : "—"}</span>
+          </div>
+        </>}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button type="button" className="primary" onClick={() => manageConnector("enroll")} disabled={connectorBusy || !configured}>
+            <ShieldCheck size={14}/>{connector?.configured ? t.connectorRotate : t.connectorEnroll}
+          </button>
+          {connector?.configured && connector.status === "active" &&
+            <button type="button" onClick={() => manageConnector("revoke")} disabled={connectorBusy}>{t.connectorRevoke}</button>}
+        </div>
+        <span className="nova-infra-status">{t.connectorOwner}</span>
+        {connectorToken && <div style={{display:"grid",gap:6}}>
+          <strong>{t.connectorTokenTitle}</strong>
+          <p>{t.connectorTokenNotice}</p>
+          <label>{t.connectorTokenEnv}
+            <input readOnly value={connectorToken} onFocus={e => e.target.select()} />
+          </label>
+          <code style={{fontSize:11,overflowWrap:"anywhere"}}>NOVA_INFRA_CONNECTOR_TOKEN={connectorToken}</code>
+        </div>}
       </div>
       {error && <p className="nova-infra-error" role="alert">{error}</p>}
       {notice && <p className="nova-infra-success" role="status">{notice}</p>}
