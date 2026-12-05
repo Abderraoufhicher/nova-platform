@@ -111,7 +111,7 @@ def test_copilot_strategy_uses_existing_private_asi1_gateway(monkeypatch):
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://nova-procurement-agents.onrender.com")
     monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
     fake_response = MagicMock()
-    fake_response.json.return_value = {"answer": "# Strategic plan\\n\\nEvidence-led recommendations."}
+    fake_response.json.return_value = {"answer": "# Strategic plan\\n\\nEvidence-led recommendations.", "provider": "ASI:One", "model": "asi1", "status": "completed"}
     fake_client = MagicMock()
     fake_client.__enter__.return_value.post.return_value = fake_response
 
