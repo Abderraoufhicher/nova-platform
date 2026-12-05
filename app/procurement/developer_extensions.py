@@ -111,6 +111,14 @@ class PayrollDecision(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class BiometricPunch(BaseModel):
+    employee_code: str = Field(min_length=1, max_length=40)
+    device_id: str = Field(min_length=1, max_length=120)
+    event_id: str = Field(min_length=1, max_length=160)
+    timestamp: str = Field(min_length=19, max_length=40)
+    event_type: str = Field(pattern=r"^(check_in|check_out)$")
+
+
 def membership(db: Session, company_id: str, user: User):
     company = db.get(Company, company_id)
     if company is None or not company.is_active:
@@ -386,6 +394,88 @@ def decide_leave_request(
     db.commit()
     db.refresh(item)
     return record_out(item)
+
+
+@router.post("/companies/{company_id}/developer/modules/{module_id}/attendance/biometric-events", status_code=201)
+def ingest_biometric_punch(
+    company_id: str,
+    module_id: str,
+    payload: BiometricPunch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company admin can connect biometric attendance events")
+    module = module_or_404(db, company_id, module_id)
+    keys = {field.get("key") for field in module.fields}
+    required_keys = {"employee_code", "date", "check_in", "check_out", "source", "device_id", "biometric_event_id"}
+    if not required_keys.issubset(keys):
+        raise HTTPException(409, "This module is not configured for biometric attendance")
+    try:
+        event_time = datetime.fromisoformat(payload.timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(422, "Timestamp must be ISO 8601")
+    if event_time.tzinfo is None:
+        raise HTTPException(422, "Timestamp must include a timezone")
+    rows = db.scalars(select(CompanyCustomRecord).where(
+        CompanyCustomRecord.company_id == company_id,
+        CompanyCustomRecord.module_id == module_id,
+    )).all()
+    duplicate = next((row for row in rows if row.data.get("biometric_event_id") == payload.event_id), None)
+    if duplicate is not None:
+        return {"record": record_out(duplicate), "duplicate": True}
+    attendance_date = event_time.date().isoformat()
+    employee_row = next((
+        row for row in db.scalars(select(CompanyCustomRecord).where(
+            CompanyCustomRecord.company_id == company_id,
+        )).all()
+        if row.data.get("employee_code") == payload.employee_code
+        and row.data.get("employment_status") == "Active"
+    ), None)
+    if employee_row is None:
+        raise HTTPException(422, "Active employee code was not found in this company")
+    day_row = next((
+        row for row in rows
+        if row.data.get("employee_code") == payload.employee_code
+        and row.data.get("date") == attendance_date
+    ), None)
+    updated = dict(day_row.data) if day_row else {
+        "employee_code": payload.employee_code,
+        "employee_name": employee_row.data.get("employee_name", ""),
+        "date": attendance_date,
+        "check_in": "",
+        "check_out": "",
+        "status": "Present",
+        "source": "Biometric device",
+        "device_id": payload.device_id,
+        "biometric_event_id": payload.event_id,
+    }
+    time_value = event_time.strftime("%H:%M:%S")
+    if payload.event_type == "check_in":
+        if updated.get("check_in"):
+            raise HTTPException(409, "A check-in already exists for this employee and date")
+        updated["check_in"] = time_value
+    else:
+        if not updated.get("check_in"):
+            raise HTTPException(409, "Check-out cannot be recorded before check-in")
+        if updated.get("check_out"):
+            raise HTTPException(409, "A check-out already exists for this employee and date")
+        updated["check_out"] = time_value
+    updated["source"] = "Biometric device"
+    updated["device_id"] = payload.device_id
+    updated["biometric_event_id"] = payload.event_id
+    clean = validate_data(module, updated)
+    if day_row:
+        day_row.data = clean
+        day_row.updated_at = now()
+        item = day_row
+    else:
+        item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=user.id, data=clean)
+        db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"record": record_out(item), "duplicate": False}
 
 
 @router.post("/companies/{company_id}/developer/modules/{module_id}/records/{record_id}/payroll-decision")
