@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import DateTime, ForeignKey, JSON, String, select
+from sqlalchemy import DateTime, ForeignKey, JSON, String, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
@@ -47,6 +47,7 @@ def _now():
 
 class CompanyInfrastructureExecution(Base):
     __tablename__ = "company_infrastructure_executions"
+    __table_args__ = (UniqueConstraint("company_id", "plan_id", name="uq_company_infrastructure_execution_plan"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
