@@ -36,6 +36,7 @@ import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
 import AgentReportsWorkspace from "./AgentReportsWorkspace";
 import DeveloperWorkspace from "./DeveloperWorkspace";
+import DeveloperModulesPanel from "./DeveloperModulesPanel";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
@@ -71,6 +72,7 @@ const translations = {
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
     developer: "مطور الشركة الذكي",
+    customModules: "وحدات الشركة المخصصة",
     agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
@@ -125,6 +127,7 @@ const translations = {
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
     developer: "Développeur IA de l’entreprise",
+    customModules: "Modules personnalisés de l’entreprise",
     agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
     employees: "Employés",
@@ -179,6 +182,7 @@ const translations = {
     email: "Email Settings",
     agents: "Agent Control Center",
     developer: "Company AI Developer",
+    customModules: "Custom Company Modules",
     agentReports: "Agent Report",
     dashboard: "Dashboard",
     employees: "Employees",
@@ -234,6 +238,12 @@ const sections = [
     icon: Users,
     label: "employees",
     mobile: true,
+  },
+  {
+    id: "customModules",
+    icon: Code2,
+    label: "customModules",
+    mobile: false,
   },
   {
     id: "vendors",
@@ -485,6 +495,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "developer": return <DeveloperWorkspace company={selectedCompany} language={language} />;
+      case "customModules": return <DeveloperModulesPanel company={selectedCompany} language={language} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
