@@ -452,6 +452,27 @@ def create_biometric_device_token(
             "warning": "Copy this token now. It is stored only as a hash and cannot be shown again."}
 
 
+@router.get("/companies/{company_id}/developer/modules/{module_id}/attendance/devices")
+def list_biometric_devices(
+    company_id: str,
+    module_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company admin can view biometric devices")
+    module_or_404(db, company_id, module_id)
+    rows = db.scalars(select(CompanyBiometricDeviceToken).where(
+        CompanyBiometricDeviceToken.company_id == company_id,
+        CompanyBiometricDeviceToken.module_id == module_id,
+    ).order_by(CompanyBiometricDeviceToken.created_at.desc())).all()
+    return [{
+        "id": row.id, "device_name": row.device_name, "is_active": row.is_active,
+        "created_at": row.created_at, "last_used_at": row.last_used_at,
+    } for row in rows]
+
+
 @router.delete("/companies/{company_id}/developer/modules/{module_id}/attendance/devices/{device_token_id}", status_code=204)
 def revoke_biometric_device_token(
     company_id: str,
