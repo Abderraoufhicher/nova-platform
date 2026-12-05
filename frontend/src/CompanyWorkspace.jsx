@@ -17,6 +17,7 @@ import {
   Banknote,
   Mail,
   Bot,
+  Code2,
   LayoutDashboard,
   BarChart3,
   Menu,
@@ -34,6 +35,7 @@ import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
 import AgentReportsWorkspace from "./AgentReportsWorkspace";
+import DeveloperWorkspace from "./DeveloperWorkspace";
 import DashboardOverview from "./DashboardOverview";
 import ItemsManagement from "./ItemsManagement";
 import ChequeRequestsWorkspace from "./ChequeRequestsWorkspace";
@@ -68,6 +70,7 @@ const translations = {
     chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
+    developer: "مطور الشركة الذكي",
     agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
@@ -121,6 +124,7 @@ const translations = {
     chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
+    developer: "Développeur IA de l’entreprise",
     agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
     employees: "Employés",
@@ -174,6 +178,7 @@ const translations = {
     chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
+    developer: "Company AI Developer",
     agentReports: "Agent Report",
     dashboard: "Dashboard",
     employees: "Employees",
@@ -279,6 +284,12 @@ const sections = [
     id: "agents",
     icon: Bot,
     label: "agents",
+    mobile: false,
+  },
+  {
+    id: "developer",
+    icon: Code2,
+    label: "developer",
     mobile: false,
   },
 ];
@@ -473,6 +484,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
+      case "developer": return <DeveloperWorkspace company={selectedCompany} language={language} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <EmployeeManagement company={selectedCompany} language={language} />;
       case "inventory": return <InventoryWorkspace company={selectedCompany} language={language} />;
