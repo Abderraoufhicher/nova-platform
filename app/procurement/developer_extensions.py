@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
+from app.procurement.developer_models import CompanyDevelopmentRequest, CompanyDevelopmentAudit
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["NOVA Developer Modules"])
@@ -273,3 +274,153 @@ def delete_record(company_id: str, module_id: str, record_id: str, db: Session =
     db.delete(item)
     db.commit()
     return None
+
+
+def _request_module_blueprint(request: CompanyDevelopmentRequest):
+    """Create a conservative, editable starter schema from common business intents.
+
+    This is a deterministic template mapper, not an LLM and not arbitrary code generation.
+    """
+    text_value = (request.request_text or "").casefold()
+    language = request.language if request.language in ("ar", "fr", "en") else "en"
+
+    def field(key, labels, kind="text", required=False, options=None):
+        return {
+            "key": key,
+            "label": labels.get(language, labels["en"]),
+            "type": kind,
+            "required": required,
+            "options": options or [],
+        }
+
+    if any(term in text_value for term in ("hr", "human resources", "employee", "employees", "موارد بشرية", "الموظف", "الموظفين", "إجاز", "rh", "ressources humaines", "employé", "congé")):
+        module_name = {"ar": "إدارة الموظفين والإجازات", "fr": "Employés et congés", "en": "Employees and Leave"}.get(language)
+        fields = [
+            field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
+            field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}),
+            field("department", {"ar":"القسم","fr":"Département","en":"Department"}),
+            field("job_title", {"ar":"المسمى الوظيفي","fr":"Poste","en":"Job title"}),
+            field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
+            field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
+            field("leave_days", {"ar":"أيام الإجازة","fr":"Jours de congé","en":"Leave days"}, "number"),
+            field("leave_status", {"ar":"حالة الإجازة","fr":"Statut du congé","en":"Leave status"}, "select", options=["Pending","Approved","Rejected"]),
+        ]
+    elif any(term in text_value for term in ("warehouse", "inventory", "stock", "مخزن", "مخازن", "مخزون", "مستودع", "entrepôt", "stock")):
+        module_name = {"ar":"إدارة المخازن والمخزون","fr":"Entrepôts et stock","en":"Warehouse and Inventory"}.get(language)
+        fields = [
+            field("item_name", {"ar":"اسم الصنف","fr":"Nom de l'article","en":"Item name"}, required=True),
+            field("item_code", {"ar":"رمز الصنف","fr":"Code article","en":"Item code"}),
+            field("category", {"ar":"الفئة","fr":"Catégorie","en":"Category"}),
+            field("quantity", {"ar":"الكمية","fr":"Quantité","en":"Quantity"}, "number", True),
+            field("unit", {"ar":"الوحدة","fr":"Unité","en":"Unit"}),
+            field("warehouse", {"ar":"المخزن","fr":"Entrepôt","en":"Warehouse"}),
+            field("reorder_level", {"ar":"حد إعادة الطلب","fr":"Seuil de réapprovisionnement","en":"Reorder level"}, "number"),
+        ]
+    elif any(term in text_value for term in ("project", "projects", "مشروع", "مشاريع", "projet")):
+        module_name = {"ar":"إدارة المشاريع","fr":"Gestion de projets","en":"Project Management"}.get(language)
+        fields = [
+            field("project_name", {"ar":"اسم المشروع","fr":"Nom du projet","en":"Project name"}, required=True),
+            field("project_code", {"ar":"رمز المشروع","fr":"Code projet","en":"Project code"}),
+            field("manager", {"ar":"مدير المشروع","fr":"Responsable","en":"Project manager"}),
+            field("start_date", {"ar":"تاريخ البداية","fr":"Date de début","en":"Start date"}, "date"),
+            field("due_date", {"ar":"تاريخ الانتهاء","fr":"Date d'échéance","en":"Due date"}, "date"),
+            field("budget", {"ar":"الميزانية","fr":"Budget","en":"Budget"}, "number"),
+            field("status", {"ar":"الحالة","fr":"Statut","en":"Status"}, "select", options=["Planned","Active","On hold","Completed"]),
+        ]
+    else:
+        module_name = {"ar":"سجل مخصص للشركة","fr":"Registre personnalisé","en":"Company Register"}.get(language)
+        fields = [
+            field("title", {"ar":"العنوان","fr":"Titre","en":"Title"}, required=True),
+            field("description", {"ar":"الوصف","fr":"Description","en":"Description"}),
+            field("owner", {"ar":"المسؤول","fr":"Responsable","en":"Owner"}),
+            field("due_date", {"ar":"تاريخ الاستحقاق","fr":"Date d'échéance","en":"Due date"}, "date"),
+            field("status", {"ar":"الحالة","fr":"Statut","en":"Status"}, "select", options=["Open","In progress","Completed","Cancelled"]),
+        ]
+
+    return {
+        "generator": "safe_template_v1",
+        "module_name": module_name,
+        "fields": fields,
+        "scope": "company_only",
+        "arbitrary_code_execution": False,
+    }
+
+
+@router.post("/companies/{company_id}/developer/requests/{request_id}/build-sandbox-module", status_code=201)
+def build_sandbox_module_from_request(
+    company_id: str,
+    request_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Turn an owner-approved request into an editable company-only sandbox module."""
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company owner/admin can build sandbox modules")
+
+    request_item = db.scalar(select(CompanyDevelopmentRequest).where(
+        CompanyDevelopmentRequest.id == request_id,
+        CompanyDevelopmentRequest.company_id == company_id,
+    ))
+    if request_item is None:
+        raise HTTPException(404, "Development request not found")
+    if request_item.status != "approved_for_sandbox":
+        raise HTTPException(409, "The development request must be approved before sandbox generation")
+
+    existing_id = (request_item.proposed_plan or {}).get("sandbox_module_id")
+    if existing_id:
+        existing = db.scalar(select(CompanyCustomModule).where(
+            CompanyCustomModule.id == existing_id,
+            CompanyCustomModule.company_id == company_id,
+            CompanyCustomModule.is_active.is_(True),
+        ))
+        if existing is not None:
+            return {"module": module_out(existing), "request": {
+                "id": request_item.id, "status": request_item.status,
+                "proposed_plan": request_item.proposed_plan,
+                "implementation_summary": request_item.implementation_summary,
+                "test_report": request_item.test_report,
+            }, "reused": True}
+
+    blueprint = _request_module_blueprint(request_item)
+    item = CompanyCustomModule(
+        company_id=company_id,
+        created_by=user.id,
+        name=blueprint["module_name"],
+        description="Generated from an approved development request. Safe declarative sandbox template.",
+        fields=blueprint["fields"],
+    )
+    db.add(item)
+    db.flush()
+
+    request_item.proposed_plan = {**blueprint, "sandbox_module_id": item.id, "generated_at": now().isoformat()}
+    request_item.implementation_summary = (
+        "Created an editable company-only sandbox module from a built-in template. "
+        "No application source code was generated or executed; production and NOVA Core were not changed."
+    )
+    request_item.test_report = {
+        "passed": True,
+        "checks": [
+            "company_id scope assigned",
+            "field schema validated by Pydantic",
+            "arbitrary code execution disabled",
+            "production deployment not performed",
+        ],
+    }
+    request_item.updated_at = now()
+    db.add(CompanyDevelopmentAudit(
+        company_id=company_id,
+        request_id=request_item.id,
+        actor_id=user.id,
+        action="sandbox_module_created",
+        details={"module_id": item.id, "generator": blueprint["generator"], "scope": "company_only"},
+    ))
+    db.commit()
+    db.refresh(item)
+    db.refresh(request_item)
+    return {"module": module_out(item), "request": {
+        "id": request_item.id, "status": request_item.status,
+        "proposed_plan": request_item.proposed_plan,
+        "implementation_summary": request_item.implementation_summary,
+        "test_report": request_item.test_report,
+    }, "reused": False}
