@@ -401,7 +401,11 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     assert data["mode"] == "live_data_read_only"
     assert data["data_source"] == "company_purchase_strategy_read_only"
     assert "Procurement & Inventory Strategy" in data["answer"]
-    assert "Steel bar: 0 kg (minimum 100)" in data["answer"]
+    assert "Steel bar:" in data["answer"]
+    assert "0 kg on hand vs. minimum 100" in data["answer"]
+    assert "Recommended strategy — operating pillars" in data["answer"]
+    assert "30 / 60 / 90-day execution roadmap" in data["answer"]
+    assert "Procurement KPIs and definitions" in data["answer"]
     assert "30/60/90-day" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
@@ -417,6 +421,12 @@ def test_copilot_strategy_intent_handles_typos_and_arabic(copilot_client, monkey
         ("أعطني خطة لاستراتيجية المشتريات", "ar"),
         ("create a sourcing roadmap", "en"),
         ("estrategia de compras", "es"),
+        ("reduce procurement costs and improve supplier performance", "en"),
+        ("strategic sourcing roadmap", "en"),
+        ("خطة استراتيجية للمشتريات وخفض التكاليف", "ar"),
+        ("تحسين إدارة الموردين والمخزون", "ar"),
+        ("plan stratégique des achats", "fr"),
+        ("采购策略和降低采购成本", "zh"),
     ):
         response = client.post(
             f"/procurement/companies/{ids['a']}/copilot/chat",
