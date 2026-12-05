@@ -70,7 +70,7 @@ The API container applies Alembic migrations before starting. The database is no
 
 ## Encrypted scheduled backups and restore
 
-The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and age's authenticated encryption; plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host, with restrictive file permissions. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
+The stack now includes a dedicated backup container. It creates an encrypted database backup immediately after startup and then every day at 02:00 UTC. Backups are streamed from `pg_dump` through gzip and age's authenticated encryption; plaintext SQL is not written to the backup volume. The backup directory is `deploy/self-hosted/backups` on the host. The backup service sets directory permissions to `0750` with group ID `10001`; encrypted archive files remain mode `0600`. The connector shares only the directory's read/list permission and cannot read the archive contents. The default retention period is 30 days and can be changed with `BACKUP_RETENTION_DAYS` (1–3650).
 
 The private age identity is separate from the database password and NOVA signing key. Keep it offline in the company's approved secrets vault, and keep a second copy of encrypted backups outside this server. If the private identity is lost, the backups cannot be decrypted. The local backup folder alone is not disaster recovery: arrange an encrypted off-host copy to a company-controlled destination and monitor backup freshness.
 
