@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -25,6 +25,7 @@ from app.procurement.models import (
     Company,
     CompanyMembership,
     ProcurementRFQ,
+    PurchaseRequest,
     RFQAgentRun,
     ProcurementQuotation,
     ProcurementQuotationItem,
@@ -241,13 +242,98 @@ def get_agent_control(company_id: str, db: Session = Depends(get_db), user: User
 
 
 @router.get("/companies/{company_id}/agent-reports")
-def get_agent_reports(company_id: str, limit: int = 100, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_agent_reports(
+    company_id: str,
+    limit: int = 200,
+    agent_key: str | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Return company-scoped, agent-filterable reports with canonical procurement references."""
     _membership(db, company_id, user)
-    limit = max(1, min(limit, 200))
-    events = db.scalars(select(AgentEvent).where(
-        AgentEvent.company_id == company_id
-    ).order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc()).limit(limit)).all()
-    return [_event_out(event) for event in events]
+    limit = max(1, min(limit, 500))
+    source_keys = [key for key, aliases in SOURCE_AGENT_ALIASES.items() if aliases == agent_key] if agent_key in AGENTS else []
+    query = select(AgentEvent).where(AgentEvent.company_id == company_id)
+    if agent_key:
+        if agent_key not in AGENTS:
+            raise HTTPException(status_code=422, detail="Unknown procurement agent filter")
+        aliases = [source for source, key in SOURCE_AGENT_ALIASES.items() if key == agent_key]
+        query = query.where(AgentEvent.source_agent.in_(aliases))
+    events = db.scalars(query.order_by(AgentEvent.created_at.desc(), AgentEvent.id.desc()).limit(limit)).all()
+
+    output = []
+    for event in events:
+        item = _event_out(event)
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        request = None
+        if event.request_id:
+            request = db.scalar(select(PurchaseRequest).where(
+                PurchaseRequest.company_id == company_id,
+                or_(
+                    PurchaseRequest.id == str(event.request_id),
+                    PurchaseRequest.request_number == str(event.request_id),
+                    PurchaseRequest.request_number == str(payload.get("purchase_request_number") or payload.get("pr_number") or ""),
+                ),
+            ))
+        rfq = None
+        if event.rfq_id:
+            rfq = db.scalar(select(ProcurementRFQ).where(
+                ProcurementRFQ.id == event.rfq_id,
+                ProcurementRFQ.company_id == company_id,
+            ))
+        if rfq is None and request is not None:
+            rfq = db.scalar(select(ProcurementRFQ).where(
+                ProcurementRFQ.company_id == company_id,
+                ProcurementRFQ.purchase_request_id == request.id,
+            ).order_by(ProcurementRFQ.created_at.desc()))
+        if request is None and rfq is not None:
+            request = db.scalar(select(PurchaseRequest).where(
+                PurchaseRequest.id == rfq.purchase_request_id,
+                PurchaseRequest.company_id == company_id,
+            ))
+
+        po_rows = []
+        supplier_names = set()
+        if rfq is not None:
+            po_rows = db.execute(select(
+                PurchaseOrder.po_number,
+                PurchaseOrder.supplier_name_snapshot,
+            ).where(
+                PurchaseOrder.company_id == company_id,
+                PurchaseOrder.rfq_id == rfq.id,
+            ).order_by(PurchaseOrder.created_at.desc())).all()
+            supplier_names.update(
+                row[0] for row in db.execute(
+                    select(ProcurementSupplier.name)
+                    .join(ProcurementRFQSupplier, ProcurementRFQSupplier.supplier_id == ProcurementSupplier.id)
+                    .where(ProcurementRFQSupplier.rfq_id == rfq.id)
+                ).all() if row[0]
+            )
+            supplier_names.update(row[1] for row in po_rows if row[1])
+
+        for key in ("supplier_name", "recommended_supplier", "selected_supplier"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                supplier_names.add(value.strip())
+        for key in ("supplier_names", "suppliers"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                supplier_names.update(str(name).strip() for name in value if str(name).strip())
+
+        item["references"] = {
+            "purchase_request_number": request.request_number if request else (
+                payload.get("purchase_request_number") or payload.get("pr_number") or None
+            ),
+            "purchase_order_numbers": list(dict.fromkeys(
+                [row[0] for row in po_rows if row[0]]
+                + ([payload.get("purchase_order_number") or payload.get("po_number")] if (payload.get("purchase_order_number") or payload.get("po_number")) else [])
+            )),
+            "rfq_number": rfq.rfq_number if rfq else payload.get("rfq_number"),
+            "suppliers": sorted(supplier_names, key=str.casefold),
+            "reference_missing": not bool(request or rfq or payload.get("purchase_request_number") or payload.get("pr_number")),
+        }
+        output.append(item)
+    return output
 
 
 @router.put("/companies/{company_id}/agent-instructions/{agent_key}")
