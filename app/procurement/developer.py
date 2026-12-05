@@ -20,6 +20,7 @@ from app.db import get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
 from app.procurement.developer_models import CompanyDevelopmentRequest, CompanyDevelopmentAudit
+from app.procurement.developer_ecc import attach_engineering_workflow, build_ecc_context
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["NOVA Developer"])
@@ -75,6 +76,7 @@ def _asi1_development_plan(request_text: str, language: str, existing_modules: l
     evidence = json.dumps({
         "existing_company_module_names": existing_modules[:100],
         "scope": "Names only. No company transaction, employee, financial, supplier or customer records were supplied.",
+        "engineering_methodology": build_ecc_context(language, existing_modules, role),
     }, ensure_ascii=False)
     try:
         with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
@@ -320,6 +322,7 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
         blueprint_names.extend(proposed_names)
     else:
         plan["provider_status"] = "asi1_unavailable_or_invalid_plan_using_local_fallback"
+    plan = attach_engineering_workflow(plan)
     plan["blueprint_preview"] = blueprint
     plan["existing_name_conflicts"] = sorted({name for name in blueprint_names if name.casefold() in existing_names})
     plan["preview_only"] = True
