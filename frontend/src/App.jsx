@@ -287,7 +287,7 @@ function App() {
   });
 
   const [dark, setDark] = useState(() => {
-    const saved = safeStorageGet(window.localStorage, "nova_theme");
+    const saved = safeStorageGet("localStorage", "nova_theme");
     if (saved === "dark") return true;
     if (saved === "light") return false;
     return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
@@ -302,7 +302,7 @@ function App() {
   };
   const [paletteColors, setPaletteColors] = useState(() => {
     try {
-      const saved = JSON.parse(safeStorageGet(window.localStorage, "nova_custom_palette", "null") || "null");
+      const saved = JSON.parse(safeStorageGet("localStorage", "nova_custom_palette", "null") || "null");
       return saved && typeof saved === "object" ? { ...defaultPalette, ...saved } : defaultPalette;
     } catch { return defaultPalette; }
   });
@@ -397,14 +397,14 @@ function App() {
   const isArabic = language === "ar";
 
   useEffect(() => {
-    safeStorageSet(window.localStorage, "nova_language", language);
+    safeStorageSet("localStorage", "nova_language", language);
     if (preferencesReady && getToken()) saveUserUIPreferences({ language }).catch(() => {});
     document.documentElement.lang = language;
     document.documentElement.dir = isArabic ? "rtl" : "ltr";
   }, [language, isArabic, preferencesReady]);
 
   useEffect(() => {
-    safeStorageSet(window.localStorage, "nova_theme", dark ? "dark" : "light");
+    safeStorageSet("localStorage", "nova_theme", dark ? "dark" : "light");
     if (preferencesReady && getToken()) saveUserUIPreferences({ theme: dark ? "dark" : "light" }).catch(() => {});
     document.documentElement.dataset.novaTheme = dark ? "dark" : "light";
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
@@ -459,8 +459,8 @@ function App() {
               setPaletteColors({ ...defaultPalette, ...preferences.palette });
             } else {
               await saveUserUIPreferences({
-                language: localStorage.getItem("nova_language") || "ar",
-                theme: localStorage.getItem("nova_theme") || (dark ? "dark" : "light"),
+                language: safeStorageGet("localStorage", "nova_language") || "ar",
+                theme: safeStorageGet("localStorage", "nova_theme") || (dark ? "dark" : "light"),
                 palette: paletteColors,
               });
             }
@@ -556,8 +556,8 @@ function App() {
           setPaletteColors({ ...defaultPalette, ...preferences.palette });
         } else {
           await saveUserUIPreferences({
-            language: localStorage.getItem("nova_language") || language,
-            theme: localStorage.getItem("nova_theme") || (dark ? "dark" : "light"),
+            language: safeStorageGet("localStorage", "nova_language") || language,
+            theme: safeStorageGet("localStorage", "nova_theme") || (dark ? "dark" : "light"),
             palette: paletteColors,
           });
         }
@@ -1088,7 +1088,7 @@ function App() {
             </div>
           </section>
 
-          <CompanyWorkspace language={language} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { sessionStorage.removeItem("nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
+          <CompanyWorkspace language={language} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { safeStorageRemove("sessionStorage", "nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
         </main>
       ) : (
         <main className="auth-layout">
