@@ -524,6 +524,7 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
                     field("payment_date", {"ar":"تاريخ الدفع","fr":"Date de paiement","en":"Payment date"}, "date"),
                     field("status", {"ar":"حالة الصرف","fr":"Statut de paiement","en":"Payment status"}, "select", True, ["Draft","Approved","Paid"]),
                     field("notes", {"ar":"ملاحظات","fr":"Notes","en":"Notes"}),
+                    field("approval_note", {"ar":"ملاحظة الاعتماد","fr":"Note d’approbation","en":"Approval note"}),
                 ],
             },
             {
