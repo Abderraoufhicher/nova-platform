@@ -19,7 +19,6 @@ concurrency:
 jobs:
   backup-and-restore-check:
     runs-on: ubuntu-latest
-    container: postgres:18
     timeout-minutes: 30
     services:
       postgres:
@@ -37,7 +36,7 @@ jobs:
           --health-retries 10
     env:
       NOVA_BACKUP_DATABASE_URL: ${{ secrets.NOVA_BACKUP_DATABASE_URL }}
-      RESTORE_DATABASE_URL: postgresql://postgres:restore-test-only@postgres:5432/nova_restore
+      RESTORE_DATABASE_URL: postgresql://postgres:restore-test-only@localhost:5432/nova_restore
     steps:
       - name: Check backup secrets without exposing their values
         id: readiness
@@ -47,7 +46,19 @@ jobs:
             echo "::error::Backup blocked: configure NOVA_BACKUP_DATABASE_URL in GitHub Actions secrets."
             exit 1
           fi
+          case "$NOVA_BACKUP_DATABASE_URL" in
+            postgres://*|postgresql://*) ;;
+            *) echo "::error::NOVA_BACKUP_DATABASE_URL is not a PostgreSQL connection URL. The value was not displayed."; exit 1 ;;
+          esac
           echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install PostgreSQL client
+        if: steps.readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+          sudo rm -rf /var/lib/apt/lists/*
 
       - name: Create PostgreSQL custom-format backup
         if: steps.readiness.outputs.ready == 'true'
