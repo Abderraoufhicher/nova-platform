@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, X, Save, ArrowUpDown, LoaderCircle } from "lucide-react";
 import { createCompanyPaymentTerm, updateCompanyPaymentTerm, deleteCompanyPaymentTerm } from "./services/api";
@@ -26,7 +26,7 @@ export default function PaymentTermsWorkspace({ company, language="ar", variant=
   const [error,setError]=useState("");
   const [sort,setSort]=useState("name");
   const [direction,setDirection]=useState("asc");
-  const title=ar?(variant==="term"?"شرط الدفع":"شروط الدفع"):fr?(variant==="term"?"Condition de paiement":"Conditions de paiement"):(variant==="term"?"Payment Term":"Payment Terms");
+  const title=NOVA_MODULE_TITLES[language]?.paymentTerms || (ar?(variant==="term"?"شرط الدفع":"شروط الدفع"):fr?(variant==="term"?"Condition de paiement":"Conditions de paiement"):(variant==="term"?"Payment Term":"Payment Terms"));
   const labels=ar?{name:"اسم الشرط",code:"الرمز",description:"الوصف",add:"إضافة شرط",save:"حفظ",cancel:"إلغاء",edit:"تعديل",remove:"حذف",empty:"لا توجد شروط دفع بعد",loading:"جارٍ تحميل شروط الدفع...",required:"أدخل اسم الشرط أو رمزه.",confirm:"هل تريد حذف شرط الدفع؟"}:fr?{name:"Nom",code:"Code",description:"Description",add:"Ajouter",save:"Enregistrer",cancel:"Annuler",edit:"Modifier",remove:"Supprimer",empty:"Aucune condition de paiement.",loading:"Chargement...",required:"Saisissez un nom ou un code.",confirm:"Supprimer cette condition ?"}:{name:"Name",code:"Code",description:"Description",add:"Add payment term",save:"Save",cancel:"Cancel",edit:"Edit",remove:"Delete",empty:"No payment terms yet.",loading:"Loading payment terms...",required:"Enter a name or code.",confirm:"Delete this payment term?"};
   Object.assign(labels, NOVA_COMMON_TRANSLATIONS[language] || {});
 
