@@ -1129,7 +1129,7 @@ function App() {
 
                 <h2>
                   {mode === "company-request"
-                    ? t.createTitle
+                    ? t.companyRequestTitle
                     : mode === "forgot"
                       ? t.forgotTitle
                       : mode === "resend"
@@ -1147,14 +1147,12 @@ function App() {
                   {mode === "login"
                     ? t.loginSubtitle
                     : mode === "company-request"
-                      ? t.subtitle
+                      ? t.companyRequestSubtitle
                       : mode === "forgot"
                         ? t.forgotSubtitle
                         : mode === "resend"
                           ? t.resendSubtitle
-                          : mode === "company-request"
-                            ? t.companyRequestSubtitle
-                            : mode === "company-approval"
+                          : mode === "company-approval"
                               ? t.companyApprovalSubtitle
                               : mode === "verify"
                                 ? t.verifying
