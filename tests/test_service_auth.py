@@ -184,6 +184,9 @@ def test_shared_pagination_middleware_applies_limit_offset_and_headers():
     assert response.headers["x-total-count"] == "3"
     assert "rel=self" in response.headers["link"]
     assert "rel=next" in response.headers["link"]
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["cache-control"] == "no-store"
 
 
 
