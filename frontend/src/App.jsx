@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import CompanyWorkspace from "./CompanyWorkspace";
+import { NOVA_LANGUAGES, normalizeNovaLanguage, novaLanguageLabel } from "./i18n/languages";
 
 import {
   login,
@@ -283,7 +284,7 @@ function App() {
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [language, setLanguage] = useState(() => {
     const saved = safeStorageGet("localStorage", "nova_language");
-    return translations[saved] ? saved : "ar";
+    return normalizeNovaLanguage(saved, "ar");
   });
 
   const [dark, setDark] = useState(() => {
@@ -393,7 +394,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [openCreateCompanyAfterLogin, setOpenCreateCompanyAfterLogin] = useState(false);
 
-  const t = translations[language];
+  const t = translations[language] || translations.en;
   const isArabic = language === "ar";
 
   useEffect(() => {
@@ -453,7 +454,7 @@ function App() {
           setUser(currentUser);
           try {
             const preferences = await getUserUIPreferences();
-            if (preferences?.language) setLanguage(preferences.language);
+            if (preferences?.language) setLanguage(normalizeNovaLanguage(preferences.language, "en"));
             if (preferences?.theme) setDark(preferences.theme === "dark");
             if (preferences?.palette && typeof preferences.palette === "object") {
               setPaletteColors({ ...defaultPalette, ...preferences.palette });
@@ -521,17 +522,13 @@ function App() {
   }
 
   function changeLanguage() {
-    const languages = ["ar", "fr", "en"];
+    const languages = NOVA_LANGUAGES.map(({ code }) => code);
     setLanguage(
       languages[(languages.indexOf(language) + 1) % languages.length]
     );
   }
 
-  const languageLabels = {
-    ar: "العربية",
-    fr: "Français",
-    en: "English",
-  };
+  const languageLabels = Object.fromEntries(NOVA_LANGUAGES.map(({ code }) => [code, novaLanguageLabel(code)]));
 
   async function handleLogin(event) {
     event.preventDefault();
