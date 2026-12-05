@@ -12,9 +12,9 @@ engine and not a substitute for a VM or microVM security boundary.
   short-lived source bundles and bounded result JSON; no application database,
   secrets, Docker socket, SSH key, or host filesystem is mounted.
 - The queue supervisor validates paths and size limits. It launches Python as
-  uid/gid 65534 in a fresh temporary directory, with an empty environment,
+  uid/gid 65534 in a fresh temporary directory, with a minimal allowlisted environment,
   isolated Python startup (`-I -S`), standard-library-only compilation and
-  unittest discovery, CPU/address-space/file/process limits, and a hard timeout.
+  unittest discovery, container CPU/memory/PID limits, file-size/open-file ulimits, and a hard timeout.
 - It accepts only Python files; it does not run shell commands, package
   installation, arbitrary test commands, migrations, or network operations.
 - A passing result is test evidence only. It never publishes code or changes
@@ -35,11 +35,12 @@ start it with:
 ```bash
 docker compose --env-file deploy/self-hosted/.env \
   -f deploy/self-hosted/compose.yaml \
-  --profile developer-runner up -d --build developer-runner
+  --profile developer-runner up -d --build api developer-runner-queue-init developer-runner
 ```
 
 The API and worker exchange files through the private `nova_developer_jobs`
-volume. The worker does not expose a port. If the worker is stopped, jobs remain
+volume. A dedicated ACL initializer grants the API uid 10001 queue access while
+the runner child uid 65534 cannot read the queue or other companies' jobs. The worker does not expose a port. If the worker is stopped, jobs remain
 queued and no test is claimed to have run. The queue must be writable only by
 the NOVA API service and the runner supervisor.
 
