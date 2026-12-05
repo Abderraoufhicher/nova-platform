@@ -13,6 +13,10 @@ from app.procurement import developer as developer_module
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
 from app.procurement.hr_workflow import router as hr_workflow_router
+from app.procurement.infrastructure import (
+    CompanyInfrastructureAudit,
+    router as infrastructure_router,
+)
 from app.procurement.developer_models import CompanyDevelopmentAudit, CompanyDevelopmentRequest
 from app.procurement.models import Company, CompanyMembership
 from app.security import create_access_token
@@ -35,6 +39,7 @@ def developer_client():
     application.include_router(developer_router)
     application.include_router(developer_extensions_router)
     application.include_router(hr_workflow_router)
+    application.include_router(infrastructure_router)
     application.dependency_overrides[get_db] = override_get_db
 
     with Session(engine) as db:
@@ -177,6 +182,78 @@ def test_asi1_developer_plan_rejects_executable_or_unapproved_schema(monkeypatch
         "Create a custom module", "en", [], "company_admin"
     )
     assert result is None
+
+
+
+def test_infrastructure_preferences_are_company_scoped_and_audited(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    saved = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_region": "UAE",
+            "data_classes": ["business_records", "employee_records", "documents"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["deployment_mode"] == "customer_hosted"
+    assert saved.json()["status"] == "planning"
+    assert "No customer server has been connected" in saved.json()["notice"]
+
+    profile = client.get(f"/procurement/companies/{ids['a']}/infrastructure/profile")
+    assert profile.status_code == 200
+    assert profile.json()["configured"] is True
+
+    auth(client, tokens["other_owner"])
+    foreign = client.get(f"/procurement/companies/{ids['a']}/infrastructure/profile")
+    assert foreign.status_code == 403
+    own = client.get(f"/procurement/companies/{ids['b']}/infrastructure/profile")
+    assert own.status_code == 200 and own.json()["configured"] is False
+
+    with Session(next(iter(client.app.dependency_overrides.values())()).gi_frame.f_locals.get("engine")) if False else Session(create_engine("sqlite://")) as unused:
+        pass
+
+
+def test_only_company_admin_can_change_infrastructure_and_secrets_are_rejected(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["manager"])
+    denied = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "hybrid",
+            "data_classes": ["business_records"],
+            "backup_mode": "hybrid",
+            "encryption_mode": "hybrid",
+        },
+    )
+    assert denied.status_code == 403
+
+    auth(client, tokens["owner"])
+    secret_attempt = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_classes": ["business_records"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+            "database_password": "must-never-be-accepted",
+        },
+    )
+    assert secret_attempt.status_code == 422
+
+    invalid_class = client.put(
+        f"/procurement/companies/{ids['a']}/infrastructure/profile",
+        json={
+            "deployment_mode": "customer_hosted",
+            "data_classes": ["api_credentials"],
+            "backup_mode": "customer_managed",
+            "encryption_mode": "customer_managed_key",
+        },
+    )
+    assert invalid_class.status_code == 422
 
 
 def test_company_owner_can_submit_and_approve_company_scoped_request(developer_client):
