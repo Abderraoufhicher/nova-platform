@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -7,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.models import User
+from app.procurement import developer as developer_module
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
 from app.procurement.hr_workflow import router as hr_workflow_router
@@ -69,6 +72,111 @@ def developer_client():
 
 def auth(client, token):
     client.headers.update({"Authorization": "Bearer " + token})
+
+
+
+def test_asi1_developer_plan_is_schema_validated_and_sends_only_module_metadata(monkeypatch):
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+    payload_plan = {
+        "summary": "Create a company-only asset register.",
+        "domain": "asset_management",
+        "modules": [{
+            "name": "Company Assets",
+            "description": "Track company equipment.",
+            "fields": [{
+                "key": "asset_name", "label": "Asset name", "type": "text",
+                "required": True, "options": []
+            }]
+        }],
+        "implementation_steps": ["Review the draft", "Run isolation tests"],
+        "security_controls": ["company_id scoping", "owner approval"],
+        "risks": ["Duplicate records"],
+        "requires_owner_approval": True,
+    }
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"provider": "ASI:One", "model": "asi1", "status": "completed",
+                    "answer": json.dumps(payload_plan)}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            self.request = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            self.request = {"url": url, **kwargs}
+            captured["request"] = self.request
+            return FakeResponse()
+
+    captured = {}
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    result = developer_module._asi1_development_plan(
+        "Add an asset register", "en", ["HR Requests"], "company_admin"
+    )
+    assert result["modules"][0]["name"] == "Company Assets"
+    assert captured["request"]["json"]["task_type"] == "developer_plan"
+    evidence = captured["request"]["json"]["evidence"]
+    assert "HR Requests" in evidence
+    assert "salary" not in evidence.lower()
+    assert captured["request"]["headers"]["Authorization"] == "Bearer " + "T" * 48
+
+
+def test_asi1_developer_plan_rejects_executable_or_unapproved_schema(monkeypatch):
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_URL", "https://bridge.example.test")
+    monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", "T" * 48)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            invalid = {
+                "summary": "Run custom code.",
+                "domain": "custom",
+                "modules": [{
+                    "name": "Unsafe",
+                    "description": "Executable module",
+                    "fields": [{
+                        "key": "payload", "label": "Payload", "type": "python",
+                        "required": False, "options": []
+                    }]
+                }],
+                "implementation_steps": ["Run generated Python"],
+                "security_controls": ["Owner approval"],
+                "risks": [],
+                "requires_owner_approval": True,
+            }
+            return {"provider": "ASI:One", "model": "asi1", "status": "completed",
+                    "answer": json.dumps(invalid)}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(developer_module.httpx, "Client", FakeClient)
+    result = developer_module._asi1_development_plan(
+        "Create a custom module", "en", [], "company_admin"
+    )
+    assert result is None
 
 
 def test_company_owner_can_submit_and_approve_company_scoped_request(developer_client):
