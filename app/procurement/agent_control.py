@@ -31,6 +31,7 @@ from app.procurement.models import (
     ProcurementRFQSupplier,
     ProcurementSupplier,
 )
+from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Agent Control"])
@@ -368,7 +369,7 @@ def get_historical_prices(
     if currency:
         query = query.where(ProcurementQuotationItem.currency == currency.strip().upper())
     rows = db.execute(query.order_by(ProcurementQuotation.received_at.desc()).limit(limit)).all()
-    return [
+    records = [
         {
             "date": row[0].date().isoformat() if row[0] else "",
             "supplier_name": row[1],
@@ -383,3 +384,46 @@ def get_historical_prices(
         }
         for row in rows
     ]
+
+    # Issued purchase orders are the strongest evidence of prices actually agreed.
+    po_query = (
+        select(
+            PurchaseOrder.issued_at,
+            PurchaseOrder.supplier_name_snapshot,
+            PurchaseOrderItem.item_description,
+            PurchaseOrderItem.specification,
+            PurchaseOrderItem.quantity,
+            PurchaseOrderItem.unit,
+            PurchaseOrderItem.unit_price,
+            PurchaseOrderItem.currency,
+            PurchaseOrder.po_number,
+        )
+        .join(PurchaseOrderItem, PurchaseOrderItem.purchase_order_id == PurchaseOrder.id)
+        .where(PurchaseOrder.company_id == company_id, PurchaseOrder.status == "issued")
+    )
+    if material:
+        po_query = po_query.where(PurchaseOrderItem.item_description.ilike(f"%{material.strip()}%"))
+    if specification:
+        po_query = po_query.where(PurchaseOrderItem.specification.ilike(f"%{specification.strip()}%"))
+    if unit:
+        po_query = po_query.where(PurchaseOrderItem.unit.ilike(unit.strip()))
+    if currency:
+        po_query = po_query.where(PurchaseOrderItem.currency == currency.strip().upper())
+    po_rows = db.execute(po_query.order_by(PurchaseOrder.issued_at.desc()).limit(limit)).all()
+    records.extend(
+        {
+            "date": row[0].date().isoformat() if row[0] else "",
+            "supplier_name": row[1],
+            "material": row[2],
+            "specification": row[3] or "",
+            "quantity": float(row[4]),
+            "unit": row[5],
+            "unit_price": float(row[6]),
+            "currency": row[7],
+            "source_type": "purchase_order",
+            "source_reference": row[8],
+        }
+        for row in po_rows
+    )
+    records.sort(key=lambda item: item["date"], reverse=True)
+    return records[:limit]
