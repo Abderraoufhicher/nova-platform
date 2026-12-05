@@ -187,3 +187,63 @@ def test_custom_module_rejects_unknown_fields_and_non_admin_creation(developer_c
         json={"data": {"unexpected": "value"}},
     )
     assert invalid.status_code == 422
+
+
+
+def test_company_module_validates_dates_finite_numbers_and_select_options(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    invalid_options = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={"name": "Bad options", "fields": [
+            {"key": "state", "label": "State", "type": "select", "options": ["Open", "Open"]}
+        ]},
+    )
+    assert invalid_options.status_code == 422
+
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={"name": "Validation", "fields": [
+            {"key": "due_date", "label": "Due date", "type": "date"},
+            {"key": "amount", "label": "Amount", "type": "number"},
+        ]},
+    )
+    assert created.status_code == 201, created.text
+    module_id = created.json()["id"]
+
+    bad_date = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
+        json={"data": {"due_date": "tomorrow", "amount": 5}},
+    )
+    assert bad_date.status_code == 422
+
+    bad_number = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}/records",
+        json={"data": {"due_date": "2026-12-05", "amount": float("inf")}},
+    )
+    assert bad_number.status_code == 422
+
+
+def test_company_admin_can_archive_only_own_module(developer_client):
+    client, ids, tokens = developer_client
+    auth(client, tokens["owner"])
+    created = client.post(
+        f"/procurement/companies/{ids['a']}/developer/modules",
+        json={"name": "Temporary", "fields": [{"key": "title", "label": "Title", "type": "text"}]},
+    )
+    assert created.status_code == 201, created.text
+    module_id = created.json()["id"]
+
+    auth(client, tokens["other_owner"])
+    foreign_archive = client.delete(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}"
+    )
+    assert foreign_archive.status_code == 403
+
+    auth(client, tokens["owner"])
+    archived = client.delete(
+        f"/procurement/companies/{ids['a']}/developer/modules/{module_id}"
+    )
+    assert archived.status_code == 204
+    listed = client.get(f"/procurement/companies/{ids['a']}/developer/modules")
+    assert all(row["id"] != module_id for row in listed.json())
