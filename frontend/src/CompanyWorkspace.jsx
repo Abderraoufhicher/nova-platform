@@ -512,6 +512,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
 
   const mobileItems = [
     { id: "dashboard", label: t.dashboard, icon: LayoutDashboard },
+    { id: "copilot", label: t.copilot, icon: Bot },
     { id: "purchaseOrders", label: t.purchaseOrders, icon: FileCheck },
     { id: "agents", label: t.agents, icon: Bot },
     { id: "more", label: t.more, icon: MoreHorizontal },
