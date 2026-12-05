@@ -3,11 +3,16 @@
 The free planner is deterministic and offline. It creates an implementation plan,
 not arbitrary executable code. Sandbox generation remains declarative and company-scoped.
 """
+import json
+import os
 import re
 from datetime import datetime, timezone
+from typing import Literal
+
+import httpx
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -31,6 +36,82 @@ class DevelopmentRequestCreate(BaseModel):
 
 class DevelopmentDecision(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
+
+
+
+class DeveloperAIField(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=1, max_length=40, pattern=r"^[a-z][a-z0-9_]*$")
+    label: str = Field(min_length=1, max_length=80)
+    type: Literal["text", "number", "date", "boolean", "select"]
+    required: bool = False
+    options: list[str] = Field(default_factory=list, max_length=30)
+
+
+class DeveloperAIModule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(min_length=1, max_length=500)
+    fields: list[DeveloperAIField] = Field(default_factory=list, max_length=20)
+
+
+class DeveloperAIPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(min_length=5, max_length=1200)
+    domain: str = Field(min_length=2, max_length=80)
+    modules: list[DeveloperAIModule] = Field(default_factory=list, max_length=8)
+    implementation_steps: list[str] = Field(min_length=1, max_length=8)
+    security_controls: list[str] = Field(min_length=1, max_length=12)
+    risks: list[str] = Field(default_factory=list, max_length=12)
+    requires_owner_approval: bool
+
+
+def _asi1_development_plan(request_text: str, language: str, existing_modules: list[str], role: str):
+    """Request a structured, non-executable plan through the private ASI:One bridge."""
+    bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
+    bridge_token = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
+    if not bridge_base.startswith("https://") or len(bridge_token) < 32:
+        return None
+    evidence = json.dumps({
+        "existing_company_module_names": existing_modules[:100],
+        "scope": "Names only. No company transaction, employee, financial, supplier or customer records were supplied.",
+    }, ensure_ascii=False)
+    try:
+        with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
+            response = client.post(
+                bridge_base + "/api/copilot/answer",
+                json={
+                    "question": request_text[:4000],
+                    "evidence": evidence[:6000],
+                    "language": language,
+                    "role": role,
+                    "task_type": "developer_plan",
+                    "history": [],
+                },
+                headers={"Authorization": "Bearer " + bridge_token},
+            )
+            response.raise_for_status()
+            result = response.json()
+        answer = result.get("answer")
+        if not (
+            result.get("provider") == "ASI:One"
+            and result.get("model") == "asi1"
+            and result.get("status") == "completed"
+            and isinstance(answer, str)
+            and answer.strip()
+        ):
+            return None
+        plan = DeveloperAIPlan.model_validate(json.loads(answer))
+        if plan.requires_owner_approval is not True:
+            return None
+        for module in plan.modules:
+            if len({field.key for field in module.fields}) != len(module.fields):
+                return None
+            if any(field.type != "select" and field.options for field in module.fields):
+                return None
+        return plan.model_dump()
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, ValidationError):
+        return None
 
 
 def _membership(db: Session, company_id: str, user: User):
@@ -195,12 +276,38 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
         CompanyCustomModule.is_active.is_(True),
     )).all()
     plan = _offline_development_plan(item.request_text, item.language, list(names))
+    ai_plan = _asi1_development_plan(item.request_text, item.language, list(names), membership.role)
     blueprint = _request_module_blueprint(item)
     existing_names = {name.casefold() for name in names}
     blueprint_names = [blueprint["module_name"]] + [row["name"] for row in blueprint.get("related_modules", [])]
+    if ai_plan:
+        proposed_names = [module["name"] for module in ai_plan["modules"]]
+        plan.update({
+            "engine": "asi1_developer_planner_v1",
+            "mode": "asi1_structured_plan",
+            "provider": "ASI:One",
+            "model_used": "asi1",
+            "summary": ai_plan["summary"],
+            "domain": ai_plan["domain"],
+            "suggested_modules": proposed_names,
+            "implementation_steps": ai_plan["implementation_steps"],
+            "quality_gates": ai_plan["security_controls"],
+            "risks": ai_plan["risks"],
+            "ai_plan": ai_plan,
+            "sandbox_generator_notice": (
+                "The ASI:One plan is a structured proposal. The current sandbox builder still uses "
+                "the platform's deterministic declarative templates; it does not yet materialize "
+                "arbitrary AI-proposed schemas."
+            ),
+        })
+        blueprint_names.extend(proposed_names)
+    else:
+        plan["provider_status"] = "asi1_unavailable_or_invalid_plan_using_local_fallback"
     plan["blueprint_preview"] = blueprint
-    plan["existing_name_conflicts"] = [name for name in blueprint_names if name.casefold() in existing_names]
+    plan["existing_name_conflicts"] = sorted({name for name in blueprint_names if name.casefold() in existing_names})
     plan["preview_only"] = True
+    plan["production_changed"] = False
+    plan["requires_owner_approval_before_deploy"] = True
     item.proposed_plan = {
         **(item.proposed_plan or {}),
         "analysis": plan,
@@ -213,7 +320,7 @@ def analyze_development_request(company_id: str, request_id: str, db: Session = 
         request_id=item.id,
         actor_id=user.id,
         action="development_analyzed",
-        details={"engine": plan["engine"], "domain": plan["domain"], "scope": "company_only"},
+        details={"engine": plan["engine"], "domain": plan["domain"], "provider": plan.get("provider", "local"), "scope": "company_only"},
     ))
     db.commit()
     return plan
