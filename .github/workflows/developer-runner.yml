@@ -43,7 +43,7 @@ jobs:
             --network none --read-only --user 0:10001 \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
             --mount "type=bind,src=$queue,dst=/developer-jobs" \
-            --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add FOWNER \
+            --cap-drop ALL --cap-add SETUID --cap-add SETGID \
             --security-opt no-new-privileges:true --pids-limit 32 --memory 256m --cpus 0.50 --ulimit nofile=64:64 --ulimit fsize=2097152:2097152 --ulimit core=0:0 \
             nova-developer-runner-ci
           trap 'docker logs nova-runner-ci || true; sudo ls -la "$queue" "$queue/inbox" "$queue/outbox" || true; docker rm -f nova-runner-ci >/dev/null 2>&1 || true' EXIT
