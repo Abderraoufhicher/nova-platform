@@ -869,26 +869,39 @@ function App() {
           }
         }
 
+        .auth-panel.has-company-entry {
+          flex-direction: column;
+          gap: 18px;
+        }
+
         .nova-create-company-entry {
           width: 100%;
-          min-height: 46px;
+          max-width: 450px;
+          min-height: 50px;
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 9px;
-          margin: 0 auto 14px;
-          padding: 0 16px;
-          border: 1px solid var(--accent);
+          margin: 0 auto;
+          padding: 0 18px;
+          border: 0;
           border-radius: 12px;
-          color: var(--accent);
-          background: var(--surface);
+          color: #07242b;
+          background: linear-gradient(110deg, #52dfc8, #70d8ed);
+          box-shadow: 0 9px 24px rgba(54, 214, 194, 0.14);
           font: inherit;
-          font-size: 13px;
-          font-weight: 750;
+          font-size: 14px;
+          font-weight: 800;
           cursor: pointer;
+          transition: 0.2s ease;
         }
         .nova-create-company-entry:hover {
-          background: var(--accent-soft);
+          transform: translateY(-2px);
+          box-shadow: 0 13px 30px rgba(54, 214, 194, 0.23);
+        }
+        .nova-create-company-entry:focus-visible {
+          outline: 3px solid var(--accent-soft);
+          outline-offset: 3px;
         }
 
         .nova-auth-top-actions {
@@ -1104,13 +1117,7 @@ function App() {
             </div>
           </section>
 
-          <section className="auth-panel">
-            {mode === "login" && (
-              <button type="button" className="nova-create-company-entry" onClick={startCompanyCreation}>
-                <Building2 size={18} />
-                {t.createCompanyEntry}
-              </button>
-            )}
+          <section className={`auth-panel${mode === "login" ? " has-company-entry" : ""}`}>
             <div className="auth-card">
               <div className="form-heading">
                 <span className="form-icon">
@@ -1469,6 +1476,12 @@ function App() {
                 <span>{t.secure}</span>
               </div>
             </div>
+            {mode === "login" && (
+              <button type="button" className="nova-create-company-entry" onClick={startCompanyCreation}>
+                <Building2 size={18} />
+                {t.createCompanyEntry}
+              </button>
+            )}
           </section>
         </main>
       )}
