@@ -6,6 +6,7 @@ import {
   createCompanyDeveloperRequest,
   approveCompanyDeveloperRequest,
   rejectCompanyDeveloperRequest,
+  analyzeCompanyDeveloperRequest,
   buildCompanyDeveloperSandboxModule,
   testCompanyDeveloperSandbox,
   publishCompanyDeveloperSandbox,
