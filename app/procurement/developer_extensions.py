@@ -6,8 +6,11 @@ arbitrary Python/JavaScript or touching shared NOVA Core.
 from datetime import date, datetime, timezone
 from math import isfinite
 from uuid import uuid4
+import hashlib
+import secrets
+import hmac
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -51,6 +54,19 @@ class CompanyCustomRecord(Base):
     data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now, nullable=False)
+
+
+class CompanyBiometricDeviceToken(Base):
+    __tablename__ = "company_biometric_device_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    module_id: Mapped[str] = mapped_column(ForeignKey("company_custom_modules.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    device_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class FieldDefinition(BaseModel):
@@ -117,6 +133,10 @@ class BiometricPunch(BaseModel):
     event_id: str = Field(min_length=1, max_length=160)
     timestamp: str = Field(min_length=19, max_length=40)
     event_type: str = Field(pattern=r"^(check_in|check_out)$")
+
+
+class BiometricDeviceCreate(BaseModel):
+    device_name: str = Field(min_length=2, max_length=120)
 
 
 def membership(db: Session, company_id: str, user: User):
@@ -405,17 +425,80 @@ def decide_leave_request(
     return record_out(item)
 
 
-@router.post("/companies/{company_id}/developer/modules/{module_id}/attendance/biometric-events", status_code=201)
-def ingest_biometric_punch(
+@router.post("/companies/{company_id}/developer/modules/{module_id}/attendance/devices", status_code=201)
+def create_biometric_device_token(
     company_id: str,
     module_id: str,
-    payload: BiometricPunch,
+    payload: BiometricDeviceCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     member = membership(db, company_id, user)
     if member.role not in ADMIN_ROLES:
-        raise HTTPException(403, "Only the company admin can connect biometric attendance events")
+        raise HTTPException(403, "Only the company admin can register biometric devices")
+    module = module_or_404(db, company_id, module_id)
+    if "biometric_event_ids" not in {field.get("key") for field in module.fields}:
+        raise HTTPException(409, "Select the attendance module before registering a device")
+    raw_token = secrets.token_urlsafe(36)
+    device = CompanyBiometricDeviceToken(
+        company_id=company_id, module_id=module_id, created_by=user.id,
+        device_name=payload.device_name.strip(),
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+    )
+    db.add(device)
+    db.commit()
+    db.refresh(device)
+    return {"id": device.id, "device_name": device.device_name, "token": raw_token,
+            "warning": "Copy this token now. It is stored only as a hash and cannot be shown again."}
+
+
+@router.delete("/companies/{company_id}/developer/modules/{module_id}/attendance/devices/{device_token_id}", status_code=204)
+def revoke_biometric_device_token(
+    company_id: str,
+    module_id: str,
+    device_token_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    member = membership(db, company_id, user)
+    if member.role not in ADMIN_ROLES:
+        raise HTTPException(403, "Only the company admin can revoke biometric devices")
+    device = db.scalar(select(CompanyBiometricDeviceToken).where(
+        CompanyBiometricDeviceToken.id == device_token_id,
+        CompanyBiometricDeviceToken.company_id == company_id,
+        CompanyBiometricDeviceToken.module_id == module_id,
+        CompanyBiometricDeviceToken.is_active.is_(True),
+    ))
+    if device is None:
+        raise HTTPException(404, "Biometric device token not found")
+    device.is_active = False
+    db.commit()
+    return None
+
+
+@router.post("/companies/{company_id}/developer/modules/{module_id}/attendance/biometric-events", status_code=201)
+def ingest_biometric_punch(
+    company_id: str,
+    module_id: str,
+    payload: BiometricPunch,
+    x_company_device_token: str = Header(default="", alias="X-Company-Device-Token"),
+    db: Session = Depends(get_db),
+):
+    if not x_company_device_token:
+        raise HTTPException(401, "Company biometric device token is required")
+    supplied_hash = hashlib.sha256(x_company_device_token.encode("utf-8")).hexdigest()
+    device = db.scalar(select(CompanyBiometricDeviceToken).where(
+        CompanyBiometricDeviceToken.company_id == company_id,
+        CompanyBiometricDeviceToken.module_id == module_id,
+        CompanyBiometricDeviceToken.is_active.is_(True),
+    ))
+    if device is None or not hmac.compare_digest(device.token_hash, supplied_hash):
+        raise HTTPException(401, "Invalid or revoked biometric device token")
+    if not hmac.compare_digest(device.device_name, payload.device_id):
+        raise HTTPException(403, "Device ID does not match the registered device")
+    company = db.get(Company, company_id)
+    if company is None or not company.is_active:
+        raise HTTPException(404, "Company not found")
     module = module_or_404(db, company_id, module_id)
     keys = {field.get("key") for field in module.fields}
     required_keys = {"employee_code", "date", "check_in", "check_out", "source", "device_id", "biometric_event_id", "biometric_event_ids"}
@@ -482,8 +565,9 @@ def ingest_biometric_punch(
         day_row.updated_at = now()
         item = day_row
     else:
-        item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=user.id, data=clean)
+        item = CompanyCustomRecord(company_id=company_id, module_id=module_id, created_by=device.created_by, data=clean)
         db.add(item)
+    device.last_used_at = now()
     db.commit()
     db.refresh(item)
     return {"record": record_out(item), "duplicate": False}
