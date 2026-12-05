@@ -117,4 +117,4 @@ jobs:
       - name: Remove temporary encrypted file
         if: always()
         shell: bash
-        run: rm -f "$RUNNER_TEMP/nova-production.dump" "$RUNNER_TEMP/nova-production.dump.enc" "$RUNNER_TEMP/nova-production.dump.enc.sha256"
+        run: rm -f "$RUNNER_TEMP/nova-production.dump" "$RUNNER_TEMP/nova-production.dump.enc" "$RUNNER_TEMP/nova-production.dump.enc.sha256" "$RUNNER_TEMP/nova-production.dump.enc.hmac"
