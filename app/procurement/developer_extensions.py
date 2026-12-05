@@ -459,9 +459,7 @@ def list_biometric_devices(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    member = membership(db, company_id, user)
-    if member.role not in ADMIN_ROLES:
-        raise HTTPException(403, "Only the company admin can view biometric devices")
+    membership(db, company_id, user)
     module_or_404(db, company_id, module_id)
     rows = db.scalars(select(CompanyBiometricDeviceToken).where(
         CompanyBiometricDeviceToken.company_id == company_id,
