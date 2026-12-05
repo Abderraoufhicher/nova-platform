@@ -7,6 +7,7 @@ import {
   approveCompanyDeveloperRequest,
   rejectCompanyDeveloperRequest,
   buildCompanyDeveloperSandboxModule,
+  testCompanyDeveloperSandbox,
 } from "./services/api";
 
 const copy = {
@@ -19,7 +20,7 @@ const copy = {
     requests: "طلبات التطوير", empty: "لا توجد طلبات تطوير بعد.",
     submitted: "بانتظار مراجعة المالك", approved_for_sandbox: "موافق عليه للانتقال إلى بيئة الاختبار",
     rejected: "مرفوض", changes_requested: "مطلوب تعديل الطلب",
-    approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
+    testSandbox: "تشغيل اختبارات بيئة التطوير", testingSandbox: "جارٍ اختبار البيئة...", testPassed: "اجتازت بيئة الاختبار الفحوصات", testFailed: "فشلت بعض فحوصات بيئة الاختبار", schemaPreview: "معاينة تصميم الوحدة", fieldCount: "عدد الحقول", relatedPreview: "الوحدات المرتبطة", testReport: "تقرير الاختبارات", approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
     approved: "تم تسجيل الموافقة", rejectedNotice: "تم تسجيل الرفض",
     note: "ملاحظة (اختياري)", error: "تعذر إكمال العملية.",
     guardTitle: "حماية مساحة الشركة",
@@ -37,7 +38,7 @@ const copy = {
     requests: "Demandes de développement", empty: "Aucune demande pour le moment.",
     submitted: "En attente du propriétaire", approved_for_sandbox: "Approuvé pour l'environnement de test",
     rejected: "Refusé", changes_requested: "Modifications demandées",
-    approve: "Approuver pour les tests", reject: "Refuser", analyze: "Analyser et concevoir le plan", analyzing: "Analyse...", planTitle: "Plan initial", planModules: "Modules proposés", planSteps: "Étapes", reuseModules: "Modules à réutiliser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
+    testSandbox: "Exécuter les tests du sandbox", testingSandbox: "Tests en cours...", testPassed: "Les contrôles du sandbox ont réussi", testFailed: "Certains contrôles ont échoué", schemaPreview: "Aperçu du schéma", fieldCount: "Nombre de champs", relatedPreview: "Modules associés", testReport: "Rapport de test", approve: "Approuver pour les tests", reject: "Refuser", analyze: "Analyser et concevoir le plan", analyzing: "Analyse...", planTitle: "Plan initial", planModules: "Modules proposés", planSteps: "Étapes", reuseModules: "Modules à réutiliser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
     approved: "Approbation enregistrée", rejectedNotice: "Refus enregistré",
     note: "Note (facultatif)", error: "Impossible de terminer l'opération.",
     guardTitle: "Espace d'entreprise protégé",
@@ -55,7 +56,7 @@ const copy = {
     requests: "Development requests", empty: "No development requests yet.",
     submitted: "Awaiting company owner review", approved_for_sandbox: "Approved for sandbox stage",
     rejected: "Rejected", changes_requested: "Changes requested",
-    approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
+    testSandbox: "Run sandbox tests", testingSandbox: "Testing sandbox...", testPassed: "Sandbox checks passed", testFailed: "Some sandbox checks failed", schemaPreview: "Module schema preview", fieldCount: "Field count", relatedPreview: "Related modules", testReport: "Test report", approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
     approved: "Approval recorded", rejectedNotice: "Rejection recorded",
     note: "Note (optional)", error: "Could not complete the operation.",
     guardTitle: "Protected company workspace",
@@ -91,7 +92,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
     setError("");
     try {
       const rows = await getCompanyDeveloperRequests(company.id);
-      setRequests(Array.isArray(rows) ? rows : []);
+      setRequests(Array.isArray(rows) ? rows : []);\n      setPlans(Object.fromEntries((Array.isArray(rows) ? rows : []).filter(row => row.proposed_plan?.analysis).map(row => [row.id, row.proposed_plan.analysis])));
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -154,6 +155,19 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
       await buildCompanyDeveloperSandboxModule(company.id, item.id);
       setNotice(t.builtSandbox);
       setModulesRefresh(value => value + 1);
+      await load();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function testSandbox(item) {
+    setBusy(item.id + "test"); setError(""); setNotice("");
+    try {
+      const result = await testCompanyDeveloperSandbox(company.id, item.id);
+      setNotice(result.test_report?.passed ? t.testPassed : t.testFailed);
       await load();
     } catch (err) {
       setError(err.message || t.error);
@@ -235,6 +249,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                     <div><strong>{t.planModules}</strong><p>{plans[item.id].suggested_modules.join("، ")}</p></div>
                     {plans[item.id].reuse_existing_modules.length > 0 && <div><strong>{t.reuseModules}</strong><p>{plans[item.id].reuse_existing_modules.join("، ")}</p></div>}
                     <div><strong>{t.planSteps}</strong><ol>{plans[item.id].implementation_steps.map((step,index)=><li key={index}>{step}</li>)}</ol></div>
+                    {plans[item.id].blueprint_preview && <div><strong>{t.schemaPreview}: {plans[item.id].blueprint_preview.module_name}</strong><p>{t.fieldCount}: {plans[item.id].blueprint_preview.fields.length}</p><p>{plans[item.id].blueprint_preview.fields.map(field => field.label + " (" + field.type + ")").join("، ")}</p>{plans[item.id].blueprint_preview.related_modules?.length > 0 && <><strong>{t.relatedPreview}</strong><p>{plans[item.id].blueprint_preview.related_modules.map(module => module.name).join("، ")}</p></>}</div>}
                     <p className="nova-developer-meta">{plans[item.id].notice}</p>
                   </div>
                 )}
@@ -243,6 +258,17 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                     <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => buildSandbox(item)}>
                       <Code2 size={14}/>{t.buildSandbox}
                     </button>
+                    {item.proposed_plan?.sandbox_module_id && (
+                      <button type="button" disabled={Boolean(busy)} onClick={() => testSandbox(item)}>
+                        <ShieldCheck size={14}/>{busy === item.id + "test" ? t.testingSandbox : t.testSandbox}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {item.test_report && (
+                  <div className="nova-developer-note" style={{display:"grid",gap:5}}>
+                    <strong>{t.testReport}: {item.test_report.passed ? t.testPassed : t.testFailed}</strong>
+                    {(item.test_report.checks || []).map(check => <p key={check.name}>{check.passed ? "✓" : "✕"} {check.name}: {check.detail}</p>)}
                   </div>
                 )}
                 {item.implementation_summary && <p className="nova-developer-meta">{item.implementation_summary}</p>}
