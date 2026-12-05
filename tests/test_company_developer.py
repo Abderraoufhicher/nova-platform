@@ -338,12 +338,14 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     marked = client.post(f"/procurement/companies/{ids['a']}/hr/notifications/{notification['id']}/read")
     assert marked.status_code == 200 and marked.json()["read"] is True
 
+    auth(client, tokens["hr"])
     premature_hr = client.post(
         f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/hr-decision",
         json={"decision": "approve"},
     )
     assert premature_hr.status_code == 409
 
+    auth(client, tokens["manager"])
     manager_approved = client.post(
         f"/procurement/companies/{ids['a']}/hr/leave-requests/{leave_id}/manager-decision",
         json={"decision": "approve", "note": "Approved by direct manager"},
