@@ -17,6 +17,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
   const ar = language === "ar";
   const [rows, setRows] = useState([]);
   const [profiles, setProfiles] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -46,6 +47,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
     try {
       const list = await call(company.id, "/leave-requests");
       setRows(Array.isArray(list) ? list : []);
+      try { const inbox = await call(company.id, "/notifications"); setNotifications(Array.isArray(inbox) ? inbox : []); } catch { setNotifications([]); }
       try {
         const staff = await call(company.id, "/employees");
         setProfiles(Array.isArray(staff) ? staff : []);
@@ -56,6 +58,8 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
   }
 
   useEffect(() => { load(); }, [company?.id]);
+
+  async function markRead(id) { try { await call(company.id, `/notifications/${id}/read`, { method:"POST" }); setNotifications(items=>items.map(item=>item.id===id?{...item,read:true}:item)); } catch(e) { setError(e.message); } }
 
   async function submit(e) {
     e.preventDefault(); setBusy("submit"); setError(""); setNotice("");
@@ -100,6 +104,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
     </header>
     {error && <p role="alert" style={{margin:0,color:"var(--danger,#c44)",fontSize:12}}>{error}</p>}
     {notice && <p role="status" style={{margin:0,color:"var(--success,#19875b)",fontSize:12}}>{notice}</p>}
+    {notifications.length > 0 && <div style={{display:"grid",gap:6}}><strong style={{fontSize:12}}>{ar?"الإشعارات":"Notifications"}</strong>{notifications.map(n=><button type="button" key={n.id} onClick={()=>markRead(n.id)} style={{textAlign:"start",border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:8,padding:9,background:n.read?"transparent":"var(--accent-soft,rgba(103,82,213,.08))",color:"inherit",font:"inherit",fontSize:12,opacity:n.read?.7:1}}>{n.message} · {new Date(n.created_at).toLocaleString()}</button>)}</div>}
     <form onSubmit={submit} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:9,alignItems:"end"}}>
       <label style={{display:"grid",gap:5,fontSize:12}}>{t.type}<select style={inputStyle} value={form.leave_type} onChange={e=>setForm({...form,leave_type:e.target.value})}><option value="Annual">{t.annual}</option><option value="Sick">{t.sick}</option><option value="Unpaid">{t.unpaid}</option><option value="Emergency">{t.emergency}</option></select></label>
       <label style={{display:"grid",gap:5,fontSize:12}}>{t.start}<input required type="date" style={inputStyle} value={form.start_date} onChange={e=>setForm({...form,start_date:e.target.value})}/></label>
