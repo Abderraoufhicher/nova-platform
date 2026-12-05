@@ -763,3 +763,6 @@ export async function updateCompanyDeveloperRecord(companyId, moduleId, recordId
 export async function deleteCompanyDeveloperRecord(companyId, moduleId, recordId) {
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records/${encodeURIComponent(recordId)}`, { method: "DELETE" });
 }
+export async function decideCompanyLeaveRequest(companyId, moduleId, recordId, decision, note = "") {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/developer/modules/${encodeURIComponent(moduleId)}/records/${encodeURIComponent(recordId)}/leave-decision`, { decision, note });
+}
