@@ -418,6 +418,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         ProcurementRFQSupplier,
     )
     from app.procurement.purchase_orders import PurchaseOrder, PurchaseOrderItem
+    from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
 
     items = db.scalars(
         select(InventoryItem).where(
