@@ -396,7 +396,7 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
             # metadata is explicitly labelled as metadata, never as live company records.
             evidence_parts = []
             if operational_context:
-                evidence_parts.append("Verified, tenant-scoped operational evidence:\\n" + operational_context[:18000])
+                evidence_parts.append(operational_context[:18000])
             if task_type != "procurement_strategy":
                 evidence_parts.append("No additional live records were supplied for this general question. The platform catalog contains metadata only; do not infer transaction values from it.")
             gateway_task = task_type or "company_assistant"
