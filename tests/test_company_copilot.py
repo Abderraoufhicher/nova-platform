@@ -433,6 +433,8 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
     assert "30 / 60 / 90-day execution roadmap" in data["answer"]
     assert "Procurement KPIs and definitions" in data["answer"]
     assert "Recorded purchase-order value by currency and status" in data["answer"]
+    assert "Purchase-order line spend by category and currency" in data["answer"]
+    assert "Supplier spend concentration by currency" in data["answer"]
     assert "/procurement/companies/" not in data["answer"]
 
 
