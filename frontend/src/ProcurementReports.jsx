@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Download, Printer, LoaderCircle } from "lucide-react";
 import { getSuppliers } from "./services/api";
@@ -228,7 +228,7 @@ export default function ProcurementReports({ company, language = "ar" }) {
       <style>{styles}</style>
       <section className="nova-proc-report" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-proc-report-head">
-          <div><h2>{t.title}</h2><p>{t.subtitle}</p></div>
+          <div><h2>{(NOVA_MODULE_TITLES[language]?.procurementReports || t.title)}</h2><p>{t.subtitle}</p></div>
           <div className="nova-proc-report-actions">
             <button type="button" className="nova-proc-report-btn" onClick={exportCsv}><Download size={15}/>{t.export}</button>
             <button type="button" className="nova-proc-report-btn" onClick={() => window.print()}><Printer size={15}/>{t.print}</button>
