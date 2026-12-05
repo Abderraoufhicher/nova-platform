@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import LastPurchasePrices from "./LastPurchasePrices";
 import { createMaterialCatalogItem, updateMaterialCatalogItem, deleteMaterialCatalogItem, updateMaterialCatalogSettings, getMaterialCatalog } from "./services/api";
@@ -234,7 +234,7 @@ export default function ItemsManagement({ company, language = "ar" }) {
       <style>{styles}</style>
       <section className="nova-items" dir={rtl ? "rtl" : "ltr"}>
         <div className="nova-items-head">
-          <div><h2>{t.title}</h2><p>{t.subtitle} · {items.length} {t.count}</p></div>
+          <div><h2>{(NOVA_MODULE_TITLES[language]?.items || t.title)}</h2><p>{t.subtitle} · {items.length} {t.count}</p></div>
           {activeTab === "catalog" && <button type="button" className="nova-items-btn primary" onClick={() => { resetForm(); setFormOpen(true); }}><Plus size={15}/>{t.create}</button>}
         </div>
         <div className="nova-items-tabs" role="tablist" aria-label={rtl ? "قسم المنتجات" : "Product views"}>
