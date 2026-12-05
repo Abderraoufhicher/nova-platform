@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useState } from "react";
 import { Code2, RefreshCw, Send, ShieldCheck, Check, XCircle, Clock3, LockKeyhole } from "lucide-react";
 import DeveloperModulesPanel from "./DeveloperModulesPanel";
@@ -226,7 +226,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
       <header className="nova-developer-head">
         <div className="nova-developer-title">
           <div className="nova-developer-icon"><Code2 size={23}/></div>
-          <div><h2>{t.title}</h2><p>{t.subtitle}</p></div>
+          <div><h2>{(NOVA_MODULE_TITLES[language]?.developer || t.title)}</h2><p>{t.subtitle}</p></div>
         </div>
         <button type="button" onClick={load} disabled={loading}><RefreshCw size={15}/>{t.refresh}</button>
       </header>
