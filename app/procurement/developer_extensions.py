@@ -302,8 +302,40 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
             field("job_title", {"ar":"المسمى الوظيفي","fr":"Poste","en":"Job title"}),
             field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
             field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
-            field("leave_days", {"ar":"أيام الإجازة","fr":"Jours de congé","en":"Leave days"}, "number"),
-            field("leave_status", {"ar":"حالة الإجازة","fr":"Statut du congé","en":"Leave status"}, "select", options=["Pending","Approved","Rejected"]),
+            field("employment_status", {"ar":"حالة الموظف","fr":"Statut du salarié","en":"Employment status"}, "select", options=["Active","On leave","Suspended","Former"]),
+            field("phone", {"ar":"رقم الهاتف","fr":"Téléphone","en":"Phone"}),
+            field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
+            field("start_date", {"ar":"تاريخ المباشرة","fr":"Date d'entrée","en":"Start date"}, "date"),
+            field("annual_leave_balance", {"ar":"رصيد الإجازة السنوية","fr":"Solde de congé annuel","en":"Annual leave balance"}, "number"),
+        ]
+        related_modules = [
+            {
+                "name": {"ar":"طلبات الإجازة","fr":"Demandes de congé","en":"Leave Requests"}[language],
+                "description": {"ar":"طلبات إجازات الموظفين ومسار الموافقة","fr":"Demandes de congé et approbation","en":"Employee leave requests and approval workflow"}[language],
+                "fields": [
+                    field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}, required=True),
+                    field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
+                    field("leave_type", {"ar":"نوع الإجازة","fr":"Type de congé","en":"Leave type"}, "select", True, ["Annual","Sick","Unpaid","Emergency"]),
+                    field("start_date", {"ar":"من تاريخ","fr":"Date de début","en":"Start date"}, "date", True),
+                    field("end_date", {"ar":"إلى تاريخ","fr":"Date de fin","en":"End date"}, "date", True),
+                    field("days", {"ar":"عدد الأيام","fr":"Nombre de jours","en":"Days"}, "number", True),
+                    field("reason", {"ar":"سبب الإجازة","fr":"Motif","en":"Reason"}),
+                    field("status", {"ar":"حالة الطلب","fr":"Statut","en":"Request status"}, "select", True, ["Pending","Approved","Rejected"]),
+                    field("review_note", {"ar":"ملاحظة المدير","fr":"Note du responsable","en":"Manager note"}),
+                ],
+            },
+            {
+                "name": {"ar":"الحضور والانصراف","fr":"Présence et pointage","en":"Attendance"}[language],
+                "description": {"ar":"سجل الحضور اليومي للموظفين","fr":"Registre quotidien de présence","en":"Daily employee attendance register"}[language],
+                "fields": [
+                    field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}, required=True),
+                    field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
+                    field("date", {"ar":"التاريخ","fr":"Date","en":"Date"}, "date", True),
+                    field("check_in", {"ar":"وقت الحضور","fr":"Heure d'arrivée","en":"Check-in"}),
+                    field("check_out", {"ar":"وقت الانصراف","fr":"Heure de départ","en":"Check-out"}),
+                    field("status", {"ar":"الحالة","fr":"Statut","en":"Status"}, "select", True, ["Present","Late","Absent","Remote"]),
+                ],
+            },
         ]
     elif any(term in text_value for term in ("warehouse", "inventory", "stock", "مخزن", "مخازن", "مخزون", "مستودع", "entrepôt", "stock")):
         module_name = {"ar":"إدارة المخازن والمخزون","fr":"Entrepôts et stock","en":"Warehouse and Inventory"}.get(language)
@@ -341,6 +373,7 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
         "generator": "safe_template_v1",
         "module_name": module_name,
         "fields": fields,
+        "related_modules": locals().get("related_modules", []),
         "scope": "company_only",
         "arbitrary_code_execution": False,
     }
@@ -375,7 +408,36 @@ def build_sandbox_module_from_request(
             CompanyCustomModule.is_active.is_(True),
         ))
         if existing is not None:
-            return {"module": module_out(existing), "request": {
+            blueprint = _request_module_blueprint(request_item)
+            saved_ids = list((request_item.proposed_plan or {}).get("related_module_ids", []))
+            related = []
+            for index, spec in enumerate(blueprint.get("related_modules", [])):
+                related_item = db.scalar(select(CompanyCustomModule).where(
+                    CompanyCustomModule.id == (saved_ids[index] if index < len(saved_ids) else ""),
+                    CompanyCustomModule.company_id == company_id,
+                    CompanyCustomModule.is_active.is_(True),
+                )) if index < len(saved_ids) else None
+                if related_item is None:
+                    related_item = CompanyCustomModule(
+                        company_id=company_id, created_by=user.id, name=spec["name"],
+                        description=spec["description"], fields=spec["fields"],
+                    )
+                    db.add(related_item)
+                    db.flush()
+                    if index < len(saved_ids):
+                        saved_ids[index] = related_item.id
+                    else:
+                        saved_ids.append(related_item.id)
+                related.append(related_item)
+            if saved_ids:
+                request_item.proposed_plan = {**(request_item.proposed_plan or {}), "related_module_ids": saved_ids}
+                db.add(CompanyDevelopmentAudit(
+                    company_id=company_id, request_id=request_item.id, actor_id=user.id,
+                    action="sandbox_hr_modules_added",
+                    details={"module_ids": saved_ids, "scope": "company_only"},
+                ))
+                db.commit()
+            return {"module": module_out(existing), "modules": [module_out(existing)] + [module_out(row) for row in related], "request": {
                 "id": request_item.id, "status": request_item.status,
                 "proposed_plan": request_item.proposed_plan,
                 "implementation_summary": request_item.implementation_summary,
@@ -392,8 +454,19 @@ def build_sandbox_module_from_request(
     )
     db.add(item)
     db.flush()
+    related_items = []
+    related_ids = []
+    for spec in blueprint.get("related_modules", []):
+        related_item = CompanyCustomModule(
+            company_id=company_id, created_by=user.id, name=spec["name"],
+            description=spec["description"], fields=spec["fields"],
+        )
+        db.add(related_item)
+        db.flush()
+        related_items.append(related_item)
+        related_ids.append(related_item.id)
 
-    request_item.proposed_plan = {**blueprint, "sandbox_module_id": item.id, "generated_at": now().isoformat()}
+    request_item.proposed_plan = {**blueprint, "sandbox_module_id": item.id, "related_module_ids": related_ids, "generated_at": now().isoformat()}
     request_item.implementation_summary = (
         "Created an editable company-only sandbox module from a built-in template. "
         "No application source code was generated or executed; production and NOVA Core were not changed."
@@ -418,7 +491,7 @@ def build_sandbox_module_from_request(
     db.commit()
     db.refresh(item)
     db.refresh(request_item)
-    return {"module": module_out(item), "request": {
+    return {"module": module_out(item), "modules": [module_out(item)] + [module_out(row) for row in related_items], "request": {
         "id": request_item.id, "status": request_item.status,
         "proposed_plan": request_item.proposed_plan,
         "implementation_summary": request_item.implementation_summary,
