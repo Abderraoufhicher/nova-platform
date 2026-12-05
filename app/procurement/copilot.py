@@ -99,8 +99,10 @@ def detect_copilot_language(message: str, fallback: str = "en") -> str:
         return script
     normalized = " " + re.sub(r"[^\wÀ-ž]+", " ", text.casefold()) + " "
     words = set(normalized.split())
+    # Match complete tokens only. Substring matching caused short hints such as
+    # Portuguese "o" or "as" to classify ordinary English messages incorrectly.
     scores = {
-        locale: sum(1 for hint in hints if hint in words or hint in normalized)
+        locale: sum(1 for hint in hints if hint in words)
         for locale, hints in _LANGUAGE_HINTS.items()
     }
     best = max(scores, key=scores.get)
