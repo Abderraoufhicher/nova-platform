@@ -217,11 +217,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
                 return {"answer": "Your role is not authorized to view procurement operational metrics.", "source": "role_policy"}
             return {"answer": "دورك لا يسمح بالاطلاع على المؤشرات التشغيلية للمشتريات.", "source": "role_policy"}
         return _overview_answer(db, company_id, language)
-    supplier_terms = ("supplier", "suppliers", "vendor", "vendors", "مورد", "الموردين", "المورد", "fournisseur", "fournisseurs")
-    rfq_terms = ("rfq", "request for quotation", "requests for quotation", "طلب عرض", "طلبات عروض", "appel d'offres")
-    quotation_terms = ("quotation", "quotations", "quote", "quotes", "عرض سعر", "عروض الأسعار", "devis")
-    po_terms = ("purchase order", "purchase orders", " po ", "أمر شراء", "أوامر الشراء", "bon de commande")
-    stock_terms = ("inventory", "stock", "warehouse", "المخزون", "المستودع", "المستودعات", "stock")
+    supplier_terms = ("supplier", "suppliers", "vendor", "vendors", "مورد", "الموردين", "المورد", "fournisseur", "fournisseurs", "proveedor", "proveedores", "lieferant", "lieferanten", "fornecedor", "fornecedores", "fornitore", "fornitori", "leverancier", "leveranciers", "dostawca", "dostawcy", "dodavatel", "dodavatelé", "leverantör", "leverantörer", "仕入先", "供应商", "공급업체", "आपूर्तिकर्ता", "tedarikçi", "pemasok", "تأمین‌کننده", "سپلائر")
+    rfq_terms = ("rfq", "request for quotation", "requests for quotation", "طلب عرض", "طلبات عروض", "appel d'offres", "solicitud de cotización", "solicitudes de cotización", "询价", "报价请求", "कोटेशन अनुरोध", "solicitação de cotação", "запрос предложений", "angebot anfordern", "見積依頼", "견적 요청", "richiesta di offerta", "teklif talebi", "permintaan penawaran", "ofertaanvraag", "zapytanie ofertowe", "poptávka", "offertförfrågan")
+    quotation_terms = ("quotation", "quotations", "quote", "quotes", "عرض سعر", "عروض الأسعار", "devis", "cotización", "cotizaciones", "报价", "कोटेशन", "orçamento", "предложение", "angebot", "見積", "견적", "preventivo", "teklif", "penawaran", "offerte", "oferta", "nabídka", "offert")
+    po_terms = ("purchase order", "purchase orders", " po ", "أمر شراء", "أوامر الشراء", "bon de commande", "orden de compra", "órdenes de compra", "采购订单", "खरीद आदेश", "pedido de compra", "заказ на закупку", "bestellung", "発注書", "구매 주문", "ordine di acquisto", "satın alma siparişi", "pesanan pembelian", "zamówienie zakupu", "nákupní objednávka", "inköpsorder")
+    stock_terms = ("inventory", "stock", "warehouse", "المخزون", "المستودع", "المستودعات", "stock", "inventario", "existencias", "库存", "इन्वेंटरी", "estoque", "запасы", "lagerbestand", "在庫", "재고", "magazzino", "stok", "persediaan", "voorraad", "zapas", "zásoby", "lager")
 
     intent = None
     if _contains(q, po_terms):
