@@ -19,7 +19,7 @@ const copy = {
     requests: "طلبات التطوير", empty: "لا توجد طلبات تطوير بعد.",
     submitted: "بانتظار مراجعة المالك", approved_for_sandbox: "موافق عليه للانتقال إلى بيئة الاختبار",
     rejected: "مرفوض", changes_requested: "مطلوب تعديل الطلب",
-    approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
+    approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
     approved: "تم تسجيل الموافقة", rejectedNotice: "تم تسجيل الرفض",
     note: "ملاحظة (اختياري)", error: "تعذر إكمال العملية.",
     guardTitle: "حماية مساحة الشركة",
@@ -37,7 +37,7 @@ const copy = {
     requests: "Demandes de développement", empty: "Aucune demande pour le moment.",
     submitted: "En attente du propriétaire", approved_for_sandbox: "Approuvé pour l'environnement de test",
     rejected: "Refusé", changes_requested: "Modifications demandées",
-    approve: "Approuver pour les tests", reject: "Refuser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
+    approve: "Approuver pour les tests", reject: "Refuser", analyze: "Analyser et concevoir le plan", analyzing: "Analyse...", planTitle: "Plan initial", planModules: "Modules proposés", planSteps: "Étapes", reuseModules: "Modules à réutiliser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
     approved: "Approbation enregistrée", rejectedNotice: "Refus enregistré",
     note: "Note (facultatif)", error: "Impossible de terminer l'opération.",
     guardTitle: "Espace d'entreprise protégé",
@@ -55,7 +55,7 @@ const copy = {
     requests: "Development requests", empty: "No development requests yet.",
     submitted: "Awaiting company owner review", approved_for_sandbox: "Approved for sandbox stage",
     rejected: "Rejected", changes_requested: "Changes requested",
-    approve: "Approve for testing", reject: "Reject", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
+    approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
     approved: "Approval recorded", rejectedNotice: "Rejection recorded",
     note: "Note (optional)", error: "Could not complete the operation.",
     guardTitle: "Protected company workspace",
@@ -82,7 +82,7 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
-  const [modulesRefresh, setModulesRefresh] = useState(0);
+  const [modulesRefresh, setModulesRefresh] = useState(0);\n  const [plans, setPlans] = useState({});
 
   const load = useCallback(async () => {
     if (!company?.id) return;
@@ -128,6 +128,18 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
       }
       setDecisionNote("");
       await load();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function analyze(item) {
+    setBusy(item.id + "analyze"); setError(""); setNotice("");
+    try {
+      const plan = await analyzeCompanyDeveloperRequest(company.id, item.id);
+      setPlans(current => ({ ...current, [item.id]: plan }));
     } catch (err) {
       setError(err.message || t.error);
     } finally {
@@ -211,6 +223,20 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                   <span className="nova-developer-meta">{dateLabel(item.created_at)}</span>
                 </div>
                 <p>{item.request_text}</p>
+                <div className="nova-developer-actions">
+                  <button type="button" disabled={Boolean(busy)} onClick={() => analyze(item)}>
+                    <Code2 size={14}/>{busy === item.id + "analyze" ? t.analyzing : t.analyze}
+                  </button>
+                </div>
+                {plans[item.id] && (
+                  <div className="nova-developer-note" style={{display:"grid",gap:7}}>
+                    <strong>{t.planTitle} — {plans[item.id].domain_label}</strong>
+                    <div><strong>{t.planModules}</strong><p>{plans[item.id].suggested_modules.join("، ")}</p></div>
+                    {plans[item.id].reuse_existing_modules.length > 0 && <div><strong>{t.reuseModules}</strong><p>{plans[item.id].reuse_existing_modules.join("، ")}</p></div>}
+                    <div><strong>{t.planSteps}</strong><ol>{plans[item.id].implementation_steps.map((step,index)=><li key={index}>{step}</li>)}</ol></div>
+                    <p className="nova-developer-meta">{plans[item.id].notice}</p>
+                  </div>
+                )}
                 {item.status === "approved_for_sandbox" && (
                   <div className="nova-developer-actions">
                     <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => buildSandbox(item)}>
