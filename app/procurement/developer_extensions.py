@@ -1088,6 +1088,7 @@ def publish_company_developer_sandbox(
     for module in modules:
         module.is_published = True
         module.updated_at = now()
+    request_item.proposed_plan = {**plan, "published_at": now().isoformat()}
     request_item.implementation_summary = (
         "Validated declarative modules were published into this company workspace. "
         "No application source code or NOVA Core files were changed."
