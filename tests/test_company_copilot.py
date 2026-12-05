@@ -389,6 +389,9 @@ def test_copilot_recognizes_native_count_and_security_intents(copilot_client, mo
         ("تعداد تأمین‌کنندگان فعال چقدر است؟", "en", "fa"),
         ("¿Cuántos proveedores activos hay?", "ru", "es"),
         ("How many active suppliers are there?", "ar", "en"),
+        ("give plan for purchase strategy", "en", "en"),
+        ("purchase strategy and supplier management", "en", "en"),
+        ("plano estratégico de compras e abastecimento", "en", "pt"),
     ],
 )
 def test_copilot_detects_message_language_independently(message, fallback, expected):
