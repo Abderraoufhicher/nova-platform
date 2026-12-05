@@ -31,7 +31,7 @@ jobs:
 
       - name: Verify container secret isolation
         run: |
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --format json > /tmp/nova-compose.json
+          docker compose --profile infra-connector --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --format json > /tmp/nova-compose.json
           python - <<'PY'
           import json
           with open("/tmp/nova-compose.json", encoding="utf-8") as handle:
