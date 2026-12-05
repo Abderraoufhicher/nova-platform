@@ -546,3 +546,47 @@ def test_copilot_purchase_strategy_obeys_company_role_policy(copilot_client):
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
     assert response.json()["data_source"] == "role_policy"
+
+
+
+@pytest.mark.parametrize(
+    ("language", "expected_title", "expected_roadmap"),
+    [
+        ("es", "Plan estratégico de compras", "Hoja de ruta"),
+        ("zh", "采购与供应管理战略计划", "实施路线图"),
+        ("hi", "खरीद और आपूर्ति प्रबंधन", "कार्ययोजना"),
+        ("pt", "Plano estratégico de compras", "Roteiro de execução"),
+        ("ru", "Стратегический план закупок", "План на 30 / 60 / 90 дней"),
+        ("de", "Strategieplan für Einkauf", "Umsetzungsplan"),
+        ("ja", "調達・サプライヤー管理戦略計画", "実行計画"),
+        ("ko", "구매 및 공급망 관리 전략 계획", "실행 로드맵"),
+        ("it", "Piano strategico degli acquisti", "Piano di attuazione"),
+        ("tr", "Satın alma ve tedarik yönetimi", "uygulama yol haritası"),
+        ("id", "Rencana strategis pengadaan", "Peta jalan pelaksanaan"),
+        ("ur", "خریداری اور سپلائی مینجمنٹ", "عملی نقشہ"),
+        ("fil", "Istratehikong plano sa procurement", "plano"),
+        ("fa", "برنامه راهبردی خرید", "نقشه راه اجرایی"),
+    ],
+)
+def test_purchase_strategy_local_fallback_is_native_language(
+    copilot_client, monkeypatch, language, expected_title, expected_roadmap
+):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "give plan for purchase strategy", "language": language},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["data_source"] == "company_purchase_strategy_read_only"
+    assert data["read_only"] is True
+    assert expected_title in data["answer"], language
+    assert expected_roadmap in data["answer"], language
+    assert "Days 1–30" not in data["answer"], language
+    assert "Recommended strategy — operating pillars" not in data["answer"], language
+    assert "Test Steel Ltd" not in data["answer"]
+    assert "no data" not in data["answer"].casefold()
