@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Code2, Plus, RefreshCw, Trash2, Archive, Eye, X, Users } from "lucide-react";
 import {
