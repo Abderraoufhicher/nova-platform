@@ -1,0 +1,290 @@
+import { useCallback, useEffect, useState } from "react";
+import { Database, HardDrive, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import {
+  getCompanyInfrastructureProfile,
+  saveCompanyInfrastructureProfile,
+} from "./services/api";
+
+const translations = {
+  ar: {
+    title: "استضافة بيانات الشركة",
+    intro: "اختر أين تريد استضافة بيانات شركتك. هذه التفضيلات لا تنشئ اتصالاً بالخادم ولا تنقل البيانات بعد.",
+    mode: "نموذج الاستضافة",
+    region: "الدولة أو المنطقة",
+    regionPlaceholder: "مثال: الإمارات العربية المتحدة",
+    data: "فئات البيانات التي تريد إبقاءها تحت سيطرتك",
+    backup: "سياسة النسخ الاحتياطي",
+    encryption: "سياسة التشفير",
+    save: "حفظ التفضيلات",
+    saving: "جارٍ الحفظ...",
+    refresh: "تحديث",
+    owner: "تغيير هذه الإعدادات متاح لمالك الشركة أو مديرها فقط.",
+    notice: "تم حفظ التفضيلات. لم يتم الاتصال بأي خادم ولم تتغير بيانات الإنتاج.",
+    error: "تعذر تحميل أو حفظ التفضيلات.",
+    notConfigured: "لم تُحدد تفضيلات الاستضافة بعد.",
+    status: "الحالة",
+    planning: "قيد التخطيط — لا يوجد خادم متصل",
+    modes: {
+      cloud_hosted: "استضافة NOVA السحابية الحالية",
+      customer_hosted: "استضافة كاملة على خوادم الشركة",
+      customer_managed_database: "قاعدة البيانات والملفات لدى الشركة",
+      hybrid: "استضافة هجينة",
+    },
+    backups: {
+      provider_managed: "يديرها مزود الاستضافة",
+      customer_managed: "تديرها الشركة",
+      encrypted_daily: "نسخ يومية مشفرة",
+      hybrid: "نسخ احتياطي هجين",
+    },
+    encryptionModes: {
+      provider_managed: "مفاتيح التشفير لدى مزود الخدمة",
+      customer_managed_key: "مفاتيح التشفير لدى الشركة",
+      hybrid: "تشفير هجين",
+    },
+    dataClasses: {
+      business_records: "سجلات الأعمال",
+      employee_records: "بيانات الموظفين",
+      financial_records: "البيانات المالية",
+      supplier_records: "بيانات الموردين",
+      customer_records: "بيانات العملاء",
+      documents: "الملفات والمستندات",
+      audit_logs: "سجلات التدقيق",
+    },
+  },
+  en: {
+    title: "Company data hosting",
+    intro: "Choose where company data should be hosted. These preferences do not connect a server or move data yet.",
+    mode: "Hosting model",
+    region: "Country or region",
+    regionPlaceholder: "Example: United Arab Emirates",
+    data: "Data classes you want to keep under your control",
+    backup: "Backup policy",
+    encryption: "Encryption policy",
+    save: "Save preferences",
+    saving: "Saving...",
+    refresh: "Refresh",
+    owner: "Only the company owner or admin can change these settings.",
+    notice: "Preferences saved. No server was connected and no production data was changed.",
+    error: "Could not load or save the preferences.",
+    notConfigured: "Hosting preferences have not been configured.",
+    status: "Status",
+    planning: "Planning — no server connected",
+    modes: {
+      cloud_hosted: "Current NOVA cloud hosting",
+      customer_hosted: "Fully hosted on company servers",
+      customer_managed_database: "Company-managed database and files",
+      hybrid: "Hybrid hosting",
+    },
+    backups: {
+      provider_managed: "Managed by hosting provider",
+      customer_managed: "Managed by the company",
+      encrypted_daily: "Encrypted daily backups",
+      hybrid: "Hybrid backups",
+    },
+    encryptionModes: {
+      provider_managed: "Encryption keys managed by provider",
+      customer_managed_key: "Encryption keys managed by company",
+      hybrid: "Hybrid encryption",
+    },
+    dataClasses: {
+      business_records: "Business records",
+      employee_records: "Employee records",
+      financial_records: "Financial records",
+      supplier_records: "Supplier records",
+      customer_records: "Customer records",
+      documents: "Files and documents",
+      audit_logs: "Audit logs",
+    },
+  },
+  fr: {
+    title: "Hébergement des données de l’entreprise",
+    intro: "Choisissez où héberger les données. Ces préférences ne connectent aucun serveur et ne déplacent pas encore les données.",
+    mode: "Mode d’hébergement",
+    region: "Pays ou région",
+    regionPlaceholder: "Exemple : Émirats arabes unis",
+    data: "Catégories de données à garder sous votre contrôle",
+    backup: "Politique de sauvegarde",
+    encryption: "Politique de chiffrement",
+    save: "Enregistrer les préférences",
+    saving: "Enregistrement...",
+    refresh: "Actualiser",
+    owner: "Seul le propriétaire ou l’administrateur peut modifier ces paramètres.",
+    notice: "Préférences enregistrées. Aucun serveur n’a été connecté et aucune donnée de production n’a été modifiée.",
+    error: "Impossible de charger ou d’enregistrer les préférences.",
+    notConfigured: "Les préférences d’hébergement ne sont pas encore configurées.",
+    status: "État",
+    planning: "Planification — aucun serveur connecté",
+    modes: {
+      cloud_hosted: "Hébergement cloud NOVA actuel",
+      customer_hosted: "Hébergement complet sur les serveurs du client",
+      customer_managed_database: "Base de données et fichiers gérés par le client",
+      hybrid: "Hébergement hybride",
+    },
+    backups: {
+      provider_managed: "Géré par le fournisseur",
+      customer_managed: "Géré par l’entreprise",
+      encrypted_daily: "Sauvegardes quotidiennes chiffrées",
+      hybrid: "Sauvegardes hybrides",
+    },
+    encryptionModes: {
+      provider_managed: "Clés gérées par le fournisseur",
+      customer_managed_key: "Clés gérées par l’entreprise",
+      hybrid: "Chiffrement hybride",
+    },
+    dataClasses: {
+      business_records: "Données métier",
+      employee_records: "Données des employés",
+      financial_records: "Données financières",
+      supplier_records: "Données fournisseurs",
+      customer_records: "Données clients",
+      documents: "Fichiers et documents",
+      audit_logs: "Journaux d’audit",
+    },
+  },
+};
+
+const dataKeys = [
+  "business_records", "employee_records", "financial_records",
+  "supplier_records", "customer_records", "documents", "audit_logs",
+];
+
+const defaults = {
+  deployment_mode: "cloud_hosted",
+  data_region: "",
+  data_classes: [],
+  backup_mode: "provider_managed",
+  encryption_mode: "provider_managed",
+};
+
+export default function InfrastructurePreferencesPanel({ company, language = "ar" }) {
+  const t = translations[language] || translations.en;
+  const rtl = language === "ar";
+  const [form, setForm] = useState(defaults);
+  const [configured, setConfigured] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(async () => {
+    if (!company?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await getCompanyInfrastructureProfile(company.id);
+      setConfigured(Boolean(result?.configured));
+      setForm({
+        deployment_mode: result?.deployment_mode || defaults.deployment_mode,
+        data_region: result?.data_region || "",
+        data_classes: Array.isArray(result?.data_classes) ? result.data_classes : [],
+        backup_mode: result?.backup_mode || defaults.backup_mode,
+        encryption_mode: result?.encryption_mode || defaults.encryption_mode,
+      });
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setLoading(false);
+    }
+  }, [company?.id, t.error]);
+
+  useEffect(() => { load(); }, [load]);
+
+  function toggleDataClass(key) {
+    setForm(current => ({
+      ...current,
+      data_classes: current.data_classes.includes(key)
+        ? current.data_classes.filter(value => value !== key)
+        : [...current.data_classes, key],
+    }));
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await saveCompanyInfrastructureProfile(company.id, {
+        ...form,
+        data_region: form.data_region.trim() || null,
+      });
+      setConfigured(Boolean(result?.configured));
+      setNotice(t.notice);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="nova-infra-preferences" dir={rtl ? "rtl" : "ltr"}>
+      <style>{`
+        .nova-infra-preferences{display:grid;gap:12px;border:1px solid var(--border,rgba(130,130,150,.2));border-radius:13px;padding:16px;background:var(--surface,transparent);color:var(--text-primary,var(--text,inherit));font-size:13px;min-width:0}
+        .nova-infra-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+        .nova-infra-title{display:flex;align-items:center;gap:9px}.nova-infra-title h3{font-size:14px;margin:0}
+        .nova-infra-preferences p{margin:0;line-height:1.65;color:var(--muted,#888)}
+        .nova-infra-preferences label{display:grid;gap:5px;font-weight:600}
+        .nova-infra-preferences select,.nova-infra-preferences input{width:100%;box-sizing:border-box;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;padding:9px;background:var(--surface-2,transparent);color:inherit;font:inherit}
+        .nova-infra-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+        .nova-infra-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+        .nova-infra-checks label{display:flex;align-items:center;gap:8px;font-weight:400}
+        .nova-infra-checks input{width:auto}
+        .nova-infra-preferences button{border:1px solid var(--border,rgba(130,130,150,.25));background:var(--surface,transparent);color:inherit;border-radius:8px;padding:9px 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;font:inherit}
+        .nova-infra-preferences button.primary{background:var(--accent,#7865dc);border-color:var(--accent,#7865dc);color:white}
+        .nova-infra-preferences button:disabled{opacity:.55;cursor:wait}
+        .nova-infra-status{font-size:11px;padding:4px 8px;border-radius:7px;background:var(--surface-2,rgba(120,120,140,.1))}
+        .nova-infra-error{color:#c94b4b}.nova-infra-success{color:#239c70}
+        @media(max-width:650px){.nova-infra-preferences{padding:12px}.nova-infra-grid,.nova-infra-checks{grid-template-columns:1fr}}
+      `}</style>
+      <div className="nova-infra-head">
+        <div className="nova-infra-title">
+          <Database size={19}/>
+          <h3>{t.title}</h3>
+          <span className="nova-infra-status">{configured ? t.planning : t.notConfigured}</span>
+        </div>
+        <button type="button" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>
+      </div>
+      <p>{t.intro}</p>
+      <form onSubmit={save} className="nova-infra-grid">
+        <label>{t.mode}
+          <select value={form.deployment_mode} onChange={e => setForm(current => ({ ...current, deployment_mode: e.target.value }))}>
+            {Object.entries(t.modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label>{t.region}
+          <input value={form.data_region} maxLength={100} onChange={e => setForm(current => ({ ...current, data_region: e.target.value }))} placeholder={t.regionPlaceholder}/>
+        </label>
+        <label>{t.backup}
+          <select value={form.backup_mode} onChange={e => setForm(current => ({ ...current, backup_mode: e.target.value }))}>
+            {Object.entries(t.backups).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label>{t.encryption}
+          <select value={form.encryption_mode} onChange={e => setForm(current => ({ ...current, encryption_mode: e.target.value }))}>
+            {Object.entries(t.encryptionModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div style={{gridColumn:"1 / -1",display:"grid",gap:8}}>
+          <strong>{t.data}</strong>
+          <div className="nova-infra-checks">
+            {dataKeys.map(key => (
+              <label key={key}>
+                <input type="checkbox" checked={form.data_classes.includes(key)} onChange={() => toggleDataClass(key)}/>
+                {t.dataClasses[key]}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div style={{gridColumn:"1 / -1",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+          <button className="primary" type="submit" disabled={saving || loading || !company?.id}>
+            <Save size={14}/>{saving ? t.saving : t.save}
+          </button>
+          <span className="nova-infra-status"><ShieldCheck size={13} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:4}}/>{t.owner}</span>
+        </div>
+      </form>
+      {error && <p className="nova-infra-error" role="alert">{error}</p>}
+      {notice && <p className="nova-infra-success" role="status">{notice}</p>}
+    </section>
+  );
+}
