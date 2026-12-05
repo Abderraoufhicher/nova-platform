@@ -66,34 +66,28 @@ def execute_job(job: dict) -> dict:
             target = root.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
-            os.chmod(target, 0o666)
-            os.chmod(target.parent, 0o777)
+            os.chmod(target, 0o644)
+            os.chmod(target.parent, 0o755)
         # The job directory is unique, contains no secrets or shared files, and
         # is writable only on the runner's private tmpfs. Keep it root-owned so
         # the supervisor can reliably clean it after the unprivileged child exits.
-        os.chmod(root, 0o777)
+        os.chmod(root, 0o755)
         # Compile and run only the standard-library unittest discovery entrypoint.
         # -I and -S isolate Python startup; no pip, shell, arbitrary test command,
         # network interface, credentials, or host mounts are exposed to the child.
-        compile_result = subprocess.run(
-            ["/usr/local/bin/python", "-I", "-S", "-m", "compileall", "-q", str(root)],
-            cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, timeout=MAX_RUNTIME_SECONDS,
-            env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-            preexec_fn=_drop_privileges,
-            check=False,
-        )
-        if compile_result.returncode != 0:
-            return {
-                "job_id": job_id, "status": "failed", "phase": "compile",
-                "exit_code": compile_result.returncode,
-                "stdout": compile_result.stdout.decode("utf-8", "replace")[:MAX_OUTPUT_BYTES],
-                "stderr": compile_result.stderr.decode("utf-8", "replace")[:MAX_OUTPUT_BYTES],
-                "duration_ms": int((time.monotonic() - started) * 1000),
-            }
+        for relative, content in validated:
+            try:
+                compile(content.decode("utf-8"), str(root.joinpath(*relative.parts)), "exec")
+            except SyntaxError as exc:
+                return {
+                    "job_id": job_id, "status": "failed", "phase": "compile",
+                    "exit_code": 1, "stdout": "",
+                    "stderr": str(exc)[:MAX_OUTPUT_BYTES],
+                    "duration_ms": int((time.monotonic() - started) * 1000),
+                }
         tests_dir = root / "tests"
         if tests_dir.is_dir():
-            command = ["/usr/local/bin/python", "-I", "-S", "-c", "import os,sys,unittest; sys.path.insert(0, os.getcwd()); suite=unittest.defaultTestLoader.discover(\'tests\'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"]
+            command = ["/usr/local/bin/python", "-I", "-B", "-S", "-c", "import os,sys,unittest; sys.path.insert(0, os.getcwd()); suite=unittest.defaultTestLoader.discover(\'tests\'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"]
             phase = "tests"
         else:
             command = ["/usr/local/bin/python", "-I", "-S", "-c", "print('Compilation passed; no tests/ directory supplied')"]
@@ -103,7 +97,7 @@ def execute_job(job: dict) -> dict:
                 command, cwd=str(root), stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=MAX_RUNTIME_SECONDS,
-                env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
+                env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
                 preexec_fn=_drop_privileges,
                 check=False,
             )
