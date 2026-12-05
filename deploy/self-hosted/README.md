@@ -150,6 +150,38 @@ The platform can use the existing private NOVA agent bridge for ASI:One-assisted
 
 If the bridge is not configured or returns an invalid structured plan, NOVA Developer falls back to its deterministic local planner. The bridge addition does not automatically authorize sending arbitrary company records to ASI:One. Review the company's data-sharing policy before enabling any AI feature that transmits company context.
 
+## Optional NOVA Developer isolated source-test runner
+
+The customer-controlled stack includes an opt-in offline runner for testing
+small Python source drafts. It is separate from the API, has no network
+interface, and receives no database credentials, ASI token, Docker socket, SSH
+keys or host filesystem mounts. The API and runner exchange bounded job files
+through a private named volume.
+
+Enable it only on a maintained company-controlled Linux host after reviewing
+the threat model:
+
+```bash
+docker compose --env-file deploy/self-hosted/.env \
+  -f deploy/self-hosted/compose.yaml \
+  --profile developer-runner up -d --build developer-runner
+```
+
+The company owner/admin can then submit a bounded Python draft through the
+NOVA Developer source-test endpoint for an already approved sandbox request.
+The runner accepts up to 20 relative `.py` files and 256 KiB total, compiles
+them, and runs only Python standard-library unittest discovery in a temporary
+directory as uid 65534. It applies CPU, memory, file-size, process and timeout
+limits. Shell commands, arbitrary test commands, package installs, network
+access and production deployment are not supported. Results are returned to
+the same company-scoped request; they are evidence only and never publish code.
+
+This is an additional container boundary, not a formally verified sandbox.
+For untrusted multi-tenant workloads, use a dedicated VM/microVM execution
+boundary and a patched host. Do not enable this worker on shared Render. On
+Render the runner is not connected to the API and the source-test endpoint
+fails closed; the existing declarative schema validator remains available.
+
 ## Hosted-to-self-hosted migration boundary
 
 The encrypted backup utility backs up an entire PostgreSQL database. It must not be run against NOVA's shared hosted database to extract one company: that dump would include other tenants' records. There is no automated company-only export/import workflow in this release. A safe move from a shared NOVA database requires a separately tested tenant-aware exporter/importer that inventories every company-owned table, related records, attachments, identity references and external integrations. Until that exists, do not attempt a direct shared-database dump or copy.
