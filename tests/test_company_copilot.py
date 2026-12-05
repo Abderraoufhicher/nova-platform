@@ -12,6 +12,8 @@ from app.procurement.copilot import router as copilot_router, detect_copilot_lan
 from app.procurement.copilot_data import _is_purchase_strategy_request
 from app.procurement.copilot_enterprise_data import company_intelligence_evidence
 from app.procurement.hr_workflow import EmployeeProfile
+from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.inventory_models import InventoryWarehouse
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
 from app.procurement.models import Company, CompanyMembership, ProcurementSupplier
@@ -667,9 +669,32 @@ def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copil
     with Session(engine) as db:
         member_a = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["a"]))
         member_b = db.scalar(select(CompanyMembership).where(CompanyMembership.company_id == ids["b"]))
+        supplier = ProcurementSupplier(company_id=ids["a"], name="Tenant A Supplier", is_active=True)
+        warehouse = InventoryWarehouse(
+            company_id=ids["a"], warehouse_code="WH-A", name="Main Warehouse",
+            created_by=member_a.user_id,
+        )
+        item = InventoryItem(
+            company_id=ids["a"], sku="SKU-A", name="Steel Bar", unit="kg",
+            minimum_stock=Decimal("10"), created_by=member_a.user_id,
+        )
         db.add_all([
             EmployeeProfile(company_id=ids["a"], membership_id=member_a.id, department="Finance"),
             EmployeeProfile(company_id=ids["b"], membership_id=member_b.id, department="Engineering"),
+            supplier, warehouse, item,
+        ])
+        db.flush()
+        db.add_all([
+            AccountsInvoice(
+                company_id=ids["a"], supplier_id=supplier.id, invoice_number="INV-A",
+                currency="AED", subtotal=Decimal("100"), total_amount=Decimal("100"),
+                original_filename="invoice.pdf", content_type="application/pdf",
+                file_size=10, file_data=b"%PDF-test", uploaded_by=member_a.user_id,
+            ),
+            InventoryBalance(
+                company_id=ids["a"], warehouse_id=warehouse.id, item_id=item.id,
+                quantity=Decimal("25"),
+            ),
         ])
         db.commit()
         evidence = company_intelligence_evidence(db, ids["a"], "company_admin")
@@ -679,6 +704,13 @@ def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copil
             {"department": "Finance", "employee_profiles": 1}
         ]
         assert "Engineering" not in str(evidence)
+        finance = evidence["domains"]["finance_accounting"]
+        assert finance["invoice_count"] == 1
+        assert finance["invoices_by_currency_and_status"][0]["total_amount"] == "100.0000"
+        inventory = evidence["domains"]["inventory_warehousing"]
+        assert inventory["active_items"] == 1
+        assert inventory["active_warehouses"] == 1
+        assert inventory["on_hand_quantity_by_unit"][0]["quantity"] == "25.0000"
 
         employee_evidence = company_intelligence_evidence(db, ids["a"], "employee")
         assert employee_evidence["domains"]["human_resources"] == {
