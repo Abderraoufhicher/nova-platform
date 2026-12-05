@@ -79,6 +79,8 @@ def test_copilot_reindexes_when_company_module_is_added(copilot_client):
     auth(client, tokens["a"])
     before = client.get(f"/procurement/companies/{ids['a']}/copilot/knowledge")
     assert before.status_code == 200, before.text
+    api_areas = before.json()["catalog"]["platform"]["api_modules"]
+    assert any(area["name"] == "Company Copilot" for area in api_areas)
     before_version = before.json()["version"]
 
     created = client.post(f"/procurement/companies/{ids['a']}/developer/modules", json={
