@@ -459,16 +459,21 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         .group_by(PurchaseOrder.currency, PurchaseOrder.status)
         .order_by(PurchaseOrder.currency, PurchaseOrder.status)
     ).all()
-    spend_values = [
-        f"{currency} — {int(count)} {status} PO(s): {float(amount or 0):,.2f}"
-        for currency, status, count, amount in spend_rows
-    ]
     if language == "ar":
-        spend_lines = [f"- {value}" for value in spend_values] if spend_values else ["- لا توجد قيمة مسجلة لأوامر الشراء."]
+        spend_lines = [
+            f"- {currency} — {int(count)} أمر شراء بحالة {status}: {float(amount or 0):,.2f}"
+            for currency, status, count, amount in spend_rows
+        ] or ["- لا توجد قيمة مسجلة لأوامر الشراء."]
     elif language == "fr":
-        spend_lines = [f"- {value}" for value in spend_values] if spend_values else ["- Aucune valeur de bon de commande n’est enregistrée."]
+        spend_lines = [
+            f"- {currency} — {int(count)} bon(s) de commande ({status}) : {float(amount or 0):,.2f}"
+            for currency, status, count, amount in spend_rows
+        ] or ["- Aucune valeur de bon de commande n’est enregistrée."]
     else:
-        spend_lines = [f"- {value}" for value in spend_values] if spend_values else ["- No purchase-order value is recorded."]
+        spend_lines = [
+            f"- {currency} — {int(count)} {status} purchase order(s): {float(amount or 0):,.2f}"
+            for currency, status, count, amount in spend_rows
+        ] or ["- No purchase-order value is recorded."]
 
     # Reuse the existing, tenant-scoped analytics instead of inventing new benchmarks.
     price_result = _price_intelligence_answer(db, company_id, "", language)
