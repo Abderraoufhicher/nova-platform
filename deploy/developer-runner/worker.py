@@ -34,6 +34,11 @@ def _safe_file_path(value: str) -> pathlib.PurePosixPath:
     return path
 
 
+def _drop_privileges():
+    os.setgid(65534)
+    os.setuid(65534)
+
+
 def execute_job(job: dict) -> dict:
     job_id = str(job.get("job_id") or "")
     if not job_id or len(job_id) > 80 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id):
@@ -75,7 +80,7 @@ def execute_job(job: dict) -> dict:
             cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, timeout=MAX_RUNTIME_SECONDS,
             env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-            user=65534, group=65534,
+            preexec_fn=_drop_privileges,
             check=False,
         )
         if compile_result.returncode != 0:
@@ -99,7 +104,7 @@ def execute_job(job: dict) -> dict:
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=MAX_RUNTIME_SECONDS,
                 env={"PATH": "/usr/local/bin:/usr/bin:/bin", "PYTHONIOENCODING": "utf-8"},
-                user=65534, group=65534,
+                preexec_fn=_drop_privileges,
                 check=False,
             )
             return {
