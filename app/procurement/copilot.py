@@ -24,6 +24,10 @@ from app.models import User
 from app.procurement.models import Company, CompanyMembership
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.copilot_data import operational_answer, _is_purchase_strategy_request
+from app.procurement.copilot_enterprise_data import (
+    company_intelligence_evidence,
+    format_company_intelligence_evidence,
+)
 from app.language_registry import SUPPORTED_NOVA_LANGUAGES, PRIMARY_NOVA_LANGUAGE_NAMES
 from app.security import get_current_user
 
@@ -383,7 +387,7 @@ def _local_answer(message: str, catalog: dict, language: str) -> str:
     return _localized_local_answer(language, "fallback", company=company) or f"I'm connected to {company}'s isolated workspace. Live transaction data requires approved connectors; I will not invent figures or statuses."
 
 
-def _provider_answer(messages: list[dict], catalog: dict, language: str, membership_role: str, operational_context: str | None = None, task_type: str | None = None):
+def _provider_answer(messages: list[dict], catalog: dict, language: str, membership_role: str, operational_context: str | None = None, task_type: str | None = None, company_evidence: str | None = None):
     # Prefer the existing private procurement-agent service: it already owns the
     # configured ASI:One credential, so no model secret is copied into the platform API.
     bridge_base = os.getenv("NOVA_AGENT_BRIDGE_URL", "").strip().rstrip("/")
@@ -396,9 +400,11 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
             # metadata is explicitly labelled as metadata, never as live company records.
             evidence_parts = []
             if operational_context:
-                evidence_parts.append(operational_context[:18000])
-            if task_type != "procurement_strategy":
-                evidence_parts.append("No additional live records were supplied for this general question. The platform catalog contains metadata only; do not infer transaction values from it.")
+                evidence_parts.append(operational_context[:12000])
+            if company_evidence:
+                evidence_parts.append(company_evidence[:10000])
+            if not operational_context and not company_evidence:
+                evidence_parts.append("No authorized live company records were supplied. The platform catalog contains technical metadata only; do not infer transaction values from it.")
             gateway_task = task_type or "company_assistant"
             with httpx.Client(timeout=httpx.Timeout(78.0, connect=5.0)) as client:
                 response = client.post(
@@ -418,8 +424,13 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                 if isinstance(answer, str) and answer.strip():
                     return answer.strip()[:22000]
         except Exception as exc:
-            # Keep secrets and company content out of logs; make gateway failure observable.
-            logger.warning("Copilot private model gateway unavailable; using safe local fallback (%s)", type(exc).__name__)
+            # Do not silently switch to a different model for the company assistant.
+            logger.warning("Copilot ASI:One gateway unavailable (%s)", type(exc).__name__)
+            if task_type == "company_assistant":
+                return None
+
+    if task_type == "company_assistant":
+        return None
 
     base = os.getenv("NOVA_COPILOT_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("NOVA_COPILOT_MODEL", "").strip()
@@ -553,34 +564,63 @@ def chat(company_id: str, payload: ChatInput, request: Request, db: Session = De
                     db, company_id, membership.role, previous_strategy_request, response_language
                 )
     data_source = None
+    ai_status = "unavailable"
+    ai_provider = "ASI:One"
+    ai_model = None
+    try:
+        company_evidence = format_company_intelligence_evidence(
+            company_intelligence_evidence(db, company_id, membership.role)
+        )
+    except Exception as exc:
+        logger.warning("Copilot company evidence unavailable (%s)", type(exc).__name__)
+        company_evidence = "Authorized cross-functional company records could not be loaded for this request."
+
+    # Every question is sent to ASI:One. Only role-authorized, tenant-scoped
+    # database evidence is attached; writes remain disabled.
+    task_type = "procurement_strategy" if (
+        live_result is not None
+        and live_result.get("source") == "company_purchase_strategy_read_only"
+    ) else "company_assistant"
+    authorized_operational_context = None
     if live_result is not None:
         data_source = live_result.get("source")
-        if data_source == "company_purchase_strategy_read_only":
-            # The model may improve reasoning and presentation, but only from this
-            # pre-authorized, tenant-scoped evidence bundle. Local report remains fallback.
-            enhanced = _provider_answer(
-                provider_messages, saved.catalog, response_language, membership.role,
-                operational_context=live_result["answer"], task_type="procurement_strategy",
-            )
-            answer = enhanced or live_result["answer"]
-            mode = "configured_llm" if enhanced else "live_data_read_only"
-            if enhanced:
-                data_source = "company_purchase_strategy_read_only+configured_language_model"
+        if data_source != "role_policy":
+            authorized_operational_context = live_result.get("answer")
         else:
-            answer = live_result["answer"]
-            mode = "live_data_read_only" if data_source != "role_policy" else "role_restricted"
+            company_evidence = (
+                "Access policy: this member role is not authorized to receive the requested "
+                "company operational records. Do not disclose or infer those records. "
+                "You may provide general professional guidance only."
+            )
+
+    enhanced = _provider_answer(
+        provider_messages, saved.catalog, response_language, membership.role,
+        operational_context=authorized_operational_context,
+        task_type=task_type,
+        company_evidence=company_evidence,
+    )
+    if enhanced:
+        answer = enhanced
+        mode = "configured_llm"
+        ai_status = "connected"
+        ai_model = "asi1"
+        data_source = "ASI:One + tenant_scoped_company_evidence"
+    elif live_result is not None:
+        answer = live_result["answer"]
+        mode = "role_restricted" if live_result.get("source") == "role_policy" else "live_data_read_only"
+        data_source = live_result.get("source") or "company_read_only_records"
     else:
-        answer = _provider_answer(provider_messages, saved.catalog, response_language, membership.role)
-        mode = "configured_llm" if answer else "local_metadata_fallback"
-        data_source = "configured_language_model" if answer else "company_technical_catalog"
-        if not answer:
-            answer = _local_answer(payload.message, saved.catalog, response_language)
+        answer = _local_answer(payload.message, saved.catalog, response_language)
+        mode = "asi1_unavailable_local_fallback"
+        data_source = "company_technical_catalog"
     db.add(CompanyCopilotMessage(company_id=company_id, user_id=user.id,
         conversation_id=conversation_id, role="assistant", content=answer))
     db.commit()
     return {"company_id": company_id, "conversation_id": conversation_id,
             "answer": answer, "mode": mode, "data_source": data_source,
-            "knowledge_version": saved.version, "read_only": True}
+            "knowledge_version": saved.version, "read_only": True,
+            "ai_provider": ai_provider, "ai_model": ai_model,
+            "ai_status": ai_status, "ai_used": ai_status == "connected"}
 
 
 @router.get("/companies/{company_id}/copilot/conversations/{conversation_id}")
