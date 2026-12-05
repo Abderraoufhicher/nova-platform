@@ -1,4 +1,4 @@
-import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, RefreshCw, ShoppingCart, Bot, Boxes, FileText, Plus, AlertCircle } from "lucide-react";
 import { getAgentControl, getAccountsInvoices } from "./services/api";
@@ -44,7 +44,7 @@ export default function DashboardOverview({ company, language="ar", onNavigate }
   const orderNo = x => x.po_number || x.order_number || x.reference || x.id;
   const supplier = x => x.supplier_name || x.supplier?.name || x.vendor_name || x.supplier || "—";
   return <div className="nova-dashboard" dir={rtl?"rtl":"ltr"}>
-    <div className="nova-dash-heading"><div><h1>{t.title}</h1><p>{t.subtitle}</p></div><button className="nova-dash-refresh" onClick={load} disabled={loading}><RefreshCw size={15}/>{t.retry}</button></div>
+    <div className="nova-dash-heading"><div><h1>{(NOVA_MODULE_TITLES[language]?.dashboard || t.title)}</h1><p>{t.subtitle}</p></div><button className="nova-dash-refresh" onClick={load} disabled={loading}><RefreshCw size={15}/>{t.retry}</button></div>
     {error && <div className="nova-dash-error" role="status"><AlertCircle size={16}/>{t.error}</div>}
     {loading ? <div className="nova-dash-loading"><span className="nova-dash-spinner"/>{t.loading}</div> : <>
       <div className="nova-dash-grid">
