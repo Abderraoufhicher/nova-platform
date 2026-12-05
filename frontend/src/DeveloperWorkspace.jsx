@@ -8,6 +8,7 @@ import {
   rejectCompanyDeveloperRequest,
   buildCompanyDeveloperSandboxModule,
   testCompanyDeveloperSandbox,
+  publishCompanyDeveloperSandbox,
 } from "./services/api";
 
 const copy = {
@@ -20,7 +21,7 @@ const copy = {
     requests: "طلبات التطوير", empty: "لا توجد طلبات تطوير بعد.",
     submitted: "بانتظار مراجعة المالك", approved_for_sandbox: "موافق عليه للانتقال إلى بيئة الاختبار",
     rejected: "مرفوض", changes_requested: "مطلوب تعديل الطلب",
-    testSandbox: "تشغيل اختبارات بيئة التطوير", testingSandbox: "جارٍ اختبار البيئة...", testPassed: "اجتازت بيئة الاختبار الفحوصات", testFailed: "فشلت بعض فحوصات بيئة الاختبار", schemaPreview: "معاينة تصميم الوحدة", fieldCount: "عدد الحقول", relatedPreview: "الوحدات المرتبطة", testReport: "تقرير الاختبارات", approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
+    testSandbox: "تشغيل اختبارات بيئة التطوير", testingSandbox: "جارٍ اختبار البيئة...", testPassed: "اجتازت بيئة الاختبار الفحوصات", publishSandbox: "نشر الوحدة داخل الشركة", publishingSandbox: "جارٍ النشر...", publishedSandbox: "تم نشر الوحدات داخل الشركة", testFailed: "فشلت بعض فحوصات بيئة الاختبار", schemaPreview: "معاينة تصميم الوحدة", fieldCount: "عدد الحقول", relatedPreview: "الوحدات المرتبطة", testReport: "تقرير الاختبارات", approve: "الموافقة للانتقال إلى الاختبار", reject: "رفض", analyze: "تحليل وتصميم الخطة", analyzing: "جارٍ التحليل...", planTitle: "خطة التطوير الأولية", planModules: "الوحدات المقترحة", planSteps: "مراحل التنفيذ", reuseModules: "وحدات يمكن إعادة استخدامها", buildSandbox:"إنشاء / فتح نسخة الاختبار", builtSandbox:"تم إنشاء نسخة الاختبار داخل مساحة الشركة.",
     approved: "تم تسجيل الموافقة", rejectedNotice: "تم تسجيل الرفض",
     note: "ملاحظة (اختياري)", error: "تعذر إكمال العملية.",
     guardTitle: "حماية مساحة الشركة",
@@ -38,7 +39,7 @@ const copy = {
     requests: "Demandes de développement", empty: "Aucune demande pour le moment.",
     submitted: "En attente du propriétaire", approved_for_sandbox: "Approuvé pour l'environnement de test",
     rejected: "Refusé", changes_requested: "Modifications demandées",
-    testSandbox: "Exécuter les tests du sandbox", testingSandbox: "Tests en cours...", testPassed: "Les contrôles du sandbox ont réussi", testFailed: "Certains contrôles ont échoué", schemaPreview: "Aperçu du schéma", fieldCount: "Nombre de champs", relatedPreview: "Modules associés", testReport: "Rapport de test", approve: "Approuver pour les tests", reject: "Refuser", analyze: "Analyser et concevoir le plan", analyzing: "Analyse...", planTitle: "Plan initial", planModules: "Modules proposés", planSteps: "Étapes", reuseModules: "Modules à réutiliser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
+    testSandbox: "Exécuter les tests du sandbox", testingSandbox: "Tests en cours...", testPassed: "Les contrôles du sandbox ont réussi", publishSandbox: "Publier les modules dans l’entreprise", publishingSandbox: "Publication...", publishedSandbox: "Modules publiés dans l’entreprise", testFailed: "Certains contrôles ont échoué", schemaPreview: "Aperçu du schéma", fieldCount: "Nombre de champs", relatedPreview: "Modules associés", testReport: "Rapport de test", approve: "Approuver pour les tests", reject: "Refuser", analyze: "Analyser et concevoir le plan", analyzing: "Analyse...", planTitle: "Plan initial", planModules: "Modules proposés", planSteps: "Étapes", reuseModules: "Modules à réutiliser", buildSandbox:"Créer / ouvrir la version de test", builtSandbox:"La version de test a été créée dans cet espace.",
     approved: "Approbation enregistrée", rejectedNotice: "Refus enregistré",
     note: "Note (facultatif)", error: "Impossible de terminer l'opération.",
     guardTitle: "Espace d'entreprise protégé",
@@ -56,7 +57,7 @@ const copy = {
     requests: "Development requests", empty: "No development requests yet.",
     submitted: "Awaiting company owner review", approved_for_sandbox: "Approved for sandbox stage",
     rejected: "Rejected", changes_requested: "Changes requested",
-    testSandbox: "Run sandbox tests", testingSandbox: "Testing sandbox...", testPassed: "Sandbox checks passed", testFailed: "Some sandbox checks failed", schemaPreview: "Module schema preview", fieldCount: "Field count", relatedPreview: "Related modules", testReport: "Test report", approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
+    testSandbox: "Run sandbox tests", testingSandbox: "Testing sandbox...", testPassed: "Sandbox checks passed", publishSandbox: "Publish modules to company workspace", publishingSandbox: "Publishing...", publishedSandbox: "Modules published in this company", testFailed: "Some sandbox checks failed", schemaPreview: "Module schema preview", fieldCount: "Field count", relatedPreview: "Related modules", testReport: "Test report", approve: "Approve for testing", reject: "Reject", analyze: "Analyze and design plan", analyzing: "Analyzing...", planTitle: "Initial development plan", planModules: "Suggested modules", planSteps: "Implementation steps", reuseModules: "Existing modules to reuse", buildSandbox:"Create / open sandbox version", builtSandbox:"The sandbox version was created in this company workspace.",
     approved: "Approval recorded", rejectedNotice: "Rejection recorded",
     note: "Note (optional)", error: "Could not complete the operation.",
     guardTitle: "Protected company workspace",
@@ -177,6 +178,20 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
     }
   }
 
+  async function publishSandbox(item) {
+    setBusy(item.id + "publish"); setError(""); setNotice("");
+    try {
+      await publishCompanyDeveloperSandbox(company.id, item.id);
+      setNotice(t.publishedSandbox);
+      setModulesRefresh(value => value + 1);
+      await load();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <section className="nova-developer" dir={rtl ? "rtl" : "ltr"}>
       <style>{`
@@ -270,6 +285,13 @@ export default function DeveloperWorkspace({ company, language = "ar" }) {
                   <div className="nova-developer-note" style={{display:"grid",gap:5}}>
                     <strong>{t.testReport}: {item.test_report.passed ? t.testPassed : t.testFailed}</strong>
                     {(item.test_report.checks || []).map(check => <p key={check.name}>{check.passed ? "✓" : "✕"} {check.name}: {check.detail}</p>)}
+                  </div>
+                )}
+                {item.test_report?.passed === true && !item.proposed_plan?.published_at && (
+                  <div className="nova-developer-actions">
+                    <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => publishSandbox(item)}>
+                      <ShieldCheck size={14}/>{busy === item.id + "publish" ? t.publishingSandbox : t.publishSandbox}
+                    </button>
                   </div>
                 )}
                 {item.implementation_summary && <p className="nova-developer-meta">{item.implementation_summary}</p>}
