@@ -394,7 +394,7 @@ def _request_module_blueprint(request: CompanyDevelopmentRequest):
         module_name = {"ar": "إدارة الموظفين والإجازات", "fr": "Employés et congés", "en": "Employees and Leave"}.get(language)
         fields = [
             field("employee_name", {"ar":"اسم الموظف","fr":"Nom de l'employé","en":"Employee name"}, required=True),
-            field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}),
+            field("employee_code", {"ar":"الرقم الوظيفي","fr":"Matricule","en":"Employee ID"}, required=True),
             field("department", {"ar":"القسم","fr":"Département","en":"Department"}),
             field("job_title", {"ar":"المسمى الوظيفي","fr":"Poste","en":"Job title"}),
             field("email", {"ar":"البريد الإلكتروني","fr":"E-mail","en":"Email"}),
@@ -510,8 +510,15 @@ def build_sandbox_module_from_request(
                 current_fields = list(existing.fields or [])
                 known_keys = {field.get("key") for field in current_fields}
                 additions = [field for field in blueprint["fields"] if field.get("key") not in known_keys]
-                if additions:
-                    existing.fields = current_fields + additions
+                strengthened = []
+                for current in current_fields:
+                    target = next((field for field in blueprint["fields"] if field.get("key") == current.get("key")), None)
+                    if target and target.get("required") and not current.get("required"):
+                        strengthened.append({**current, "required": True})
+                    else:
+                        strengthened.append(current)
+                if additions or strengthened != current_fields:
+                    existing.fields = strengthened + additions
                     existing.updated_at = now()
             saved_ids = list((request_item.proposed_plan or {}).get("related_module_ids", []))
             related = []
