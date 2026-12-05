@@ -163,6 +163,30 @@ _ANALYSIS_LABELS = {
 "cs":{"no":"Nebyly nalezeny odpovídající historické ceny; referenční cena nebyla vymyšlena.","advice":"Použijte medián jako podklad pro jednání a ověřte specifikace, množství a dodací podmínky.","source":"Zdroj: historie nabídek této společnosti.","intro":"Ukazatel měří pouze reakce na pozvánky RFQ; nehodnotí kvalitu výrobku ani včasnost dodání.","empty":"Historie pozvánek dodavatelům není zaznamenána.","source_resp":"Zdroj: záznamy pozvánek RFQ a nabídek této společnosti.","min":"minimum","median":"medián","max":"maximum","latest":"nejnovější nabídka","change":"změna"},
 "sv":{"no":"Inga matchande historiska priser hittades; inget riktpris har hittats på.","advice":"Använd medianen som förhandlingsreferens och kontrollera specifikationer, kvantiteter och leveransvillkor.","source":"Källa: företagets offerthistorik.","intro":"Mäter endast svar på RFQ-inbjudningar; det är inget betyg på produktkvalitet eller leverans i tid.","empty":"Ingen historik över leverantörsinbjudningar finns registrerad.","source_resp":"Källa: företagets RFQ-inbjudningar och offerter.","min":"lägsta","median":"median","max":"högsta","latest":"senaste offert","change":"förändring"}
 }
+_REPORT_TERMS = {
+"es":{"observations":"observaciones","from":"de","responses":"respuestas","quotes":"cotizaciones","avg":"plazo medio indicado","no_lead":"plazo no registrado","change":"Variación","affected":"Artículos afectados"},
+"zh":{"observations":"条记录","from":"来自","responses":"响应","quotes":"份报价","avg":"申报平均交货期","no_lead":"未记录交货期","change":"变化","affected":"受影响物料"},
+"hi":{"observations":"अवलोकन","from":"से","responses":"प्रतिक्रियाएँ","quotes":"कोटेशन","avg":"बताई गई औसत आपूर्ति अवधि","no_lead":"आपूर्ति अवधि दर्ज नहीं","change":"परिवर्तन","affected":"प्रभावित आइटम"},
+"pt":{"observations":"observações","from":"de","responses":"respostas","quotes":"cotações","avg":"prazo médio informado","no_lead":"prazo não registrado","change":"Variação","affected":"Itens afetados"},
+"ru":{"observations":"наблюдений","from":"от","responses":"ответов","quotes":"предложений","avg":"указанный средний срок поставки","no_lead":"срок поставки не указан","change":"Изменение","affected":"Затронутые позиции"},
+"de":{"observations":"Beobachtungen","from":"von","responses":"Antworten","quotes":"Angebote","avg":"angegebene durchschnittliche Lieferzeit","no_lead":"Lieferzeit nicht erfasst","change":"Veränderung","affected":"Betroffene Artikel"},
+"ja":{"observations":"件の記録","from":"提供元","responses":"回答","quotes":"件の見積","avg":"申告された平均納期","no_lead":"納期未記録","change":"変化","affected":"該当品目"},
+"ko":{"observations":"건의 기록","from":"제출 업체","responses":"응답","quotes":"건의 견적","avg":"기재된 평균 납기","no_lead":"납기 미기록","change":"변동","affected":"해당 품목"},
+"it":{"observations":"osservazioni","from":"da","responses":"risposte","quotes":"offerte","avg":"tempo medio dichiarato","no_lead":"tempo di consegna non registrato","change":"Variazione","affected":"Articoli interessati"},
+"tr":{"observations":"gözlem","from":"tedarikçi","responses":"yanıt","quotes":"teklif","avg":"belirtilen ortalama teslim süresi","no_lead":"teslim süresi kaydedilmedi","change":"Değişim","affected":"Etkilenen kalemler"},
+"id":{"observations":"observasi","from":"dari","responses":"respons","quotes":"penawaran","avg":"rata-rata waktu pengiriman yang dinyatakan","no_lead":"waktu pengiriman tidak tercatat","change":"Perubahan","affected":"Item terdampak"},
+"ur":{"observations":"ریکارڈ","from":"کی طرف سے","responses":"جوابات","quotes":"کوٹیشنز","avg":"بتائی گئی اوسط ترسیلی مدت","no_lead":"ترسیلی مدت درج نہیں","change":"تبدیلی","affected":"متاثرہ اشیا"},
+"fa":{"observations":"مشاهده","from":"از","responses":"پاسخ","quotes":"پیشنهاد","avg":"میانگین زمان تحویل اعلام‌شده","no_lead":"زمان تحویل ثبت نشده","change":"تغییر","affected":"اقلام تحت تأثیر"},
+"fil":{"observations":"obserbasyon","from":"mula kay","responses":"sagot","quotes":"quotation","avg":"iniulat na karaniwang lead time","no_lead":"hindi naitala ang lead time","change":"Pagbabago","affected":"Mga apektadong item"},
+"pl":{"observations":"obserwacji","from":"od","responses":"odpowiedzi","quotes":"ofert","avg":"deklarowany średni czas dostawy","no_lead":"brak danych o czasie dostawy","change":"Zmiana","affected":"Pozycje objęte"},
+"nl":{"observations":"waarnemingen","from":"van","responses":"reacties","quotes":"offertes","avg":"opgegeven gemiddelde levertijd","no_lead":"levertijd niet geregistreerd","change":"Verandering","affected":"Betrokken artikelen"},
+"cs":{"observations":"záznamů","from":"od","responses":"odpovědí","quotes":"nabídek","avg":"uvedená průměrná dodací lhůta","no_lead":"dodací lhůta není zaznamenána","change":"Změna","affected":"Dotčené položky"},
+"sv":{"observations":"observationer","from":"från","responses":"svar","quotes":"offerter","avg":"angiven genomsnittlig ledtid","no_lead":"ledtid saknas","change":"Förändring","affected":"Berörda artiklar"}
+}
+def _report_term(language: str, key: str, fallback: str) -> str:
+    return _REPORT_TERMS.get(language, {}).get(key, fallback)
+
+
 def _analysis_label(language: str, key: str, fallback: str) -> str:
     return _ANALYSIS_LABELS.get(language, {}).get(key, fallback)
 
@@ -198,12 +222,14 @@ def _price_intelligence_answer(db, company_id: str, message: str, language: str)
         delta=((new[0]-old[0])/old[0]*100) if old[0] else None
         desc=new[3]; unit=next((k[1] for k,v in grouped.items() if v is values),"")
         currency=next((k[2] for k,v in grouped.items() if v is values),"")
-        if language=="en":
-            out.append(f"{desc} ({currency}/{unit}): {n} observations; low {prices[0]:g}, median {median:g}, high {prices[-1]:g}; latest {new[0]:g} from {new[1]}." + (f" Change oldest-to-newest: {delta:+.1f}%." if delta is not None and n>1 else ""))
-        elif language=="fr":
-            out.append(f"{desc} ({currency}/{unit}) : {n} observations ; min. {prices[0]:g}, médiane {median:g}, max. {prices[-1]:g} ; dernière offre {new[0]:g} de {new[1]}." + (f" Variation : {delta:+.1f}%." if delta is not None and n>1 else ""))
-        else:
-            out.append(f"{desc} ({currency}/{unit}): عدد الملاحظات {n}؛ الأدنى {prices[0]:g}، الوسيط {median:g}، الأعلى {prices[-1]:g}؛ أحدث سعر {new[0]:g} من {new[1]}." + (f" التغير من الأقدم للأحدث: {delta:+.1f}%." if delta is not None and n>1 else ""))
+        labels = _ANALYSIS_LABELS.get(language, {})
+        out.append(
+            f"{desc} ({currency}/{unit}): {n} {_report_term(language, 'observations', 'observations')}; "
+            f"{labels.get('min', 'low')} {prices[0]:g}, {labels.get('median', 'median')} {median:g}, "
+            f"{labels.get('max', 'high')} {prices[-1]:g}; {labels.get('latest', 'latest')} {new[0]:g} "
+            f"{_report_term(language, 'from', 'from')} {new[1]}."
+            + (f" {_report_term(language, 'change', 'Change')}: {delta:+.1f}%." if delta is not None and n>1 else "")
+        )
     advice = ("Use the median as a discussion reference; verify specifications, quantity, dates and delivery terms before negotiating." if language=="en" else "Utilisez la médiane comme repère et vérifiez les spécifications, quantités et conditions avant négociation." if language=="fr" else "استخدم السعر الوسيط كمرجع تفاوضي، وتحقق من تطابق المواصفات والكميات وشروط التسليم أولاً." if language=="ar" else _analysis_label(language, "advice", "Use the median as a discussion reference; verify specifications and delivery terms before negotiating."))
     out.append(advice)
     out.append("Source: company quotation line-item history." if language=="en" else "Source : historique des lignes de devis de cette entreprise." if language=="fr" else "المصدر: سجل بنود عروض الأسعار الخاص بهذه الشركة." if language=="ar" else _analysis_label(language, "source", "Source: company quotation history."))
@@ -228,7 +254,12 @@ def _supplier_responsiveness_answer(db, company_id: str, language: str):
     out=["RFQ invitation responsiveness only — this is not a product-quality or on-time-delivery score." if language=="en" else "Réactivité aux invitations RFQ uniquement — ce n'est pas une note de qualité ni de ponctualité." if language=="fr" else "مؤشر استجابة لدعوات RFQ فقط — وليس تقييماً لجودة المنتج أو الالتزام الفعلي بالتسليم." if language=="ar" else _analysis_label(language, "intro", "RFQ invitation responsiveness only; not a quality or delivery score.")]
     for name,invited,responded,quotes,avg_days in rows[:10]:
         rate=(int(responded or 0)/int(invited)*100) if invited else 0
-        out.append(f"{name}: {int(responded or 0)}/{int(invited)} responses ({rate:.0f}%), {int(quotes or 0)} quotations; " + (f"stated average lead time {float(avg_days):.1f} days." if avg_days is not None else "lead time not recorded."))
+        out.append(
+            f"{name}: {int(responded or 0)}/{int(invited)} {_report_term(language, 'responses', 'responses')} "
+            f"({rate:.0f}%), {int(quotes or 0)} {_report_term(language, 'quotes', 'quotations')}; "
+            + (f"{_report_term(language, 'avg', 'stated average lead time')} {float(avg_days):.1f} days."
+               if avg_days is not None else _report_term(language, 'no_lead', 'lead time not recorded') + ".")
+        )
     out.append("Source: company RFQ invitation and quotation records." if language=="en" else "Source : registres des invitations RFQ et des offres de cette entreprise." if language=="fr" else "المصدر: سجلات دعوات RFQ وعروض الأسعار الخاصة بهذه الشركة." if language=="ar" else _analysis_label(language, "source_resp", "Source: company RFQ invitation and quotation records."))
     return {"answer":"\\n".join(out),"source":"company_supplier_responsiveness"}
 
