@@ -953,7 +953,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         )
         .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderItem.purchase_order_id)
         .where(PurchaseOrder.company_id == company_id)
-        .group_by(func.coalesce(PurchaseOrderItem.category, "Uncategorized"), PurchaseOrderItem.currency)
+        .group_by(PurchaseOrderItem.category, PurchaseOrderItem.currency)
         .order_by(func.sum(PurchaseOrderItem.line_total).desc())
         .limit(10)
     ).all()
@@ -989,7 +989,7 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
         )
         .join(ManualPurchaseOrder, ManualPurchaseOrder.id == ManualPurchaseOrderItem.purchase_order_id)
         .where(ManualPurchaseOrder.company_id == company_id)
-        .group_by(func.coalesce(ManualPurchaseOrderItem.category, "Uncategorized"), ManualPurchaseOrderItem.currency)
+        .group_by(ManualPurchaseOrderItem.category, ManualPurchaseOrderItem.currency)
     ).all()
     manual_supplier_rows = db.execute(
         select(
