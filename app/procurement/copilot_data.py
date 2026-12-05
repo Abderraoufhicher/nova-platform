@@ -323,11 +323,11 @@ def operational_answer(db, company_id: str, role: str, message: str, language: s
     supplier_terms = ("supplier performance", "supplier responsiveness", "supplier response rate", "supplier score", "أداء الموردين", "تقييم الموردين", "استجابة الموردين", "performance fournisseur", "réactivité fournisseur", "rendimiento de proveedores", "respuesta de proveedores", "proveedor respuesta", "供应商响应", "供应商表现", "आपूर्तिकर्ता प्रतिक्रिया", "desempenho do fornecedor", "resposta do fornecedor", "реакция поставщиков", "эффективность поставщиков", "lieferantenreaktion", "lieferantenleistung", "仕入先の対応", "공급업체 응답", "risposta dei fornitori", "prestazioni fornitori", "tedarikçi yanıtı", "kinerja pemasok", "سپلائر کی کارکردگی", "پاسخ‌گویی تأمین‌کنندگان", "reakcja dostawców", "reactie van leveranciers", "leverantörers svar")
     if _contains(q, price_terms):
         if role not in PROCUREMENT_ROLES:
-            return {"answer": "Not authorized." if language == "en" else "Accès non autorisé." if language == "fr" else "غير مصرح لك بالاطلاع على هذه البيانات.", "source": "role_policy"}
+            return {"answer": _role_denied(language), "source": "role_policy"}
         return _price_intelligence_answer(db, company_id, message, language)
     if _contains(q, supplier_terms):
         if role not in PROCUREMENT_ROLES:
-            return {"answer": "Not authorized." if language == "en" else "Accès non autorisé." if language == "fr" else "غير مصرح لك بالاطلاع على هذه البيانات.", "source": "role_policy"}
+            return {"answer": _role_denied(language), "source": "role_policy"}
         return _supplier_responsiveness_answer(db, company_id, language)
 
     if _is_overview_request(q):
