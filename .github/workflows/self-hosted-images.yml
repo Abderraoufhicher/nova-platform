@@ -26,10 +26,13 @@ jobs:
           sed -i "s/REPLACE_WITH_A_LONG_RANDOM_HEX_PASSWORD/${DB_PASSWORD}/g" deploy/self-hosted/.env
           sed -i "s/REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS/${APP_SECRET}/g" deploy/self-hosted/.env
 
-      - name: Prepare backup encryption test key
+      - name: Generate test age keypair
         run: |
-          BACKUP_KEY="$(openssl rand -hex 48)"
-          sed -i "s/REPLACE_WITH_A_SEPARATE_RANDOM_BACKUP_PASSPHRASE/${BACKUP_KEY}/g" deploy/self-hosted/.env
+          mkdir -p deploy/self-hosted/backups
+          docker run --rm -v "$PWD/deploy/self-hosted/backups:/out" nova-db-backup:selfhost-test sh -c "age-keygen -o /out/age-test-identity.txt 2>/dev/null && chmod 600 /out/age-test-identity.txt"
+          AGE_RECIPIENT="$(grep '^# public key:' deploy/self-hosted/backups/age-test-identity.txt | awk '{print $4}')"
+          test -n "$AGE_RECIPIENT"
+          sed -i "s|age1REPLACE_WITH_YOUR_PUBLIC_RECIPIENT_KEY|$AGE_RECIPIENT|" deploy/self-hosted/.env
 
       - name: Validate Docker Compose configuration
         run: docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
@@ -52,11 +55,13 @@ jobs:
         run: |
           docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d --no-build --wait --wait-timeout 240
           curl --fail --silent --show-error http://127.0.0.1:8080/health
-          BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.enc' | head -n 1)"
+          BACKUP_FILE="$(find deploy/self-hosted/backups -maxdepth 1 -type f -name 'nova-*.sql.gz.age' | head -n 1)"
           test -n "$BACKUP_FILE"
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -t"
+          BACKUP_CONTAINER="$(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml ps -q backup)"
+          docker cp deploy/self-hosted/backups/age-test-identity.txt "$BACKUP_CONTAINER:/tmp/age-test-identity.txt"
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "age -d -i /tmp/age-test-identity.txt -o /tmp/nova-backup.sql.gz /backups/$(basename "$BACKUP_FILE") && gzip -t /tmp/nova-backup.sql.gz"
           docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db createdb -U nova nova_restore_check
-          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in /backups/$(basename "$BACKUP_FILE") -pass env:BACKUP_ENCRYPTION_PASSPHRASE | gzip -dc | psql -h db -U \"$PGUSER\" -d nova_restore_check -v ON_ERROR_STOP=1"
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T backup sh -c "age -d -i /tmp/age-test-identity.txt /backups/$(basename "$BACKUP_FILE") | gzip -dc | psql -h db -U \"$PGUSER\" -d nova_restore_check -v ON_ERROR_STOP=1"
           docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db psql -U nova -d nova_restore_check -v ON_ERROR_STOP=1 -c "SELECT version_num FROM alembic_version"
         env:
           COMPOSE_HTTP_TIMEOUT: "180"
