@@ -196,6 +196,7 @@ def _price_intelligence_answer(db, company_id: str, message: str, language: str)
     rows = db.execute(
         select(ProcurementQuotationItem, ProcurementQuotation, ProcurementRFQItem, ProcurementSupplier)
         .join(ProcurementQuotation, ProcurementQuotation.id == ProcurementQuotationItem.quotation_id)
+        .join(ProcurementRFQItem, ProcurementRFQItem.id == ProcurementQuotationItem.rfq_item_id)
         .join(ProcurementRFQSupplier, ProcurementRFQSupplier.id == ProcurementQuotation.rfq_supplier_id)
         .join(ProcurementRFQ, ProcurementRFQ.id == ProcurementRFQSupplier.rfq_id)
         .join(ProcurementSupplier, ProcurementSupplier.id == ProcurementRFQSupplier.supplier_id)
