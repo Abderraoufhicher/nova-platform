@@ -18,7 +18,8 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.db import Base, get_db
 from app.models import User
 from app.procurement.models import Company, CompanyMembership
-from app.procurement.developer_models import CompanyDevelopmentRequest, CompanyDevelopmentAudit
+from app.procurement.developer_models import CompanyDevelopmentRequest, CompanyDevelopmentAudit, CompanyDeveloperWorkspace
+from app.procurement.developer_execution import build_workspace, verify_workspace, ENGINE_ID
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["NOVA Developer Modules"])
@@ -851,6 +852,70 @@ def _asi1_module_blueprint(request: CompanyDevelopmentRequest):
     }
 
 
+def _sync_developer_workspace(db: Session, company_id: str, request_item: CompanyDevelopmentRequest, actor_id: int, modules: list[CompanyCustomModule]):
+    """Persist an immutable, company-scoped declarative workspace snapshot."""
+    snapshot_modules = [{
+        "id": module.id,
+        "company_id": module.company_id,
+        "name": module.name,
+        "description": module.description or "",
+        "fields": list(module.fields or []),
+        "is_published": bool(module.is_published),
+    } for module in modules]
+    prepared = build_workspace(company_id, request_item.id, snapshot_modules)
+    workspace = db.scalar(select(CompanyDeveloperWorkspace).where(
+        CompanyDeveloperWorkspace.company_id == company_id,
+        CompanyDeveloperWorkspace.request_id == request_item.id,
+    ))
+    if workspace is None:
+        workspace = CompanyDeveloperWorkspace(
+            company_id=company_id,
+            request_id=request_item.id,
+            created_by=actor_id,
+            status="ready",
+            manifest=prepared["manifest"],
+            snapshot=prepared["snapshot"],
+            snapshot_digest=prepared["digest"],
+            preview=prepared["preview"],
+        )
+        db.add(workspace)
+        db.flush()
+        action = "execution_workspace_created"
+    else:
+        changed = workspace.snapshot_digest != prepared["digest"]
+        workspace.manifest = prepared["manifest"]
+        workspace.snapshot = prepared["snapshot"]
+        workspace.snapshot_digest = prepared["digest"]
+        workspace.preview = prepared["preview"]
+        if changed:
+            workspace.status = "ready"
+            workspace.test_report = None
+            workspace.completed_at = None
+        workspace.updated_at = now()
+        action = "execution_workspace_refreshed" if changed else None
+    request_item.proposed_plan = {
+        **(request_item.proposed_plan or {}),
+        "execution_workspace": {
+            "id": workspace.id,
+            "engine": ENGINE_ID,
+            "mode": "declarative_isolated_workspace",
+            "status": workspace.status,
+            "snapshot_digest": workspace.snapshot_digest,
+            "preview": workspace.preview,
+            "source_execution": False,
+        },
+    }
+    if action:
+        db.add(CompanyDevelopmentAudit(
+            company_id=company_id,
+            request_id=request_item.id,
+            actor_id=actor_id,
+            action=action,
+            details={"workspace_id": workspace.id, "snapshot_digest": workspace.snapshot_digest, "scope": "company_only"},
+        ))
+    return workspace
+
+
 @router.post("/companies/{company_id}/developer/requests/{request_id}/build-sandbox-module", status_code=201)
 def build_sandbox_module_from_request(
     company_id: str,
@@ -929,8 +994,12 @@ def build_sandbox_module_from_request(
                     action="sandbox_hr_modules_added",
                     details={"module_ids": saved_ids, "scope": "company_only"},
                 ))
-                db.commit()
-            return {"module": module_out(existing), "modules": [module_out(existing)] + [module_out(row) for row in related], "request": {
+            workspace = _sync_developer_workspace(db, company_id, request_item, user.id, [existing] + related)
+            db.commit()
+            return {"module": module_out(existing), "modules": [module_out(existing)] + [module_out(row) for row in related], "workspace": {
+                "id": workspace.id, "status": workspace.status, "snapshot_digest": workspace.snapshot_digest,
+                "preview": workspace.preview, "source_execution": False,
+            }, "request": {
                 "id": request_item.id, "status": request_item.status,
                 "proposed_plan": request_item.proposed_plan,
                 "implementation_summary": request_item.implementation_summary,
@@ -976,10 +1045,14 @@ def build_sandbox_module_from_request(
         action="sandbox_module_created",
         details={"module_id": item.id, "generator": blueprint["generator"], "scope": "company_only"},
     ))
+    workspace = _sync_developer_workspace(db, company_id, request_item, user.id, [item] + related_items)
     db.commit()
     db.refresh(item)
     db.refresh(request_item)
-    return {"module": module_out(item), "modules": [module_out(item)] + [module_out(row) for row in related_items], "request": {
+    return {"module": module_out(item), "modules": [module_out(item)] + [module_out(row) for row in related_items], "workspace": {
+        "id": workspace.id, "status": workspace.status, "snapshot_digest": workspace.snapshot_digest,
+        "preview": workspace.preview, "source_execution": False,
+    }, "request": {
         "id": request_item.id, "status": request_item.status,
         "proposed_plan": request_item.proposed_plan,
         "implementation_summary": request_item.implementation_summary,
@@ -1038,6 +1111,30 @@ def test_company_developer_sandbox(
             failures.append({"name": "related_modules", "detail": str(exc)[:500]})
             checks.append({"name": "related_modules", "passed": False, "detail": str(exc)[:500]})
 
+    workspace = db.scalar(select(CompanyDeveloperWorkspace).where(
+        CompanyDeveloperWorkspace.company_id == company_id,
+        CompanyDeveloperWorkspace.request_id == request_item.id,
+    ))
+    if workspace is None:
+        raise HTTPException(409, "The isolated execution workspace has not been prepared")
+    workspace_modules = [module] + [
+        module_or_404(db, company_id, related_id, include_drafts=True)
+        for related_id in related_ids
+    ]
+    current_snapshot = build_workspace(company_id, request_item.id, [{
+        "id": row.id, "company_id": row.company_id, "name": row.name,
+        "description": row.description or "", "fields": list(row.fields or []),
+        "is_published": bool(row.is_published),
+    } for row in workspace_modules])
+    snapshot_ok, snapshot_detail = verify_workspace(
+        company_id, request_item.id,
+        {"manifest": workspace.manifest, "snapshot_digest": workspace.snapshot_digest},
+        [{
+            "id": row.id, "company_id": row.company_id, "name": row.name,
+            "description": row.description or "", "fields": list(row.fields or []),
+            "is_published": bool(row.is_published),
+        } for row in workspace_modules],
+    )
     records = db.scalars(select(CompanyCustomRecord).where(
         CompanyCustomRecord.company_id == company_id,
         CompanyCustomRecord.module_id == module_id,
@@ -1058,7 +1155,10 @@ def test_company_developer_sandbox(
 
     checks.append({"name": "tenant_isolation", "passed": module.company_id == company_id, "detail": "Primary and related modules are queried with this company ID"})
     checks.append({"name": "core_protection", "passed": True, "detail": "No NOVA Core files or shared application code are modified"})
-    checks.append({"name": "execution_safety", "passed": True, "detail": "No arbitrary Python, JavaScript, shell command or generated code is executed"})
+    checks.append({"name": "execution_safety", "passed": True, "detail": "Only allowlisted declarative validators ran; no generated source, shell, SQL, package install or network access was executed"})
+    checks.append({"name": "workspace_integrity", "passed": snapshot_ok, "detail": snapshot_detail})
+    if not snapshot_ok:
+        failures.append({"name": "workspace_integrity", "detail": snapshot_detail})
 
     passed = not failures and all(item["passed"] for item in checks)
     report = {
@@ -1074,6 +1174,24 @@ def test_company_developer_sandbox(
         "tested_at": now().isoformat(),
     }
     request_item.test_report = report
+    workspace.status = "tested" if passed else "failed"
+    workspace.test_report = report
+    workspace.completed_at = now()
+    workspace.updated_at = now()
+    request_item.proposed_plan = {
+        **(request_item.proposed_plan or {}),
+        "execution_workspace": {
+            **((request_item.proposed_plan or {}).get("execution_workspace") or {}),
+            "id": workspace.id,
+            "engine": ENGINE_ID,
+            "mode": "declarative_isolated_workspace",
+            "status": workspace.status,
+            "snapshot_digest": workspace.snapshot_digest,
+            "preview": workspace.preview,
+            "source_execution": False,
+            "test_report": report,
+        },
+    }
     request_item.implementation_summary = (
         "Sandbox schema and tenant-safety checks passed. This is a company-scoped declarative module, "
         "not a generated source-code deployment."
@@ -1114,12 +1232,25 @@ def publish_company_developer_sandbox(
     if not request_item.test_report or request_item.test_report.get("passed") is not True:
         raise HTTPException(409, "Sandbox tests must pass before publishing")
     plan = request_item.proposed_plan or {}
+    workspace = db.scalar(select(CompanyDeveloperWorkspace).where(
+        CompanyDeveloperWorkspace.company_id == company_id,
+        CompanyDeveloperWorkspace.request_id == request_item.id,
+    ))
     module_ids = [plan.get("sandbox_module_id"), *plan.get("related_module_ids", [])]
     if not module_ids[0]:
         raise HTTPException(409, "No sandbox module has been generated")
     if len(module_ids) != len(set(module_ids)):
         raise HTTPException(409, "Duplicate sandbox module references detected")
     modules = [module_or_404(db, company_id, module_id, include_drafts=True) for module_id in module_ids]
+    if workspace is None or workspace.status != "tested":
+        raise HTTPException(409, "The isolated workspace must complete its verification stage before publication")
+    current_workspace = build_workspace(company_id, request_item.id, [{
+        "id": row.id, "company_id": row.company_id, "name": row.name,
+        "description": row.description or "", "fields": list(row.fields or []),
+        "is_published": bool(row.is_published),
+    } for row in modules])
+    if current_workspace["digest"] != workspace.snapshot_digest:
+        raise HTTPException(409, "Workspace changed after verification; rebuild and retest before publication")
     if any(module.is_published for module in modules):
         # Idempotent only when every referenced module is already published.
         if all(module.is_published for module in modules):
@@ -1129,6 +1260,14 @@ def publish_company_developer_sandbox(
         module.is_published = True
         module.updated_at = now()
     request_item.proposed_plan = {**plan, "published_at": now().isoformat()}
+    workspace.status = "published"
+    workspace.completed_at = now()
+    workspace.updated_at = now()
+    request_item.proposed_plan["execution_workspace"] = {
+        **((request_item.proposed_plan or {}).get("execution_workspace") or {}),
+        "id": workspace.id, "status": "published", "snapshot_digest": workspace.snapshot_digest,
+        "preview": workspace.preview, "source_execution": False,
+    }
     request_item.implementation_summary = (
         "Validated declarative modules were published into this company workspace. "
         "No application source code or NOVA Core files were changed."
