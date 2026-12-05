@@ -227,3 +227,79 @@ def test_copilot_supplier_intelligence_respects_role(copilot_client):
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
     assert "Not authorized" in response.json()["answer"]
+
+
+PRIMARY_COPILOT_LANGUAGES = (
+    "ar", "en", "fr", "es", "zh", "hi", "pt", "ru", "de", "ja", "ko",
+    "it", "tr", "id", "ur", "fil", "fa", "pl", "nl", "cs", "sv",
+)
+
+
+def test_copilot_local_fallback_supports_all_primary_languages(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+
+    for language in PRIMARY_COPILOT_LANGUAGES:
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "How does security work?", "language": language},
+        )
+        assert response.status_code == 200, f"{language}: {response.text}"
+        data = response.json()
+        assert data["read_only"] is True
+        assert data["answer"].strip(), f"Empty local Copilot response for {language}"
+
+
+def test_copilot_live_procurement_overview_is_localized_for_all_primary_languages(copilot_client, monkeypatch):
+    client, ids, tokens, _ = copilot_client
+    monkeypatch.delenv("NOVA_COPILOT_BASE_URL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_MODEL", raising=False)
+    monkeypatch.delenv("NOVA_COPILOT_API_KEY", raising=False)
+    auth(client, tokens["a"])
+
+    expected_first_lines = {
+        "ar": "نظرة شاملة على المشتريات",
+        "en": "Procurement overview",
+        "fr": "Vue d'ensemble des achats",
+        "es": "Resumen de compras",
+        "zh": "采购概览",
+        "hi": "खरीद अवलोकन",
+        "pt": "Visão geral de compras",
+        "ru": "Обзор закупок",
+        "de": "Beschaffungsübersicht",
+        "ja": "調達概要",
+        "ko": "구매 개요",
+        "it": "Panoramica acquisti",
+        "tr": "Satın alma özeti",
+        "id": "Ringkasan pengadaan",
+        "ur": "خریداری کا جائزہ",
+        "fil": "Pangkalahatang tanaw sa procurement",
+        "fa": "نمای کلی خرید",
+        "pl": "Przegląd zakupów",
+        "nl": "Inkoopoverzicht",
+        "cs": "Přehled nákupu",
+        "sv": "Inköpsöversikt",
+    }
+    for language, expected in expected_first_lines.items():
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "Give me a procurement overview and risks", "language": language},
+        )
+        assert response.status_code == 200, f"{language}: {response.text}"
+        data = response.json()
+        assert data["mode"] == "live_data_read_only"
+        assert data["answer"].splitlines()[0].startswith(expected), language
+
+
+def test_copilot_rejects_locales_not_in_nova_language_registry(copilot_client):
+    client, ids, tokens, _ = copilot_client
+    auth(client, tokens["a"])
+    for language in ("bn", "vi", "sw"):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "How does security work?", "language": language},
+        )
+        assert response.status_code == 422, f"{language}: {response.text}"
