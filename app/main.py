@@ -37,7 +37,7 @@ from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
 from app.procurement.developer import router as developer_router
 from app.procurement.developer_extensions import router as developer_extensions_router
-from app.procurement.copilot import router as copilot_router
+from app.procurement.copilot import router as copilot_router, refresh_all_company_copilots
 from app.procurement import copilot_models as copilot_models  # noqa: F401
 from app.procurement import developer_models as developer_models  # noqa: F401
 from app.procurement.materials import router as material_catalog_router
@@ -273,6 +273,15 @@ def health():
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
+    # Refresh each tenant's own Copilot index after migrations and model registration.
+    try:
+        with Session(engine) as db:
+            refreshed = refresh_all_company_copilots(app, db)
+            print(f"Company Copilot knowledge indexes refreshed: {refreshed}")
+    except Exception:
+        # A Copilot indexing issue must never prevent core NOVA from starting.
+        import logging
+        logging.getLogger(__name__).exception("Company Copilot startup indexing failed")
     if os.getenv("AGENTS_SERVICE_AUTO_SEED", "").lower() == "true":
         from scripts.seed_agent_service import main as seed_agent_service
         seed_agent_service()
