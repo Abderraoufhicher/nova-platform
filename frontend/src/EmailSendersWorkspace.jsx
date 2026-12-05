@@ -1,3 +1,4 @@
+import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common.js";
 import { useEffect, useState } from "react";
 import { Mail, Plus, RefreshCw, CheckCircle2, AlertCircle, Trash2, ShieldCheck, Star, Power } from "lucide-react";
 import { getEmailSenders, getEmailSenderAudit, createEmailSender, verifyEmailSender, updateEmailSender, deleteEmailSender } from "./services/api";
@@ -9,7 +10,7 @@ const labels = {
 };
 
 export default function EmailSendersWorkspace({ company, language = "ar" }) {
-  const t = labels[language] || labels.ar;
+  const t = { ...labels.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(labels[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [items, setItems] = useState([]);
   const [audit, setAudit] = useState([]);
