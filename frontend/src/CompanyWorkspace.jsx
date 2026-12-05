@@ -1437,6 +1437,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
               </aside>
 
               <section className="nova-company-content">
+                <EmployeeRequestsPanel company={selectedCompany} language={language} />
                 {renderSectionContent(activeSection)}
               </section>
             </div>
