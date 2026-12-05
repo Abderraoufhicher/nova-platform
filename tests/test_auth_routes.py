@@ -96,6 +96,27 @@ def verify_registered_user(client, monkeypatch):
     assert verification.status_code == 200
 
 
+
+def test_logout_revokes_the_current_access_token(client, monkeypatch):
+    verify_registered_user(client, monkeypatch)
+    login = client.post(
+        "/auth/login",
+        data={
+            "username": "test@example.com",
+            "password": TEST_PASSWORD,
+        },
+    )
+    assert login.status_code == 200
+    access_token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    logout = client.post("/auth/logout", headers=headers)
+    assert logout.status_code == 200
+
+    protected = client.get("/auth/me", headers=headers)
+    assert protected.status_code == 401
+
+
 def test_registration_creates_unverified_account(client, monkeypatch):
     sent_emails = []
 
