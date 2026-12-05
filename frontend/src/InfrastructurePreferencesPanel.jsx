@@ -32,7 +32,7 @@ const translations = {
     backupState: { current: "حديث", missing: "غير موجود", failed: "قديم أو فاشل", unknown: "غير معروف" },
     connectorError: "تعذر إدارة موصل البنية التحتية.",
     title: "استضافة بيانات الشركة",
-    intro: "اختر أين تريد استضافة بيانات شركتك. هذه التفضيلات لا تنشئ اتصالاً بالخادم ولا تنقل البيانات بعد.",
+    intro: "اختر أحد نماذج NOVA الثلاثة. الحفظ يسجل سياسة الشركة فقط؛ إنشاء البنية السحابية أو نقل البيانات يحتاجان إعداداً وتفويضاً منفصلين.",
     mode: "نموذج الاستضافة",
     region: "الدولة أو المنطقة",
     regionPlaceholder: "مثال: الإمارات العربية المتحدة",
@@ -49,10 +49,9 @@ const translations = {
     status: "الحالة",
     planning: "قيد التخطيط — لا يوجد خادم متصل",
     modes: {
-      cloud_hosted: "استضافة NOVA السحابية الحالية",
-      customer_hosted: "استضافة كاملة على خوادم الشركة",
-      customer_managed_database: "قاعدة البيانات والملفات لدى الشركة",
-      hybrid: "استضافة هجينة",
+      cloud_hosted: "NOVA Cloud — الاستضافة السحابية المُدارة من NOVA",
+      customer_hosted: "Private Cloud — سحابة خاصة تديرها الشركة",
+      hybrid: "Hybrid Cloud — توزيع الخدمات والبيانات بين NOVA وسحابة الشركة",
     },
     backups: {
       provider_managed: "يديرها مزود الاستضافة",
@@ -98,7 +97,7 @@ const translations = {
     backupState: { current: "Current", missing: "Missing", failed: "Stale or failed", unknown: "Unknown" },
     connectorError: "Could not manage the infrastructure connector.",
     title: "Company data hosting",
-    intro: "Choose where company data should be hosted. These preferences do not connect a server or move data yet.",
+    intro: "Choose one of NOVA’s three hosting models. Saving records company policy only; cloud provisioning and data migration require separate setup and authorization.",
     mode: "Hosting model",
     region: "Country or region",
     regionPlaceholder: "Example: United Arab Emirates",
@@ -115,10 +114,9 @@ const translations = {
     status: "Status",
     planning: "Planning — no server connected",
     modes: {
-      cloud_hosted: "Current NOVA cloud hosting",
-      customer_hosted: "Fully hosted on company servers",
-      customer_managed_database: "Company-managed database and files",
-      hybrid: "Hybrid hosting",
+      cloud_hosted: "NOVA Cloud — managed cloud operated by NOVA",
+      customer_hosted: "Private Cloud — dedicated cloud environment controlled by the company",
+      hybrid: "Hybrid Cloud — split services and data between NOVA and the company cloud",
     },
     backups: {
       provider_managed: "Managed by hosting provider",
@@ -164,7 +162,7 @@ const translations = {
     backupState: { current: "À jour", missing: "Absent", failed: "Ancien ou en échec", unknown: "Inconnu" },
     connectorError: "Impossible de gérer le connecteur d’infrastructure.",
     title: "Hébergement des données de l’entreprise",
-    intro: "Choisissez où héberger les données. Ces préférences ne connectent aucun serveur et ne déplacent pas encore les données.",
+    intro: "Choisissez l’un des trois modèles d’hébergement NOVA. L’enregistrement définit la politique uniquement ; le provisionnement et la migration exigent une configuration et une autorisation distinctes.",
     mode: "Mode d’hébergement",
     region: "Pays ou région",
     regionPlaceholder: "Exemple : Émirats arabes unis",
@@ -181,10 +179,9 @@ const translations = {
     status: "État",
     planning: "Planification — aucun serveur connecté",
     modes: {
-      cloud_hosted: "Hébergement cloud NOVA actuel",
-      customer_hosted: "Hébergement complet sur les serveurs du client",
-      customer_managed_database: "Base de données et fichiers gérés par le client",
-      hybrid: "Hébergement hybride",
+      cloud_hosted: "NOVA Cloud — cloud géré par NOVA",
+      customer_hosted: "Private Cloud — environnement cloud privé contrôlé par l’entreprise",
+      hybrid: "Hybrid Cloud — répartition des services et données entre NOVA et le cloud client",
     },
     backups: {
       provider_managed: "Géré par le fournisseur",
@@ -351,6 +348,14 @@ export default function InfrastructurePreferencesPanel({ company, language = "ar
             {Object.entries(t.modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        <div className="nova-infra-mode-explainer" style={{gridColumn:"1 / -1",border:"1px solid var(--border,rgba(130,130,150,.2))",borderRadius:9,padding:11,display:"grid",gap:6}}>
+          <strong>{form.deployment_mode === "cloud_hosted" ? "NOVA Cloud" : form.deployment_mode === "customer_hosted" ? "Private Cloud" : "Hybrid Cloud"}</strong>
+          <p>{form.deployment_mode === "cloud_hosted"
+            ? (language === "ar" ? "تدير NOVA التطبيق والبنية السحابية. تظل بيانات الشركة ضمن نطاق صلاحياتها وعزل المستأجرين. توافر منطقة فعلية أو بيئة مخصصة يعتمد على خطة الاستضافة." : "NOVA operates the application and cloud infrastructure. Company records remain protected by tenant authorization boundaries. Dedicated regions and isolation tiers depend on the hosting plan.")
+            : form.deployment_mode === "customer_hosted"
+              ? (language === "ar" ? "تعمل قاعدة البيانات والتطبيق والملفات في بيئة سحابية تملكها أو تستأجرها الشركة. يتطلب ذلك تجهيز الخادم ونشر حزمة NOVA Self-Hosted؛ الموصل الحالي يراقب الحالة فقط ولا ينشئ الخادم." : "The database, application and files run in a cloud account controlled by the company. This requires provisioning a server and deploying NOVA Self-Hosted; the current connector monitors status only and does not create infrastructure.")
+              : (language === "ar" ? "تُبقى مكونات مختارة في NOVA وتُنقل مكونات أخرى إلى بيئة الشركة وفق تصميم تكامل معتمد. لم تُفعّل بعد مزامنة البيانات أو توزيع قواعد البيانات تلقائياً." : "Selected components remain on NOVA while others run in the company environment under an approved integration design. Automatic data synchronization and database partitioning are not enabled yet.")}</p>
+        </div>
         <label>{t.region}
           <input disabled={!canManage || loading} value={form.data_region} maxLength={100} onChange={e => setForm(current => ({ ...current, data_region: e.target.value }))} placeholder={t.regionPlaceholder}/>
         </label>
