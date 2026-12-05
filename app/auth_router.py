@@ -147,6 +147,8 @@ def register(
     data: UserCreate,
     db: Session = Depends(get_db),
 ):
+    raise HTTPException(status_code=410, detail="Open registration is disabled. Use the Create a company request form.")
+
     email = data.email.strip().lower()
 
     user = User(
@@ -235,6 +237,24 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Please verify your email before signing in",
+        )
+
+    from app.procurement.models import Company, CompanyMembership
+
+    memberships = db.scalars(
+        select(CompanyMembership)
+        .join(Company, Company.id == CompanyMembership.company_id)
+        .where(CompanyMembership.user_id == user.id)
+    ).all()
+    if memberships and not any(
+        membership.is_active
+        and (company := db.get(Company, membership.company_id)) is not None
+        and company.is_active
+        for membership in memberships
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your company registration is awaiting NOVA platform approval.",
         )
 
     clear_login_failures(email_key)

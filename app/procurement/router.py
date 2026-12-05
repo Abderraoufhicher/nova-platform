@@ -170,6 +170,8 @@ def create_company(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Company creation must be submitted through the public approval request form.")
+
     company = Company(
         name=payload.name,
         legal_name=payload.legal_name,

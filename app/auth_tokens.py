@@ -13,6 +13,7 @@ from app.models import AuthActionToken
 ALLOWED_PURPOSES = {
     "email_verification",
     "password_reset",
+    "company_approval",
 }
 
 
