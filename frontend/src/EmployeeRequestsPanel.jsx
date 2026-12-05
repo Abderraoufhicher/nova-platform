@@ -30,14 +30,14 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
     leave:"طلب إجازة", type:"نوع الإجازة", start:"من تاريخ", end:"إلى تاريخ", days:"عدد الأيام", reason:"السبب", submit:"إرسال الطلب",
     refresh:"تحديث", pending_manager:"بانتظار موافقة المدير المباشر", pending_hr:"بانتظار اعتماد الموارد البشرية", approved:"معتمد نهائياً", rejected:"مرفوض",
     approve:"موافقة", reject:"رفض", note:"ملاحظة القرار (اختياري)", empty:"لا توجد طلبات حالياً", history:"الطلب يمر بمرحلتين إلزاميتين",
-    directory:"الهيكل الإداري", department:"القسم", manager:"المدير المباشر", save:"حفظ", employee:"الموظف", noManager:"بدون مدير محدد",
+    directory:"الهيكل الإداري", department:"القسم", manager:"المدير المباشر", balance:"رصيد الإجازة السنوية", save:"حفظ", employee:"الموظف", noManager:"بدون مدير محدد",
     annual:"سنوية", sick:"مرضية", unpaid:"بدون راتب", emergency:"طارئة"
   } : {
     title:"Employee requests", subtitle:"Available across all departments — Employee → Direct manager → HR",
     leave:"Leave request", type:"Leave type", start:"Start date", end:"End date", days:"Days", reason:"Reason", submit:"Submit request",
     refresh:"Refresh", pending_manager:"Awaiting direct manager", pending_hr:"Awaiting HR final approval", approved:"Finally approved", rejected:"Rejected",
     approve:"Approve", reject:"Reject", note:"Decision note (optional)", empty:"No requests yet", history:"Two mandatory approval stages",
-    directory:"Reporting lines", department:"Department", manager:"Direct manager", save:"Save", employee:"Employee", noManager:"No manager assigned",
+    directory:"Reporting lines", department:"Department", manager:"Direct manager", balance:"Annual leave balance", save:"Save", employee:"Employee", noManager:"No manager assigned",
     annual:"Annual", sick:"Sick", unpaid:"Unpaid", emergency:"Emergency"
   };
 
@@ -51,7 +51,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
       try {
         const staff = await call(company.id, "/employees");
         setProfiles(Array.isArray(staff) ? staff : []);
-        setProfileDrafts(Object.fromEntries((staff || []).map(p => [p.membership_id, { department:p.department || "", direct_manager_membership_id:p.direct_manager_membership_id || "" }])));
+        setProfileDrafts(Object.fromEntries((staff || []).map(p => [p.membership_id, { department:p.department || "", direct_manager_membership_id:p.direct_manager_membership_id || "", annual_leave_balance:p.annual_leave_balance ?? 0 }])));
       } catch { setProfiles([]); }
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -87,7 +87,7 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
     setBusy(id); setError(""); setNotice("");
     try {
       const p = profileDrafts[id] || {};
-      await call(company.id, `/employees/${id}`, { method:"PUT", body:JSON.stringify({ department:p.department || null, direct_manager_membership_id:p.direct_manager_membership_id || null }) });
+      await call(company.id, `/employees/${id}`, { method:"PUT", body:JSON.stringify({ department:p.department || null, direct_manager_membership_id:p.direct_manager_membership_id || null, annual_leave_balance:Number(p.annual_leave_balance ?? 0) }) });
       setNotice(ar ? "تم حفظ الهيكل الإداري." : "Reporting line saved.");
       await load();
     } catch(e) { setError(e.message); }
@@ -125,6 +125,6 @@ export default function EmployeeRequestsPanel({ company, language = "ar" }) {
         </div>
       </article>)}
     </div>
-    {profiles.length > 0 && <details style={{borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}><summary style={{cursor:"pointer",fontWeight:750,fontSize:13}}>{t.directory}</summary><div style={{display:"grid",gap:9,marginTop:12}}>{profiles.map(p => <div key={p.membership_id} style={{display:"grid",gridTemplateColumns:"minmax(120px,1fr) minmax(120px,1fr) minmax(150px,1.3fr) auto",gap:8,alignItems:"center"}}><span style={{fontSize:12,fontWeight:650}}>{p.full_name || p.email}</span><input aria-label={t.department} placeholder={t.department} style={inputStyle} value={profileDrafts[p.membership_id]?.department || ""} onChange={e=>setProfileDrafts({...profileDrafts,[p.membership_id]:{...profileDrafts[p.membership_id],department:e.target.value}})}/><select aria-label={t.manager} style={inputStyle} value={profileDrafts[p.membership_id]?.direct_manager_membership_id || ""} onChange={e=>setProfileDrafts({...profileDrafts,[p.membership_id]:{...profileDrafts[p.membership_id],direct_manager_membership_id:e.target.value}})}><option value="">{t.noManager}</option>{profiles.filter(m=>m.membership_id!==p.membership_id).map(m=><option key={m.membership_id} value={m.membership_id}>{m.full_name || m.email}</option>)}</select><button type="button" disabled={!!busy} onClick={()=>saveProfile(p.membership_id)} style={{...btn,background:"var(--accent,#7865dc)",color:"#fff"}}>{t.save}</button></div>)}</div></details>}
+    {profiles.length > 0 && <details style={{borderTop:"1px solid var(--border,rgba(130,130,150,.2))",paddingTop:12}}><summary style={{cursor:"pointer",fontWeight:750,fontSize:13}}>{t.directory}</summary><div style={{display:"grid",gap:9,marginTop:12}}>{profiles.map(p => <div key={p.membership_id} style={{display:"grid",gridTemplateColumns:"minmax(120px,1fr) minmax(110px,1fr) minmax(140px,1.2fr) minmax(110px,.8fr) auto",gap:8,alignItems:"center"}}><span style={{fontSize:12,fontWeight:650}}>{p.full_name || p.email}</span><input aria-label={t.department} placeholder={t.department} style={inputStyle} value={profileDrafts[p.membership_id]?.department || ""} onChange={e=>setProfileDrafts({...profileDrafts,[p.membership_id]:{...profileDrafts[p.membership_id],department:e.target.value}})}/><select aria-label={t.manager} style={inputStyle} value={profileDrafts[p.membership_id]?.direct_manager_membership_id || ""} onChange={e=>setProfileDrafts({...profileDrafts,[p.membership_id]:{...profileDrafts[p.membership_id],direct_manager_membership_id:e.target.value}})}><option value="">{t.noManager}</option>{profiles.filter(m=>m.membership_id!==p.membership_id).map(m=><option key={m.membership_id} value={m.membership_id}>{m.full_name || m.email}</option>)}</select><input aria-label={t.balance} title={t.balance} type="number" min="0" max="365" step="0.5" style={inputStyle} value={profileDrafts[p.membership_id]?.annual_leave_balance ?? 0} onChange={e=>setProfileDrafts({...profileDrafts,[p.membership_id]:{...profileDrafts[p.membership_id],annual_leave_balance:e.target.value}})}/><button type="button" disabled={!!busy} onClick={()=>saveProfile(p.membership_id)} style={{...btn,background:"var(--accent,#7865dc)",color:"#fff"}}>{t.save}</button></div>)}</div></details>}
   </section>;
 }
