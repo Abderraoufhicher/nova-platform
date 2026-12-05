@@ -1,12 +1,13 @@
 """Tenant-isolated NOVA Copilot with automatic platform/module discovery.
 
 The catalog stores metadata only. Operational data is not exposed by schema discovery.
-LLM calls are opt-in and occur only when an OpenAI-compatible provider is explicitly
-configured in server environment variables; otherwise a transparent local retrieval
-fallback is used.
+Procurement strategy reports use tenant-scoped ORM evidence first. When the private
+agent gateway is configured, an LLM may improve reasoning and presentation using only
+that evidence; otherwise the deterministic local report remains available.
 """
 import hashlib
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -27,6 +28,7 @@ from app.language_registry import SUPPORTED_NOVA_LANGUAGES, PRIMARY_NOVA_LANGUAG
 from app.security import get_current_user
 
 router = APIRouter(prefix="/procurement", tags=["Company Copilot"])
+logger = logging.getLogger(__name__)
 MAX_MESSAGE = 4000
 MAX_HISTORY = 12
 SENSITIVE_TABLES = {
@@ -402,9 +404,9 @@ def _provider_answer(messages: list[dict], catalog: dict, language: str, members
                 answer = response.json().get("answer")
                 if isinstance(answer, str) and answer.strip():
                     return answer.strip()[:14000]
-        except Exception:
-            # A model outage must not block the safe, evidence-based local report.
-            pass
+        except Exception as exc:
+            # Keep secrets and company content out of logs; make silent fallback observable.
+            logger.warning("Copilot private model gateway unavailable; using local evidence report (%s)", type(exc).__name__)
 
     base = os.getenv("NOVA_COPILOT_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("NOVA_COPILOT_MODEL", "").strip()
