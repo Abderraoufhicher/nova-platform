@@ -1,4 +1,5 @@
 import pytest
+from datetime import date
 from decimal import Decimal
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from app.procurement.copilot import router as copilot_router, detect_copilot_lan
 from app.procurement.copilot_data import _is_purchase_strategy_request
 from app.procurement.copilot_enterprise_data import company_intelligence_evidence
 from app.procurement.hr_workflow import EmployeeProfile
-from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
 from app.procurement.inventory_models import InventoryWarehouse
 from app.procurement.copilot_models import CompanyCopilotKnowledge, CompanyCopilotMessage
 from app.procurement.developer_extensions import router as developer_extensions_router, CompanyCustomModule
@@ -230,6 +231,47 @@ def test_copilot_overview_respects_employee_role(copilot_client):
     assert response.status_code == 200, response.text
     assert response.json()["mode"] == "role_restricted"
     assert "not authorized" in response.json()["answer"]
+
+
+def test_warehouse_manager_can_read_only_authorized_inventory_summary(copilot_client):
+    client, ids, tokens, engine = copilot_client
+    with Session(engine) as db:
+        warehouse_user = User(
+            email="warehouse-manager@example.com", email_verified=True,
+            full_name="Warehouse Manager", hashed_password="unused", role="client",
+        )
+        db.add(warehouse_user)
+        db.flush()
+        db.add(CompanyMembership(
+            company_id=ids["a"], user_id=warehouse_user.id,
+            role="warehouse_manager", is_active=True,
+        ))
+        warehouse = InventoryWarehouse(
+            company_id=ids["a"], warehouse_code="WH-WM", name="Warehouse",
+            created_by=warehouse_user.id,
+        )
+        item = InventoryItem(
+            company_id=ids["a"], sku="WM-ITEM", name="Cement",
+            unit="bag", minimum_stock=Decimal("20"), created_by=warehouse_user.id,
+        )
+        db.add_all([warehouse, item])
+        db.flush()
+        db.add(InventoryBalance(
+            company_id=ids["a"], warehouse_id=warehouse.id,
+            item_id=item.id, quantity=Decimal("5"),
+        ))
+        db.commit()
+        token = create_access_token(str(warehouse_user.id))
+
+    auth(client, token)
+    response = client.post(
+        f"/procurement/companies/{ids['a']}/copilot/chat",
+        json={"message": "Show inventory and stock overview", "language": "en"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["mode"] == "live_data_read_only"
+    assert "Active inventory items: 1" in response.json()["answer"]
+    assert "Cement" in response.json()["answer"]
 
 
 def test_copilot_never_invents_missing_historical_prices(copilot_client, monkeypatch):
@@ -664,6 +706,28 @@ def test_copilot_routes_general_business_questions_to_asi1_gateway(monkeypatch):
 
 
 
+def test_generic_company_overview_uses_cross_functional_assistant(copilot_client):
+    from unittest.mock import patch
+
+    client, ids, tokens, _ = copilot_client
+    captured = {}
+
+    def fake_provider(messages, catalog, language, role, operational_context=None, task_type=None, company_evidence=None):
+        captured["task_type"] = task_type
+        return "Cross-functional company overview"
+
+    auth(client, tokens["a"])
+    with patch("app.procurement.copilot._provider_answer", side_effect=fake_provider):
+        response = client.post(
+            f"/procurement/companies/{ids['a']}/copilot/chat",
+            json={"message": "Give me a company overview", "language": "en"},
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] == "Cross-functional company overview"
+    assert captured["task_type"] == "company_assistant"
+
+
 def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copilot_client):
     client, ids, tokens, engine = copilot_client
     with Session(engine) as db:
@@ -684,18 +748,31 @@ def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copil
             supplier, warehouse, item,
         ])
         db.flush()
+        invoice = AccountsInvoice(
+            company_id=ids["a"], supplier_id=supplier.id, invoice_number="INV-A",
+            currency="AED", subtotal=Decimal("100"), total_amount=Decimal("100"),
+            original_filename="invoice.pdf", content_type="application/pdf",
+            file_size=10, file_data=b"%PDF-test", uploaded_by=member_a.user_id,
+        )
         db.add_all([
-            AccountsInvoice(
-                company_id=ids["a"], supplier_id=supplier.id, invoice_number="INV-A",
-                currency="AED", subtotal=Decimal("100"), total_amount=Decimal("100"),
-                original_filename="invoice.pdf", content_type="application/pdf",
-                file_size=10, file_data=b"%PDF-test", uploaded_by=member_a.user_id,
-            ),
+            invoice,
             InventoryBalance(
                 company_id=ids["a"], warehouse_id=warehouse.id, item_id=item.id,
                 quantity=Decimal("25"),
             ),
+            ManualPurchaseOrder(
+                company_id=ids["a"], supplier_id=supplier.id, po_number="MPO-A",
+                status="issued", currency="AED", subtotal=Decimal("50"),
+                tax_amount=Decimal("0"), discount_amount=Decimal("0"),
+                total_amount=Decimal("50"), supplier_name_snapshot="Tenant A Supplier",
+                created_by=member_a.user_id,
+            ),
         ])
+        db.flush()
+        db.add(AccountsInstallment(
+            invoice_id=invoice.id, amount=Decimal("40"),
+            due_date=date(2026, 12, 31), status="planned",
+        ))
         db.commit()
         evidence = company_intelligence_evidence(db, ids["a"], "company_admin")
         hr = evidence["domains"]["human_resources"]
@@ -706,7 +783,14 @@ def test_cross_functional_company_evidence_is_tenant_scoped_and_role_aware(copil
         assert "Engineering" not in str(evidence)
         finance = evidence["domains"]["finance_accounting"]
         assert finance["invoice_count"] == 1
+        assert finance["installment_count"] == 1
+        assert finance["installments_by_status_and_currency"] == [
+            {"status": "planned", "currency": "AED", "count": 1, "total_amount": "40.0000"}
+        ]
         assert finance["invoices_by_currency_and_status"][0]["total_amount"] == "100.0000"
+        procurement = evidence["domains"]["procurement"]
+        assert procurement["manual_purchase_orders"] == 1
+        assert procurement["total_purchase_orders_across_both_workflows"] == 1
         inventory = evidence["domains"]["inventory_warehousing"]
         assert inventory["active_items"] == 1
         assert inventory["active_warehouses"] == 1
