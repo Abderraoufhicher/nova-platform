@@ -326,6 +326,7 @@ def test_approved_request_builds_idempotent_company_only_sandbox_module(develope
     assert employee_rows.status_code == 200
     assert employee_rows.json()[0]["data"]["annual_leave_balance"] == 7
 
+    auth(client, tokens["owner"])
     attendance_module = next(row for row in built.json()["modules"] if row["name"] == "Attendance")
     punch_url = f"/procurement/companies/{ids['a']}/developer/modules/{attendance_module['id']}/attendance/biometric-events"
     check_in_payload = {
