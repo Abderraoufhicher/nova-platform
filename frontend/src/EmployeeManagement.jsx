@@ -42,6 +42,7 @@ const translations = {
       viewer: "مشاهد",
       accounts_manager: "مدير الحسابات",
       accounts_clerk: "موظف الحسابات",
+      hr_manager: "مدير الموارد البشرية",
     },
     active: "نشط",
     inactive: "غير نشط",
@@ -212,6 +213,7 @@ const roleValues = [
   "viewer",
   "accounts_manager",
   "accounts_clerk",
+  "hr_manager",
 ];
 
 const styles = `
