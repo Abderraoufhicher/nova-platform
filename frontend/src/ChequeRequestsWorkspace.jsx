@@ -184,7 +184,7 @@ const statusText = (status, t) => ({
 
 export default function ChequeRequestsWorkspace({ company, language = "ar" }) {
   const t = words[language] || words.ar;
-  const rtl = language === "ar";
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
   const [requests, setRequests] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [invoiceId, setInvoiceId] = useState("");
