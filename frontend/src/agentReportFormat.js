@@ -16,9 +16,15 @@ export function formatAgentReport(event, language = "ar") {
   const data = root.agent_result || root.result || root.output || root.report || root;
   const rows = [];
   const status = pick(data.status, root.status, event?.status);
-  const summary = pick(data.summary, data.message, data.explanation, root.summary);
+  const summary = pick(data.summary, data.message, data.explanation, data.alert, data.next_action, root.summary);
   if (summary && typeof summary === "string" && !summary.trim().startsWith("{")) rows.push(summary.trim());
 
+  const draft = pick(data.draft_message, data.draft_text);
+  if (draft && typeof draft === "string") {
+    draft.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 5).forEach(line => rows.push(line));
+  }
+  const nextAction = pick(data.next_action, data.recommended_action);
+  if (nextAction && typeof nextAction === "string" && !rows.includes(nextAction)) rows.push(nextAction);
   const ranked = Array.isArray(data.ranked_quotations) ? data.ranked_quotations : [];
   if (ranked.length) {
     const best = ranked[0];

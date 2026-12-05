@@ -140,7 +140,7 @@ export default function AgentControlCenter({ company, language = "ar" }) {
     try {
       for (const [task, role, payload] of checks) {
         try {
-          const response = await submitAgentTask(company.id, task, payload);
+          const response = await submitAgentTask(company.id, task, payload, language);
           const persisted = response?.result?.platform_event_status === "persisted";
           results.push({ role, persisted });
         } catch (e) {

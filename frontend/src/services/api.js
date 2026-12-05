@@ -570,11 +570,12 @@ export async function updateAgentInstructions(companyId, agentKey, instructions)
   });
 }
 
-export async function submitAgentTask(companyId, task, payload) {
+export async function submitAgentTask(companyId, task, payload, language = "en") {
+  const selectedLanguage = ["ar", "fr", "en"].includes(language) ? language : "en";
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/agent-tasks/${encodeURIComponent(task)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ payload }),
+    body: JSON.stringify({ payload: { ...payload, language: selectedLanguage } }),
   });
 }
 
