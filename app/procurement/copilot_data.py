@@ -571,6 +571,8 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- Fournisseurs actifs : **{suppliers}**", f"- RFQ : **{rfqs}**",
             f"- Invitations fournisseurs : **{invitations}**", f"- Devis enregistrés : **{quotes}**",
             f"- Bons de commande : **{orders}**", f"- Réceptions : **{receipts}**",
+            "- Valeur enregistrée des bons de commande par devise et statut (pas les paiements effectués) :",
+            *spend_lines,
         ]
         diagnosis_heading = "2. Diagnostic et priorités"
         diagnosis = []
@@ -635,6 +637,8 @@ def _purchase_strategy_answer(db, company_id: str, language: str):
             f"- Active suppliers: **{suppliers}**", f"- RFQs: **{rfqs}**",
             f"- Supplier invitations: **{invitations}**", f"- Recorded quotations: **{quotes}**",
             f"- Purchase orders: **{orders}**", f"- Receipt records: **{receipts}**",
+            "- Recorded purchase-order value by currency and status (not cash paid):",
+            *spend_lines,
         ]
         diagnosis_heading = "2. Diagnosis and priorities"
         diagnosis = []
