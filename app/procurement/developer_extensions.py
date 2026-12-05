@@ -487,12 +487,13 @@ def ingest_biometric_punch(
     if not x_company_device_token:
         raise HTTPException(401, "Company biometric device token is required")
     supplied_hash = hashlib.sha256(x_company_device_token.encode("utf-8")).hexdigest()
-    device = db.scalar(select(CompanyBiometricDeviceToken).where(
+    devices = db.scalars(select(CompanyBiometricDeviceToken).where(
         CompanyBiometricDeviceToken.company_id == company_id,
         CompanyBiometricDeviceToken.module_id == module_id,
         CompanyBiometricDeviceToken.is_active.is_(True),
-    ))
-    if device is None or not hmac.compare_digest(device.token_hash, supplied_hash):
+    )).all()
+    device = next((row for row in devices if hmac.compare_digest(row.token_hash, supplied_hash)), None)
+    if device is None:
         raise HTTPException(401, "Invalid or revoked biometric device token")
     if not hmac.compare_digest(device.device_name, payload.device_id):
         raise HTTPException(403, "Device ID does not match the registered device")
