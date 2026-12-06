@@ -38,8 +38,6 @@ class BankStatement(Base):
         UniqueConstraint("company_id", "id", name="uq_bank_statement_company_id"),
         ForeignKeyConstraint(["company_id", "bank_account_id"], ["bank_accounts.company_id", "bank_accounts.id"], name="fk_bank_statement_company_account", ondelete="RESTRICT"),
         CheckConstraint("period_end >= period_start", name="ck_bank_statement_dates"),
-        CheckConstraint("opening_balance >= 0 OR opening_balance < 0", name="ck_bank_statement_opening"),
-        CheckConstraint("closing_balance >= 0 OR closing_balance < 0", name="ck_bank_statement_closing"),
         CheckConstraint("status IN ('open','reconciled')", name="ck_bank_statement_status"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
