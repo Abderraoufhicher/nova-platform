@@ -57,8 +57,8 @@ def planning_client():
         db.commit()
         ids = {"company": company.id}
         tokens = {
-            "admin": create_access_token(str(admin.id)),
-            "member": create_access_token(str(member.id)),
+            "admin": create_access_token(str(admin.id), mfa_verified=True),
+            "member": create_access_token(str(member.id), mfa_verified=True),
         }
 
     with TestClient(application) as client:
