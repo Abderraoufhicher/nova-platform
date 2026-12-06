@@ -21,6 +21,7 @@ const copy = {
     select: "اختر",
     system: "الرصيد في النظام",
     counted: "الكمية الفعلية بعد الجرد",
+    unitCost: "تكلفة الوحدة للزيادة بالعملة الأساسية",
     reason: "سبب التسوية",
     reference: "المرجع (اختياري)",
     submit: "اعتماد نتيجة الجرد",
@@ -43,6 +44,7 @@ const copy = {
     select: "Sélectionner",
     system: "Stock dans le système",
     counted: "Quantité physique comptée",
+    unitCost: "Coût unitaire pour l’ajustement positif (devise de base)",
     reason: "Motif de l'ajustement",
     reference: "Référence (facultatif)",
     submit: "Valider le comptage",
@@ -65,6 +67,7 @@ const copy = {
     select: "Select",
     system: "System balance",
     counted: "Physical counted quantity",
+    unitCost: "Unit cost for positive adjustment (base currency)",
     reason: "Adjustment reason",
     reference: "Reference (optional)",
     submit: "Post stock count",
@@ -168,6 +171,7 @@ export default function InventoryAdjustment({
   const [binId, setBinId] = useState("");
   const [itemId, setItemId] = useState("");
   const [counted, setCounted] = useState("");
+  const [unitCost, setUnitCost] = useState("");
   const [reason, setReason] = useState("");
   const [reference, setReference] = useState("");
   const [saving, setSaving] = useState(false);
@@ -338,6 +342,7 @@ export default function InventoryAdjustment({
         bin_id: binId || null,
         item_id: itemId,
         counted_quantity: Number(counted),
+        ...(Number(counted) > Number(selectedBalance?.quantity || 0) ? { unit_cost: Number(unitCost) } : {}),
         ...trackingPayload,
         reason: reason.trim(),
         reference: reference.trim() || null,
@@ -345,6 +350,7 @@ export default function InventoryAdjustment({
 
       setNotice(t.success);
       setCounted("");
+      setUnitCost("");
       setLotCountsText("");
       setSerialCountsText("");
       setReason("");
@@ -528,6 +534,13 @@ export default function InventoryAdjustment({
                 onChange={(e) => setCounted(e.target.value)}
               />
             </div>
+
+            {counted !== "" && Number(counted) > Number(selectedBalance?.quantity || 0) && (
+              <div className="inv-field">
+                <label>{t.unitCost}</label>
+                <input required type="number" min="0" step="0.0001" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} />
+              </div>
+            )}
 
             <div className="inv-field">
               <label>{t.reference}</label>
