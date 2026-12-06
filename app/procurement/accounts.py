@@ -19,7 +19,10 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest, ChequeRequestAttachment
+from app.procurement.accounts_models import (
+    AccountsInvoice, AccountsInvoiceLine, AccountsInstallment,
+    ChequeRequest, ChequeRequestAttachment,
+)
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
 from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
@@ -197,6 +200,35 @@ class InvoiceReview(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class InvoiceLineInput(BaseModel):
+    purchase_order_item_id: str | None = Field(default=None, max_length=36)
+    manual_purchase_order_item_id: str | None = Field(default=None, max_length=36)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    unit: str = Field(min_length=1, max_length=30)
+    unit_price: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+    tax_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+
+
+class InvoiceLinesCreate(BaseModel):
+    lines: list[InvoiceLineInput] = Field(min_length=1, max_length=200)
+
+
+def _invoice_line_out(row: AccountsInvoiceLine):
+    return {
+        "id": row.id,
+        "invoice_id": row.invoice_id,
+        "purchase_order_item_id": row.purchase_order_item_id,
+        "manual_purchase_order_item_id": row.manual_purchase_order_item_id,
+        "description": row.description,
+        "quantity": str(row.quantity),
+        "unit": row.unit,
+        "unit_price": str(row.unit_price),
+        "line_subtotal": str(row.line_subtotal),
+        "tax_amount": str(row.tax_amount),
+        "line_total": str(row.line_total),
+    }
+
+
 class InstallmentCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     due_date: date
@@ -302,6 +334,154 @@ async def upload_invoice(
     db.commit()
     db.refresh(row)
     return _out(row)
+
+
+@router.get("/{invoice_id}/lines")
+def list_invoice_lines(
+    company_id: str,
+    invoice_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    rows = db.scalars(
+        select(AccountsInvoiceLine)
+        .where(
+            AccountsInvoiceLine.company_id == company_id,
+            AccountsInvoiceLine.invoice_id == invoice_id,
+        )
+        .order_by(AccountsInvoiceLine.id)
+    ).all()
+    return [_invoice_line_out(row) for row in rows]
+
+
+@router.post("/{invoice_id}/lines", status_code=201)
+def create_invoice_lines(
+    company_id: str,
+    invoice_id: str,
+    payload: InvoiceLinesCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "pending_review":
+        raise HTTPException(409, "Invoice lines can only be added while the invoice is pending review")
+    existing_lines = db.scalar(select(func.count(AccountsInvoiceLine.id)).where(
+        AccountsInvoiceLine.company_id == company_id,
+        AccountsInvoiceLine.invoice_id == invoice_id,
+    ))
+    if existing_lines:
+        raise HTTPException(409, "Invoice lines have already been recorded")
+
+    po_type = "award" if invoice.purchase_order_id else "manual"
+    po_id = invoice.purchase_order_id or invoice.manual_purchase_order_id
+    if not po_id:
+        raise HTTPException(409, "Invoice must be linked to a purchase order")
+    po = _po(db, company_id, po_id, po_type)
+
+    seen = set()
+    prepared = []
+    subtotal_sum = Decimal("0")
+    tax_sum = Decimal("0")
+    total_sum = Decimal("0")
+
+    for line in payload.lines:
+        if po_type == "award":
+            if not line.purchase_order_item_id or line.manual_purchase_order_item_id:
+                raise HTTPException(422, "Award PO invoice lines must reference an award PO line")
+            line_key = line.purchase_order_item_id
+            po_line = db.scalar(select(PurchaseOrderItem).where(
+                PurchaseOrderItem.id == line_key,
+                PurchaseOrderItem.purchase_order_id == po.id,
+            ))
+        else:
+            if not line.manual_purchase_order_item_id or line.purchase_order_item_id:
+                raise HTTPException(422, "Manual PO invoice lines must reference a manual PO line")
+            line_key = line.manual_purchase_order_item_id
+            po_line = db.scalar(select(ManualPurchaseOrderItem).where(
+                ManualPurchaseOrderItem.id == line_key,
+                ManualPurchaseOrderItem.purchase_order_id == po.id,
+                ManualPurchaseOrderItem.company_id == company_id,
+            ))
+
+        if line_key in seen:
+            raise HTTPException(422, "Do not repeat a purchase order line in one invoice")
+        seen.add(line_key)
+        if po_line is None:
+            raise HTTPException(404, "Invoice line references a PO line outside this purchase order")
+        if line.unit.strip().casefold() != po_line.unit.strip().casefold():
+            raise HTTPException(422, f"Invoice unit does not match PO line {po_line.item_description}")
+        if line.quantity <= 0:
+            raise HTTPException(422, "Invoice line quantity must be positive")
+
+        already_billed = db.scalar(
+            select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+            .where(
+                AccountsInvoiceLine.company_id == company_id,
+                AccountsInvoice.status != "rejected",
+                AccountsInvoice.id != invoice_id,
+                (
+                    AccountsInvoiceLine.purchase_order_item_id == line_key
+                    if po_type == "award"
+                    else AccountsInvoiceLine.manual_purchase_order_item_id == line_key
+                ),
+            )
+        )
+        if Decimal(str(already_billed or 0)) + line.quantity > Decimal(str(po_line.quantity)):
+            raise HTTPException(422, f"Cumulative invoiced quantity exceeds ordered quantity for {po_line.item_description}")
+
+        line_subtotal = (line.quantity * line.unit_price).quantize(Decimal("0.0001"))
+        line_tax = line.tax_amount.quantize(Decimal("0.0001"))
+        line_total = line_subtotal + line_tax
+        subtotal_sum += line_subtotal
+        tax_sum += line_tax
+        total_sum += line_total
+        prepared.append(AccountsInvoiceLine(
+            company_id=company_id,
+            invoice_id=invoice_id,
+            purchase_order_item_id=line.purchase_order_item_id,
+            manual_purchase_order_item_id=line.manual_purchase_order_item_id,
+            description=po_line.item_description,
+            quantity=line.quantity,
+            unit=line.unit.strip(),
+            unit_price=line.unit_price,
+            line_subtotal=line_subtotal,
+            tax_amount=line_tax,
+            line_total=line_total,
+        ))
+
+    tolerance = Decimal("0.01")
+    if abs(subtotal_sum - Decimal(str(invoice.subtotal))) > tolerance:
+        raise HTTPException(422, "Invoice line subtotals do not equal the invoice subtotal")
+    if abs(tax_sum - Decimal(str(invoice.tax_amount))) > tolerance:
+        raise HTTPException(422, "Invoice line taxes do not equal the invoice tax amount")
+    if abs(total_sum - Decimal(str(invoice.total_amount))) > tolerance:
+        raise HTTPException(422, "Invoice line totals do not equal the invoice total")
+
+    db.add_all(prepared)
+    db.flush()
+    _refresh_match(db, invoice)
+    db.commit()
+    for row in prepared:
+        db.refresh(row)
+    return {
+        "lines": [_invoice_line_out(row) for row in prepared],
+        "match_status": invoice.match_status,
+        "match_notes": invoice.match_notes,
+    }
 
 
 @router.get("/{invoice_id}/installments")
