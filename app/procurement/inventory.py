@@ -398,10 +398,11 @@ def update_inventory_item(
                 "This item has stock on hand. Transfer or issue its stock before deactivation.",
             )
 
-    if data.material_catalog_item_id:
+    catalog_link_id = data.material_catalog_item_id or item.material_catalog_item_id
+    if catalog_link_id:
         catalog_item = validate_catalog_inventory_link(
             db, company_id, data.sku, data.unit,
-            data.material_catalog_item_id, exclude_item_id=item.id,
+            catalog_link_id, exclude_item_id=item.id,
         )
         item.material_catalog_item_id = catalog_item.id
 
