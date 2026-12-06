@@ -188,11 +188,20 @@ class InventoryItemOut(BaseModel):
     created_at: datetime
 
 
+class LotAllocationInput(BaseModel):
+    lot_number: str = Field(min_length=1, max_length=100)
+    quantity: Decimal = Field(gt=0)
+    manufacture_date: datetime | None = None
+    expiry_date: datetime | None = None
+
+
 class ReceiptLineCreate(BaseModel):
     purchase_order_item_id: str
     item_id: str | None = None
     bin_id: str | None = None
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list[LotAllocationInput] = Field(default_factory=list)
+    serial_numbers: list[str] = Field(default_factory=list)
     notes: str | None = None
 
 
@@ -1016,7 +1025,7 @@ def receive_purchase_order(
             db.flush()
         balance.quantity = Decimal(str(balance.quantity)) + requested_quantity
 
-        db.add(InventoryMovement(
+        movement = InventoryMovement(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
@@ -1030,7 +1039,22 @@ def receive_purchase_order(
             reference_id=order.id,
             notes=line.notes or data.notes,
             created_by=user.id,
-        ))
+        )
+        db.add(movement)
+        db.flush()
+        from app.procurement.inventory_tracking import apply_receipt_tracking
+        apply_receipt_tracking(
+            db=db,
+            company_id=company_id,
+            item=item,
+            warehouse_id=warehouse.id,
+            bin_id=line_bin.id,
+            quantity=requested_quantity,
+            movement=movement,
+            lot_allocations=line.lot_allocations,
+            serial_numbers=line.serial_numbers,
+            created_by=user.id,
+        )
         response_lines.append({
             "purchase_order_item_id": po_item.id,
             "item_id": item.id,
@@ -1120,3 +1144,7 @@ def list_inventory_receipts(
 
 # Register warehouse-bin endpoints after the router has been defined.
 from app.procurement.inventory_bins import get_default_bin, get_inventory_bin  # noqa: E402
+
+
+# Tracking routes are registered after the inventory router and models exist.
+from app.procurement import inventory_tracking  # noqa: E402,F401

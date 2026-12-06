@@ -1,0 +1,236 @@
+"""Lot, batch and serial tracking APIs and posting helpers."""
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import uuid4
+
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import User
+from app.security import get_current_user
+from app.procurement.inventory import router, check_membership
+from app.procurement.inventory_models import (
+    InventoryItem, InventoryLot, InventoryLotBalance, InventorySerial,
+    InventoryMovement, InventoryMovementTracking,
+)
+
+
+class InventoryLotOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    company_id: str
+    item_id: str
+    lot_number: str
+    manufacture_date: datetime | None
+    expiry_date: datetime | None
+    created_at: datetime
+
+
+class InventorySerialOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    company_id: str
+    item_id: str
+    serial_number: str
+    lot_id: str | None
+    current_warehouse_id: str | None
+    current_bin_id: str | None
+    status: str
+    last_movement_id: str | None
+    created_at: datetime
+
+
+def _naive(value):
+    if value is None:
+        return None
+    return value.replace(tzinfo=None) if value.tzinfo else value
+
+
+def _tracking_error(message: str):
+    raise HTTPException(status_code=409, detail=message)
+
+
+def apply_receipt_tracking(
+    *, db: Session, company_id: str, item: InventoryItem,
+    warehouse_id: str, bin_id: str, quantity: Decimal,
+    movement: InventoryMovement, lot_allocations, serial_numbers, created_by: int,
+):
+    """Apply tracked receipt allocations atomically with the aggregate receipt."""
+    lots = list(lot_allocations or [])
+    serials = [str(value).strip() for value in (serial_numbers or [])]
+    if item.tracking_mode == "none":
+        if lots or serials:
+            raise HTTPException(422, "This item does not use lot or serial tracking")
+        return
+    if item.tracking_mode == "lot":
+        if serials or not lots:
+            raise HTTPException(422, "A lot-tracked item requires lot allocations only")
+        if sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
+            raise HTTPException(422, "Lot allocation quantities must equal the received quantity")
+        seen = set()
+        for allocation in lots:
+            number = allocation.lot_number.strip()
+            key = number.casefold()
+            if not number or key in seen:
+                raise HTTPException(422, "Lot numbers must be non-empty and unique within the receipt line")
+            seen.add(key)
+            manufacture = _naive(allocation.manufacture_date)
+            expiry = _naive(allocation.expiry_date)
+            if manufacture and expiry and expiry < manufacture:
+                raise HTTPException(422, "Lot expiry date cannot be earlier than its manufacture date")
+            lot = db.scalar(select(InventoryLot).where(
+                InventoryLot.company_id == company_id,
+                InventoryLot.item_id == item.id,
+                func.lower(InventoryLot.lot_number) == key,
+            ).with_for_update())
+            if lot is None:
+                lot = InventoryLot(
+                    id=str(uuid4()), company_id=company_id, item_id=item.id,
+                    lot_number=number, manufacture_date=manufacture,
+                    expiry_date=expiry, created_by=created_by,
+                )
+                db.add(lot)
+                db.flush()
+            elif (manufacture and lot.manufacture_date and lot.manufacture_date != manufacture) or (expiry and lot.expiry_date and lot.expiry_date != expiry):
+                _tracking_error("The lot number already exists with different date details")
+            elif manufacture and lot.manufacture_date is None:
+                lot.manufacture_date = manufacture
+            elif expiry and lot.expiry_date is None:
+                lot.expiry_date = expiry
+            lot_balance = db.scalar(select(InventoryLotBalance).where(
+                InventoryLotBalance.company_id == company_id,
+                InventoryLotBalance.warehouse_id == warehouse_id,
+                InventoryLotBalance.item_id == item.id,
+                InventoryLotBalance.bin_id == bin_id,
+                InventoryLotBalance.lot_id == lot.id,
+            ).with_for_update())
+            if lot_balance is None:
+                lot_balance = InventoryLotBalance(
+                    company_id=company_id, warehouse_id=warehouse_id,
+                    item_id=item.id, bin_id=bin_id, lot_id=lot.id,
+                    quantity=Decimal("0"),
+                )
+                db.add(lot_balance)
+                db.flush()
+            lot_balance.quantity = Decimal(str(lot_balance.quantity)) + Decimal(str(allocation.quantity))
+            db.add(InventoryMovementTracking(
+                company_id=company_id, movement_id=movement.id,
+                lot_id=lot.id, quantity=Decimal(str(allocation.quantity)),
+            ))
+        return
+    if item.tracking_mode == "serial":
+        if lots or not serials:
+            raise HTTPException(422, "A serial-tracked item requires serial numbers only")
+        if quantity != quantity.to_integral_value() or len(serials) != int(quantity):
+            raise HTTPException(422, "Serial-tracked receipts require one unique serial number per unit")
+        if any(not value for value in serials) or len({v.casefold() for v in serials}) != len(serials):
+            raise HTTPException(422, "Serial numbers must be non-empty and unique")
+        for number in serials:
+            duplicate = db.scalar(select(InventorySerial.id).where(
+                InventorySerial.company_id == company_id,
+                InventorySerial.item_id == item.id,
+                func.lower(InventorySerial.serial_number) == number.casefold(),
+            ).with_for_update())
+            if duplicate:
+                _tracking_error(f"Serial number '{number}' has already been received for this item")
+            serial = InventorySerial(
+                company_id=company_id, item_id=item.id, serial_number=number,
+                current_warehouse_id=warehouse_id, current_bin_id=bin_id,
+                status="in_stock", last_movement_id=movement.id, created_by=created_by,
+            )
+            db.add(serial)
+            db.flush()
+            db.add(InventoryMovementTracking(
+                company_id=company_id, movement_id=movement.id,
+                serial_id=serial.id, quantity=Decimal("1"),
+            ))
+        return
+    raise HTTPException(409, "Unsupported inventory tracking mode")
+
+
+@router.get("/companies/{company_id}/inventory/lots", response_model=list[InventoryLotOut])
+def list_inventory_lots(
+    company_id: str, item_id: str | None = None,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    stmt = select(InventoryLot).where(InventoryLot.company_id == company_id)
+    if item_id:
+        stmt = stmt.where(InventoryLot.item_id == item_id)
+    return list(db.scalars(stmt.order_by(InventoryLot.item_id, InventoryLot.lot_number)).all())
+
+
+@router.get("/companies/{company_id}/inventory/lot-balances")
+def list_inventory_lot_balances(
+    company_id: str, warehouse_id: str | None = None, item_id: str | None = None,
+    include_expired: bool = True,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    stmt = select(InventoryLotBalance, InventoryLot).join(
+        InventoryLot, InventoryLot.id == InventoryLotBalance.lot_id
+    ).where(InventoryLotBalance.company_id == company_id, InventoryLotBalance.quantity > 0)
+    if warehouse_id:
+        stmt = stmt.where(InventoryLotBalance.warehouse_id == warehouse_id)
+    if item_id:
+        stmt = stmt.where(InventoryLotBalance.item_id == item_id)
+    if not include_expired:
+        stmt = stmt.where((InventoryLot.expiry_date.is_(None)) | (InventoryLot.expiry_date >= datetime.now()))
+    rows = db.execute(stmt.order_by(InventoryLot.expiry_date.asc().nullslast(), InventoryLot.lot_number)).all()
+    return [{
+        "id": balance.id, "company_id": balance.company_id,
+        "warehouse_id": balance.warehouse_id, "item_id": balance.item_id,
+        "bin_id": balance.bin_id, "lot_id": lot.id, "lot_number": lot.lot_number,
+        "manufacture_date": lot.manufacture_date, "expiry_date": lot.expiry_date,
+        "quantity": balance.quantity,
+    } for balance, lot in rows]
+
+
+@router.get("/companies/{company_id}/inventory/serials", response_model=list[InventorySerialOut])
+def list_inventory_serials(
+    company_id: str, item_id: str | None = None, warehouse_id: str | None = None,
+    status: str | None = None,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    stmt = select(InventorySerial).where(InventorySerial.company_id == company_id)
+    if item_id:
+        stmt = stmt.where(InventorySerial.item_id == item_id)
+    if warehouse_id:
+        stmt = stmt.where(InventorySerial.current_warehouse_id == warehouse_id)
+    if status:
+        if status not in {"in_stock", "reserved", "issued", "returned"}:
+            raise HTTPException(422, "Invalid serial status filter")
+        stmt = stmt.where(InventorySerial.status == status)
+    return list(db.scalars(stmt.order_by(InventorySerial.item_id, InventorySerial.serial_number)).all())
+
+
+@router.get("/companies/{company_id}/inventory/tracking-history")
+def list_inventory_tracking_history(
+    company_id: str, lot_id: str | None = None, serial_id: str | None = None,
+    item_id: str | None = None,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    stmt = select(InventoryMovementTracking, InventoryMovement).join(
+        InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+    ).where(InventoryMovementTracking.company_id == company_id)
+    if lot_id:
+        stmt = stmt.where(InventoryMovementTracking.lot_id == lot_id)
+    if serial_id:
+        stmt = stmt.where(InventoryMovementTracking.serial_id == serial_id)
+    if item_id:
+        stmt = stmt.where(InventoryMovement.item_id == item_id)
+    rows = db.execute(stmt.order_by(InventoryMovement.created_at.desc()).limit(500)).all()
+    return [{
+        "tracking_id": allocation.id, "movement_id": movement.id,
+        "movement_type": movement.movement_type, "item_id": movement.item_id,
+        "warehouse_id": movement.warehouse_id, "bin_id": movement.bin_id,
+        "lot_id": allocation.lot_id, "serial_id": allocation.serial_id,
+        "quantity": allocation.quantity, "reference_type": movement.reference_type,
+        "reference_id": movement.reference_id, "notes": movement.notes,
+        "created_at": movement.created_at,
+    } for allocation, movement in rows]
