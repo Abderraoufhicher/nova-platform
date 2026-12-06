@@ -1075,11 +1075,11 @@ def test_supplier_invoice_clears_grni_by_exact_receipt_and_records_price_varianc
 
     payable = LedgerAccount(
         company_id=context["company"].id,
-        code="2100",
+        code="2000",
         name="Accounts Payable",
         account_type="liability",
         normal_balance="credit",
-        system_key="ap",
+        system_key="accounts_payable",
     )
     db.add(payable)
     db.commit()
