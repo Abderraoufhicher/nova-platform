@@ -39,6 +39,49 @@ import InventoryAdjustment from "./InventoryAdjustment";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
+const movementTypeLabels = {
+  ar: {
+    opening_balance: "رصيد افتتاحي",
+    receipt: "استلام",
+    issue: "صرف",
+    transfer_out: "تحويل صادر",
+    transfer_in: "تحويل وارد",
+    adjustment_in: "تسوية بالزيادة",
+    adjustment_out: "تسوية بالنقص",
+    stock_reservation: "حجز مخزون",
+    stock_reservation_release: "تحرير حجز",
+    stock_return: "مرتجع صرف",
+  },
+  fr: {
+    opening_balance: "Stock initial",
+    receipt: "Réception",
+    issue: "Sortie",
+    transfer_out: "Transfert sortant",
+    transfer_in: "Transfert entrant",
+    adjustment_in: "Ajustement positif",
+    adjustment_out: "Ajustement négatif",
+    stock_reservation: "Réservation",
+    stock_reservation_release: "Libération de réservation",
+    stock_return: "Retour de sortie",
+  },
+  en: {
+    opening_balance: "Opening balance",
+    receipt: "Receipt",
+    issue: "Issue",
+    transfer_out: "Transfer out",
+    transfer_in: "Transfer in",
+    adjustment_in: "Positive adjustment",
+    adjustment_out: "Negative adjustment",
+    stock_reservation: "Stock reservation",
+    stock_reservation_release: "Reservation release",
+    stock_return: "Stock return",
+  },
+};
+
+function movementTypeName(type, language) {
+  return movementTypeLabels[language]?.[type] || type;
+}
+
 const words = {
   ar: {
     title: "إدارة المخزون",
@@ -1974,11 +2017,11 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>
                                 <strong>{item?.name || movement.item_id}</strong>
                                 <div className="inv-muted">
-                                  {movement.movement_type}
+                                  {movementTypeName(movement.movement_type, language)}
                                 </div>
                               </td>
                               <td>{warehouse?.name || movement.warehouse_id}</td>
-                              <td>{movement.movement_type}</td>
+                              <td>{movementTypeName(movement.movement_type, language)}</td>
                               <td>{Number(movement.quantity).toLocaleString()}</td>
                               <td>
                                 <div>{movement.reference_type || "—"}</div>
@@ -1992,7 +2035,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     { label: t.itemName, value: item?.name || movement.item_id },
                                     { label: t.sku, value: item?.sku },
                                     { label: t.warehouse, value: warehouse?.name || movement.warehouse_id },
-                                    { label: t.movementType, value: movement.movement_type },
+                                    { label: t.movementType, value: movementTypeName(movement.movement_type, language) },
                                     { label: t.movementQuantity, value: movement.quantity },
                                     { label: t.unit, value: item?.unit },
                                     { label: t.date, value: movement.created_at ? new Date(movement.created_at).toLocaleString() : "—" },
