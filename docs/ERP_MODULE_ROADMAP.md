@@ -50,8 +50,13 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - Physical stock-count adjustments now use deterministic company/warehouse/item/reference identifiers. Replaying the same reference and counted quantity returns the existing adjustment; reusing it with a different count is rejected.
 - The return selector displays the original business reference (when supplied), rather than exposing only the internal movement identifier.
 - Reservation, return, issue, and referenced transfer creation use deterministic movement identifiers for safe retries; full reservation release is also idempotent. Issue and transfer idempotency activates when a business reference is supplied. Returns may be received into any active warehouse belonging to the same company.
+- Warehouse bin/location management is implemented with company/warehouse-scoped CRUD, one active default bin per warehouse, default-bin creation for new warehouses, and safe backfill of existing inventory balances and movements.
+- Opening balances, receipts (line-level destination), issues, reservations/releases, returns, transfers (source and destination bins), and physical-count adjustments now resolve and persist a bin. Stock balances and reservation totals are calculated per bin; movement and balance responses expose bin identity.
+- Bin-aware operations retain idempotent replay semantics, including the original bin for existing movements. The database migration now handles both pre-existing schemas and schemas where application metadata created the bin table first.
 
-Still outstanding before Inventory can be called complete: bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. No automated tests or live acceptance tests were run for these development changes, by request.
+The Bin / Location implementation slice is complete in source. Production database migration application and live acceptance verification remain pending; no acceptance tests or live inventory transactions were run, by request.
+
+Still outstanding before Inventory can be called complete: lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage.
 
 ## Module scope and acceptance criteria
 
