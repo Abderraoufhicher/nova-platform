@@ -219,34 +219,3 @@ export function getInventoryTrackingHistory(companyId, filters = {}) {
   const query = params.toString();
   return inventoryRequest(`${base(companyId)}/tracking-history${query ? `?${query}` : ""}`);
 }
-
-
-
-export function getInventoryLots(companyId, itemId = "") {
-  const query = itemId ? \`?item_id=\${encodeURIComponent(itemId)}\` : "";
-  return inventoryRequest(\`\${base(companyId)}/lots\${query}\`);
-}
-
-export function getInventoryLotBalances(companyId, warehouseId = "", itemId = "", includeExpired = true) {
-  const params = new URLSearchParams();
-  if (warehouseId) params.set("warehouse_id", warehouseId);
-  if (itemId) params.set("item_id", itemId);
-  params.set("include_expired", String(includeExpired));
-  return inventoryRequest(\`\${base(companyId)}/lot-balances?\${params.toString()}\`);
-}
-
-export function getInventorySerials(companyId, itemId = "", warehouseId = "", status = "") {
-  const params = new URLSearchParams();
-  if (itemId) params.set("item_id", itemId);
-  if (warehouseId) params.set("warehouse_id", warehouseId);
-  if (status) params.set("status", status);
-  const query = params.toString();
-  return inventoryRequest(\`\${base(companyId)}/serials\${query ? \`?\${query}\` : ""}\`);
-}
-
-export function getInventoryTrackingHistory(companyId, filters = {}) {
-  const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
-  const query = params.toString();
-  return inventoryRequest(\`\${base(companyId)}/tracking-history\${query ? \`?\${query}\` : ""}\`);
-}
