@@ -202,6 +202,33 @@ export async function getCurrentUser() {
   return request("/auth/me");
 }
 
+async function mfaChallengeRequest(path, challengeToken, payload = {}) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${challengeToken}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(formatErrorDetail(data.detail || data.message) + ` (HTTP ${response.status})`);
+  if (data.access_token) saveToken(data.access_token);
+  return data;
+}
+export async function beginMfaSetup(challengeToken) {
+  const response = await fetch(`${API_BASE_URL}/auth/2fa/setup`, {
+    method: "POST", headers: { Authorization: `Bearer ${challengeToken}`, Accept: "application/json" },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(formatErrorDetail(data.detail || data.message));
+  return data;
+}
+export async function verifyMfaSetup(challengeToken, code) {
+  return mfaChallengeRequest("/auth/2fa/setup/verify", challengeToken, { code });
+}
+export async function verifyMfaLogin(challengeToken, code) {
+  return mfaChallengeRequest("/auth/2fa/verify-login", challengeToken, { code });
+}
+
+
 export async function logout() {
   try {
     await request("/auth/logout", { method: "POST" });
