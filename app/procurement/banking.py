@@ -338,7 +338,7 @@ def reconcile_statement(company_id: str, statement_id: str, user: User = Depends
         ))
     closing_ledger = db.scalar(select(func.coalesce(func.sum(JournalLine.base_debit - JournalLine.base_credit), 0))
         .select_from(JournalLine).join(JournalEntry,
-            (JournalEntry.company_id == JournalLine.company_id) & (JournalEntry.id == JournalEntry.entry_id)
+            (JournalEntry.company_id == JournalLine.company_id) & (JournalEntry.id == JournalLine.entry_id)
         ).where(
             JournalLine.company_id == company_id, JournalLine.account_id == account.ledger_account_id,
             JournalEntry.status == "posted", JournalEntry.entry_date <= statement.period_end,
