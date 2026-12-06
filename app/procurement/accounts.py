@@ -1066,6 +1066,64 @@ def prepare_invoice_ledger_posting(
         AccountsInvoiceLine.company_id == company_id,
         AccountsInvoiceLine.invoice_id == invoice.id,
     ).order_by(AccountsInvoiceLine.id)).all()
+
+    inventory_line_costs = {}
+    if not invoice_lines:
+        if invoice.purchase_order_id:
+            receipt_count = db.scalar(select(func.count(InventoryReceiptLine.id)).join(
+                InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id
+            ).where(
+                InventoryReceipt.company_id == company_id,
+                InventoryReceipt.purchase_order_id == invoice.purchase_order_id,
+                InventoryReceipt.status == "posted",
+            )) or 0
+        else:
+            receipt_count = db.scalar(select(func.count(ManualInventoryReceiptLine.id)).join(
+                ManualInventoryReceipt, ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id
+            ).where(
+                ManualInventoryReceipt.company_id == company_id,
+                ManualInventoryReceipt.purchase_order_id == invoice.manual_purchase_order_id,
+                ManualInventoryReceipt.status == "posted",
+            )) or 0
+        if receipt_count:
+            raise HTTPException(
+                409,
+                "This invoice has received inventory but no line details. Add invoice lines so NOVA can clear GRNI without double-counting inventory.",
+            )
+
+    for invoice_line in invoice_lines:
+        po_line_id = invoice_line.purchase_order_item_id or invoice_line.manual_purchase_order_item_id
+        if not po_line_id:
+            continue
+        receipt_cost = _inventory_receipt_cost_for_po_line(
+            db, company_id, po_line_id, manual=bool(invoice.manual_purchase_order_id)
+        )
+        if receipt_cost is None:
+            continue
+        settled_quantity = Decimal(str(db.scalar(select(
+            func.coalesce(func.sum(InventoryInvoiceCostSettlement.quantity), 0)
+        ).where(
+            InventoryInvoiceCostSettlement.company_id == company_id,
+            InventoryInvoiceCostSettlement.po_line_id == po_line_id,
+        )) or 0))
+        available_quantity = receipt_cost["quantity"] - settled_quantity
+        line_quantity = Decimal(str(invoice_line.quantity))
+        if line_quantity > available_quantity:
+            raise HTTPException(
+                409,
+                f"Received inventory for invoice line '{invoice_line.description}' has already been fully or partly cleared by another supplier invoice.",
+            )
+        grni_base = (receipt_cost["average_unit_cost"] * line_quantity).quantize(Decimal("0.0001"))
+        invoice_base = (Decimal(str(invoice_line.line_subtotal)) * rate).quantize(Decimal("0.0001"))
+        inventory_line_costs[invoice_line.id] = {
+            **receipt_cost,
+            "po_line_id": po_line_id,
+            "quantity": line_quantity,
+            "grni_base": grni_base,
+            "invoice_base": invoice_base,
+            "variance_base": invoice_base - grni_base,
+        }
+
     allocation_total = sum((item.amount for item in payload.allocations), Decimal("0"))
     invoice_subtotal = Decimal(str(invoice.subtotal)).quantize(Decimal("0.0001"))
     invoice_tax = Decimal(str(invoice.tax_amount)).quantize(Decimal("0.0001"))
