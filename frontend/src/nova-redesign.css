@@ -1546,3 +1546,166 @@ body { min-height: 100vh !important; min-height: 100dvh !important; }
     padding: 9px 10px !important;
   }
 }
+
+
+/* Stage 4 — form rhythm, validation, focus and action hierarchy */
+.app-shell .nova-company-content form {
+  min-width: 0;
+}
+.app-shell .nova-company-content :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,textarea
+) {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--border, #d9e1ec) !important;
+  border-radius: var(--nova-radius-1) !important;
+  color: var(--text, var(--nova-text-light)) !important;
+  background: var(--input, var(--surface, #fff)) !important;
+  font: inherit;
+  font-size: var(--nova-type-sm) !important;
+  line-height: 1.45;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.app-shell .nova-company-content textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+.app-shell .nova-company-content :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,textarea
+):focus {
+  outline: none !important;
+  border-color: var(--nova-purple) !important;
+  box-shadow: 0 0 0 3px rgba(106,90,205,.17) !important;
+}
+.app-shell .nova-company-content :is(
+  input,select,textarea
+)[aria-invalid="true"],
+.app-shell .nova-company-content :is(
+  input,select,textarea
+):user-invalid {
+  border-color: #c2414d !important;
+  box-shadow: 0 0 0 2px rgba(194,65,77,.12);
+}
+.app-shell .nova-company-content label,
+.app-shell .nova-company-content legend {
+  color: var(--text, var(--nova-text-light));
+  font-size: var(--nova-type-sm) !important;
+  font-weight: 600;
+}
+.app-shell .nova-company-content fieldset {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border, var(--nova-border-light));
+  border-radius: var(--nova-radius-2);
+  background: var(--surface, #fff);
+}
+.app-shell .nova-company-content fieldset legend {
+  padding: 0 6px;
+}
+.app-shell .nova-company-content :is(
+  .nova-company-actions,.nova-form-actions,.form-actions,
+  .nova-po-form-actions,.nova-proc-form-actions,.nova-rfq-form-actions,
+  .nova-form-footer
+) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border, var(--nova-border-light));
+}
+.app-shell .nova-company-content button {
+  min-height: 36px;
+  border-radius: var(--nova-radius-1) !important;
+  font-weight: 550 !important;
+  transition: color .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.app-shell .nova-company-content button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+  box-shadow: none !important;
+}
+.app-shell .nova-company-content :is(
+  .nova-company-primary,.nova-proc-primary,.nova-rfq-primary,
+  .nova-po-primary,.primary-button,[data-variant="primary"]
+) {
+  border: 1px solid var(--nova-purple) !important;
+  color: #fff !important;
+  background: var(--nova-purple) !important;
+}
+.app-shell .nova-company-content :is(
+  .nova-company-primary,.nova-proc-primary,.nova-rfq-primary,
+  .nova-po-primary,.primary-button,[data-variant="primary"]
+):hover:not(:disabled) {
+  border-color: var(--nova-purple-strong) !important;
+  background: var(--nova-purple-strong) !important;
+}
+.app-shell .nova-company-content :is(
+  .secondary-button,.nova-secondary-button,[data-variant="secondary"]
+) {
+  border: 1px solid var(--border, var(--nova-border-light)) !important;
+  color: var(--text, var(--nova-text-light)) !important;
+  background: var(--surface, #fff) !important;
+}
+.app-shell .nova-company-content :is(
+  .danger-button,.nova-danger-button,[data-variant="danger"]
+) {
+  border: 1px solid #c2414d !important;
+  color: #a32d3a !important;
+  background: #fff !important;
+}
+.app-shell .nova-company-content :is(
+  .nova-company-loading,.nova-dash-loading,[aria-busy="true"]
+) {
+  border-radius: var(--nova-radius-2);
+}
+.app-shell .nova-company-content .nova-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--nova-radius-1);
+  background: linear-gradient(90deg, var(--surface-2,#edf1f7) 25%, var(--surface-3,#e4eaf3) 50%, var(--surface-2,#edf1f7) 75%);
+  background-size: 200% 100%;
+  animation: nova-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes nova-skeleton-shimmer {
+  to { background-position: -200% 0; }
+}
+.app-shell.dark .nova-company-content fieldset {
+  background: var(--surface, #111d30);
+}
+.app-shell.dark .nova-company-content :is(.secondary-button,.nova-secondary-button,[data-variant="secondary"]) {
+  background: var(--surface, #111d30) !important;
+}
+.app-shell.dark .nova-company-content :is(.danger-button,.nova-danger-button,[data-variant="danger"]) {
+  color: #ffabb4 !important;
+  background: rgba(198,65,82,.08) !important;
+}
+@media (max-width: 700px) {
+  .app-shell .nova-company-content :is(
+    .nova-company-actions,.nova-form-actions,.form-actions,
+    .nova-po-form-actions,.nova-proc-form-actions,.nova-rfq-form-actions,
+    .nova-form-footer
+  ) {
+    position: sticky;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 20;
+    justify-content: stretch;
+    margin-inline: -12px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border, var(--nova-border-light));
+    background: var(--surface, #fff);
+  }
+  .app-shell .nova-company-content :is(
+    .nova-company-actions,.nova-form-actions,.form-actions,
+    .nova-po-form-actions,.nova-proc-form-actions,.nova-rfq-form-actions,
+    .nova-form-footer
+  ) button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .nova-company-content .nova-skeleton { animation: none; }
+}
