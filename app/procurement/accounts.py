@@ -759,6 +759,14 @@ def prepare_installment_ledger_payment(
         raise HTTPException(404, "Installment not found")
     if installment.status != "paid":
         raise HTTPException(409, "Record the installment payment before preparing its ledger journal")
+    invoice_journal = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "supplier_invoice",
+        JournalEntry.reference_id == invoice.id,
+        JournalEntry.status == "posted",
+    ))
+    if invoice_journal is None:
+        raise HTTPException(409, "Post the supplier invoice journal before preparing its payment journal")
 
     existing = db.scalar(select(JournalEntry).where(
         JournalEntry.company_id == company_id,
