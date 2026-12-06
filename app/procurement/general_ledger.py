@@ -201,10 +201,16 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         ))
         if existing_key:
             raise HTTPException(409, "This system account key is already assigned in this company")
-    if system_key in ("cash", "bank", "accounts_receivable", "inventory", "prepayments", "vat_input") and kind != "asset":
-        raise HTTPException(422, "This system account key requires an asset account")
-    if system_key in ("accounts_payable", "tax_payable", "accruals") and kind != "liability":
-        raise HTTPException(422, "This system account key requires a liability account")
+    expected_system_type = {
+        "cash": "asset", "bank": "asset", "accounts_receivable": "asset",
+        "inventory": "asset", "prepayments": "asset", "vat_input": "asset",
+        "accounts_payable": "liability", "tax_payable": "liability", "accruals": "liability",
+        "equity": "equity", "retained_earnings": "equity",
+        "sales": "revenue", "other_income": "revenue", "fx_gain": "revenue",
+        "cogs": "expense", "operating_expenses": "expense", "fx_loss": "expense",
+    }
+    if system_key and kind != expected_system_type[system_key]:
+        raise HTTPException(422, "This system account key requires a different account type")
     row = LedgerAccount(company_id=company_id, code=payload.code.strip(),
                         name=payload.name.strip(), account_type=kind, normal_balance=normal,
                         system_key=system_key)
@@ -214,7 +220,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         db.refresh(row)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "Account code already exists in this company")
+        raise HTTPException(409, "Account code or system mapping already exists in this company")
     return _account_out(row)
 
 
