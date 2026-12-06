@@ -79,6 +79,141 @@ def _out(row: AccountsInvoice):
     }
 
 
+def _refresh_invoice_line_match(
+    db: Session,
+    row: AccountsInvoice,
+    invoice_lines: list[AccountsInvoiceLine],
+) -> None:
+    tolerance = Decimal("0.01")
+    subtotal = sum((Decimal(str(line.line_subtotal)) for line in invoice_lines), Decimal("0"))
+    tax = sum((Decimal(str(line.tax_amount)) for line in invoice_lines), Decimal("0"))
+    total = sum((Decimal(str(line.line_total)) for line in invoice_lines), Decimal("0"))
+    if (
+        abs(subtotal - Decimal(str(row.subtotal))) > tolerance
+        or abs(tax - Decimal(str(row.tax_amount))) > tolerance
+        or abs(total - Decimal(str(row.total_amount))) > tolerance
+    ):
+        row.match_status = "exception"
+        row.match_notes = "Invoice line subtotal, tax or total does not reconcile with the invoice header"
+        return
+
+    awaiting = []
+    for line in invoice_lines:
+        expected_subtotal = Decimal(str(line.quantity)) * Decimal(str(line.unit_price))
+        if abs(expected_subtotal - Decimal(str(line.line_subtotal))) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice line calculation is inconsistent for {line.description}"
+            return
+        if abs(
+            Decimal(str(line.line_subtotal)) + Decimal(str(line.tax_amount))
+            - Decimal(str(line.line_total))
+        ) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice line total is inconsistent for {line.description}"
+            return
+
+        if row.purchase_order_id:
+            if not line.purchase_order_item_id or line.manual_purchase_order_item_id:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references the wrong purchase order type"
+                return
+            po_line = db.scalar(select(PurchaseOrderItem).where(
+                PurchaseOrderItem.id == line.purchase_order_item_id,
+                PurchaseOrderItem.purchase_order_id == row.purchase_order_id,
+            ))
+            if po_line is None:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references a PO line outside the linked purchase order"
+                return
+            billed_qty = db.scalar(
+                select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+                .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+                .where(
+                    AccountsInvoiceLine.company_id == row.company_id,
+                    AccountsInvoiceLine.purchase_order_item_id == po_line.id,
+                    AccountsInvoice.status != "rejected",
+                    AccountsInvoice.purchase_order_id == row.purchase_order_id,
+                )
+            )
+            received_qty = db.scalar(
+                select(func.coalesce(func.sum(InventoryReceiptLine.quantity), 0))
+                .join(InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id)
+                .where(
+                    InventoryReceipt.company_id == row.company_id,
+                    InventoryReceipt.purchase_order_id == row.purchase_order_id,
+                    InventoryReceipt.status == "posted",
+                    InventoryReceiptLine.purchase_order_item_id == po_line.id,
+                )
+            )
+        else:
+            if not line.manual_purchase_order_item_id or line.purchase_order_item_id:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references the wrong purchase order type"
+                return
+            po_line = db.scalar(select(ManualPurchaseOrderItem).where(
+                ManualPurchaseOrderItem.id == line.manual_purchase_order_item_id,
+                ManualPurchaseOrderItem.purchase_order_id == row.manual_purchase_order_id,
+                ManualPurchaseOrderItem.company_id == row.company_id,
+            ))
+            if po_line is None:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references a manual PO line outside the linked purchase order"
+                return
+            billed_qty = db.scalar(
+                select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+                .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+                .where(
+                    AccountsInvoiceLine.company_id == row.company_id,
+                    AccountsInvoiceLine.manual_purchase_order_item_id == po_line.id,
+                    AccountsInvoice.status != "rejected",
+                    AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id,
+                )
+            )
+            received_qty = db.scalar(
+                select(func.coalesce(func.sum(ManualInventoryReceiptLine.quantity), 0))
+                .join(
+                    ManualInventoryReceipt,
+                    ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id,
+                )
+                .where(
+                    ManualInventoryReceipt.company_id == row.company_id,
+                    ManualInventoryReceipt.purchase_order_id == row.manual_purchase_order_id,
+                    ManualInventoryReceipt.status == "posted",
+                    ManualInventoryReceiptLine.purchase_order_item_id == po_line.id,
+                )
+            )
+
+        if line.unit.strip().casefold() != po_line.unit.strip().casefold():
+            row.match_status = "exception"
+            row.match_notes = f"Invoice unit differs from PO unit for {line.description}"
+            return
+        if abs(Decimal(str(line.unit_price)) - Decimal(str(po_line.unit_price))) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice unit price variance exceeds 0.01 for {line.description}"
+            return
+        billed_qty = Decimal(str(billed_qty or 0))
+        received_qty = Decimal(str(received_qty or 0))
+        ordered_qty = Decimal(str(po_line.quantity))
+        if billed_qty > ordered_qty:
+            row.match_status = "exception"
+            row.match_notes = f"Cumulative invoiced quantity exceeds ordered quantity for {line.description}"
+            return
+        if billed_qty > received_qty:
+            awaiting.append(
+                f"{line.description}: invoiced {billed_qty} {po_line.unit}, received {received_qty} {po_line.unit}"
+            )
+
+    if awaiting:
+        row.match_status = "awaiting_receipt"
+        row.match_notes = "Waiting for sufficient posted receipts: " + "; ".join(awaiting[:5])
+    else:
+        row.match_status = "matched"
+        row.match_notes = (
+            f"Three-way match passed for {len(invoice_lines)} invoice lines: "
+            "PO quantity and unit price, posted receipt quantities, invoice subtotal and tax"
+        )
+
+
 def _refresh_match(db: Session, row: AccountsInvoice) -> None:
     """Reconcile supplier, PO, cumulative billing and (for award POs) posted GRNs."""
     if row.purchase_order_id:
@@ -122,6 +257,14 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
     if Decimal(str(billed_total or 0)) > Decimal(str(po.total_amount)):
         row.match_status = "exception"
         row.match_notes = "Cumulative supplier invoices exceed the purchase order total"
+        return
+
+    invoice_lines = db.scalars(select(AccountsInvoiceLine).where(
+        AccountsInvoiceLine.company_id == row.company_id,
+        AccountsInvoiceLine.invoice_id == row.id,
+    )).all()
+    if invoice_lines:
+        _refresh_invoice_line_match(db, row, invoice_lines)
         return
 
     if row.purchase_order_id:
