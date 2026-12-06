@@ -32,6 +32,7 @@ from app.procurement.inventory_models import (
 )
 
 from app.procurement.inventory_operations import get_reserved_quantity
+from app.procurement.inventory_costing import adjustment_in_cost, issue_cost
 
 
 class LotCountInput(BaseModel):
@@ -44,6 +45,7 @@ class StockAdjustmentCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     counted_quantity: Decimal = Field(ge=0)
+    unit_cost: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
     lot_counts: list[LotCountInput] = Field(default_factory=list)
     serial_ids: list[str] = Field(default_factory=list)
     serial_numbers: list[str] = Field(default_factory=list)
@@ -325,6 +327,17 @@ def create_stock_adjustment(
             )
             db.add(movement)
             db.flush()
+            if movement_type == "adjustment_in":
+                adjustment_in_cost(
+                    db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+                    movement=movement, quantity=Decimal(str(movement.quantity)),
+                    user_id=user.id, supplied_unit_cost=data.unit_cost,
+                )
+            else:
+                issue_cost(
+                    db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+                    movement=movement, quantity=Decimal(str(movement.quantity)), user_id=user.id,
+                )
             for serial in serial_rows:
                 serial.last_movement_id = movement.id
                 db.add(InventoryMovementTracking(
@@ -455,6 +468,17 @@ def create_stock_adjustment(
             )
             db.add(movement)
             db.flush()
+            if movement_type == "adjustment_in":
+                adjustment_in_cost(
+                    db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+                    movement=movement, quantity=abs(lot_difference),
+                    user_id=user.id, supplied_unit_cost=data.unit_cost,
+                )
+            else:
+                issue_cost(
+                    db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+                    movement=movement, quantity=abs(lot_difference), user_id=user.id,
+                )
             db.add(InventoryMovementTracking(
                 company_id=company_id,
                 movement_id=movement.id,
@@ -561,6 +585,18 @@ def create_stock_adjustment(
     )
 
     db.add(movement)
+    db.flush()
+    if movement_type == "adjustment_in":
+        adjustment_in_cost(
+            db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+            movement=movement, quantity=abs(difference), user_id=user.id,
+            supplied_unit_cost=data.unit_cost,
+        )
+    else:
+        issue_cost(
+            db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+            movement=movement, quantity=abs(difference), user_id=user.id,
+        )
 
     try:
         db.commit()
