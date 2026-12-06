@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Building2,
+  BookOpen,
   Plus,
   RefreshCw,
   CheckCircle2,
@@ -35,6 +36,7 @@ import CompanyAdministration from "./CompanyAdministration";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
+import GeneralLedgerWorkspace from "./GeneralLedgerWorkspace";
 import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
@@ -75,6 +77,7 @@ const translations = {
     supplierQuotations: "عروض أسعار الموردين",
     vendors: "الموردون",
     accounts: "الحسابات",
+    generalLedger: "دفتر الأستاذ العام",
     chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
@@ -132,6 +135,7 @@ const translations = {
     supplierQuotations: "Offres des fournisseurs",
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
+    generalLedger: "Grand livre général",
     chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
@@ -189,6 +193,7 @@ const translations = {
     supplierQuotations: "Supplier Quotations",
     vendors: "Vendors",
     accounts: "Accounts",
+    generalLedger: "General Ledger",
     chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
@@ -316,6 +321,12 @@ const sections = [
     mobile: false,
   },
   {
+    id: "generalLedger",
+    icon: BookOpen,
+    label: "generalLedger",
+    mobile: false,
+  },
+  {
     id: "chequeRequests",
     icon: Banknote,
     label: "chequeRequests",
@@ -350,7 +361,7 @@ const sections = [
 
 const workspaceGroups = [
   { id: "workspace", label: "workspace", sections: ["dashboard", "copilot"] },
-  { id: "operations", label: "operations", sections: ["vendors", "supplierQuotations", "purchaseOrders", "inventory", "items", "paymentTerms", "accounts", "chequeRequests"] },
+  { id: "operations", label: "operations", sections: ["vendors", "supplierQuotations", "purchaseOrders", "inventory", "items", "paymentTerms", "accounts", "generalLedger", "chequeRequests"] },
   { id: "people", label: "people", sections: ["employees", "humanResources"] },
   { id: "intelligence", label: "intelligence", sections: ["agents", "agentReports", "procurementReports"] },
   { id: "platform", label: "platform", sections: ["email", "developer", "companyAdministration"] },
@@ -558,6 +569,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
       case "supplierQuotations": return <SupplierQuotationsDirectory company={selectedCompany} language={language} />;
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
       case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
+      case "generalLedger": return <GeneralLedgerWorkspace company={selectedCompany} language={language} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
