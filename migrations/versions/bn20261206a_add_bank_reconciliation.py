@@ -66,7 +66,7 @@ def upgrade():
         sa.Column("matched_at",sa.DateTime(timezone=True)),
         sa.Column("matched_by",sa.Integer(),sa.ForeignKey("users.id")),
         sa.ForeignKeyConstraint(["company_id","statement_id"],["bank_statements.company_id","bank_statements.id"],name="fk_bank_line_company_statement",ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["company_id","matched_journal_line_id"],["ledger_journal_lines.company_id","id"],name="fk_bank_line_company_journal_line",ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(["company_id","matched_journal_line_id"],["ledger_journal_lines.company_id","ledger_journal_lines.id"],name="fk_bank_line_company_journal_line",ondelete="RESTRICT"),
         sa.UniqueConstraint("company_id","statement_id","external_reference",name="uq_bank_line_external_reference"),
         sa.UniqueConstraint("company_id","matched_journal_line_id",name="uq_bank_line_journal_match"),
         sa.CheckConstraint("direction IN ('inflow','outflow')",name="ck_bank_line_direction"),
