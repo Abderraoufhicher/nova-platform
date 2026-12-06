@@ -345,7 +345,22 @@ const sections = [
     label: "companyAdministration",
     mobile: false,
   },
+
 ];
+
+const workspaceGroups = [
+  { id: "workspace", label: "workspace", sections: ["dashboard", "copilot"] },
+  { id: "operations", label: "operations", sections: ["vendors", "supplierQuotations", "purchaseOrders", "inventory", "items", "paymentTerms", "accounts", "chequeRequests"] },
+  { id: "people", label: "people", sections: ["employees", "humanResources"] },
+  { id: "intelligence", label: "intelligence", sections: ["agents", "agentReports", "procurementReports"] },
+  { id: "platform", label: "platform", sections: ["email", "developer", "companyAdministration"] },
+];
+
+const workspaceGroupLabels = {
+  ar: { workspace: "مساحة العمل", operations: "العمليات", people: "الأفراد", intelligence: "الذكاء والتحليلات", platform: "المنصة والإدارة" },
+  fr: { workspace: "Espace de travail", operations: "Opérations", people: "Ressources humaines", intelligence: "Intelligence et analyses", platform: "Plateforme et administration" },
+  en: { workspace: "Workspace", operations: "Business operations", people: "People", intelligence: "Intelligence & analytics", platform: "Platform & administration" },
+};
 
 export default function CompanyWorkspace({ language = "ar", user = null, openCreateOnMount = false, onCreateFormOpened }) {
   const t = { ...translations.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(translations[language] || {}) };
@@ -1469,25 +1484,32 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
                   {t.modules}
                 </div>
 
-                {visibleSections.map((section) => {
-                  const Icon = section.icon;
-
+                {workspaceGroups.map((group) => {
+                  const groupSections = group.sections
+                    .map((id) => visibleSections.find((section) => section.id === id))
+                    .filter(Boolean);
+                  if (!groupSections.length) return null;
+                  const groupLabels = workspaceGroupLabels[language] || workspaceGroupLabels.en;
                   return (
-                    <button
-                      type="button"
-                      key={section.id}
-                      aria-label={t[section.label]}
-                      title={t[section.label]}
-                      className={
-                        activeSection === (section.target || section.id)
-                          ? "nova-sidebar-item active"
-                          : "nova-sidebar-item"
-                      }
-                      onClick={() => selectSection(section.target || section.id)}
-                    >
-                      <Icon size={17} />
-                      <span>{t[section.label]}</span>
-                    </button>
+                    <div className="nova-sidebar-group" key={group.id}>
+                      <div className="nova-sidebar-caption">{groupLabels[group.id] || workspaceGroupLabels.en[group.id]}</div>
+                      {groupSections.map((section) => {
+                        const Icon = section.icon;
+                        return (
+                          <button
+                            type="button"
+                            key={section.id}
+                            aria-label={t[section.label]}
+                            title={t[section.label]}
+                            className={activeSection === (section.target || section.id) ? "nova-sidebar-item active" : "nova-sidebar-item"}
+                            onClick={() => selectSection(section.target || section.id)}
+                          >
+                            <Icon size={17} />
+                            <span>{t[section.label]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </aside>
