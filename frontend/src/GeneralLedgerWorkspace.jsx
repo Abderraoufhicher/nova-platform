@@ -57,9 +57,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 const blankLine = () => ({ account_id: "", description: "", debit: "", credit: "" });
 const money = (value, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD", maximumFractionDigits: 2 }).format(Number(value || 0));
 
-export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
+export default function GeneralLedgerWorkspace({ company, language = "ar", userRole = "viewer" }) {
   const t = text[language] || text.en;
   const rtl = ["ar", "fa", "ur"].includes(language);
+  const canManageLedger = ["company_admin", "accounts_manager"].includes(userRole);
   const [accounts, setAccounts] = useState([]);
   const [periods, setPeriods] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -211,7 +212,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
             </table></div>
           </section>
           <section className="nova-gl-card">
-            <div className="nova-gl-row"><strong>{t.periods}</strong><button type="button" onClick={createAnnualPeriod} disabled={busy}>{t.createPeriod}</button></div>
+            <div className="nova-gl-row"><strong>{t.periods}</strong>{canManageLedger && <button type="button" onClick={createAnnualPeriod} disabled={busy}>{t.createPeriod}</button>}</div>
             <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.name}</th><th>{t.date}</th><th>{t.period}</th></tr></thead>
               <tbody>{periods.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.start_date} — {p.end_date}</td><td><span className="nova-gl-tag">{p.status}</span></td></tr>)}</tbody>
             </table></div>
@@ -246,33 +247,37 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
           </table></div>
         </section>
 
-        <section className="nova-gl-card">
-          <div className="nova-gl-row"><strong>{t.newEntry}</strong><span className="nova-gl-tag">{t.currency}: {currency}</span></div>
-          {!periods.some(p=>p.status==="open") && <div className="nova-gl-error">{t.noPeriods}</div>}
-          <form onSubmit={saveDraft}>
-            <div className="nova-gl-grid">
-              <label>{t.date}<input type="date" value={entryDate} onChange={e=>setEntryDate(e.target.value)} required /></label>
-              <label>{t.period}<select value={periodId} onChange={e=>setPeriodId(e.target.value)} required>
-                <option value="">—</option>{periods.filter(p=>p.status==="open").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-              </select></label>
-            </div>
-            <label style={{marginTop:10}}>{t.description}<input value={description} onChange={e=>setDescription(e.target.value)} minLength={3} maxLength={500} required /></label>
-            {lines.map((line,index)=><div className="nova-gl-line" key={index}>
-              <label>{t.account}<select value={line.account_id} onChange={e=>updateLine(index,"account_id",e.target.value)} required>
-                <option value="">—</option>{accounts.filter(a=>a.is_active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-              </select></label>
-              <label>{t.description}<input value={line.description} onChange={e=>updateLine(index,"description",e.target.value)} placeholder={description} /></label>
-              <label>{t.debit}<input type="number" min="0" step="0.0001" value={line.debit} onChange={e=>updateLine(index,"debit",e.target.value)} /></label>
-              <label>{t.credit}<input type="number" min="0" step="0.0001" value={line.credit} onChange={e=>updateLine(index,"credit",e.target.value)} /></label>
-              <button type="button" onClick={()=>setLines(current=>current.length>2?current.filter((_,i)=>i!==index):current)} disabled={lines.length<=2}>{t.remove}</button>
-            </div>)}
-            <div className="nova-gl-actions">
-              <button type="button" onClick={()=>setLines(current=>[...current,blankLine()])}>{t.addLine}</button>
-              <span className="nova-gl-tag">{t.totalDebit}: {money(totalDebit,currency)} · {t.totalCredit}: {money(totalCredit,currency)} · {balanced ? "✓" : "—"}</span>
-              <button className="primary" type="submit" disabled={busy || !periodId || !balanced || lines.some(x=>!x.account_id)}>{t.saveDraft}</button>
-            </div>
-          </form>
-        </section>
+        {canManageLedger && (
+          <section className="nova-gl-card">
+            <div className="nova-gl-row"><strong>{t.newEntry}</strong><span className="nova-gl-tag">{t.currency}: {currency}</span></div>
+            {!periods.some(p=>p.status==="open") && <div className="nova-gl-error">{t.noPeriods}</div>}
+            <form onSubmit={saveDraft}>
+              <div className="nova-gl-grid">
+                <label>{t.date}<input type="date" value={entryDate} onChange={e=>setEntryDate(e.target.value)} required /></label>
+                <label>{t.period}<select value={periodId} onChange={e=>setPeriodId(e.target.value)} required>
+                  <option value="">—</option>{periods.filter(p=>p.status==="open").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></label>
+              </div>
+              <label style={{marginTop:10}}>{t.description}<input value={description} onChange={e=>setDescription(e.target.value)} minLength={3} maxLength={500} required /></label>
+              {lines.map((line,index)=><div className="nova-gl-line" key={index}>
+                <label>{t.account}<select value={line.account_id} onChange={e=>updateLine(index,"account_id",e.target.value)} required>
+                  <option value="">—</option>{accounts.filter(a=>a.is_active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
+                </select></label>
+                <label>{t.description}<input value={line.description} onChange={e=>updateLine(index,"description",e.target.value)} placeholder={description} /></label>
+                <label>{t.debit}<input type="number" min="0" step="0.0001" value={line.debit} onChange={e=>updateLine(index,"debit",e.target.value)} /></label>
+                <label>{t.credit}<input type="number" min="0" step="0.0001" value={line.credit} onChange={e=>updateLine(index,"credit",e.target.value)} /></label>
+                <button type="button" onClick={()=>setLines(current=>current.length>2?current.filter((_,i)=>i!==index):current)} disabled={lines.length<=2}>{t.remove}</button>
+              </div>)}
+              <div className="nova-gl-actions">
+                <button type="button" onClick={()=>setLines(current=>[...current,blankLine()])}>{t.addLine}</button>
+                <span className="nova-gl-tag">{t.totalDebit}: {money(totalDebit,currency)} · {t.totalCredit}: {money(totalCredit,currency)} · {balanced ? "✓" : "—"}</span>
+                <button className="primary" type="submit" disabled={busy || !periodId || !balanced || lines.some(x=>!x.account_id)}>{t.saveDraft}</button>
+              </div>
+            </form>
+          </section>
+        )}
+
+
 
         <section className="nova-gl-card">
           <strong>{t.journals}</strong>
@@ -281,7 +286,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
               <td>{entry.entry_date}</td><td>{entry.entry_number}<br/>{entry.description}</td>
               <td>{money(entry.total_debit,currency)}</td><td>{money(entry.total_credit,currency)}</td>
               <td><span className="nova-gl-tag">{entry.status==="posted"?t.posted:t.draft}</span></td>
-              <td>{entry.status==="draft" ? <button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button> : "✓"}</td>
+              <td>{entry.status==="draft" && canManageLedger ? <button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button> : entry.status==="posted" ? "✓" : t.draft}</td>
             </tr>) : <tr><td colSpan="6">{t.noEntries}</td></tr>}</tbody>
           </table></div>
         </section>
