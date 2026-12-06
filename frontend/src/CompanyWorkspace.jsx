@@ -22,6 +22,8 @@ import {
   LayoutDashboard,
   BarChart3,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Minus,
   Maximize2,
   Minimize2,
@@ -354,6 +356,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
   const [activeSection, setActiveSection] = useState("dashboard");
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [floatingWindowSection, setFloatingWindowSection] = useState("");
   const [floatingWindowMinimized, setFloatingWindowMinimized] = useState(false);
   const [floatingWindowMaximized, setFloatingWindowMaximized] = useState(false);
@@ -1256,6 +1259,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
       <main className="nova-company" dir={rtl ? "rtl" : "ltr"}>
         <header className="nova-company-header">
           <button type="button" className="nova-sidebar-toggle" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button>
+          <button type="button" className="nova-desktop-sidebar-toggle" aria-label={desktopSidebarCollapsed ? "Expand navigation" : "Collapse navigation"} title={desktopSidebarCollapsed ? "Expand navigation" : "Collapse navigation"} aria-pressed={desktopSidebarCollapsed} onClick={() => setDesktopSidebarCollapsed(v => !v)}>{desktopSidebarCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button>
           <div className="nova-company-heading">
             <div className="nova-company-icon">
               <Building2 size={21} />
@@ -1457,7 +1461,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
           </section>
         ) : (
           <>
-            <div className="nova-company-layout">
+            <div className={`nova-company-layout${desktopSidebarCollapsed ? " sidebar-collapsed" : ""}`}>
               {sidebarOpen && <button className="nova-sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
               <aside className={sidebarOpen ? "nova-company-sidebar is-open" : "nova-company-sidebar"}>
                 
