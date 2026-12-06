@@ -65,7 +65,7 @@ def apply_receipt_tracking(
 ):
     """Apply tracked receipt allocations atomically with the aggregate receipt."""
     lots = list(lot_allocations or [])
-    serials = [str(value).strip() for value in (serial_numbers or [])]
+    serials = [str(value).strip().upper() for value in (serial_numbers or [])]
     if item.tracking_mode == "none":
         if lots or serials:
             raise HTTPException(422, "This item does not use lot or serial tracking")
@@ -79,7 +79,7 @@ def apply_receipt_tracking(
             raise HTTPException(422, "Lot allocation quantities must equal the received quantity")
         seen = set()
         for allocation in lots:
-            number = allocation.lot_number.strip()
+            number = allocation.lot_number.strip().upper()
             key = number.casefold()
             if not number or key in seen:
                 raise HTTPException(422, "Lot numbers must be non-empty and unique within the receipt line")
