@@ -437,6 +437,7 @@ export default function InventoryOperations({
           warehouse_id: form.warehouse_id,
           bin_id: form.bin_id || null,
           reference: form.reference.trim(),
+          ...trackingPayload,
         });
         setNotice(t.successReserve);
       } else if (mode === "return") {
@@ -550,12 +551,6 @@ export default function InventoryOperations({
           <div className="inv-alert inv-success">
             <CheckCircle2 size={14} />
             {notice}
-          </div>
-        )}
-
-        {mode === "reserve" && trackingMode !== "none" && (
-          <div className="inv-alert">
-            {t.trackedReserveBlocked}
           </div>
         )}
 
@@ -703,7 +698,7 @@ export default function InventoryOperations({
               </select>
             </div>}
 
-            {trackingMode === "lot" && mode !== "reserve" && mode !== "release" && (
+            {trackingMode === "lot" && mode !== "release" && (
               <div className="operation-field full">
                 <label>{t.trackingAllocation}</label>
                 <input
@@ -716,7 +711,7 @@ export default function InventoryOperations({
                 )}
               </div>
             )}
-            {trackingMode === "serial" && mode !== "reserve" && mode !== "release" && (
+            {trackingMode === "serial" && mode !== "release" && (
               <div className="operation-field full">
                 <label>{t.trackingSerials}</label>
                 <input

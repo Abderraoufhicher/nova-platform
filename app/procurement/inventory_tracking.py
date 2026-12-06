@@ -269,8 +269,35 @@ def _validated_lot_allocations(db, company_id, item, warehouse_id, bin_id, quant
             InventoryLotBalance.lot_id == lot.id,
         ).with_for_update())
         amount = Decimal(str(allocation.quantity))
-        if balance is None or Decimal(str(balance.quantity)) < amount:
-            raise HTTPException(409, f"Insufficient quantity in lot '{lot.lot_number}' at the selected bin")
+        if balance is None:
+            raise HTTPException(409, f"No stock balance exists for lot '{lot.lot_number}' at the selected bin")
+        reservation_ids = select(InventoryMovement.id).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.warehouse_id == warehouse_id,
+            InventoryMovement.bin_id == bin_id,
+            InventoryMovement.item_id == item.id,
+            InventoryMovement.movement_type == "stock_reservation",
+        )
+        reserved = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+            InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+        ).where(
+            InventoryMovementTracking.company_id == company_id,
+            InventoryMovementTracking.lot_id == lot.id,
+            InventoryMovement.warehouse_id == warehouse_id,
+            InventoryMovement.bin_id == bin_id,
+            InventoryMovement.movement_type == "stock_reservation",
+        ))
+        released = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+            InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+        ).where(
+            InventoryMovementTracking.company_id == company_id,
+            InventoryMovementTracking.lot_id == lot.id,
+            InventoryMovement.movement_type == "stock_reservation_release",
+            InventoryMovement.reference_id.in_(reservation_ids),
+        ))
+        available = Decimal(str(balance.quantity)) - Decimal(str(reserved or 0)) + Decimal(str(released or 0))
+        if available < amount:
+            raise HTTPException(409, f"Insufficient unreserved quantity in lot '{lot.lot_number}' at the selected bin")
         yield lot, balance, amount
 
 
