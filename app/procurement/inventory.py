@@ -527,9 +527,13 @@ def list_inventory_balances(
                 Decimal("0"),
             ),
             minimum_stock=row.minimum_stock,
-            below_minimum=Decimal(str(row.quantity)) < Decimal(str(row.minimum_stock)),
+            below_minimum=(
+                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity))
+            ) < Decimal(str(row.minimum_stock)),
             suggested_replenishment=max(
-                Decimal(str(row.minimum_stock)) - Decimal(str(row.quantity)),
+                Decimal(str(row.minimum_stock))
+                - Decimal(str(row.quantity))
+                + Decimal(str(row.reserved_quantity)),
                 Decimal("0"),
             ),
         )
