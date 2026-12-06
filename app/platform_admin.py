@@ -1,0 +1,116 @@
+"""Owner-controlled delegated platform administrators with explicit read-only scopes."""
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.config import settings
+from app.db import get_db
+from app.models import User
+from app.security import get_current_user
+from app.platform_admin_models import PlatformAdminGrant
+
+router = APIRouter(prefix="/platform-admin", tags=["Platform administration"])
+ALLOWED_SCOPES = {"companies_read", "registrations_read", "users_read", "services_read"}
+SCOPE_LABELS = {
+    "companies_read": "View registered companies",
+    "registrations_read": "View company registration status",
+    "users_read": "View account directory",
+    "services_read": "View platform service status",
+}
+
+def require_owner(user: User):
+    owner_email = (settings.nova_platform_owner_email or "").strip().lower()
+    if not owner_email or (user.email or "").strip().lower() != owner_email:
+        raise HTTPException(status_code=403, detail="Platform owner access required.")
+    return user
+
+def require_scope(scope: str):
+    def dependency(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+        owner_email = (settings.nova_platform_owner_email or "").strip().lower()
+        if owner_email and (user.email or "").strip().lower() == owner_email:
+            return user
+        grant = db.scalar(select(PlatformAdminGrant).where(
+            PlatformAdminGrant.user_id == user.id, PlatformAdminGrant.is_active.is_(True)))
+        if grant is None or scope not in (grant.scopes or []):
+            raise HTTPException(status_code=403, detail="This delegated administrator does not have the required permission.")
+        return user
+    return dependency
+
+class GrantRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    scopes: list[str] = Field(min_length=1, max_length=4)
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value):
+        return value.strip().lower()
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, value):
+        cleaned = sorted(set(value))
+        if not cleaned or not set(cleaned).issubset(ALLOWED_SCOPES):
+            raise ValueError("One or more platform administrator permissions are invalid.")
+        return cleaned
+
+@router.get("/permissions")
+def available_permissions(user: User = Depends(get_current_user)):
+    require_owner(user)
+    return [{"key": key, "label": label} for key, label in SCOPE_LABELS.items()]
+
+@router.get("/administrators")
+def list_administrators(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_owner(user)
+    rows = db.execute(select(PlatformAdminGrant, User).join(User, User.id == PlatformAdminGrant.user_id).order_by(User.email)).all()
+    return [{"id": grant.id, "user_id": account.id, "email": account.email, "full_name": account.full_name,
+             "scopes": grant.scopes or [], "is_active": grant.is_active, "created_at": grant.created_at.isoformat()}
+            for grant, account in rows]
+
+@router.post("/administrators")
+def grant_administrator(data: GrantRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_owner(user)
+    if data.email == (user.email or "").strip().lower():
+        raise HTTPException(status_code=400, detail="The platform owner cannot be delegated as an administrator.")
+    account = db.scalar(select(User).where(User.email == data.email))
+    if account is None:
+        raise HTTPException(status_code=404, detail="Create the user's NOVA account first, then grant administrator access.")
+    if not account.email_verified:
+        raise HTTPException(status_code=400, detail="The user's email must be verified before administrator access is granted.")
+    grant = db.scalar(select(PlatformAdminGrant).where(PlatformAdminGrant.user_id == account.id))
+    if grant is None:
+        grant = PlatformAdminGrant(user_id=account.id, scopes=data.scopes, is_active=True, granted_by_user_id=user.id)
+        db.add(grant)
+    else:
+        grant.scopes = data.scopes
+        grant.is_active = True
+        grant.granted_by_user_id = user.id
+    db.commit()
+    db.refresh(grant)
+    return {"id": grant.id, "email": account.email, "scopes": grant.scopes, "is_active": grant.is_active}
+
+@router.patch("/administrators/{grant_id}")
+def update_administrator(grant_id: int, data: GrantRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_owner(user)
+    grant = db.get(PlatformAdminGrant, grant_id)
+    if grant is None:
+        raise HTTPException(status_code=404, detail="Administrator grant not found.")
+    grant.scopes = data.scopes
+    grant.is_active = True
+    grant.granted_by_user_id = user.id
+    db.commit()
+    return {"id": grant.id, "scopes": grant.scopes, "is_active": grant.is_active}
+
+@router.delete("/administrators/{grant_id}")
+def revoke_administrator(grant_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_owner(user)
+    grant = db.get(PlatformAdminGrant, grant_id)
+    if grant is None:
+        raise HTTPException(status_code=404, detail="Administrator grant not found.")
+    grant.is_active = False
+    db.commit()
+    return {"status": "revoked", "id": grant.id}
+
+@router.get("/companies")
+def delegated_companies(user: User = Depends(require_scope("companies_read"))):
+    from app.procurement.models import Company
+    # Company directory is deliberately metadata-only; no tenant records or procurement data.
+    from app.db import get_db
+    raise HTTPException(status_code=501, detail="Company directory endpoint is being enabled in the next release.")
