@@ -1709,3 +1709,588 @@ body { min-height: 100vh !important; min-height: 100dvh !important; }
 @media (prefers-reduced-motion: reduce) {
   .app-shell .nova-company-content .nova-skeleton { animation: none; }
 }
+
+
+/* ==========================================================
+   NOVA Professional workspace — cohesive Odoo-inspired system
+   Visual-only layer: no workflow, data, API or permission changes.
+   ========================================================== */
+:root {
+  --nova-pro-bg: #f5f6f8;
+  --nova-pro-surface: #ffffff;
+  --nova-pro-surface-soft: #f8f9fb;
+  --nova-pro-border: #e3e6eb;
+  --nova-pro-text: #242a31;
+  --nova-pro-muted: #747d89;
+  --nova-pro-accent: #714b67;
+  --nova-pro-accent-hover: #5f3d56;
+  --nova-pro-accent-soft: #f2edf1;
+  --nova-pro-radius: 8px;
+  --nova-pro-shadow: 0 1px 3px rgba(25, 35, 48, .055);
+}
+.app-shell.light {
+  --bg: var(--nova-pro-bg);
+  --surface: var(--nova-pro-surface);
+  --surface-2: var(--nova-pro-surface-soft);
+  --surface-3: #eef0f3;
+  --text: var(--nova-pro-text);
+  --muted: var(--nova-pro-muted);
+  --border: var(--nova-pro-border);
+  --input: #fff;
+  --accent: var(--nova-pro-accent);
+  --accent-strong: var(--nova-pro-accent-hover);
+  --accent-soft: var(--nova-pro-accent-soft);
+  background: var(--nova-pro-bg) !important;
+  color: var(--nova-pro-text) !important;
+}
+.app-shell.dark {
+  --accent: #b89aad;
+  --accent-strong: #c8aabd;
+  --accent-soft: rgba(184,154,173,.14);
+}
+html body #root .app-shell {
+  font-family: "DM Sans", "Cairo", sans-serif;
+  letter-spacing: 0;
+}
+html body #root .app-shell[dir="rtl"],
+html body #root .app-shell:has([dir="rtl"]) {
+  font-family: "Cairo", "DM Sans", sans-serif;
+}
+html body #root .app-shell .topbar {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 120 !important;
+  height: 62px !important;
+  min-height: 62px !important;
+  padding: 0 26px !important;
+  border-bottom: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  box-shadow: 0 1px 2px rgba(20,30,45,.035) !important;
+}
+html body #root .app-shell .brand-symbol {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 8px !important;
+  color: #09252a !important;
+  background: linear-gradient(135deg,#5be5cf,#72bce9) !important;
+  box-shadow: none !important;
+  font-size: 21px !important;
+}
+html body #root .app-shell .brand-name {
+  color: var(--text) !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  letter-spacing: 2px !important;
+}
+html body #root .app-shell .nova-user-trigger,
+html body #root .app-shell .icon-button,
+html body #root .app-shell .language-button {
+  min-height: 36px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 7px !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+html body #root .app-shell .nova-user-avatar {
+  border-radius: 6px !important;
+}
+html body #root .app-shell .dashboard-page {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: var(--bg) !important;
+}
+html body #root .app-shell .dashboard-welcome {
+  display: none !important;
+}
+html body #root .app-shell .nova-company {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 auto !important;
+  padding: 20px 26px 90px !important;
+  color: var(--text) !important;
+}
+html body #root .app-shell .nova-company-header {
+  min-height: 58px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  margin: 0 0 16px !important;
+  padding: 0 0 14px !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body #root .app-shell .nova-company-heading {
+  gap: 11px !important;
+}
+html body #root .app-shell .nova-company-icon {
+  width: 38px !important;
+  height: 38px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  color: var(--nova-pro-accent) !important;
+  background: var(--nova-pro-accent-soft) !important;
+}
+html body #root .app-shell .nova-company-heading h2 {
+  margin: 0 0 3px !important;
+  color: var(--text) !important;
+  font-size: 19px !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+  letter-spacing: -.25px !important;
+}
+html body #root .app-shell .nova-company-heading p {
+  color: var(--muted) !important;
+  font-size: 12px !important;
+}
+html body #root .app-shell .nova-company-picker select,
+html body #root .app-shell .nova-company-refresh,
+html body #root .app-shell .nova-floating-window-launch,
+html body #root .app-shell .nova-desktop-sidebar-toggle {
+  min-height: 36px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 7px !important;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+}
+html body #root .app-shell .nova-company-refresh {
+  width: 36px !important;
+}
+html body #root .app-shell .nova-floating-window-launch:hover,
+html body #root .app-shell .nova-company-refresh:hover,
+html body #root .app-shell .nova-desktop-sidebar-toggle:hover {
+  border-color: var(--nova-pro-accent) !important;
+  color: var(--nova-pro-accent) !important;
+  background: var(--nova-pro-accent-soft) !important;
+}
+html body #root .app-shell .nova-company-layout {
+  display: grid !important;
+  grid-template-columns: 224px minmax(0,1fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+html body #root .app-shell .nova-company-layout.sidebar-collapsed {
+  grid-template-columns: 64px minmax(0,1fr) !important;
+}
+html body #root .app-shell .nova-company-sidebar {
+  position: sticky !important;
+  top: 78px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  padding: 9px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 9px !important;
+  background: var(--surface) !important;
+  box-shadow: var(--nova-pro-shadow) !important;
+}
+html body #root .app-shell .nova-sidebar-caption {
+  padding: 9px 10px 8px !important;
+  color: #9299a3 !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: .07em !important;
+}
+html body #root .app-shell .nova-sidebar-item {
+  min-height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  color: #535d69 !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  text-align: start !important;
+  box-shadow: none !important;
+}
+html body #root .app-shell .nova-sidebar-item svg {
+  width: 16px !important;
+  height: 16px !important;
+  color: #89919c !important;
+}
+html body #root .app-shell .nova-sidebar-item:hover {
+  color: var(--text) !important;
+  background: #f5f6f8 !important;
+}
+html body #root .app-shell .nova-sidebar-item.active {
+  border-color: #eee6ec !important;
+  color: var(--nova-pro-accent) !important;
+  background: var(--nova-pro-accent-soft) !important;
+  font-weight: 700 !important;
+}
+html body #root .app-shell .nova-sidebar-item.active svg {
+  color: var(--nova-pro-accent) !important;
+}
+html body #root .app-shell .nova-company-layout.sidebar-collapsed .nova-sidebar-caption,
+html body #root .app-shell .nova-company-layout.sidebar-collapsed .nova-sidebar-item span {
+  display: none !important;
+}
+html body #root .app-shell .nova-company-layout.sidebar-collapsed .nova-sidebar-item {
+  justify-content: center !important;
+  padding: 0 !important;
+}
+html body #root .app-shell .nova-company-content {
+  min-width: 0 !important;
+  color: var(--text) !important;
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+}
+html body #root .app-shell .nova-company-content h1 {
+  margin: 0 0 7px !important;
+  color: var(--text) !important;
+  font-size: 23px !important;
+  line-height: 1.3 !important;
+  font-weight: 700 !important;
+  letter-spacing: -.35px !important;
+}
+html body #root .app-shell .nova-company-content h2 {
+  color: var(--text) !important;
+  font-size: 18px !important;
+  line-height: 1.4 !important;
+  font-weight: 700 !important;
+}
+html body #root .app-shell .nova-company-content h3 {
+  color: var(--text) !important;
+  font-size: 15px !important;
+  line-height: 1.45 !important;
+  font-weight: 650 !important;
+}
+html body #root .app-shell .nova-company-content h4,
+html body #root .app-shell .nova-company-content h5,
+html body #root .app-shell .nova-company-content h6 {
+  color: var(--text) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+}
+html body #root .app-shell .nova-company-content p,
+html body #root .app-shell .nova-company-content label,
+html body #root .app-shell .nova-company-content li,
+html body #root .app-shell .nova-company-content td,
+html body #root .app-shell .nova-company-content th,
+html body #root .app-shell .nova-company-content legend,
+html body #root .app-shell .nova-company-content small {
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+}
+html body #root .app-shell .nova-company-content small,
+html body #root .app-shell .nova-company-content .muted {
+  color: var(--muted) !important;
+  font-size: 11px !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-dash-card,
+  .nova-cheques-panel,.dashboard-card,.nova-panel,.nova-card,
+  [class$="-panel"],[class$="-card"]
+) {
+  border: 1px solid var(--border) !important;
+  border-radius: 9px !important;
+  background: var(--surface) !important;
+  box-shadow: var(--nova-pro-shadow) !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-cheques-panel,
+  .dashboard-card,.nova-panel,.nova-card
+) {
+  padding: 18px !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  table,[role="table"]
+) {
+  width: 100% !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  overflow: hidden !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+html body #root .app-shell .nova-company-content :is(thead th,[role="columnheader"]) {
+  padding: 11px 13px !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: #69727e !important;
+  background: #f5f6f8 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-align: start !important;
+  white-space: nowrap !important;
+}
+html body #root .app-shell .nova-company-content :is(tbody td,[role="cell"]) {
+  padding: 11px 13px !important;
+  border-bottom: 1px solid #edf0f3 !important;
+  color: var(--text) !important;
+  font-size: 12px !important;
+  vertical-align: middle !important;
+}
+html body #root .app-shell .nova-company-content tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+html body #root .app-shell .nova-company-content tbody tr:hover {
+  background: #fafbfc !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  input:not([type="checkbox"]):not([type="radio"]),select,textarea
+) {
+  min-height: 38px !important;
+  padding: 8px 10px !important;
+  border: 1px solid #d9dee5 !important;
+  border-radius: 6px !important;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+html body #root .app-shell .nova-company-content textarea {
+  min-height: 90px !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  input:not([type="checkbox"]):not([type="radio"]),select,textarea
+):focus {
+  outline: none !important;
+  border-color: var(--nova-pro-accent) !important;
+  box-shadow: 0 0 0 2px rgba(113,75,103,.12) !important;
+}
+html body #root .app-shell .nova-company-content label,
+html body #root .app-shell .nova-company-content legend {
+  color: var(--text) !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+}
+html body #root .app-shell .nova-company-content fieldset {
+  padding: 16px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  background: var(--surface) !important;
+}
+html body #root .app-shell .nova-company-content button {
+  min-height: 34px;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-company-primary,.nova-proc-primary,.nova-rfq-primary,
+  .nova-po-primary,.primary-button,[data-variant="primary"]
+) {
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--nova-pro-accent) !important;
+  border-radius: 6px !important;
+  color: #fff !important;
+  background: var(--nova-pro-accent) !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-company-primary,.nova-proc-primary,.nova-rfq-primary,
+  .nova-po-primary,.primary-button,[data-variant="primary"]
+):hover:not(:disabled) {
+  border-color: var(--nova-pro-accent-hover) !important;
+  background: var(--nova-pro-accent-hover) !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .secondary-button,.nova-secondary-button,[data-variant="secondary"]
+) {
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-filter-bar,.nova-list-toolbar,.nova-table-toolbar,.nova-directory-toolbar,
+  .nova-search-row,.nova-po-directory-filters,.nova-vendors-filters
+) {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 9px !important;
+  margin: 0 0 14px !important;
+}
+html body #root .app-shell .nova-company-content :is(
+  .nova-status,.status-badge,.status-pill,.nova-status-badge,
+  [class*="status-badge"],[class*="status-pill"]
+) {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 22px !important;
+  padding: 3px 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 5px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  white-space: nowrap !important;
+}
+html body #root .app-shell .nova-company-content :is(.nova-company-alert,.message) {
+  border-radius: 7px !important;
+  font-size: 12px !important;
+}
+html body #root .app-shell .nova-company-content :is(.empty-state,.nova-empty,.nova-company-loading,.nova-dash-empty) {
+  border: 1px dashed var(--border) !important;
+  border-radius: 8px !important;
+  color: var(--muted) !important;
+  background: var(--surface-soft,#fff) !important;
+}
+html body #root .app-shell .nova-company-content :focus-visible,
+html body #root .app-shell :is(button,a,summary,input,select,textarea):focus-visible {
+  outline: 2px solid #9c7a93 !important;
+  outline-offset: 2px !important;
+}
+html body #root .app-shell .nova-toast {
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  background: var(--surface) !important;
+  box-shadow: 0 8px 28px rgba(20,30,45,.12) !important;
+}
+html body #root .app-shell .site-footer {
+  padding-top: 14px !important;
+  padding-bottom: 14px !important;
+  border-top: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+}
+.app-shell.dark .nova-company-sidebar,
+.app-shell.dark .nova-company-content :is(.nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-dash-card,.dashboard-card,.nova-panel,.nova-card) {
+  background: var(--surface) !important;
+}
+.app-shell.dark .nova-company-content :is(thead th,[role="columnheader"]) {
+  color: #c2c9d2 !important;
+  background: #202a36 !important;
+}
+.app-shell.dark .nova-company-content tbody tr:hover {
+  background: rgba(255,255,255,.035) !important;
+}
+.app-shell.dark .nova-company-content :is(input,select,textarea) {
+  border-color: var(--border) !important;
+  background: var(--input) !important;
+}
+.app-shell.dark .nova-company-content :is(.secondary-button,.nova-secondary-button,[data-variant="secondary"]) {
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+  background: var(--surface) !important;
+}
+@media (max-width: 900px) {
+  html body #root .app-shell .nova-company {
+    padding: 16px 16px 88px !important;
+  }
+  html body #root .app-shell .nova-company-layout {
+    grid-template-columns: 196px minmax(0,1fr) !important;
+    gap: 12px !important;
+  }
+}
+@media (max-width: 700px) {
+  html body #root .app-shell .topbar {
+    height: 56px !important;
+    min-height: 56px !important;
+    padding: 0 13px !important;
+  }
+  html body #root .app-shell .nova-company {
+    padding: 13px 12px 88px !important;
+  }
+  html body #root .app-shell .nova-company-header {
+    align-items: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 9px !important;
+  }
+  html body #root .app-shell .nova-company-heading {
+    flex: 1 1 calc(100% - 48px) !important;
+    order: 1 !important;
+  }
+  html body #root .app-shell .nova-company-header-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+    order: 2 !important;
+  }
+  html body #root .app-shell .nova-desktop-sidebar-toggle {
+    display: none !important;
+  }
+  html body #root .app-shell .nova-company-layout,
+  html body #root .app-shell .nova-company-layout.sidebar-collapsed {
+    display: block !important;
+  }
+  html body #root .app-shell .nova-company-sidebar {
+    position: fixed !important;
+    z-index: 110 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: min(290px,86vw) !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    border-radius: 0 !important;
+    background: var(--surface) !important;
+    box-shadow: 0 12px 40px rgba(20,30,45,.18) !important;
+  }
+  html body #root .app-shell .nova-company-sidebar.is-open {
+    display: flex !important;
+  }
+  html body #root .app-shell .nova-company-content {
+    width: 100% !important;
+  }
+  html body #root .app-shell .nova-company-content :is(table,[role="table"]) {
+    display: block !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  html body #root .app-shell .nova-company-content :is(thead th,[role="columnheader"],tbody td,[role="cell"]) {
+    padding: 9px 10px !important;
+  }
+  html body #root .app-shell .nova-mobile-nav {
+    position: fixed !important;
+    z-index: 120 !important;
+    inset-inline: 0 !important;
+    bottom: 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(5,minmax(0,1fr)) !important;
+    min-height: 62px !important;
+    padding: 5px 7px calc(5px + env(safe-area-inset-bottom)) !important;
+    border-top: 1px solid var(--border) !important;
+    background: var(--surface) !important;
+    box-shadow: 0 -3px 12px rgba(20,30,45,.06) !important;
+  }
+  html body #root .app-shell .nova-mobile-item {
+    min-height: 48px !important;
+    gap: 3px !important;
+    border-radius: 6px !important;
+    color: var(--muted) !important;
+    font-size: 10px !important;
+  }
+  html body #root .app-shell .nova-mobile-item.active {
+    color: var(--nova-pro-accent) !important;
+    background: var(--nova-pro-accent-soft) !important;
+  }
+  html body #root .app-shell .nova-company-content :is(.nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-dash-card,.dashboard-card,.nova-panel,.nova-card) {
+    padding: 13px !important;
+  }
+  html body #root .app-shell .nova-company-content :is(.nova-company-actions,.nova-form-actions,.form-actions,.nova-po-form-actions,.nova-proc-form-actions,.nova-rfq-form-actions,.nova-form-footer) {
+    position: sticky !important;
+    bottom: 66px !important;
+    z-index: 20 !important;
+    margin-inline: -8px !important;
+    padding: 9px 8px !important;
+    border-top: 1px solid var(--border) !important;
+    background: var(--surface) !important;
+  }
+  html body #root .app-shell .site-footer {
+    padding-inline: 13px !important;
+    padding-bottom: 76px !important;
+    font-size: 10px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body #root .app-shell *,
+  html body #root .app-shell *::before,
+  html body #root .app-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
