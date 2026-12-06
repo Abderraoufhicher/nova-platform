@@ -1366,6 +1366,7 @@ def prepare_invoice_ledger_posting(
             quantity=settlement["quantity"],
             currency=currency,
             exchange_rate=rate,
+            receipt_cost_allocations=settlement["receipt_cost_allocations"],
             grni_amount_base=settlement["grni_base"],
             invoice_amount_base=settlement["invoice_base"],
             price_variance_base=settlement["variance_base"],
