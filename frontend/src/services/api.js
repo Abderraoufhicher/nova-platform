@@ -228,7 +228,7 @@ export async function verifyMfaLogin(challengeToken, code) {
   return mfaChallengeRequest("/auth/2fa/verify-login", challengeToken, { code });
 }
 export async function getMfaStatus() { return request("/auth/2fa/status"); }
-export async function beginOptionalMfaSetup() { return postJson("/auth/2fa/self-setup", {}); }
+export async function beginOptionalMfaSetup(password) { return postJson("/auth/2fa/self-setup", { password }); }
 export async function verifyOptionalMfaSetup(code) {
   const result = await postJson("/auth/2fa/self-setup/verify", { code });
   if (result?.access_token) saveToken(result.access_token);
