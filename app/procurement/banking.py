@@ -179,14 +179,14 @@ def create_statement(company_id: str, payload: BankStatementCreate, user: User =
         statement_number=payload.statement_number.strip(), period_start=payload.period_start,
         period_end=payload.period_end, opening_balance=payload.opening_balance.quantize(Q4),
         closing_balance=payload.closing_balance.quantize(Q4), status="open")
-    db.add(row)
-    db.flush()
-    for item in payload.lines:
-        db.add(BankStatementLine(company_id=company_id, statement_id=row.id,
-            transaction_date=item.transaction_date, description=item.description.strip(),
-            external_reference=item.external_reference.strip() if item.external_reference else None,
-            direction=item.direction, amount=item.amount.quantize(Q4), status="unmatched"))
     try:
+        db.add(row)
+        db.flush()
+        for item in payload.lines:
+            db.add(BankStatementLine(company_id=company_id, statement_id=row.id,
+                transaction_date=item.transaction_date, description=item.description.strip(),
+                external_reference=item.external_reference.strip() if item.external_reference else None,
+                direction=item.direction, amount=item.amount.quantize(Q4), status="unmatched"))
         db.commit()
         db.refresh(row)
     except IntegrityError:
