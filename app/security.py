@@ -329,6 +329,12 @@ def _service_path_allowed(path: str, method: str) -> bool:
     # Service identities must never provision new companies or administer users.
     if path == "/procurement/companies" and method.upper() == "POST":
         return False
+    if path == "/agent-service/companies" and method.upper() == "GET":
+        return True
+    if path.startswith("/agent-service/companies/") and method.upper() == "GET":
+        return True
+    if path == "/agent-service/events" and method.upper() == "POST":
+        return True
     return (
         path == "/agents/events"
         or path.startswith("/agents/events/")
