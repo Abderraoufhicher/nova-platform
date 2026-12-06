@@ -819,6 +819,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         purchase_order_item_id: line.id,
         item_id: match?.id || "",
         quantity: "",
+        bin_id: "",
         notes: "",
       };
     });
@@ -1092,6 +1093,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       .map((line) => ({
         purchase_order_item_id: line.purchase_order_item_id,
         item_id: line.item_id || null,
+        bin_id: line.bin_id || null,
         quantity: Number(line.quantity),
         notes: line.notes || null,
       }));
@@ -1926,6 +1928,19 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             </div>
 
                             <div className="inv-field">
+                              <label>{bt.bin}</label>
+                              <select
+                                value={state.bin_id || ""}
+                                disabled={isFullyReceived}
+                                onChange={(e) => updateReceiptLine(line.id, "bin_id", e.target.value)}
+                              >
+                                <option value="">{t.selectWarehouse}</option>
+                                {bins.filter((bin) => bin.warehouse_id === receiptWarehouse).map((bin) => (
+                                  <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="inv-field">
                               <label>{t.receiveNow}</label>
                               <input
                                 type="number"
@@ -1997,6 +2012,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <InventoryOperations
                 company={company}
                 warehouses={warehouses}
+                bins={bins}
                 items={items}
                 language={language}
                 onSuccess={loadData}
@@ -2007,6 +2023,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               <InventoryAdjustment
                 company={company}
                 warehouses={warehouses}
+                bins={bins}
                 items={items}
                 balances={balances}
                 language={language}

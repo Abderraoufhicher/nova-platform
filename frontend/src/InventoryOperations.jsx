@@ -30,7 +30,7 @@ const labels = {
     submitOpening: "تسجيل الرصيد الافتتاحي",
     openingHelp: "يسجل مرة واحدة فقط قبل أول حركة للصنف في المستودع. يتطلب صلاحية مدير الشركة أو مدير المشتريات.",
     transfer: "تحويل بين المستودعات",
-    warehouse: "المستودع",
+    warehouse: "المستودع", bin: "الموقع الداخلي", sourceBin: "موقع المصدر", destinationBin: "موقع الوجهة",
     source: "المستودع المصدر",
     destination: "المستودع المستلم",
     item: "الصنف",
@@ -57,7 +57,7 @@ const labels = {
     submitOpening: "Enregistrer le stock initial",
     openingHelp: "À enregistrer une seule fois avant le premier mouvement de l’article dans l’entrepôt. Réservé à l’administrateur ou au responsable des achats.",
     transfer: "Transfert entre entrepôts",
-    warehouse: "Entrepôt",
+    warehouse: "Entrepôt", bin: "Emplacement", sourceBin: "Emplacement source", destinationBin: "Emplacement destinataire",
     source: "Entrepôt source",
     destination: "Entrepôt destinataire",
     item: "Article",
@@ -84,7 +84,7 @@ const labels = {
     submitOpening: "Post opening balance",
     openingHelp: "Recorded once, before the first stock movement for this item in this warehouse. Requires company administrator or procurement manager permission.",
     transfer: "Warehouse transfer",
-    warehouse: "Warehouse",
+    warehouse: "Warehouse", bin: "Bin / location", sourceBin: "Source bin", destinationBin: "Destination bin",
     source: "Source warehouse",
     destination: "Destination warehouse",
     item: "Item",
@@ -105,8 +105,11 @@ const labels = {
 
 const initialForm = {
   warehouse_id: "",
+  bin_id: "",
   source_warehouse_id: "",
+  source_bin_id: "",
   destination_warehouse_id: "",
+  destination_bin_id: "",
   item_id: "",
   quantity: "",
   reference: "",
@@ -209,6 +212,7 @@ const operationStyles = `
 export default function InventoryOperations({
   company,
   warehouses = [],
+  bins = [],
   items = [],
   language = "ar",
   onSuccess,
@@ -321,6 +325,7 @@ export default function InventoryOperations({
         await issueInventoryStock(company.id, {
           ...common,
           warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
         });
 
         setNotice(t.successIssue);
@@ -328,7 +333,9 @@ export default function InventoryOperations({
         await transferInventoryStock(company.id, {
           ...common,
           source_warehouse_id: form.source_warehouse_id,
+          source_bin_id: form.source_bin_id || null,
           destination_warehouse_id: form.destination_warehouse_id,
+          destination_bin_id: form.destination_bin_id || null,
         });
 
         setNotice(t.successTransfer);
@@ -336,6 +343,7 @@ export default function InventoryOperations({
         await createInventoryOpeningBalance(company.id, {
           ...common,
           warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
           reference: form.reference.trim(),
         });
         setNotice(t.successOpening);
@@ -343,6 +351,7 @@ export default function InventoryOperations({
         await createInventoryReservation(company.id, {
           ...common,
           warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
           reference: form.reference.trim(),
         });
         setNotice(t.successReserve);
@@ -350,6 +359,7 @@ export default function InventoryOperations({
         await returnInventoryStock(company.id, {
           issue_movement_id: selectedIssueId,
           warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
           quantity: Number(form.quantity),
           reference: form.reference.trim(),
           notes: form.notes.trim() || null,
@@ -551,6 +561,39 @@ export default function InventoryOperations({
               </>
             ))}
 
+            {mode !== "transfer" && mode !== "release" && (
+              <div className="operation-field">
+                <label>{t.bin}</label>
+                <select value={form.bin_id} onChange={(e) => update("bin_id", e.target.value)}>
+                  <option value="">{t.select}</option>
+                  {bins.filter((bin) => bin.warehouse_id === form.warehouse_id).map((bin) => (
+                    <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {mode === "transfer" && (
+              <>
+                <div className="operation-field">
+                  <label>{t.sourceBin}</label>
+                  <select value={form.source_bin_id} onChange={(e) => update("source_bin_id", e.target.value)}>
+                    <option value="">{t.select}</option>
+                    {bins.filter((bin) => bin.warehouse_id === form.source_warehouse_id).map((bin) => (
+                      <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="operation-field">
+                  <label>{t.destinationBin}</label>
+                  <select value={form.destination_bin_id} onChange={(e) => update("destination_bin_id", e.target.value)}>
+                    <option value="">{t.select}</option>
+                    {bins.filter((bin) => bin.warehouse_id === form.destination_warehouse_id).map((bin) => (
+                      <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
             {mode !== "release" && mode !== "return" && <div className="operation-field">
               <label>{t.item}</label>
               <select

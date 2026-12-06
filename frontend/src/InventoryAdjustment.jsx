@@ -138,6 +138,7 @@ const adjustmentStyles = `
 export default function InventoryAdjustment({
   company,
   warehouses = [],
+  bins = [],
   items = [],
   language = "ar",
   onSuccess,
@@ -146,6 +147,7 @@ export default function InventoryAdjustment({
   const rtl = language === "ar";
 
   const [warehouseId, setWarehouseId] = useState("");
+  const [binId, setBinId] = useState("");
   const [itemId, setItemId] = useState("");
   const [counted, setCounted] = useState("");
   const [reason, setReason] = useState("");
@@ -245,6 +247,7 @@ export default function InventoryAdjustment({
     try {
       await createInventoryAdjustment(company.id, {
         warehouse_id: warehouseId,
+        bin_id: binId || null,
         item_id: itemId,
         counted_quantity: Number(counted),
         reason: reason.trim(),
@@ -336,6 +339,15 @@ export default function InventoryAdjustment({
               </select>
             </div>
 
+            <div className="inv-field">
+              <label>{language === "ar" ? "الموقع الداخلي" : language === "fr" ? "Emplacement" : "Bin / location"}</label>
+              <select value={binId} onChange={(e) => { setBinId(e.target.value); setItemId(""); setCounted(""); }}>
+                <option value="">{t.select}</option>
+                {bins.filter((bin) => bin.warehouse_id === warehouseId).map((bin) => (
+                  <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                ))}
+              </select>
+            </div>
             <div className="inv-field">
               <label>{t.item}</label>
               <select
