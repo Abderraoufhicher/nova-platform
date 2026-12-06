@@ -1154,3 +1154,88 @@ def test_supplier_account_numbers_are_generated_and_organization_number_is_saved
     )
     assert updated.status_code == 200
     assert updated.json()["organization_number"] == "TRN-654321"
+
+
+def test_inventory_item_can_be_updated_and_is_company_scoped(procurement_client):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+    created = client.post(
+        f"/procurement/companies/{company_id}/inventory/items",
+        json={
+            "sku": "STEEL-001",
+            "name": "Steel Round Bar",
+            "description": "Original description",
+            "specification": "ASTM A36",
+            "category": "Steel",
+            "unit": "pcs",
+            "minimum_stock": 10,
+        },
+    )
+    assert created.status_code == 201
+    item_id = created.json()["id"]
+
+    updated = client.put(
+        f"/procurement/companies/{company_id}/inventory/items/{item_id}",
+        json={
+            "sku": "STEEL-001",
+            "name": "Steel Round Bar 20mm",
+            "description": "Updated description",
+            "specification": "ASTM A36 - 20mm",
+            "category": "Steel",
+            "unit": "pcs",
+            "minimum_stock": 25,
+            "is_active": True,
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Steel Round Bar 20mm"
+    assert str(updated.json()["minimum_stock"]) == "25"
+
+    active_user["user"] = user_two
+    denied = client.put(
+        f"/procurement/companies/{company_id}/inventory/items/{item_id}",
+        json={
+            "sku": "STEEL-001",
+            "name": "Unauthorized update",
+            "unit": "pcs",
+            "minimum_stock": 0,
+            "is_active": True,
+        },
+    )
+    assert denied.status_code == 403
+
+
+def test_inventory_item_update_rejects_duplicate_sku_and_cross_company_item(
+    procurement_client,
+):
+    client, active_user, user_one, user_two = procurement_client
+    company = create_company(client)
+    company_id = company["id"]
+    first = client.post(
+        f"/procurement/companies/{company_id}/inventory/items",
+        json={"sku": "ITEM-1", "name": "First item", "unit": "pcs"},
+    )
+    second = client.post(
+        f"/procurement/companies/{company_id}/inventory/items",
+        json={"sku": "ITEM-2", "name": "Second item", "unit": "pcs"},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    duplicate = client.put(
+        f"/procurement/companies/{company_id}/inventory/items/{second.json()['id']}",
+        json={"sku": "ITEM-1", "name": "Second item", "unit": "pcs"},
+    )
+    assert duplicate.status_code == 409
+
+    other_company = client.post(
+        "/procurement/companies",
+        json={"name": "Another company"},
+    )
+    assert other_company.status_code == 201
+    foreign = client.put(
+        f"/procurement/companies/{other_company.json()['id']}/inventory/items/{first.json()['id']}",
+        json={"sku": "ITEM-1", "name": "Cross-tenant attempt", "unit": "pcs"},
+    )
+    assert foreign.status_code == 404
