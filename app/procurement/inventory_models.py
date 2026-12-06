@@ -12,10 +12,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, Session
 
@@ -372,6 +374,7 @@ class InventoryLot(Base):
     __tablename__ = "inventory_lots"
     __table_args__ = (
         UniqueConstraint("company_id", "item_id", "lot_number", name="uq_inventory_lot_company_item_number"),
+        Index("uq_inventory_lot_company_item_number_ci", "company_id", "item_id", text("lower(lot_number)"), unique=True),
         UniqueConstraint("company_id", "id", name="uq_inventory_lot_company_id"),
         CheckConstraint("expiry_date IS NULL OR manufacture_date IS NULL OR expiry_date >= manufacture_date",
                         name="ck_inventory_lot_dates_order"),
@@ -412,6 +415,7 @@ class InventorySerial(Base):
     __tablename__ = "inventory_serials"
     __table_args__ = (
         UniqueConstraint("company_id", "item_id", "serial_number", name="uq_inventory_serial_company_item_number"),
+        Index("uq_inventory_serial_company_item_number_ci", "company_id", "item_id", text("lower(serial_number)"), unique=True),
         UniqueConstraint("company_id", "id", name="uq_inventory_serial_company_id"),
         CheckConstraint("status IN ('in_stock', 'reserved', 'issued', 'returned')", name="ck_inventory_serial_status"),
         ForeignKeyConstraint(["company_id", "item_id"], ["inventory_items.company_id", "inventory_items.id"],
