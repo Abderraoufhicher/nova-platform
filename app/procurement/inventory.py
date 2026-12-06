@@ -673,6 +673,15 @@ def receive_purchase_order(
                 raise HTTPException(409, "The referenced catalog material is inactive")
             item_no = catalog_item.item_no.strip()
 
+        linked_catalog_inventory_item = None
+        if catalog_item is not None:
+            linked_catalog_inventory_item = db.scalar(
+                select(InventoryItem).where(
+                    InventoryItem.company_id == company_id,
+                    InventoryItem.material_catalog_item_id == catalog_item.id,
+                ).with_for_update()
+            )
+
         if line.item_id:
             item = db.scalar(
                 select(InventoryItem).where(
@@ -683,6 +692,10 @@ def receive_purchase_order(
             )
             if item is None:
                 raise HTTPException(404, "Inventory item not found or inactive")
+            if linked_catalog_inventory_item is not None and linked_catalog_inventory_item.id != item.id:
+                raise HTTPException(
+                    409, "This catalog material is already linked to another inventory item"
+                )
             if item.unit.strip().casefold() != po_item.unit.strip().casefold():
                 raise HTTPException(
                     409,
@@ -694,6 +707,8 @@ def receive_purchase_order(
                     409,
                     "Selected inventory item does not match the purchase-order material code",
                 )
+        elif linked_catalog_inventory_item is not None:
+            item = linked_catalog_inventory_item
         elif item_no:
             # Stable material-code match only. Names are descriptive and must
             # never be used as an identity key.
@@ -760,6 +775,14 @@ def receive_purchase_order(
                     409,
                     f"Unit mismatch for generated stock item {generated_sku}",
                 )
+
+        if catalog_item is not None:
+            if item.material_catalog_item_id and item.material_catalog_item_id != catalog_item.id:
+                raise HTTPException(
+                    409, "Selected inventory item is linked to a different catalog material"
+                )
+            if item.material_catalog_item_id is None:
+                item.material_catalog_item_id = catalog_item.id
 
         received_before = db.scalar(
             select(func.coalesce(func.sum(receipt_line_model.quantity), 0))
