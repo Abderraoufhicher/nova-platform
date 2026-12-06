@@ -1380,7 +1380,11 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                   <button
                     className="inv-btn inv-primary"
-                    onClick={() => setShowItemForm((value) => !value)}
+                    onClick={() => {
+                      setEditingItemId("");
+                      setItemForm(emptyItem);
+                      setShowItemForm((value) => !value);
+                    }}
                   >
                     <Plus size={14} />
                     {t.addItem}
