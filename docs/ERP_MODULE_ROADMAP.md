@@ -54,7 +54,7 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - Opening balances, receipts (line-level destination), issues, reservations/releases, returns, transfers (source and destination bins), and physical-count adjustments now resolve and persist a bin. Stock balances and reservation totals are calculated per bin; movement and balance responses expose bin identity.
 - Bin-aware operations retain idempotent replay semantics, including the original bin for existing movements. The database migration now handles both pre-existing schemas and schemas where application metadata created the bin table first.
 
-The Bin / Location implementation slice is complete in source. Production database migration application and live acceptance verification remain pending; no acceptance tests or live inventory transactions were run, by request.
+The Bin / Location implementation and database migration are deployed. Render's successful API build executes `alembic upgrade head`; the API deployment reached `live` on 6 Dec 2026. Frontend deployment is also `live`. Live acceptance verification remains deferred; no acceptance tests or inventory transactions were run, by request.
 
 Still outstanding before Inventory can be called complete: lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage.
 
