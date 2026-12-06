@@ -800,7 +800,10 @@ def test_invoice_lines_match_po_price_and_posted_manual_receipts(
         user=context["manager"],
         db=db,
     )
-    po_line = issued["items"][0]
+    po_line = next(
+        item for item in issued["items"]
+        if item["item_description"] == "Steel Round Bar"
+    )
     warehouse = InventoryWarehouse(
         company_id=context["company"].id,
         warehouse_code="3WAY",
