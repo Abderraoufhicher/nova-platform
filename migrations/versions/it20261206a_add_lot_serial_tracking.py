@@ -13,6 +13,12 @@ def upgrade():
     item_columns = {c["name"] for c in sa.inspect(bind).get_columns("inventory_items")}
     if "tracking_mode" not in item_columns:
         op.add_column("inventory_items", sa.Column("tracking_mode", sa.String(12), nullable=False, server_default="none"))
+    item_checks = {entry.get("name") for entry in sa.inspect(bind).get_check_constraints("inventory_items")}
+    if "ck_inventory_item_tracking_mode" not in item_checks:
+        op.create_check_constraint(
+            "ck_inventory_item_tracking_mode", "inventory_items",
+            "tracking_mode IN ('none', 'lot', 'serial')",
+        )
     item_uniques = {tuple(c.get("column_names") or ()) for c in sa.inspect(bind).get_unique_constraints("inventory_items")}
     if ("company_id", "id") not in item_uniques:
         op.create_unique_constraint("uq_inventory_item_company_id", "inventory_items", ["company_id", "id"])
@@ -115,6 +121,24 @@ def upgrade():
 
 def downgrade():
     bind = op.get_bind()
+    tracked_items = bind.execute(
+        sa.text("SELECT count(*) FROM inventory_items WHERE tracking_mode <> 'none'")
+    ).scalar_one()
+    if tracked_items:
+        raise RuntimeError(
+            "Cannot downgrade lot/serial tracking while tracked items exist; "
+            "convert or export tracking data before retrying."
+        )
+    for table in (
+        "inventory_movement_tracking",
+        "inventory_serials",
+        "inventory_lot_balances",
+        "inventory_lots",
+    ):
+        if bind.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one():
+            raise RuntimeError(
+                f"Cannot downgrade lot/serial tracking while {table} contains data."
+            )
     for table, index_name in (
         ("inventory_serials", "uq_inventory_serial_company_item_number_ci"),
         ("inventory_lots", "uq_inventory_lot_company_item_number_ci"),
@@ -126,5 +150,7 @@ def downgrade():
     op.drop_table("inventory_serials")
     op.drop_table("inventory_lot_balances")
     op.drop_table("inventory_lots")
-    op.drop_constraint("uq_inventory_item_company_id", "inventory_items", type_="unique")
+    checks = {entry.get("name") for entry in sa.inspect(bind).get_check_constraints("inventory_items")}
+    if "ck_inventory_item_tracking_mode" in checks:
+        op.drop_constraint("ck_inventory_item_tracking_mode", "inventory_items", type_="check")
     op.drop_column("inventory_items", "tracking_mode")
