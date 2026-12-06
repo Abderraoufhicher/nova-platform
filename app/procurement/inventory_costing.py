@@ -1,6 +1,8 @@
 """Moving weighted-average inventory costing services for NOVA."""
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date
+from hashlib import sha256
+from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -8,6 +10,9 @@ from sqlalchemy.orm import Session
 from app.procurement.models import Company
 from app.procurement.inventory_models import (
     InventoryValuationBalance, InventoryCostTransaction, InventoryMovement,
+)
+from app.procurement.general_ledger_models import (
+    FiscalPeriod, LedgerAccount, JournalEntry, JournalLine,
 )
 
 Q4 = Decimal("0.0001")
@@ -58,6 +63,111 @@ def _existing(db, company_id, movement_id):
     ))
 
 
+def _ensure_gl_account(db: Session, company_id: str, key: str):
+    specs = {
+        "inventory": ("1200", "Inventory", "asset", "debit"),
+        "cogs": ("5000", "Cost of goods sold", "expense", "debit"),
+        "accruals": ("2200", "Goods received not invoiced", "liability", "credit"),
+        "equity": ("3000", "Opening inventory clearing", "equity", "credit"),
+        "other_income": ("4100", "Inventory count gains", "revenue", "credit"),
+        "operating_expenses": ("6000", "Inventory count losses", "expense", "debit"),
+    }
+    code, name, account_type, normal = specs[key]
+    account = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key == key,
+    ).with_for_update())
+    if account is not None:
+        if not account.is_active:
+            raise HTTPException(409, f"The {key} general-ledger account is inactive")
+        return account
+    code_in_use = db.scalar(select(LedgerAccount.id).where(
+        LedgerAccount.company_id == company_id, LedgerAccount.code == code,
+    ))
+    if code_in_use:
+        code = f"SYS-{code}-{key[:8].upper()}"
+    account = LedgerAccount(
+        company_id=company_id, code=code, name=name,
+        account_type=account_type, normal_balance=normal, system_key=key,
+    )
+    db.add(account)
+    db.flush()
+    return account
+
+
+def _create_inventory_draft_journal(db: Session, tx: InventoryCostTransaction,
+                                    movement: InventoryMovement, user_id: int):
+    # Warehouse-to-warehouse transfers only move the valuation pool; they do not
+    # change the company's total inventory asset or profit.
+    account_pairs = {
+        "receipt": ("inventory", "accruals"),
+        "issue": ("cogs", "inventory"),
+        "stock_return": ("inventory", "cogs"),
+        "opening_balance": ("inventory", "equity"),
+        "valuation_seed": ("inventory", "equity"),
+        "adjustment_in": ("inventory", "other_income"),
+        "adjustment_out": ("operating_expenses", "inventory"),
+    }
+    pair = account_pairs.get(tx.movement_type)
+    if pair is None:
+        tx.accounting_status = "not_required"
+        return
+    amount = Decimal(str(tx.total_cost)).quantize(Q4, rounding=ROUND_HALF_UP)
+    if amount <= 0:
+        tx.accounting_status = "zero_value"
+        return
+    entry_date = (movement.created_at.date() if movement.created_at else date.today())
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == tx.company_id,
+        FiscalPeriod.status == "open",
+        FiscalPeriod.start_date <= entry_date,
+        FiscalPeriod.end_date >= entry_date,
+    ).order_by(FiscalPeriod.start_date.desc()).with_for_update())
+    if period is None:
+        tx.accounting_status = "pending_period"
+        return
+    existing = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == tx.company_id,
+        JournalEntry.idempotency_key == f"inventory_cost:{movement.id}",
+    ))
+    if existing is not None:
+        tx.journal_entry_id = existing.id
+        tx.accounting_status = "draft_created" if existing.status == "draft" else "posted"
+        return
+    debit_account = _ensure_gl_account(db, tx.company_id, pair[0])
+    credit_account = _ensure_gl_account(db, tx.company_id, pair[1])
+    entry_id = str(uuid4())
+    request_hash = sha256(
+        f"inventory-cost:{movement.id}:{amount}:{pair[0]}:{pair[1]}".encode()
+    ).hexdigest()
+    entry = JournalEntry(
+        id=entry_id, company_id=tx.company_id, period_id=period.id,
+        entry_number=f"JE-{entry_date:%Y%m%d}-{entry_id[:8].upper()}",
+        entry_date=entry_date,
+        description=f"Inventory {tx.movement_type} costing · {movement.id}",
+        currency=tx.currency, base_currency=tx.currency, exchange_rate=Decimal("1"),
+        status="draft", reference_type="inventory_cost", reference_id=movement.id,
+        idempotency_key=f"inventory_cost:{movement.id}", request_hash=request_hash,
+        created_by=user_id,
+    )
+    db.add(entry)
+    db.flush()
+    db.add_all([
+        JournalLine(
+            company_id=tx.company_id, entry_id=entry.id, account_id=debit_account.id,
+            description=f"Inventory {tx.movement_type}", debit=amount, credit=Decimal("0"),
+            base_debit=amount, base_credit=Decimal("0"),
+        ),
+        JournalLine(
+            company_id=tx.company_id, entry_id=entry.id, account_id=credit_account.id,
+            description=f"Inventory {tx.movement_type}", debit=Decimal("0"), credit=amount,
+            base_debit=Decimal("0"), base_credit=amount,
+        ),
+    ])
+    tx.journal_entry_id = entry.id
+    tx.accounting_status = "draft_created"
+
+
 def _record(db, *, company_id, warehouse_id, item_id, movement, reference_movement_id,
             movement_type, currency, quantity, unit_cost, total_cost, pool, user_id):
     after_qty = Decimal(str(pool.quantity))
@@ -76,6 +186,8 @@ def _record(db, *, company_id, warehouse_id, item_id, movement, reference_moveme
         created_by=user_id,
     )
     db.add(tx)
+    db.flush()
+    _create_inventory_draft_journal(db, tx, movement, user_id)
     db.flush()
     return tx
 
