@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, select, func
+from sqlalchemy import and_, select, func, case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -210,6 +210,8 @@ class BalanceOut(BaseModel):
     warehouse_id: str
     warehouse_name: str
     quantity: Decimal
+    reserved_quantity: Decimal
+    available_quantity: Decimal
     minimum_stock: Decimal
     below_minimum: bool
     suggested_replenishment: Decimal
@@ -448,12 +450,43 @@ def list_inventory_balances(
             InventoryWarehouse.id.label("warehouse_id"),
             InventoryWarehouse.name.label("warehouse_name"),
             func.coalesce(InventoryBalance.quantity, 0).label("quantity"),
+            func.coalesce(reservations.c.reserved_quantity, 0).label("reserved_quantity"),
             InventoryItem.minimum_stock,
         )
         .select_from(InventoryItem)
         .join(
             InventoryWarehouse,
             InventoryWarehouse.company_id == InventoryItem.company_id,
+        )
+        .outerjoin(
+            (
+                select(
+                    InventoryMovement.company_id.label("company_id"),
+                    InventoryMovement.warehouse_id.label("warehouse_id"),
+                    InventoryMovement.item_id.label("item_id"),
+                    func.sum(
+                        case(
+                            (InventoryMovement.movement_type == "stock_reservation", InventoryMovement.quantity),
+                            else_=-InventoryMovement.quantity,
+                        )
+                    ).label("reserved_quantity"),
+                )
+                .where(
+                    InventoryMovement.movement_type.in_(
+                        ("stock_reservation", "stock_reservation_release")
+                    )
+                )
+                .group_by(
+                    InventoryMovement.company_id,
+                    InventoryMovement.warehouse_id,
+                    InventoryMovement.item_id,
+                )
+            ).subquery("inventory_reserved_totals"),
+            and_(
+                reservations.c.company_id == company_id,
+                reservations.c.warehouse_id == InventoryWarehouse.id,
+                reservations.c.item_id == InventoryItem.id,
+            ),
         )
         .outerjoin(
             InventoryBalance,
@@ -486,6 +519,11 @@ def list_inventory_balances(
             warehouse_id=row.warehouse_id,
             warehouse_name=row.warehouse_name,
             quantity=row.quantity,
+            reserved_quantity=row.reserved_quantity,
+            available_quantity=max(
+                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity)),
+                Decimal("0"),
+            ),
             minimum_stock=row.minimum_stock,
             below_minimum=Decimal(str(row.quantity)) < Decimal(str(row.minimum_stock)),
             suggested_replenishment=max(
