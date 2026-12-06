@@ -39,6 +39,7 @@ const words = {
     reserved: "محجوز",
     issued: "مصروف",
     returned: "مرتجع",
+    missing: "مفقود",
     error: "تعذر تحميل بيانات التتبع.",
   },
   fr: {
@@ -72,6 +73,7 @@ const words = {
     reserved: "Réservé",
     issued: "Sorti",
     returned: "Retourné",
+    missing: "Manquant",
     error: "Impossible de charger les données.",
   },
   en: {
@@ -105,6 +107,7 @@ const words = {
     reserved: "Reserved",
     issued: "Issued",
     returned: "Returned",
+    missing: "Missing",
     error: "Could not load tracking data.",
   },
 };
