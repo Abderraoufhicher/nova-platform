@@ -42,6 +42,7 @@ DEFAULT_ACCOUNTS = (
     ("4000", "Sales revenue", "revenue", "credit", "sales"),
     ("4100", "Other income", "revenue", "credit", "other_income"),
     ("5000", "Cost of goods sold", "expense", "debit", "cogs"),
+    ("5100", "Inventory purchase price variance", "expense", "debit", "purchase_price_variance"),
     ("6000", "Operating expenses", "expense", "debit", "operating_expenses"),
     ("7000", "Foreign exchange gain", "revenue", "credit", "fx_gain"),
     ("7100", "Foreign exchange loss", "expense", "debit", "fx_loss"),
@@ -191,7 +192,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "cash", "bank", "accounts_receivable", "inventory", "prepayments",
         "vat_input", "accounts_payable", "tax_payable", "accruals", "equity",
         "retained_earnings", "sales", "other_income", "cogs",
-        "operating_expenses", "fx_gain", "fx_loss",
+        "operating_expenses", "purchase_price_variance", "fx_gain", "fx_loss",
     }
     if system_key and system_key not in allowed_system_keys:
         raise HTTPException(422, "Unsupported system account key")
@@ -208,7 +209,8 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "accounts_payable": "liability", "tax_payable": "liability", "accruals": "liability",
         "equity": "equity", "retained_earnings": "equity",
         "sales": "revenue", "other_income": "revenue", "fx_gain": "revenue",
-        "cogs": "expense", "operating_expenses": "expense", "fx_loss": "expense",
+        "cogs": "expense", "operating_expenses": "expense",
+        "purchase_price_variance": "expense", "fx_loss": "expense",
     }
     if system_key and kind != expected_system_type[system_key]:
         raise HTTPException(422, "This system account key requires a different account type")
@@ -520,6 +522,17 @@ def delete_draft_entry(company_id: str, entry_id: str, user: User = Depends(get_
         raise HTTPException(404, "Journal entry not found")
     if row.status != "draft":
         raise HTTPException(409, "Posted journal entries are immutable; create a reversal instead")
+    if row.reference_type == "supplier_invoice":
+        from app.procurement.inventory_models import InventoryInvoiceCostSettlement
+        settlement_exists = db.scalar(select(InventoryInvoiceCostSettlement.id).where(
+            InventoryInvoiceCostSettlement.company_id == company_id,
+            InventoryInvoiceCostSettlement.journal_entry_id == row.id,
+        ))
+        if settlement_exists:
+            raise HTTPException(
+                409,
+                "This supplier invoice journal has already consumed received quantities from GRNI. Reverse the invoice workflow rather than deleting its draft journal.",
+            )
     db.query(JournalLine).filter(
         JournalLine.company_id == company_id, JournalLine.entry_id == entry_id
     ).delete(synchronize_session=False)
