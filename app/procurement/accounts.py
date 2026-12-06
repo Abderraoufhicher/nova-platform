@@ -1,6 +1,7 @@
 """Accounts invoice workflow integrated with NOVA company memberships and POs."""
 
 from datetime import date, datetime, timezone
+import json
 from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
@@ -414,6 +415,7 @@ async def upload_invoice(
     purchase_order_id: str = Form(min_length=1, max_length=36),
     purchase_order_type: str = Form(pattern="^(manual|award)$"),
     invoice_date: datetime | None = Form(default=None),
+    lines_json: str | None = Form(default=None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -474,7 +476,21 @@ async def upload_invoice(
         file_data=payload, uploaded_by=user.id,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.flush()
+        if lines_json:
+            try:
+                parsed_lines = InvoiceLinesCreate.model_validate(
+                    {"lines": json.loads(lines_json)}
+                )
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                raise HTTPException(422, "Invoice line details are not valid JSON") from exc
+            _persist_invoice_lines(db, company_id, row, parsed_lines)
+            _refresh_match(db, row)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(row)
     return _out(row)
 
@@ -504,30 +520,12 @@ def list_invoice_lines(
     return [_invoice_line_out(row) for row in rows]
 
 
-@router.post("/{invoice_id}/lines", status_code=201)
-def create_invoice_lines(
+def _persist_invoice_lines(
+    db: Session,
     company_id: str,
-    invoice_id: str,
+    invoice: AccountsInvoice,
     payload: InvoiceLinesCreate,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
 ):
-    _member(db, company_id, user)
-    invoice = db.scalar(select(AccountsInvoice).where(
-        AccountsInvoice.id == invoice_id,
-        AccountsInvoice.company_id == company_id,
-    ).with_for_update())
-    if invoice is None:
-        raise HTTPException(404, "Invoice not found")
-    if invoice.status != "pending_review":
-        raise HTTPException(409, "Invoice lines can only be added while the invoice is pending review")
-    existing_lines = db.scalar(select(func.count(AccountsInvoiceLine.id)).where(
-        AccountsInvoiceLine.company_id == company_id,
-        AccountsInvoiceLine.invoice_id == invoice_id,
-    ))
-    if existing_lines:
-        raise HTTPException(409, "Invoice lines have already been recorded")
-
     po_type = "award" if invoice.purchase_order_id else "manual"
     po_id = invoice.purchase_order_id or invoice.manual_purchase_order_id
     if not po_id:
@@ -571,11 +569,11 @@ def create_invoice_lines(
 
         already_billed = db.scalar(
             select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
-            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice.id)
             .where(
                 AccountsInvoiceLine.company_id == company_id,
                 AccountsInvoice.status != "rejected",
-                AccountsInvoice.id != invoice_id,
+                AccountsInvoice.id != invoice.id,
                 (
                     AccountsInvoiceLine.purchase_order_item_id == line_key
                     if po_type == "award"
@@ -594,7 +592,7 @@ def create_invoice_lines(
         total_sum += line_total
         prepared.append(AccountsInvoiceLine(
             company_id=company_id,
-            invoice_id=invoice_id,
+            invoice.id=invoice.id,
             purchase_order_item_id=line.purchase_order_item_id,
             manual_purchase_order_item_id=line.manual_purchase_order_item_id,
             description=po_line.item_description,
@@ -616,8 +614,33 @@ def create_invoice_lines(
 
     db.add_all(prepared)
     db.flush()
-    _refresh_match(db, invoice)
-    db.commit()
+    return prepared
+
+
+@router.post("/{invoice_id}/lines", status_code=201)
+def create_invoice_lines(
+    company_id: str,
+    invoice_id: str,
+    payload: InvoiceLinesCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "pending_review":
+        raise HTTPException(409, "Invoice lines can only be added while the invoice is pending review")
+    try:
+        prepared = _persist_invoice_lines(db, company_id, invoice, payload)
+        _refresh_match(db, invoice)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     for row in prepared:
         db.refresh(row)
     return {
