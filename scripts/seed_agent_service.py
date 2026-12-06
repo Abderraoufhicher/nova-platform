@@ -6,7 +6,7 @@ API; no AGENTS_SERVICE_COMPANY_IDS list or company memberships are required.
 """
 import os
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.db import SessionLocal
 from app.models import User
@@ -53,8 +53,22 @@ def main() -> None:
             membership.is_active = False
 
         db.commit()
+        active_memberships = db.scalar(
+            select(func.count())
+            .select_from(CompanyMembership)
+            .where(
+                CompanyMembership.user_id == user.id,
+                CompanyMembership.is_active.is_(True),
+            )
+        ) or 0
         print("Central agent service identity is ready.")
-        print("Company memberships: 0 active (tenant access is checked per API request).")
+        if active_memberships:
+            print(
+                "WARNING: {} active legacy company memberships remain; "
+                "agent-service routes do not rely on them.".format(active_memberships)
+            )
+        else:
+            print("Verified: 0 active company memberships; tenant access is checked per request.")
     except Exception:
         db.rollback()
         raise
