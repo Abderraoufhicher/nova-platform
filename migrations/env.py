@@ -72,7 +72,18 @@ def run_migrations_online() -> None:
             )
 
             with context.begin_transaction():
+                try:
+                    before = connection.exec_driver_sql(
+                        "SELECT version_num FROM alembic_version ORDER BY version_num"
+                    ).scalars().all()
+                except Exception:
+                    before = ["alembic_version_not_present"]
+                print("NOVA Alembic revisions before upgrade:", before)
                 context.run_migrations()
+                after = connection.exec_driver_sql(
+                    "SELECT version_num FROM alembic_version ORDER BY version_num"
+                ).scalars().all()
+                print("NOVA Alembic revisions after upgrade:", after)
     finally:
         connectable.dispose()
 
