@@ -169,3 +169,16 @@ class AgentEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.utcnow, nullable=False, index=True
     )
+
+
+class UserSecurity(Base):
+    """Encrypted TOTP credentials and one-time recovery-code hashes."""
+    __tablename__ = "user_security"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    backup_code_hashes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    last_totp_counter: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_challenge_jti: Mapped[str | None] = mapped_column(String(64), nullable=True)
