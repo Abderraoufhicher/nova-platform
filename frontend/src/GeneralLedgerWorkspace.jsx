@@ -8,7 +8,7 @@ import {
 
 const text = {
   ar: {
-    title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
+    title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات", scopeNote:"نسخة تأسيسية: قيود فواتير الموردين والسداد تُجهّز يدوياً بموافقة مدير الحسابات؛ المخزون والمبيعات والبنوك والرواتب ليست مرتبطة آلياً بعد.",
     refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", addAccount: "إضافة حساب", accountCode: "رمز الحساب", accountName: "اسم الحساب", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان", entryCurrency:"عملة القيد", exchangeRate:"سعر الصرف (عملة الشركة لكل وحدة)",
@@ -23,7 +23,7 @@ const text = {
     error: "تعذر تحميل دفتر الأستاذ.", types: {asset:"الأصول",liability:"الالتزامات",equity:"حقوق الملكية",revenue:"الإيرادات",expense:"المصروفات"},
   },
   en: {
-    title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
+    title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking", scopeNote:"Initial release: AP invoice and payment journals are manager-prepared drafts; inventory, sales, bank feeds and payroll are not automatically integrated yet.",
     refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", addAccount: "Add account", accountCode: "Account code", accountName: "Account name", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description", entryCurrency:"Entry currency", exchangeRate:"Exchange rate (base currency per 1 transaction-currency unit)",
@@ -38,7 +38,7 @@ const text = {
     error: "Could not load the general ledger.", types: {asset:"Assets",liability:"Liabilities",equity:"Equity",revenue:"Revenue",expense:"Expenses"},
   },
   fr: {
-    title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
+    title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes", scopeNote:"Version initiale : les écritures fournisseurs sont préparées par un responsable ; stocks, ventes, banques et paie ne sont pas encore intégrés automatiquement.",
     refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", addAccount: "Ajouter un compte", accountCode: "Code du compte", accountName: "Nom du compte", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé", entryCurrency:"Devise de l’écriture", exchangeRate:"Taux (devise société par unité de devise de transaction)",
@@ -257,6 +257,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
         <div><h2>{t.title}</h2><p>{t.subtitle} · {currency}</p></div>
         <button type="button" onClick={load} disabled={loading || busy}>{t.refresh}</button>
       </div>
+      <div className="nova-gl-tag">{t.scopeNote}</div>
       {error && <div className="nova-gl-error" role="alert">{error}</div>}
       {notice && <div className="nova-gl-message" role="status">{notice}</div>}
       {loading ? <div className="nova-gl-card">{t.loading}</div> : <>
