@@ -109,8 +109,32 @@ def revoke_administrator(grant_id: int, user: User = Depends(get_current_user), 
     return {"status": "revoked", "id": grant.id}
 
 @router.get("/companies")
-def delegated_companies(user: User = Depends(require_scope("companies_read"))):
+def delegated_companies(user: User = Depends(require_scope("companies_read")), db: Session = Depends(get_db)):
     from app.procurement.models import Company
-    # Company directory is deliberately metadata-only; no tenant records or procurement data.
-    from app.db import get_db
-    raise HTTPException(status_code=501, detail="Company directory endpoint is being enabled in the next release.")
+    rows = db.scalars(select(Company).order_by(Company.name)).all()
+    return [{"id": row.id, "name": row.name, "country": row.country, "currency": row.currency,
+             "is_active": row.is_active} for row in rows]
+
+@router.get("/registrations")
+def delegated_registrations(user: User = Depends(require_scope("registrations_read")), db: Session = Depends(get_db)):
+    from app.procurement.models import Company, CompanyMembership
+    rows = db.execute(select(Company, CompanyMembership, User)
+        .join(CompanyMembership, CompanyMembership.company_id == Company.id)
+        .join(User, User.id == CompanyMembership.user_id)
+        .where(Company.is_active.is_(False))
+        .order_by(Company.name)).all()
+    return [{"company_id": company.id, "company_name": company.name, "applicant": account.full_name,
+             "email": account.email, "submitted_at": membership.created_at.isoformat() if membership.created_at else None}
+            for company, membership, account in rows]
+
+@router.get("/users")
+def delegated_users(user: User = Depends(require_scope("users_read")), db: Session = Depends(get_db)):
+    rows = db.scalars(select(User).order_by(User.email).limit(200)).all()
+    return [{"id": row.id, "full_name": row.full_name, "email": row.email,
+             "email_verified": row.email_verified, "created_at": row.created_at.isoformat() if row.created_at else None}
+            for row in rows]
+
+@router.get("/services")
+def delegated_services(user: User = Depends(require_scope("services_read"))):
+    # Operational metadata only; never returns environment variables, secrets, or logs.
+    return {"api": "available", "admin_permissions": sorted(ALLOWED_SCOPES)}
