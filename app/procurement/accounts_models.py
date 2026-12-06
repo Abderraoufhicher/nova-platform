@@ -3,7 +3,10 @@
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
+    LargeBinary, Numeric, String, Text, UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -11,7 +14,10 @@ from app.db import Base
 
 class AccountsInvoice(Base):
     __tablename__ = "accounts_invoices"
-    __table_args__ = (UniqueConstraint("company_id", "supplier_id", "invoice_number", name="uq_accounts_invoice_company_supplier_number"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", "supplier_id", "invoice_number", name="uq_accounts_invoice_company_supplier_number"),
+        UniqueConstraint("company_id", "id", name="uq_accounts_invoice_company_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
@@ -36,6 +42,46 @@ class AccountsInvoice(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class AccountsInvoiceLine(Base):
+    """Invoice detail line tied to exactly one line on its purchase order."""
+
+    __tablename__ = "accounts_invoice_lines"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["accounts_invoices.company_id", "accounts_invoices.id"],
+            name="fk_accounts_invoice_line_company_invoice",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("quantity > 0", name="ck_accounts_invoice_line_quantity_positive"),
+        CheckConstraint("unit_price >= 0", name="ck_accounts_invoice_line_unit_price_nonnegative"),
+        CheckConstraint(
+            "(purchase_order_item_id IS NOT NULL AND manual_purchase_order_item_id IS NULL) "
+            "OR (purchase_order_item_id IS NULL AND manual_purchase_order_item_id IS NOT NULL)",
+            name="ck_accounts_invoice_line_exactly_one_po_line",
+        ),
+        UniqueConstraint("invoice_id", "purchase_order_item_id", name="uq_invoice_line_award_po_line"),
+        UniqueConstraint("invoice_id", "manual_purchase_order_item_id", name="uq_invoice_line_manual_po_line"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    invoice_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    purchase_order_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("procurement_purchase_order_items.id"), nullable=True, index=True
+    )
+    manual_purchase_order_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("procurement_manual_purchase_order_items.id"), nullable=True, index=True
+    )
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    quantity: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    unit_price: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
+    line_subtotal: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
+    tax_amount: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False, default=0)
+    line_total: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
 
 
 class AccountsInstallment(Base):
