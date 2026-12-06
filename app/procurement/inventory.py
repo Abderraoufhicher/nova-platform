@@ -1044,6 +1044,9 @@ def receive_purchase_order(
             receipt_line_id=(
                 receipt_line.id if data.purchase_order_type == "rfq" else None
             ),
+            source_receipt_line_id=(
+                receipt_line.id if data.purchase_order_type == "manual" else None
+            ),
             movement_type="receipt",
             quantity=requested_quantity,
             reference_type=movement_reference_type,
@@ -1073,7 +1076,18 @@ def receive_purchase_order(
             item_id=item.id,
             movement=movement,
             quantity=requested_quantity,
-            unit_price=Decimal(str(po_item.unit_price)),
+            unit_price=(
+                Decimal(str(po_item.unit_price))
+                * (
+                    Decimal("1")
+                    - (
+                        Decimal(str(getattr(order, "discount_amount", 0) or 0))
+                        / Decimal(str(order.subtotal))
+                    )
+                )
+                if Decimal(str(getattr(order, "subtotal", 0) or 0)) > 0
+                else Decimal(str(po_item.unit_price))
+            ),
             purchase_currency=order.currency,
             exchange_rate=data.exchange_rate,
             user_id=user.id,
