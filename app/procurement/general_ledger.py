@@ -511,6 +511,28 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
         ).with_for_update())
         if source_invoice is None or source_invoice.status != "approved":
             raise HTTPException(409, "The source supplier invoice is no longer approved")
+        from app.procurement.inventory_models import (
+            InventoryInvoiceCostSettlement, InventoryCostTransaction,
+        )
+        settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
+            InventoryInvoiceCostSettlement.company_id == company_id,
+            InventoryInvoiceCostSettlement.journal_entry_id == row.id,
+            InventoryInvoiceCostSettlement.is_reversed.is_(False),
+        ).with_for_update()).all()
+        for settlement in settlements:
+            for allocation in settlement.receipt_cost_allocations or []:
+                cost_tx = db.scalar(select(InventoryCostTransaction).where(
+                    InventoryCostTransaction.company_id == company_id,
+                    InventoryCostTransaction.id == allocation["cost_transaction_id"],
+                ))
+                if cost_tx is None or not cost_tx.journal_entry_id:
+                    raise HTTPException(409, "A received inventory cost journal is missing; do not post this supplier invoice")
+                receipt_journal = db.scalar(select(JournalEntry).where(
+                    JournalEntry.company_id == company_id,
+                    JournalEntry.id == cost_tx.journal_entry_id,
+                ))
+                if receipt_journal is None or receipt_journal.status != "posted":
+                    raise HTTPException(409, "Post the linked inventory receipt journals before posting this supplier invoice")
     elif row.reference_type == "supplier_payment":
         source_installment = db.scalar(select(AccountsInstallment).where(
             AccountsInstallment.id == row.reference_id,
