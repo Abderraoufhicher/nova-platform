@@ -326,18 +326,15 @@ def create_access_token(
 
 
 def _service_path_allowed(path: str, method: str) -> bool:
-    # Service identities must never provision new companies or administer users.
-    if path == "/procurement/companies" and method.upper() == "POST":
-        return False
-    return (
-        path == "/agents/events"
-        or path.startswith("/agents/events/")
-        or path == "/tokens"
-        or path.startswith("/tokens/")
-        or path == "/procurement"
-        or path.startswith("/procurement/")
-        or path in ("/auth/me", "/auth/service-token")
-    )
+    """Allow the central agent principal only its narrow, tenant-scoped API."""
+    method = method.upper()
+    if path == "/agent-service/companies" and method == "GET":
+        return True
+    if path.startswith("/agent-service/companies/") and method == "GET":
+        return True
+    if path == "/agent-service/events" and method == "POST":
+        return True
+    return path == "/auth/me" and method == "GET"
 
 
 def get_current_user(
@@ -400,7 +397,7 @@ def get_current_user(
     if user.role == "service" and not _service_path_allowed(request.url.path, request.method):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Service accounts are restricted to procurement, agent events, and token management",
+            detail="Service accounts are restricted to the tenant-scoped agent-service API",
         )
 
     return user

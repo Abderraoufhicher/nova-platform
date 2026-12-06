@@ -29,7 +29,7 @@ def db():
     engine.dispose()
 
 
-def make_request(path="/procurement/companies", method="GET"):
+def make_request(path="/agent-service/companies", method="GET"):
     return Request({
         "type": "http",
         "http_version": "1.1",
