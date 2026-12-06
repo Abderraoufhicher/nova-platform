@@ -16,6 +16,7 @@ from app.models import User
 from app.security import get_current_user
 from app.procurement.models import CompanyMembership
 from app.procurement.quotations import require_company_access
+from app.procurement.materials import MaterialCatalogItem
 from app.procurement.purchase_orders import (
     PurchaseOrder,
     PurchaseOrderItem,
