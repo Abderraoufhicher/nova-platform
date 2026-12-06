@@ -120,6 +120,7 @@ const words = {
     category: "الفئة",
     unit: "الوحدة",
     trackingMode: "طريقة تتبع المخزون",
+    trackingTitle: "تتبع الدُفعات والأرقام التسلسلية",
     trackingNone: "بدون تتبع",
     trackingLot: "تتبع الدُفعات",
     trackingSerial: "تتبع الرقم التسلسلي",
@@ -218,6 +219,7 @@ const words = {
     category: "Catégorie",
     unit: "Unité",
     trackingMode: "Mode de traçabilité",
+    trackingTitle: "Traçabilité des lots et numéros de série",
     trackingNone: "Sans suivi",
     trackingLot: "Suivi par lot",
     trackingSerial: "Suivi par numéro de série",
@@ -316,6 +318,7 @@ const words = {
     category: "Category",
     unit: "Unit",
     trackingMode: "Inventory tracking",
+    trackingTitle: "Lot and serial traceability",
     trackingNone: "No tracking",
     trackingLot: "Lot / batch tracking",
     trackingSerial: "Serial number tracking",
@@ -1188,15 +1191,45 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       return;
     }
 
+    let trackingInputError = "";
     const lines = Object.values(receiptLines)
       .filter((line) => Number(line.quantity) > 0)
-      .map((line) => ({
-        purchase_order_item_id: line.purchase_order_item_id,
-        item_id: line.item_id || null,
-        bin_id: line.bin_id || null,
-        quantity: Number(line.quantity),
-        notes: line.notes || null,
-      }));
+      .map((line) => {
+        const selectedItem = items.find((item) => item.id === line.item_id);
+        const payload = {
+          purchase_order_item_id: line.purchase_order_item_id,
+          item_id: line.item_id || null,
+          bin_id: line.bin_id || null,
+          quantity: Number(line.quantity),
+          notes: line.notes || null,
+        };
+        if (selectedItem?.tracking_mode === "lot") {
+          const allocations = String(line.lot_allocations_text || "").split("\\n").map((row) => row.trim()).filter(Boolean);
+          payload.lot_allocations = allocations.map((row) => {
+            const parts = row.split("|").map((part) => part.trim());
+            if (parts.length !== 4 || !parts[0] || !(Number(parts[1]) > 0)) {
+              trackingInputError = "Enter each lot as: lot number | quantity | manufacture date | expiry date";
+              return null;
+            }
+            return {
+              lot_number: parts[0],
+              quantity: Number(parts[1]),
+              manufacture_date: parts[2] || null,
+              expiry_date: parts[3] || null,
+            };
+          }).filter(Boolean);
+          if (!payload.lot_allocations.length) trackingInputError = "Lot allocations are required for this item";
+        } else if (selectedItem?.tracking_mode === "serial") {
+          payload.serial_numbers = String(line.serial_numbers_text || "").split(/[\\n,;]+/).map((value) => value.trim()).filter(Boolean);
+          if (!payload.serial_numbers.length) trackingInputError = "Serial numbers are required for this item";
+        }
+        return payload;
+      });
+
+    if (trackingInputError) {
+      setError(trackingInputError);
+      return;
+    }
 
     if (!lines.length) {
       setError(t.required);
@@ -2097,6 +2130,28 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               />
                             </div>
 
+                            {items.find((item) => item.id === state.item_id)?.tracking_mode === "lot" && (
+                              <div className="inv-field full">
+                                <label>{language === "ar" ? "تخصيص الدُفعات (كل سطر: رقم الدفعة | الكمية | التصنيع | الانتهاء)" : language === "fr" ? "Lots (une ligne : numéro | quantité | fabrication | expiration)" : "Lot allocations (one line: lot number | quantity | manufacture date | expiry date)"}</label>
+                                <textarea
+                                  rows={3}
+                                  placeholder={"LOT-001 | 5 | 2026-01-01 | 2027-01-01"}
+                                  value={state.lot_allocations_text || ""}
+                                  onChange={(e) => updateReceiptLine(line.id, "lot_allocations_text", e.target.value)}
+                                />
+                              </div>
+                            )}
+                            {items.find((item) => item.id === state.item_id)?.tracking_mode === "serial" && (
+                              <div className="inv-field full">
+                                <label>{language === "ar" ? "الأرقام التسلسلية (افصل بفاصلة أو سطر جديد)" : language === "fr" ? "Numéros de série (séparés par virgule ou ligne)" : "Serial numbers (comma or newline separated)"}</label>
+                                <textarea
+                                  rows={3}
+                                  placeholder={"SN-001, SN-002, SN-003"}
+                                  value={state.serial_numbers_text || ""}
+                                  onChange={(e) => updateReceiptLine(line.id, "serial_numbers_text", e.target.value)}
+                                />
+                              </div>
+                            )}
                             <div className="inv-field full">
                               <label>{t.notes}</label>
                               <input
