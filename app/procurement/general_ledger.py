@@ -1,0 +1,429 @@
+"""Company-isolated double-entry general ledger API."""
+from datetime import date, datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from hashlib import sha256
+import json
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, ConfigDict
+from sqlalchemy import select, func, and_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import User
+from app.procurement.models import Company
+from app.procurement.quotations import require_company_access
+from app.procurement.general_ledger_models import (
+    FiscalPeriod, JournalEntry, JournalLine, LedgerAccount,
+)
+from app.security import get_current_user
+
+router = APIRouter(prefix="/procurement/companies/{company_id}/ledger", tags=["General Ledger"])
+READ_ROLES = ("company_admin", "accounts_manager", "accounts_clerk")
+WRITE_ROLES = ("company_admin", "accounts_manager")
+Q4 = Decimal("0.0001")
+Q8 = Decimal("0.00000001")
+
+DEFAULT_ACCOUNTS = (
+    ("1000", "Cash and cash equivalents", "asset", "debit", "cash"),
+    ("1100", "Trade receivables", "asset", "debit", "accounts_receivable"),
+    ("1200", "Inventory", "asset", "debit", "inventory"),
+    ("1300", "Prepayments", "asset", "debit", "prepayments"),
+    ("2000", "Trade payables", "liability", "credit", "accounts_payable"),
+    ("2100", "Tax payable", "liability", "credit", "tax_payable"),
+    ("2200", "Accrued expenses", "liability", "credit", "accruals"),
+    ("3000", "Owner equity", "equity", "credit", "equity"),
+    ("3100", "Retained earnings", "equity", "credit", "retained_earnings"),
+    ("4000", "Sales revenue", "revenue", "credit", "sales"),
+    ("4100", "Other income", "revenue", "credit", "other_income"),
+    ("5000", "Cost of goods sold", "expense", "debit", "cogs"),
+    ("6000", "Operating expenses", "expense", "debit", "operating_expenses"),
+    ("7000", "Foreign exchange gain", "revenue", "credit", "fx_gain"),
+    ("7100", "Foreign exchange loss", "expense", "debit", "fx_loss"),
+)
+
+
+def _member(db: Session, company_id: str, user: User, write: bool = False):
+    member = require_company_access(db, company_id, user, write=False)
+    allowed = WRITE_ROLES if write else READ_ROLES
+    if member.role not in allowed:
+        raise HTTPException(403, "You do not have permission to access the general ledger")
+    return member
+
+
+def _company(db: Session, company_id: str):
+    company = db.get(Company, company_id)
+    if company is None:
+        raise HTTPException(404, "Company not found")
+    currency = str(getattr(company, "currency", "") or "").upper()
+    if len(currency) != 3:
+        raise HTTPException(409, "Set a valid three-letter company base currency before using the ledger")
+    return company, currency
+
+
+def _account_out(row: LedgerAccount):
+    return {"id": row.id, "code": row.code, "name": row.name,
+            "account_type": row.account_type, "normal_balance": row.normal_balance,
+            "system_key": row.system_key, "is_active": row.is_active}
+
+
+def _period_out(row: FiscalPeriod):
+    return {"id": row.id, "name": row.name, "start_date": row.start_date,
+            "end_date": row.end_date, "status": row.status, "closed_at": row.closed_at}
+
+
+def _line_out(line: JournalLine, account: LedgerAccount | None = None):
+    return {"id": line.id, "account_id": line.account_id,
+            "account_code": account.code if account else None,
+            "account_name": account.name if account else None,
+            "description": line.description, "debit": line.debit, "credit": line.credit,
+            "base_debit": line.base_debit, "base_credit": line.base_credit}
+
+
+def _entry_out(db: Session, row: JournalEntry):
+    lines = db.scalars(select(JournalLine).where(
+        JournalLine.company_id == row.company_id, JournalLine.entry_id == row.id
+    ).order_by(JournalLine.id)).all()
+    accounts = {a.id: a for a in db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == row.company_id,
+        LedgerAccount.id.in_([line.account_id for line in lines] or ["__none__"]),
+    )).all()}
+    return {
+        "id": row.id, "entry_number": row.entry_number, "entry_date": row.entry_date,
+        "period_id": row.period_id, "description": row.description, "currency": row.currency,
+        "base_currency": row.base_currency, "exchange_rate": row.exchange_rate,
+        "status": row.status, "reference_type": row.reference_type,
+        "reference_id": row.reference_id, "created_at": row.created_at,
+        "posted_at": row.posted_at,
+        "lines": [_line_out(line, accounts.get(line.account_id)) for line in lines],
+        "total_debit": sum((Decimal(str(x.debit)) for x in lines), Decimal("0")),
+        "total_credit": sum((Decimal(str(x.credit)) for x in lines), Decimal("0")),
+    }
+
+
+class AccountCreate(BaseModel):
+    code: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=2, max_length=160)
+    account_type: str
+    normal_balance: str
+
+
+class PeriodCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    start_date: date
+    end_date: date
+
+
+class JournalLineInput(BaseModel):
+    account_id: str
+    description: str = Field(min_length=1, max_length=300)
+    debit: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+    credit: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+
+
+class JournalEntryCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    period_id: str
+    entry_date: date
+    description: str = Field(min_length=3, max_length=500)
+    currency: str = Field(min_length=3, max_length=3)
+    exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, max_digits=18, decimal_places=8)
+    reference_type: str | None = Field(default=None, max_length=40)
+    reference_id: str | None = Field(default=None, max_length=100)
+    idempotency_key: str | None = Field(default=None, max_length=120)
+    lines: list[JournalLineInput] = Field(min_length=2, max_length=200)
+
+
+@router.get("/accounts")
+def list_accounts(company_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    _company(db, company_id)
+    rows = db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id
+    ).order_by(LedgerAccount.code)).all()
+    if not rows:
+        for code, name, kind, normal, key in DEFAULT_ACCOUNTS:
+            db.add(LedgerAccount(company_id=company_id, code=code, name=name,
+                                 account_type=kind, normal_balance=normal, system_key=key))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        rows = db.scalars(select(LedgerAccount).where(
+            LedgerAccount.company_id == company_id
+        ).order_by(LedgerAccount.code)).all()
+    return [_account_out(row) for row in rows]
+
+
+@router.post("/accounts", status_code=201)
+def create_account(company_id: str, payload: AccountCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    _company(db, company_id)
+    kind = payload.account_type.lower().strip()
+    normal = payload.normal_balance.lower().strip()
+    if kind not in ("asset", "liability", "equity", "revenue", "expense"):
+        raise HTTPException(422, "Invalid account type")
+    if normal not in ("debit", "credit"):
+        raise HTTPException(422, "Invalid normal balance")
+    expected = "debit" if kind in ("asset", "expense") else "credit"
+    if normal != expected:
+        raise HTTPException(422, "Normal balance does not match the account type")
+    row = LedgerAccount(company_id=company_id, code=payload.code.strip(),
+                        name=payload.name.strip(), account_type=kind, normal_balance=normal)
+    db.add(row)
+    try:
+        db.commit()
+        db.refresh(row)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Account code already exists in this company")
+    return _account_out(row)
+
+
+@router.get("/periods")
+def list_periods(company_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    rows = db.scalars(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id
+    ).order_by(FiscalPeriod.start_date.desc())).all()
+    return [_period_out(row) for row in rows]
+
+
+@router.post("/periods", status_code=201)
+def create_period(company_id: str, payload: PeriodCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    if payload.end_date < payload.start_date:
+        raise HTTPException(422, "Fiscal period end date must not precede its start date")
+    overlap = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.start_date <= payload.end_date,
+        FiscalPeriod.end_date >= payload.start_date,
+    ))
+    if overlap:
+        raise HTTPException(409, "Fiscal period overlaps an existing period")
+    row = FiscalPeriod(company_id=company_id, name=payload.name.strip(),
+                       start_date=payload.start_date, end_date=payload.end_date, status="open")
+    db.add(row)
+    try:
+        db.commit()
+        db.refresh(row)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Fiscal period name already exists")
+    return _period_out(row)
+
+
+@router.post("/periods/{period_id}/close")
+def close_period(company_id: str, period_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id, FiscalPeriod.id == period_id
+    ).with_for_update())
+    if period is None:
+        raise HTTPException(404, "Fiscal period not found")
+    if period.status == "closed":
+        return _period_out(period)
+    drafts = db.scalar(select(func.count(JournalEntry.id)).where(
+        JournalEntry.company_id == company_id, JournalEntry.period_id == period_id,
+        JournalEntry.status == "draft",
+    )) or 0
+    if drafts:
+        raise HTTPException(409, "Post or remove all draft journal entries before closing this period")
+    period.status = "closed"
+    period.closed_at = datetime.now(timezone.utc)
+    period.closed_by = user.id
+    db.commit()
+    return _period_out(period)
+
+
+@router.get("/entries")
+def list_entries(company_id: str, status: str | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    stmt = select(JournalEntry).where(JournalEntry.company_id == company_id)
+    if status in ("draft", "posted"):
+        stmt = stmt.where(JournalEntry.status == status)
+    rows = db.scalars(stmt.order_by(JournalEntry.entry_date.desc(), JournalEntry.created_at.desc()).limit(250)).all()
+    return [_entry_out(db, row) for row in rows]
+
+
+@router.post("/entries", status_code=201)
+def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    _, base_currency = _company(db, company_id)
+    currency = payload.currency.upper()
+    if not currency.isalpha():
+        raise HTTPException(422, "Currency must be a three-letter ISO code")
+    rate = Decimal(payload.exchange_rate).quantize(Q8, rounding=ROUND_HALF_UP)
+    if currency == base_currency and rate != Decimal("1"):
+        raise HTTPException(422, "Exchange rate must equal 1 for the company base currency")
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id, FiscalPeriod.id == payload.period_id
+    ))
+    if period is None:
+        raise HTTPException(404, "Fiscal period not found in this company")
+    if period.status != "open" or not (period.start_date <= payload.entry_date <= period.end_date):
+        raise HTTPException(409, "Journal date must fall inside an open fiscal period")
+    account_ids = list(dict.fromkeys(line.account_id for line in payload.lines))
+    accounts = db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id, LedgerAccount.id.in_(account_ids),
+        LedgerAccount.is_active.is_(True),
+    )).all()
+    account_map = {a.id: a for a in accounts}
+    if len(account_map) != len(account_ids):
+        raise HTTPException(422, "One or more accounts are inactive or outside this company")
+    total_debit = Decimal("0")
+    total_credit = Decimal("0")
+    normalized = []
+    for line in payload.lines:
+        debit = Decimal(line.debit).quantize(Q4, rounding=ROUND_HALF_UP)
+        credit = Decimal(line.credit).quantize(Q4, rounding=ROUND_HALF_UP)
+        if (debit > 0) == (credit > 0):
+            raise HTTPException(422, "Each journal line must contain either a debit or a credit, never both")
+        total_debit += debit
+        total_credit += credit
+        normalized.append((line, debit, credit))
+    if total_debit <= 0 or total_debit != total_credit:
+        raise HTTPException(422, "Journal entry must have equal, non-zero debit and credit totals")
+    canonical = payload.model_dump(mode="json")
+    request_hash = sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if payload.idempotency_key:
+        existing = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.idempotency_key == payload.idempotency_key,
+        ))
+        if existing:
+            if existing.request_hash != request_hash:
+                raise HTTPException(409, "Idempotency key was already used for a different journal entry")
+            return _entry_out(db, existing)
+    entry_id = str(uuid4())
+    row = JournalEntry(
+        id=entry_id, company_id=company_id, period_id=period.id,
+        entry_number=f"JE-{payload.entry_date:%Y%m%d}-{entry_id[:8].upper()}",
+        entry_date=payload.entry_date, description=payload.description,
+        currency=currency, base_currency=base_currency, exchange_rate=rate,
+        status="draft", reference_type=payload.reference_type,
+        reference_id=payload.reference_id, idempotency_key=payload.idempotency_key,
+        request_hash=request_hash, created_by=user.id,
+    )
+    db.add(row)
+    for line, debit, credit in normalized:
+        base_debit = (debit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        base_credit = (credit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        db.add(JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=line.account_id,
+            description=line.description, debit=debit, credit=credit,
+            base_debit=base_debit, base_credit=base_credit,
+        ))
+    try:
+        db.commit()
+        db.refresh(row)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Journal entry could not be saved; check the idempotency key and retry")
+    return _entry_out(db, row)
+
+
+@router.post("/entries/{entry_id}/post")
+def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    row = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id, JournalEntry.id == entry_id
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Journal entry not found")
+    if row.status == "posted":
+        return _entry_out(db, row)
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id, FiscalPeriod.id == row.period_id
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= row.entry_date <= period.end_date):
+        raise HTTPException(409, "The fiscal period is closed or invalid")
+    lines = db.scalars(select(JournalLine).where(
+        JournalLine.company_id == company_id, JournalLine.entry_id == row.id
+    ).with_for_update()).all()
+    if len(lines) < 2:
+        raise HTTPException(422, "A journal entry requires at least two lines")
+    debit = sum((Decimal(str(x.debit)) for x in lines), Decimal("0"))
+    credit = sum((Decimal(str(x.credit)) for x in lines), Decimal("0"))
+    base_debit = sum((Decimal(str(x.base_debit)) for x in lines), Decimal("0"))
+    base_credit = sum((Decimal(str(x.base_credit)) for x in lines), Decimal("0"))
+    if debit <= 0 or debit != credit or base_debit != base_credit:
+        raise HTTPException(422, "Journal entry is not balanced and cannot be posted")
+    active_count = db.scalar(select(func.count(LedgerAccount.id)).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.id.in_([x.account_id for x in lines]),
+        LedgerAccount.is_active.is_(True),
+    )) or 0
+    if active_count != len(set(x.account_id for x in lines)):
+        raise HTTPException(409, "A journal account is no longer active")
+    row.status = "posted"
+    row.posted_by = user.id
+    row.posted_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(row)
+    return _entry_out(db, row)
+
+
+@router.get("/trial-balance")
+def trial_balance(company_id: str, from_date: date | None = None, to_date: date | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    if from_date and to_date and to_date < from_date:
+        raise HTTPException(422, "End date must not precede start date")
+    stmt = (
+        select(LedgerAccount, func.coalesce(func.sum(JournalLine.base_debit), 0),
+               func.coalesce(func.sum(JournalLine.base_credit), 0))
+        .outerjoin(JournalLine, and_(JournalLine.account_id == LedgerAccount.id,
+                                     JournalLine.company_id == company_id))
+        .outerjoin(JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
+                                      JournalEntry.company_id == company_id,
+                                      JournalEntry.status == "posted"))
+        .where(LedgerAccount.company_id == company_id)
+        .group_by(LedgerAccount.id)
+        .order_by(LedgerAccount.code)
+    )
+    if from_date:
+        stmt = stmt.where((JournalEntry.entry_date >= from_date) | (JournalEntry.id.is_(None)))
+    if to_date:
+        stmt = stmt.where((JournalEntry.entry_date <= to_date) | (JournalEntry.id.is_(None)))
+    rows = db.execute(stmt).all()
+    result = []
+    for account, debit, credit in rows:
+        debit, credit = Decimal(str(debit)), Decimal(str(credit))
+        result.append({"account_id": account.id, "code": account.code, "name": account.name,
+                       "account_type": account.account_type, "debit": debit,
+                       "credit": credit, "balance": debit - credit})
+    return {"base_currency": _company(db, company_id)[1], "rows": result,
+            "total_debit": sum((x["debit"] for x in result), Decimal("0")),
+            "total_credit": sum((x["credit"] for x in result), Decimal("0"))}
+
+
+@router.get("/accounts/{account_id}/ledger")
+def account_ledger(company_id: str, account_id: str, from_date: date | None = None, to_date: date | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    account = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id, LedgerAccount.id == account_id
+    ))
+    if account is None:
+        raise HTTPException(404, "Ledger account not found")
+    stmt = select(JournalLine, JournalEntry).join(
+        JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
+                           JournalEntry.company_id == company_id,
+                           JournalEntry.status == "posted")
+    ).where(JournalLine.company_id == company_id, JournalLine.account_id == account_id)
+    if from_date:
+        stmt = stmt.where(JournalEntry.entry_date >= from_date)
+    if to_date:
+        stmt = stmt.where(JournalEntry.entry_date <= to_date)
+    rows = db.execute(stmt.order_by(JournalEntry.entry_date, JournalEntry.entry_number)).all()
+    running = Decimal("0")
+    transactions = []
+    for line, entry in rows:
+        running += Decimal(str(line.base_debit)) - Decimal(str(line.base_credit))
+        transactions.append({"entry_id": entry.id, "entry_number": entry.entry_number,
+                             "entry_date": entry.entry_date, "description": entry.description,
+                             "line_description": line.description, "debit": line.base_debit,
+                             "credit": line.base_credit, "running_balance": running})
+    return {"account": _account_out(account), "base_currency": _company(db, company_id)[1],
+            "transactions": transactions, "closing_balance": running}
