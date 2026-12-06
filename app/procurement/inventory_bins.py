@@ -54,12 +54,51 @@ def get_inventory_bin(db: Session, company_id: str, warehouse_id: str, bin_id: s
     return record
 
 def get_default_bin(db: Session, company_id: str, warehouse_id: str, lock: bool = False):
-    stmt = select(InventoryBin).where(InventoryBin.company_id == company_id,
-        InventoryBin.warehouse_id == warehouse_id, InventoryBin.is_active.is_(True),
-        InventoryBin.is_default.is_(True))
-    if lock: stmt = stmt.with_for_update()
+    # Serialize lazy recovery so two legacy requests cannot create competing defaults.
+    warehouse = get_warehouse(db, company_id, warehouse_id, lock=True)
+    stmt = select(InventoryBin).where(
+        InventoryBin.company_id == company_id,
+        InventoryBin.warehouse_id == warehouse_id,
+        InventoryBin.is_active.is_(True),
+        InventoryBin.is_default.is_(True),
+    ).with_for_update()
     record = db.scalar(stmt)
-    if record is None: raise HTTPException(409, "Warehouse has no active default bin")
+    if record is not None:
+        return record
+
+    active_bins = db.scalars(select(InventoryBin).where(
+        InventoryBin.company_id == company_id,
+        InventoryBin.warehouse_id == warehouse_id,
+        InventoryBin.is_active.is_(True),
+    ).order_by(InventoryBin.bin_code, InventoryBin.id).with_for_update()).all()
+    if active_bins:
+        record = active_bins[0]
+        db.query(InventoryBin).filter(
+            InventoryBin.company_id == company_id,
+            InventoryBin.warehouse_id == warehouse_id,
+        ).update({InventoryBin.is_default: False}, synchronize_session=False)
+        record.is_default = True
+        db.flush()
+        return record
+
+    existing_bins = db.scalar(select(func.count(InventoryBin.id)).where(
+        InventoryBin.company_id == company_id,
+        InventoryBin.warehouse_id == warehouse_id,
+    )) or 0
+    if existing_bins:
+        raise HTTPException(409, "Warehouse has bins, but none are active. Activate a bin before posting inventory.")
+
+    record = InventoryBin(
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        bin_code="DEFAULT",
+        name="Default",
+        is_default=True,
+        is_active=True,
+        created_by=warehouse.created_by,
+    )
+    db.add(record)
+    db.flush()
     return record
 
 @router.get("/companies/{company_id}/inventory/bins", response_model=list[BinOut])
