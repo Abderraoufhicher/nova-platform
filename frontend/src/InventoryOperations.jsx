@@ -503,7 +503,7 @@ export default function InventoryOperations({
                   </select>
                 </div>
               </>
-            )}
+            ))}
 
             {mode !== "release" && <div className="operation-field">
               <label>{t.item}</label>
@@ -526,7 +526,7 @@ export default function InventoryOperations({
             <div className="operation-field">
               <label>{t.quantity}</label>
               <input
-                required
+                required={mode !== "release"}
                 type="number"
                 min="0.0001"
                 step="0.0001"
