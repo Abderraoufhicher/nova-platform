@@ -30,6 +30,7 @@ from app.procurement.manual_purchase_orders import (
     require_po_role,
 )
 from app.procurement.models import ProcurementSupplier
+from app.procurement.materials import MaterialCatalogItem
 from app.security import get_current_user
 
 
@@ -221,6 +222,33 @@ def update_manual_purchase_order_draft(
             detail="Active supplier not found in this company",
         )
 
+    catalog_items_by_id = {}
+    for line in payload.items:
+        if not line.catalog_item_id:
+            continue
+        catalog_item = db.scalar(
+            select(MaterialCatalogItem).where(
+                MaterialCatalogItem.id == line.catalog_item_id,
+                MaterialCatalogItem.company_id == company_id,
+                MaterialCatalogItem.is_active.is_(True),
+            )
+        )
+        if catalog_item is None:
+            raise HTTPException(
+                422, "Selected catalog item is not active in this company"
+            )
+        if line.item_no and line.item_no.strip().casefold() != catalog_item.item_no.casefold():
+            raise HTTPException(
+                422, "Catalog item number does not match the selected item"
+            )
+        if line.unit.strip().casefold() != catalog_item.unit.strip().casefold():
+            raise HTTPException(
+                422,
+                f"Unit does not match catalog item {catalog_item.item_no}: "
+                f"expected {catalog_item.unit}, received {line.unit}",
+            )
+        catalog_items_by_id[line.catalog_item_id] = catalog_item
+
     subtotal = sum(
         (
             money(item.quantity * item.unit_price)
@@ -284,8 +312,15 @@ def update_manual_purchase_order_draft(
     for item in payload.items:
         db.add(
             ManualPurchaseOrderItem(
+                company_id=company_id,
                 purchase_order_id=order.id,
                 item_description=item.item_description,
+                catalog_item_id=item.catalog_item_id,
+                item_no=(
+                    catalog_items_by_id[item.catalog_item_id].item_no
+                    if item.catalog_item_id
+                    else item.item_no
+                ),
                 specification=item.specification,
                 category=item.category,
                 quantity=item.quantity,
