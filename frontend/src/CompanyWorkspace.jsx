@@ -460,8 +460,10 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
     (membership) => String(membership.company_id) === String(selectedId) && membership.is_active
   )?.role || "viewer";
   const canAdministerCompany = ["company_admin", "company_admin_limited"].includes(currentMembershipRole);
+  const canViewFinance = ["company_admin", "accounts_manager", "accounts_clerk"].includes(currentMembershipRole);
   const visibleSections = sections.filter((section) =>
-    section.id !== "companyAdministration" || canAdministerCompany
+    (section.id !== "companyAdministration" || canAdministerCompany) &&
+    (!["accounts", "generalLedger"].includes(section.id) || canViewFinance)
   );
 
   async function loadCompanies() {
