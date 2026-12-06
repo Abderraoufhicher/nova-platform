@@ -472,7 +472,7 @@ export default function InventoryAdjustment({
                 <textarea
                   rows={5}
                   value={serialCountsText}
-                  placeholder={"SN-001\\nSN-002\\nSN-003"}
+                  placeholder={"SN-001\nSN-002\nSN-003"}
                   onChange={(e) => setSerialCountsText(e.target.value)}
                 />
                 <span className="inv-balance-status">
@@ -558,8 +558,7 @@ export default function InventoryAdjustment({
                 balanceLoading ||
                 Boolean(balanceError) ||
                 !warehouseId ||
-                !itemId ||
-                false
+                !itemId
               }
             >
               {saving ? t.saving : t.submit}
