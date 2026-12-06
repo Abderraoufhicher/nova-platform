@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, func
+from sqlalchemy import and_, select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -211,6 +211,7 @@ class BalanceOut(BaseModel):
     quantity: Decimal
     minimum_stock: Decimal
     below_minimum: bool
+    suggested_replenishment: Decimal
 
 
 class MovementOut(BaseModel):
@@ -436,47 +437,57 @@ def list_inventory_balances(
 
     stmt = (
         select(
-            InventoryBalance.item_id,
+            InventoryItem.id.label("item_id"),
             InventoryItem.sku,
             InventoryItem.name.label("item_name"),
             InventoryItem.unit,
-            InventoryBalance.warehouse_id,
+            InventoryWarehouse.id.label("warehouse_id"),
             InventoryWarehouse.name.label("warehouse_name"),
-            InventoryBalance.quantity,
+            func.coalesce(InventoryBalance.quantity, 0).label("quantity"),
             InventoryItem.minimum_stock,
         )
-        .join(
-            InventoryItem,
-            InventoryItem.id == InventoryBalance.item_id,
-        )
+        .select_from(InventoryItem)
         .join(
             InventoryWarehouse,
-            InventoryWarehouse.id == InventoryBalance.warehouse_id,
+            InventoryWarehouse.company_id == InventoryItem.company_id,
         )
-        .where(InventoryBalance.company_id == company_id)
+        .outerjoin(
+            InventoryBalance,
+            and_(
+                InventoryBalance.company_id == company_id,
+                InventoryBalance.item_id == InventoryItem.id,
+                InventoryBalance.warehouse_id == InventoryWarehouse.id,
+            ),
+        )
+        .where(
+            InventoryItem.company_id == company_id,
+            InventoryItem.is_active.is_(True),
+            InventoryWarehouse.company_id == company_id,
+            InventoryWarehouse.is_active.is_(True),
+        )
     )
 
     if warehouse_id:
         get_warehouse(db, company_id, warehouse_id)
-        stmt = stmt.where(
-            InventoryBalance.warehouse_id == warehouse_id
-        )
+        stmt = stmt.where(InventoryWarehouse.id == warehouse_id)
 
-    rows = db.execute(stmt.order_by(InventoryItem.name)).all()
+    rows = db.execute(stmt.order_by(InventoryItem.name, InventoryWarehouse.name)).all()
 
     return [
         BalanceOut(
-            **{
-                "item_id": row.item_id,
-                "sku": row.sku,
-                "item_name": row.item_name,
-                "unit": row.unit,
-                "warehouse_id": row.warehouse_id,
-                "warehouse_name": row.warehouse_name,
-                "quantity": row.quantity,
-                "minimum_stock": row.minimum_stock,
-                "below_minimum": row.quantity < row.minimum_stock,
-            }
+            item_id=row.item_id,
+            sku=row.sku,
+            item_name=row.item_name,
+            unit=row.unit,
+            warehouse_id=row.warehouse_id,
+            warehouse_name=row.warehouse_name,
+            quantity=row.quantity,
+            minimum_stock=row.minimum_stock,
+            below_minimum=Decimal(str(row.quantity)) < Decimal(str(row.minimum_stock)),
+            suggested_replenishment=max(
+                Decimal(str(row.minimum_stock)) - Decimal(str(row.quantity)),
+                Decimal("0"),
+            ),
         )
         for row in rows
     ]
