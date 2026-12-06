@@ -925,8 +925,9 @@ def prepare_invoice_ledger_posting(
     if rounding_delta:
         if abs(rounding_delta) > Decimal("0.0001") * len(debit_lines):
             raise HTTPException(422, "Invoice base-currency rounding difference exceeds permitted precision")
-        debit_lines[-1]["base_debit"] -= rounding_delta
-        if debit_lines[-1]["base_debit"] <= 0:
+        rounding_target = max(debit_lines, key=lambda item: item["base_debit"])
+        rounding_target["base_debit"] -= rounding_delta
+        if rounding_target["base_debit"] <= 0:
             raise HTTPException(422, "Invoice base-currency rounding cannot be allocated safely")
     for line in debit_lines:
         db.add(JournalLine(
