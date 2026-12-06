@@ -48,6 +48,8 @@ from app.procurement import developer_models as developer_models  # noqa: F401
 from app.procurement import infrastructure as infrastructure_models  # noqa: F401
 from app.procurement.materials import router as material_catalog_router
 from app.user_preferences import router as user_preferences_router
+from app.platform_admin import router as platform_admin_router
+from app.platform_admin_models import PlatformAdminGrant  # noqa: F401
 from app.procurement.accounts_models import AccountsInvoice, ChequeRequest, ChequeRequestAttachment  # noqa: F401
 
 from app.config import settings
@@ -103,6 +105,7 @@ app.include_router(infrastructure_execution_router)
 app.include_router(copilot_router)
 app.include_router(material_catalog_router)
 app.include_router(user_preferences_router)
+app.include_router(platform_admin_router)
 
 # Supplier award decisions and approval workflow
 app.include_router(awards_router, prefix="/procurement")
