@@ -591,6 +591,12 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
             if source_invoice is None or source_invoice.status != "posted":
                 raise HTTPException(409, "A customer receipt can only be posted against posted sales invoices")
     elif row.reference_type == "reversal":
+        original_for_ar = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.id == row.reference_id,
+        ))
+        if original_for_ar and original_for_ar.reference_type in ("ar_invoice", "ar_payment"):
+            raise HTTPException(409, "Use the Accounts Receivable correction workflow; direct GL reversal would desynchronize the customer subledger")
         original_entry = db.scalar(select(JournalEntry).where(
             JournalEntry.company_id == company_id,
             JournalEntry.id == row.reference_id,
@@ -703,6 +709,21 @@ def delete_draft_entry(company_id: str, entry_id: str, user: User = Depends(get_
             409,
             "Inventory valuation journals are linked to the immutable stock-cost ledger. Correct them through an inventory return or stock adjustment.",
         )
+    if row.reference_type == "ar_invoice":
+        from app.procurement.ar_models import ARInvoice
+        source = db.scalar(select(ARInvoice).where(
+            ARInvoice.company_id == company_id, ARInvoice.id == row.reference_id
+        ).with_for_update())
+        if source is not None and source.status == "pending_post":
+            source.status = "draft"
+            source.journal_entry_id = None
+    elif row.reference_type == "ar_payment":
+        from app.procurement.ar_models import ARPayment
+        source = db.scalar(select(ARPayment).where(
+            ARPayment.company_id == company_id, ARPayment.id == row.reference_id
+        ).with_for_update())
+        if source is not None and source.status == "pending_post":
+            source.status = "void"
     if row.reference_type == "supplier_invoice":
         from app.procurement.inventory_models import InventoryInvoiceCostSettlement
         draft_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
