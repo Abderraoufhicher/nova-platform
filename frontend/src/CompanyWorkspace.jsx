@@ -16,6 +16,7 @@ import {
   Calculator,
   Banknote,
   Code2,
+  ShieldCheck,
   Mail,
   Bot,
   LayoutDashboard,
