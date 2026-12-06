@@ -4,7 +4,6 @@ import os
 import time
 from collections import defaultdict, deque
 from hashlib import sha256
-from pathlib import Path
 from threading import Lock
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -12,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -290,33 +289,6 @@ def health():
 
 @app.on_event("startup")
 def on_startup():
-    # Build-time migrations can be skipped by a stale or mismatched deployment
-    # environment. Reconcile an already-versioned database before serving API traffic.
-    auto_migrate = os.getenv("NOVA_AUTO_MIGRATE", "true").strip().lower()
-    if auto_migrate not in ("0", "false", "no", "off"):
-        with engine.connect() as connection:
-            inspector = inspect(connection)
-            has_version_table = inspector.has_table("alembic_version")
-        if has_version_table:
-            from alembic import command
-            from alembic.config import Config
-
-            alembic_config = Config(
-                str(Path(__file__).resolve().parent.parent / "alembic.ini")
-            )
-            command.upgrade(alembic_config, "heads")
-            with engine.connect() as connection:
-                database_name = connection.execute(
-                    text("SELECT current_database()")
-                ).scalar_one()
-                revisions = connection.execute(
-                    text("SELECT version_num FROM alembic_version ORDER BY version_num")
-                ).scalars().all()
-                print(
-                    "NOVA migration verification: "
-                    f"database={database_name}, revisions={','.join(revisions)}"
-                )
-
     Base.metadata.create_all(bind=engine)
     if os.getenv("AGENTS_SERVICE_AUTO_SEED", "").lower() == "true":
         from scripts.seed_agent_service import main as seed_agent_service
