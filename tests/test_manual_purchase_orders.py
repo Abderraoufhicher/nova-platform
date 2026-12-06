@@ -3,7 +3,7 @@ import pytest
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -937,3 +937,38 @@ def test_invoice_lines_match_po_price_and_posted_manual_receipts(
     _refresh_match(db, tax_variance_invoice)
     assert tax_variance_invoice.match_status == "exception"
     assert "tax variance" in tax_variance_invoice.match_notes
+
+
+
+def test_material_catalog_foreign_keys_are_company_scoped(procurement_db):
+    db = procurement_db["db"]
+    inspector = inspect(db.get_bind())
+
+    inventory_fks = {
+        fk["name"]: fk
+        for fk in inspector.get_foreign_keys("inventory_items")
+    }
+    assert "fk_inventory_item_company_catalog_material" in inventory_fks
+    assert inventory_fks["fk_inventory_item_company_catalog_material"]["constrained_columns"] == [
+        "company_id",
+        "material_catalog_item_id",
+    ]
+    assert inventory_fks["fk_inventory_item_company_catalog_material"]["referred_columns"] == [
+        "company_id",
+        "id",
+    ]
+
+    manual_line_fks = {
+        fk["name"]: fk
+        for fk in inspector.get_foreign_keys("procurement_manual_purchase_order_items")
+    }
+    assert "fk_manual_po_item_company_catalog_material" in manual_line_fks
+    assert "fk_manual_po_item_company_order" in manual_line_fks
+    assert manual_line_fks["fk_manual_po_item_company_catalog_material"]["constrained_columns"] == [
+        "company_id",
+        "catalog_item_id",
+    ]
+    assert manual_line_fks["fk_manual_po_item_company_order"]["constrained_columns"] == [
+        "company_id",
+        "purchase_order_id",
+    ]
