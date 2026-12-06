@@ -26,7 +26,7 @@ def upgrade():
         sa.Column("updated_by",sa.Integer(),sa.ForeignKey("users.id"),nullable=False),
         sa.Column("created_at",sa.DateTime(timezone=True),nullable=False),
         sa.ForeignKeyConstraint(["company_id","membership_id"],["company_memberships.company_id","company_memberships.id"],name="fk_payroll_comp_company_member",ondelete="RESTRICT"),
-        sa.UniqueConstraint("company_id","membership_id","effective_from",name="uq_payroll_comp_company_member_effective"),
+        sa.UniqueConstraint("company_id","membership_id",name="uq_payroll_comp_company_member"),
         sa.CheckConstraint("currency = upper(currency)",name="ck_payroll_comp_currency_upper"),
         sa.CheckConstraint("base_salary >= 0 AND allowances >= 0 AND fixed_deductions >= 0",name="ck_payroll_comp_nonnegative"),
     )
@@ -97,7 +97,7 @@ def upgrade():
         sa.Column("amount",sa.Numeric(18,4),nullable=False),
         sa.Column("tax_amount",sa.Numeric(18,4),nullable=False,server_default="0"),
         sa.Column("total_amount",sa.Numeric(18,4),nullable=False),
-        sa.Column("expense_account_id",sa.String(36),nullable=False),
+        sa.Column("expense_account_id",sa.String(36),nullable=True),
         sa.Column("status",sa.String(20),nullable=False,server_default="submitted"),
         sa.Column("journal_entry_id",sa.String(36),unique=True),
         sa.Column("submitted_by",sa.Integer(),sa.ForeignKey("users.id"),nullable=False),
