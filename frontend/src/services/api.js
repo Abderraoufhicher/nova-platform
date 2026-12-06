@@ -256,6 +256,13 @@ export async function getCompanyMembers(companyId) {
   );
 }
 
+export async function addCompanyMember(companyId, data) {
+  return postJson(
+    `/procurement/companies/${encodeURIComponent(companyId)}/members/invite`,
+    { email: data.email.trim().toLowerCase(), role: data.role, can_approve_awards: false }
+  );
+}
+
 export async function updateMemberRole(
   companyId,
   membershipId,
