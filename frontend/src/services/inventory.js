@@ -141,6 +141,14 @@ export function releaseInventoryReservation(companyId, reservationId, payload = 
   return post(`${base(companyId)}/reservations/${encodeURIComponent(reservationId)}/release`, payload);
 }
 
+export function getReturnableInventoryIssues(companyId) {
+  return inventoryRequest(`${base(companyId)}/returnable-issues`);
+}
+
+export function returnInventoryStock(companyId, payload) {
+  return post(`${base(companyId)}/returns`, payload);
+}
+
 export function transferInventoryStock(companyId, payload) {
   return post(`${base(companyId)}/transfers`, payload);
 }
