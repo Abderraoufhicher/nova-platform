@@ -560,6 +560,7 @@ export async function uploadAccountsInvoice(companyId, data) {
     body.append(key, data[key]);
   }
   if (data.invoice_date) body.append("invoice_date", data.invoice_date);
+  if (data.lines_json) body.append("lines_json", data.lines_json);
   body.append("file", data.file);
   return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts`, { method:"POST", body });
 }
