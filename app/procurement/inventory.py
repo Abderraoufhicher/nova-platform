@@ -27,6 +27,7 @@ from app.procurement.manual_purchase_orders import (
 )
 from app.procurement.inventory_models import (
     InventoryWarehouse,
+    InventoryBin,
     InventoryItem,
     InventoryBalance,
     InventoryReceipt,
@@ -257,6 +258,11 @@ def create_warehouse(
     )
 
     db.add(warehouse)
+    db.flush()
+    db.add(InventoryBin(
+        company_id=company_id, warehouse_id=warehouse.id,
+        bin_code="DEFAULT", name="Default", is_default=True, created_by=user.id,
+    ))
 
     try:
         db.commit()

@@ -108,13 +108,33 @@ class InventoryItem(Base):
     )
 
 
+class InventoryBin(Base):
+    __tablename__ = "inventory_bins"
+    __table_args__ = (
+        UniqueConstraint("warehouse_id", "bin_code", name="uq_inventory_bin_warehouse_code"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=False, index=True)
+    bin_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    zone: Mapped[str | None] = mapped_column(String(80))
+    aisle: Mapped[str | None] = mapped_column(String(80))
+    rack: Mapped[str | None] = mapped_column(String(80))
+    shelf: Mapped[str | None] = mapped_column(String(80))
+    is_default: Mapped[bool] = mapped_column(default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
+
+
 class InventoryBalance(Base):
     __tablename__ = "inventory_balances"
 
     __table_args__ = (
         UniqueConstraint(
-            "warehouse_id", "item_id",
-            name="uq_inventory_balance_warehouse_item",
+            "warehouse_id", "item_id", "bin_id",
+            name="uq_inventory_balance_warehouse_item_bin",
         ),
         CheckConstraint(
             "quantity >= 0",
@@ -134,6 +154,7 @@ class InventoryBalance(Base):
     item_id: Mapped[str] = mapped_column(
         ForeignKey("inventory_items.id"), nullable=False, index=True
     )
+    bin_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_bins.id"), nullable=True, index=True)
     quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), default=Decimal("0"), nullable=False
     )
@@ -227,6 +248,7 @@ class InventoryMovement(Base):
     item_id: Mapped[str] = mapped_column(
         ForeignKey("inventory_items.id"), nullable=False, index=True
     )
+    bin_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_bins.id"), nullable=True, index=True)
     receipt_line_id: Mapped[str | None] = mapped_column(
         ForeignKey("inventory_receipt_lines.id"), index=True
     )
