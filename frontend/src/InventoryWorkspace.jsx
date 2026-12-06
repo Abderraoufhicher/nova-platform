@@ -14,6 +14,7 @@ import {
   ArrowLeftRight,
   ClipboardCheck,
   Eye,
+  Pencil,
   X,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ import {
   createWarehouse,
   getInventoryItems,
   createInventoryItem,
+  updateInventoryItem,
   getInventoryBalances,
   getInventoryMovements,
   receivePurchaseOrder,
@@ -52,6 +54,10 @@ const words = {
     adjustments: "الجرد والتسويات",
     addWarehouse: "إضافة مستودع",
     addItem: "إضافة صنف",
+    editItem: "تعديل الصنف",
+    updateItem: "حفظ التعديلات",
+    successItemUpdated: "تم تحديث الصنف بنجاح.",
+    actions: "الإجراءات",
     warehouseCode: "رمز المستودع",
     warehouseName: "اسم المستودع",
     location: "الموقع",
@@ -136,6 +142,10 @@ const words = {
     adjustments: "Inventaire et ajustements",
     addWarehouse: "Ajouter un entrepôt",
     addItem: "Ajouter un article",
+    editItem: "Modifier l’article",
+    updateItem: "Enregistrer les modifications",
+    successItemUpdated: "Article mis à jour.",
+    actions: "Actions",
     warehouseCode: "Code entrepôt",
     warehouseName: "Nom de l'entrepôt",
     location: "Emplacement",
@@ -220,6 +230,10 @@ const words = {
     adjustments: "Stock count and adjustments",
     addWarehouse: "Add warehouse",
     addItem: "Add item",
+    editItem: "Edit item",
+    updateItem: "Save changes",
+    successItemUpdated: "Inventory item updated successfully.",
+    actions: "Actions",
     warehouseCode: "Warehouse code",
     warehouseName: "Warehouse name",
     location: "Location",
@@ -631,6 +645,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [receiptProgressLoading, setReceiptProgressLoading] = useState(false);
   const [warehouseForm, setWarehouseForm] = useState(emptyWarehouse);
   const [itemForm, setItemForm] = useState(emptyItem);
+  const [editingItemId, setEditingItemId] = useState("");
   const [showWarehouseForm, setShowWarehouseForm] = useState(false);
   const [showItemForm, setShowItemForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -824,23 +839,45 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     setSaving(true);
 
     try {
-      await createInventoryItem(company.id, {
+      const payload = {
         ...itemForm,
         sku: itemForm.sku.trim(),
         name: itemForm.name.trim(),
         unit: itemForm.unit.trim(),
         minimum_stock: Number(itemForm.minimum_stock || 0),
-      });
+      };
+      if (editingItemId) {
+        await updateInventoryItem(company.id, editingItemId, { ...payload, is_active: true });
+      } else {
+        await createInventoryItem(company.id, payload);
+      }
 
       setItemForm(emptyItem);
+      setEditingItemId("");
       setShowItemForm(false);
-      setNotice(t.successItem);
+      setNotice(editingItemId ? t.successItemUpdated : t.successItem);
       await loadData();
     } catch (err) {
       setError(err.message || t.error);
     } finally {
       setSaving(false);
     }
+  }
+
+  function openInventoryItemEdit(item) {
+    setEditingItemId(String(item.id));
+    setItemForm({
+      sku: item.sku || "",
+      name: item.name || "",
+      description: item.description || "",
+      specification: item.specification || "",
+      category: item.category || "",
+      unit: item.unit || "",
+      minimum_stock: String(item.minimum_stock ?? "0"),
+    });
+    setShowItemForm(true);
+    setError("");
+    setNotice("");
   }
 
   function updateReceiptLine(lineId, field, value) {
@@ -1265,7 +1302,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
                     <div className="inv-actions">
                       <button className="inv-btn inv-primary" disabled={saving}>
-                        {saving ? t.saving : t.save}
+                        {saving ? t.saving : (editingItemId ? t.updateItem : t.save)}
                       </button>
                       <button
                         type="button"
@@ -1309,6 +1346,18 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                   { label: t.date, value: warehouse.created_at ? new Date(warehouse.created_at).toLocaleString() : "—" },
                                 ])
                               )}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="inv-btn"
+                                onClick={() => openInventoryItemEdit(item)}
+                                disabled={saving}
+                                title={t.editItem}
+                              >
+                                <Pencil size={13} />
+                                {t.editItem}
+                              </button>
                             </td>
                           </tr>
                         ))}
@@ -1430,7 +1479,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                       <button
                         type="button"
                         className="inv-btn"
-                        onClick={() => setShowItemForm(false)}
+                        onClick={() => { setShowItemForm(false); setEditingItemId(""); setItemForm(emptyItem); }}
                       >
                         {t.cancel}
                       </button>
@@ -1449,6 +1498,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <th>{t.category}</th>
                           <th>{t.unit}</th>
                           <th>{t.preview}</th>
+                          <th>{t.actions}</th>
                         </tr>
                       </thead>
                       <tbody>
