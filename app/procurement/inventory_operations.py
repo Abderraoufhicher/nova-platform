@@ -503,8 +503,8 @@ def fulfill_inventory_reservation(
         InventoryMovement.movement_type == "issue",
     ))
     if existing_issue is not None:
-        stored_reference = (existing_issue.notes or "").split(" | ", 1)[0].removeprefix("Reference: ")
-        if stored_reference.casefold() != reference.casefold():
+        expected_prefix = f"Reference: {reference} | Fulfilled reservation:"
+        if not (existing_issue.notes or "").casefold().startswith(expected_prefix.casefold()):
             raise HTTPException(409, "This reservation was already fulfilled with a different issue reference")
         return {
             "message": "Reservation was already fulfilled",
