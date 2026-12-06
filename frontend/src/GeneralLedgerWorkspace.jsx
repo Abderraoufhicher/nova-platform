@@ -1,0 +1,263 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getLedgerAccounts, getLedgerPeriods, createLedgerPeriod,
+  getLedgerEntries, createLedgerEntry, postLedgerEntry,
+  getLedgerTrialBalance,
+} from "./services/api";
+
+const text = {
+  ar: {
+    title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
+    refresh: "تحديث", accounts: "دليل الحسابات", periods: "الفترات المالية",
+    trial: "ميزان المراجعة", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
+    date: "تاريخ القيد", period: "الفترة المالية", description: "البيان",
+    account: "الحساب", debit: "مدين", credit: "دائن", addLine: "إضافة سطر",
+    remove: "حذف", saveDraft: "حفظ كمسودة", post: "ترحيل القيد",
+    draft: "مسودة", posted: "مُرحّل", noEntries: "لا توجد قيود بعد",
+    createPeriod: "إنشاء الفترة السنوية", noPeriods: "أنشئ فترة مالية قبل حفظ القيود",
+    totalDebit: "إجمالي المدين", totalCredit: "إجمالي الدائن", balance: "الرصيد",
+    code: "الرمز", name: "اسم الحساب", type: "النوع", currency: "عملة الشركة",
+    successDraft: "تم حفظ القيد كمسودة. راجعه ثم رحّله.", successPost: "تم ترحيل القيد.",
+    periodCreated: "تم إنشاء الفترة المالية.", loading: "جارٍ تحميل دفتر الأستاذ...",
+    error: "تعذر تحميل دفتر الأستاذ.", types: {asset:"الأصول",liability:"الالتزامات",equity:"حقوق الملكية",revenue:"الإيرادات",expense:"المصروفات"},
+  },
+  en: {
+    title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
+    refresh: "Refresh", accounts: "Chart of accounts", periods: "Fiscal periods",
+    trial: "Trial balance", journals: "Journal entries", newEntry: "New journal entry",
+    date: "Entry date", period: "Fiscal period", description: "Description",
+    account: "Account", debit: "Debit", credit: "Credit", addLine: "Add line",
+    remove: "Remove", saveDraft: "Save draft", post: "Post entry",
+    draft: "Draft", posted: "Posted", noEntries: "No journal entries yet",
+    createPeriod: "Create annual period", noPeriods: "Create a fiscal period before saving entries",
+    totalDebit: "Total debit", totalCredit: "Total credit", balance: "Balance",
+    code: "Code", name: "Account name", type: "Type", currency: "Company currency",
+    successDraft: "Draft saved. Review it before posting.", successPost: "Journal entry posted.",
+    periodCreated: "Fiscal period created.", loading: "Loading general ledger...",
+    error: "Could not load the general ledger.", types: {asset:"Assets",liability:"Liabilities",equity:"Equity",revenue:"Revenue",expense:"Expenses"},
+  },
+  fr: {
+    title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
+    refresh: "Actualiser", accounts: "Plan comptable", periods: "Périodes fiscales",
+    trial: "Balance générale", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
+    date: "Date", period: "Période fiscale", description: "Libellé",
+    account: "Compte", debit: "Débit", credit: "Crédit", addLine: "Ajouter une ligne",
+    remove: "Supprimer", saveDraft: "Enregistrer le brouillon", post: "Comptabiliser",
+    draft: "Brouillon", posted: "Comptabilisée", noEntries: "Aucune écriture",
+    createPeriod: "Créer la période annuelle", noPeriods: "Créez une période avant d'enregistrer",
+    totalDebit: "Total débit", totalCredit: "Total crédit", balance: "Solde",
+    code: "Code", name: "Nom du compte", type: "Type", currency: "Devise de l'entreprise",
+    successDraft: "Brouillon enregistré. Vérifiez-le avant comptabilisation.", successPost: "Écriture comptabilisée.",
+    periodCreated: "Période fiscale créée.", loading: "Chargement du grand livre...",
+    error: "Impossible de charger le grand livre.", types: {asset:"Actifs",liability:"Passifs",equity:"Capitaux propres",revenue:"Produits",expense:"Charges"},
+  },
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+const blankLine = () => ({ account_id: "", description: "", debit: "", credit: "" });
+const money = (value, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD", maximumFractionDigits: 2 }).format(Number(value || 0));
+
+export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
+  const t = text[language] || text.en;
+  const rtl = ["ar", "fa", "ur"].includes(language);
+  const [accounts, setAccounts] = useState([]);
+  const [periods, setPeriods] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [trial, setTrial] = useState(null);
+  const [entryDate, setEntryDate] = useState(today());
+  const [periodId, setPeriodId] = useState("");
+  const [description, setDescription] = useState("");
+  const [lines, setLines] = useState([blankLine(), blankLine()]);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const currency = String(company?.currency || "AED").toUpperCase();
+  const totalDebit = useMemo(() => lines.reduce((sum, line) => sum + Number(line.debit || 0), 0), [lines]);
+  const totalCredit = useMemo(() => lines.reduce((sum, line) => sum + Number(line.credit || 0), 0), [lines]);
+  const balanced = totalDebit > 0 && Math.abs(totalDebit - totalCredit) < 0.00005;
+
+  const load = useCallback(async () => {
+    if (!company?.id) return;
+    setLoading(true); setError("");
+    try {
+      const [a, p, e, tb] = await Promise.all([
+        getLedgerAccounts(company.id), getLedgerPeriods(company.id),
+        getLedgerEntries(company.id), getLedgerTrialBalance(company.id),
+      ]);
+      setAccounts(Array.isArray(a) ? a : []);
+      setPeriods(Array.isArray(p) ? p : []);
+      setEntries(Array.isArray(e) ? e : []);
+      setTrial(tb);
+      setPeriodId(current => {
+        if (current && (p || []).some(x => x.id === current && x.status === "open")) return current;
+        return (p || []).find(x => x.status === "open" && x.start_date <= today() && x.end_date >= today())?.id || "";
+      });
+    } catch (e) { setError(e.message || t.error); }
+    finally { setLoading(false); }
+  }, [company?.id, t.error]);
+
+  useEffect(() => { load(); }, [load]);
+
+  function updateLine(index, key, value) {
+    setLines(current => current.map((line, i) => i === index ? {
+      ...line, [key]: value,
+      ...(key === "debit" && Number(value) > 0 ? { credit: "0" } : {}),
+      ...(key === "credit" && Number(value) > 0 ? { debit: "0" } : {}),
+    } : line));
+  }
+
+  async function createAnnualPeriod() {
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const year = Number(entryDate.slice(0, 4));
+      const start = `${year}-01-01`;
+      const end = `${year}-12-31`;
+      const created = await createLedgerPeriod(company.id, { name: `FY ${year}`, start_date: start, end_date: end });
+      setPeriodId(created.id);
+      setNotice(t.periodCreated);
+      await load();
+      setPeriodId(created.id);
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function saveDraft(event) {
+    event.preventDefault();
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await createLedgerEntry(company.id, {
+        period_id: periodId, entry_date: entryDate, description,
+        currency, exchange_rate: "1",
+        idempotency_key: `ui-${crypto.randomUUID()}`,
+        lines: lines.map(line => ({
+          account_id: line.account_id, description: line.description || description,
+          debit: line.debit || "0", credit: line.credit || "0",
+        })),
+      });
+      setNotice(t.successDraft);
+      setDescription(""); setLines([blankLine(), blankLine()]);
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function postEntry(entryId) {
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await postLedgerEntry(company.id, entryId);
+      setNotice(t.successPost);
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  if (!company?.id) return null;
+
+  return (
+    <div className="nova-gl" dir={rtl ? "rtl" : "ltr"}>
+      <style>{`
+        .nova-gl{color:var(--text-primary,var(--text,inherit));display:grid;gap:16px}
+        .nova-gl-head,.nova-gl-row,.nova-gl-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+        .nova-gl h2{font-size:20px;margin:0 0 5px;font-weight:800}.nova-gl p{margin:0;color:var(--muted,#888);font-size:12px}
+        .nova-gl-card{border:1px solid var(--border,rgba(130,130,150,.22));border-radius:13px;padding:16px;background:var(--surface,transparent);min-width:0}
+        .nova-gl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+        .nova-gl-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+        .nova-gl-kpi{padding:12px;border-radius:10px;background:var(--surface-2,rgba(120,120,140,.07))}
+        .nova-gl-kpi strong{display:block;font-size:17px;margin-top:5px;font-variant-numeric:tabular-nums}
+        .nova-gl label{display:grid;gap:6px;color:var(--muted,#888);font-size:11px;font-weight:700}
+        .nova-gl input,.nova-gl select{min-width:0;width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--border,rgba(130,130,150,.28));border-radius:8px;background:var(--surface,transparent);color:inherit;font:inherit;font-size:12px}
+        .nova-gl button{border:1px solid var(--border,rgba(130,130,150,.3));border-radius:8px;padding:8px 12px;background:var(--surface-2,rgba(120,120,140,.08));color:inherit;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+        .nova-gl button.primary{background:var(--accent,#7865dc);border-color:var(--accent,#7865dc);color:white}
+        .nova-gl button:disabled{opacity:.5;cursor:not-allowed}
+        .nova-gl-table{width:100%;border-collapse:collapse;font-size:12px}.nova-gl-table th,.nova-gl-table td{padding:9px 8px;border-bottom:1px solid var(--border,rgba(130,130,150,.15));text-align:start;white-space:nowrap}
+        .nova-gl-table th{color:var(--muted,#888);font-size:10px}.nova-gl-scroll{overflow:auto}
+        .nova-gl-line{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(100px,1fr) minmax(100px,.7fr) minmax(100px,.7fr) auto;gap:8px;align-items:end;margin:9px 0}
+        .nova-gl-tag{font-size:10px;padding:4px 7px;border-radius:6px;background:var(--surface-2,rgba(120,120,140,.1))}
+        .nova-gl-message{padding:10px 12px;border-radius:8px;background:rgba(45,160,110,.1);color:var(--success,#239c70);font-size:12px}
+        .nova-gl-error{padding:10px 12px;border-radius:8px;background:rgba(220,65,65,.1);color:var(--danger,#d84b4b);font-size:12px}
+        @media(max-width:800px){.nova-gl-grid{grid-template-columns:1fr}.nova-gl-kpis{grid-template-columns:1fr}.nova-gl-line{grid-template-columns:1fr 1fr}.nova-gl-line label:first-child{grid-column:1/-1}}
+      `}</style>
+
+      <div className="nova-gl-head">
+        <div><h2>{t.title}</h2><p>{t.subtitle} · {currency}</p></div>
+        <button type="button" onClick={load} disabled={loading || busy}>{t.refresh}</button>
+      </div>
+      {error && <div className="nova-gl-error" role="alert">{error}</div>}
+      {notice && <div className="nova-gl-message" role="status">{notice}</div>}
+      {loading ? <div className="nova-gl-card">{t.loading}</div> : <>
+        <div className="nova-gl-kpis">
+          <div className="nova-gl-kpi"><span>{t.totalDebit}</span><strong>{money(trial?.total_debit, currency)}</strong></div>
+          <div className="nova-gl-kpi"><span>{t.totalCredit}</span><strong>{money(trial?.total_credit, currency)}</strong></div>
+          <div className="nova-gl-kpi"><span>{t.periods}</span><strong>{periods.length}</strong></div>
+        </div>
+
+        <div className="nova-gl-grid">
+          <section className="nova-gl-card">
+            <div className="nova-gl-row"><strong>{t.accounts}</strong><span className="nova-gl-tag">{accounts.length}</span></div>
+            <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.code}</th><th>{t.name}</th><th>{t.type}</th></tr></thead>
+              <tbody>{accounts.map(a=><tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{t.types[a.account_type] || a.account_type}</td></tr>)}</tbody>
+            </table></div>
+          </section>
+          <section className="nova-gl-card">
+            <div className="nova-gl-row"><strong>{t.periods}</strong><button type="button" onClick={createAnnualPeriod} disabled={busy}>{t.createPeriod}</button></div>
+            <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.name}</th><th>{t.date}</th><th>{t.period}</th></tr></thead>
+              <tbody>{periods.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.start_date} — {p.end_date}</td><td><span className="nova-gl-tag">{p.status}</span></td></tr>)}</tbody>
+            </table></div>
+          </section>
+        </div>
+
+        <section className="nova-gl-card">
+          <strong>{t.trial}</strong>
+          <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.code}</th><th>{t.account}</th><th>{t.totalDebit}</th><th>{t.totalCredit}</th><th>{t.balance}</th></tr></thead>
+            <tbody>{(trial?.rows || []).map(row=><tr key={row.account_id}><td>{row.code}</td><td>{row.name}</td><td>{money(row.debit,currency)}</td><td>{money(row.credit,currency)}</td><td>{money(row.balance,currency)}</td></tr>)}</tbody>
+          </table></div>
+        </section>
+
+        <section className="nova-gl-card">
+          <div className="nova-gl-row"><strong>{t.newEntry}</strong><span className="nova-gl-tag">{t.currency}: {currency}</span></div>
+          {!periods.some(p=>p.status==="open") && <div className="nova-gl-error">{t.noPeriods}</div>}
+          <form onSubmit={saveDraft}>
+            <div className="nova-gl-grid">
+              <label>{t.date}<input type="date" value={entryDate} onChange={e=>setEntryDate(e.target.value)} required /></label>
+              <label>{t.period}<select value={periodId} onChange={e=>setPeriodId(e.target.value)} required>
+                <option value="">—</option>{periods.filter(p=>p.status==="open").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+              </select></label>
+            </div>
+            <label style={{marginTop:10}}>{t.description}<input value={description} onChange={e=>setDescription(e.target.value)} minLength={3} maxLength={500} required /></label>
+            {lines.map((line,index)=><div className="nova-gl-line" key={index}>
+              <label>{t.account}<select value={line.account_id} onChange={e=>updateLine(index,"account_id",e.target.value)} required>
+                <option value="">—</option>{accounts.filter(a=>a.is_active).map(a=><option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
+              </select></label>
+              <label>{t.description}<input value={line.description} onChange={e=>updateLine(index,"description",e.target.value)} placeholder={description} /></label>
+              <label>{t.debit}<input type="number" min="0" step="0.0001" value={line.debit} onChange={e=>updateLine(index,"debit",e.target.value)} /></label>
+              <label>{t.credit}<input type="number" min="0" step="0.0001" value={line.credit} onChange={e=>updateLine(index,"credit",e.target.value)} /></label>
+              <button type="button" onClick={()=>setLines(current=>current.length>2?current.filter((_,i)=>i!==index):current)} disabled={lines.length<=2}>{t.remove}</button>
+            </div>)}
+            <div className="nova-gl-actions">
+              <button type="button" onClick={()=>setLines(current=>[...current,blankLine()])}>{t.addLine}</button>
+              <span className="nova-gl-tag">{t.totalDebit}: {money(totalDebit,currency)} · {t.totalCredit}: {money(totalCredit,currency)} · {balanced ? "✓" : "—"}</span>
+              <button className="primary" type="submit" disabled={busy || !periodId || !balanced || lines.some(x=>!x.account_id)}>{t.saveDraft}</button>
+            </div>
+          </form>
+        </section>
+
+        <section className="nova-gl-card">
+          <strong>{t.journals}</strong>
+          <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.date}</th><th>{t.description}</th><th>{t.totalDebit}</th><th>{t.totalCredit}</th><th>{t.period}</th><th>{t.post}</th></tr></thead>
+            <tbody>{entries.length ? entries.map(entry=><tr key={entry.id}>
+              <td>{entry.entry_date}</td><td>{entry.entry_number}<br/>{entry.description}</td>
+              <td>{money(entry.total_debit,currency)}</td><td>{money(entry.total_credit,currency)}</td>
+              <td><span className="nova-gl-tag">{entry.status==="posted"?t.posted:t.draft}</span></td>
+              <td>{entry.status==="draft" ? <button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button> : "✓"}</td>
+            </tr>) : <tr><td colSpan="6">{t.noEntries}</td></tr>}</tbody>
+          </table></div>
+        </section>
+      </>}
+    </div>
+  );
+}
