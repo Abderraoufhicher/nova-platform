@@ -1629,7 +1629,9 @@ function App() {
                 mode === "reset" ||
                 mode === "verify" ||
                 mode === "company-request" ||
-                mode === "company-approval") && (
+                mode === "company-approval" ||
+                mode === "mfa-enroll" ||
+                mode === "mfa-challenge") && (
                 <button
                   type="button"
                   className="back-link"
