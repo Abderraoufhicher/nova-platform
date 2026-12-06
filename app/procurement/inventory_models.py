@@ -457,3 +457,62 @@ class InventoryMovementTracking(Base):
     serial_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
+
+
+class InventoryValuationBalance(Base):
+    """Moving weighted-average cost pool shared by all bins in one warehouse."""
+    __tablename__ = "inventory_valuation_balances"
+    __table_args__ = (
+        UniqueConstraint("company_id", "warehouse_id", "item_id", name="uq_inventory_valuation_company_warehouse_item"),
+        CheckConstraint("quantity >= 0", name="ck_inventory_valuation_quantity_nonnegative"),
+        CheckConstraint("total_cost >= 0", name="ck_inventory_valuation_total_cost_nonnegative"),
+        ForeignKeyConstraint(
+            ["company_id", "item_id"],
+            ["inventory_items.company_id", "inventory_items.id"],
+            name="fk_inventory_valuation_company_item",
+            ondelete="RESTRICT",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
+    total_cost: Mapped[Decimal] = mapped_column(Numeric(20, 4), default=Decimal("0"), nullable=False)
+    average_unit_cost: Mapped[Decimal] = mapped_column(Numeric(20, 8), default=Decimal("0"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, onupdate=inventory_now, nullable=False)
+
+
+class InventoryCostTransaction(Base):
+    """Immutable valuation ledger entry linked one-to-one to a stock movement."""
+    __tablename__ = "inventory_cost_transactions"
+    __table_args__ = (
+        UniqueConstraint("company_id", "movement_id", name="uq_inventory_cost_company_movement"),
+        CheckConstraint("quantity > 0", name="ck_inventory_cost_quantity_positive"),
+        CheckConstraint("unit_cost >= 0 AND total_cost >= 0", name="ck_inventory_cost_values_nonnegative"),
+        ForeignKeyConstraint(
+            ["company_id", "item_id"],
+            ["inventory_items.company_id", "inventory_items.id"],
+            name="fk_inventory_cost_company_item",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_inventory_cost_company_item_created", "company_id", "item_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    movement_id: Mapped[str] = mapped_column(ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=False)
+    reference_movement_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True, index=True)
+    movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
+    total_cost: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    quantity_before: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    quantity_after: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    value_before: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    value_after: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False, index=True)
