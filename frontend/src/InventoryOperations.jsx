@@ -17,6 +17,8 @@ import {
   releaseInventoryReservation,
   getReturnableInventoryIssues,
   returnInventoryStock,
+  getInventoryLotBalances,
+  getInventorySerials,
 } from "./services/inventory";
 
 const labels = {
@@ -35,6 +37,8 @@ const labels = {
     destination: "المستودع المستلم",
     item: "الصنف",
     quantity: "الكمية",
+    trackingAllocation: "تخصيص الدُفعات (رقم الدفعة=الكمية، مفصولة بفواصل)",
+    trackingSerials: "الأرقام التسلسلية (مفصولة بفواصل)",
     reference: "المرجع",
     notes: "ملاحظات",
     submitIssue: "تأكيد الصرف",
@@ -62,6 +66,8 @@ const labels = {
     destination: "Entrepôt destinataire",
     item: "Article",
     quantity: "Quantité",
+    trackingAllocation: "Lots (numéro=quantité, séparés par des virgules)",
+    trackingSerials: "Numéros de série (séparés par des virgules)",
     reference: "Référence",
     notes: "Notes",
     submitIssue: "Confirmer la sortie",
@@ -89,6 +95,8 @@ const labels = {
     destination: "Destination warehouse",
     item: "Item",
     quantity: "Quantity",
+    trackingAllocation: "Lot allocations (lot number=quantity, comma-separated)",
+    trackingSerials: "Serial numbers (comma-separated)",
     reference: "Reference",
     notes: "Notes",
     submitIssue: "Confirm issue",
@@ -112,6 +120,7 @@ const initialForm = {
   destination_bin_id: "",
   item_id: "",
   quantity: "",
+  tracking_values: "",
   reference: "",
   notes: "",
 };
@@ -229,6 +238,8 @@ export default function InventoryOperations({
   const [selectedReservationId, setSelectedReservationId] = useState("");
   const [returnableIssues, setReturnableIssues] = useState([]);
   const [selectedIssueId, setSelectedIssueId] = useState("");
+  const [trackingLots, setTrackingLots] = useState([]);
+  const [trackingSerials, setTrackingSerials] = useState([]);
 
   function update(field, value) {
     setForm((current) => ({
@@ -262,6 +273,30 @@ export default function InventoryOperations({
     loadReservations();
     loadReturnableIssues();
   }, [company.id]);
+
+  const selectedReturnIssue = returnableIssues.find((row) => row.issue_movement_id === selectedIssueId);
+  const selectedTrackingItem = mode === "return"
+    ? items.find((row) => row.id === selectedReturnIssue?.item_id)
+    : items.find((row) => row.id === form.item_id);
+  const trackingMode = selectedTrackingItem?.tracking_mode || "none";
+
+  useEffect(() => {
+    const itemId = mode === "return" ? selectedReturnIssue?.item_id : form.item_id;
+    const warehouseId = mode === "transfer" ? form.source_warehouse_id : form.warehouse_id;
+    const binId = mode === "transfer" ? form.source_bin_id : form.bin_id;
+    if (!itemId) {
+      setTrackingLots([]);
+      setTrackingSerials([]);
+      return;
+    }
+    const lotWarehouse = mode === "return" || mode === "opening" ? "" : warehouseId;
+    getInventoryLotBalances(company.id, lotWarehouse, itemId, false)
+      .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !binId || mode === "return" || row.bin_id === binId)))
+      .catch(() => setTrackingLots([]));
+    getInventorySerials(company.id, itemId, mode === "return" ? "" : warehouseId, mode === "return" ? "issued" : "in_stock")
+      .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) => !binId || mode === "return" || row.current_bin_id === binId) : []))
+      .catch(() => setTrackingSerials([]));
+  }, [company.id, form.item_id, form.warehouse_id, form.bin_id, form.source_warehouse_id, form.source_bin_id, mode, selectedIssueId, returnableIssues, items]);
 
   function resetMessages() {
     setError("");
@@ -324,11 +359,44 @@ export default function InventoryOperations({
         notes: form.notes.trim() || null,
       };
 
+      const trackingParts = form.tracking_values.split(",").map((value) => value.trim()).filter(Boolean);
+      let trackingPayload = {};
+      if (trackingMode === "lot") {
+        const parts = trackingParts.map((entry) => {
+          const separator = entry.lastIndexOf("=");
+          if (separator <= 0) throw new Error(t.trackingAllocation);
+          return { number: entry.slice(0, separator).trim(), quantity: Number(entry.slice(separator + 1).trim()) };
+        });
+        if (parts.some((part) => !part.number || !Number.isFinite(part.quantity) || part.quantity <= 0)) throw new Error(t.trackingAllocation);
+        if (mode === "opening") {
+          trackingPayload.lot_allocations = parts.map((part) => ({ lot_number: part.number, quantity: part.quantity }));
+        } else {
+          trackingPayload.lot_allocations = parts.map((part) => {
+            const lot = trackingLots.find((row) => row.lot_number.toLowerCase() === part.number.toLowerCase());
+            if (!lot) throw new Error(\`Lot not found at the selected location: \${part.number}\`);
+            return { lot_id: lot.lot_id, quantity: part.quantity };
+          });
+        }
+      } else if (trackingMode === "serial") {
+        if (mode === "opening") {
+          trackingPayload.serial_numbers = trackingParts;
+        } else {
+          trackingPayload.serial_ids = trackingParts.map((number) => {
+            const serial = trackingSerials.find((row) => row.serial_number.toLowerCase() === number.toLowerCase());
+            if (!serial) throw new Error(\`Serial number not available: \${number}\`);
+            return serial.id;
+          });
+        }
+      } else if (trackingParts.length) {
+        throw new Error("This item does not use lot or serial tracking.");
+      }
+
       if (mode === "issue") {
         await issueInventoryStock(company.id, {
           ...common,
           warehouse_id: form.warehouse_id,
           bin_id: form.bin_id || null,
+          ...trackingPayload,
         });
 
         setNotice(t.successIssue);
@@ -339,6 +407,7 @@ export default function InventoryOperations({
           source_bin_id: form.source_bin_id || null,
           destination_warehouse_id: form.destination_warehouse_id,
           destination_bin_id: form.destination_bin_id || null,
+          ...trackingPayload,
         });
 
         setNotice(t.successTransfer);
@@ -348,6 +417,7 @@ export default function InventoryOperations({
           warehouse_id: form.warehouse_id,
           bin_id: form.bin_id || null,
           reference: form.reference.trim(),
+          ...trackingPayload,
         });
         setNotice(t.successOpening);
       } else if (mode === "reserve") {
@@ -366,6 +436,7 @@ export default function InventoryOperations({
           quantity: Number(form.quantity),
           reference: form.reference.trim(),
           notes: form.notes.trim() || null,
+          ...trackingPayload,
         });
         setNotice(t.successReturn);
       } else {
@@ -615,6 +686,32 @@ export default function InventoryOperations({
               </select>
             </div>}
 
+            {trackingMode === "lot" && mode !== "reserve" && mode !== "release" && (
+              <div className="operation-field full">
+                <label>{t.trackingAllocation}</label>
+                <input
+                  value={form.tracking_values}
+                  placeholder="LOT-001=5, LOT-002=3"
+                  onChange={(e) => update("tracking_values", e.target.value)}
+                />
+                {mode !== "opening" && trackingLots.length > 0 && (
+                  <small>{trackingLots.map((lot) => \`\${lot.lot_number}: \${lot.quantity}\`).join(" · ")}</small>
+                )}
+              </div>
+            )}
+            {trackingMode === "serial" && mode !== "reserve" && mode !== "release" && (
+              <div className="operation-field full">
+                <label>{t.trackingSerials}</label>
+                <input
+                  value={form.tracking_values}
+                  placeholder="SN-001, SN-002"
+                  onChange={(e) => update("tracking_values", e.target.value)}
+                />
+                {trackingSerials.length > 0 && (
+                  <small>{trackingSerials.map((serial) => serial.serial_number).join(" · ")}</small>
+                )}
+              </div>
+            )}
             {mode !== "release" && <div className="operation-field">
               <label>{t.quantity}</label>
               <input
