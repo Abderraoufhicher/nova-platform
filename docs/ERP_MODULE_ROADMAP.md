@@ -379,7 +379,7 @@ A module is complete only when all of the following are true:
 - Do not claim SAP equivalence, statutory compliance, customer-hosted availability, or autonomous code deployment without the corresponding acceptance evidence.
 
 
-Accounts Receivable foundation — 6 December 2026 (implementation in progress on `nova-repair`; not yet deployed):
+Accounts Receivable foundation — 6 December 2026 (deployed and verified):
 - Added company-scoped customer master records with unique customer codes, contact/tax details, credit-limit metadata, payment terms, and active/inactive status.
 - Added sales invoice headers and line items with currency, explicit exchange rate, invoice/due dates, and validated subtotal/tax/total calculations.
 - Issuing a sales invoice creates a balanced, reviewable General Ledger draft: debit Trade Receivables, credit Sales Revenue, and credit Tax Payable where tax is present. The customer invoice becomes posted only when the linked GL journal is posted.
@@ -391,7 +391,7 @@ Accounts Receivable foundation — 6 December 2026 (implementation in progress o
 - Verification on 6 December 2026: automated Python suite passed (300 passed, 3 skipped); the AR migration upgrade/rollback safety workflow passed; the frontend build passed; the API deployment reached Live and its build logs confirmed runtime Alembic revision `ar20261206a`. The API and UI are deployed to the existing Render Free services. No production invoices, customer receipts, or financial postings were created.
 
 
-Bank accounts and statement reconciliation — 6 December 2026 (first release; verification/deployment in progress):
+Bank accounts and statement reconciliation — 6 December 2026 (first release; deployed and verified):
 - Added company-isolated bank account records linked to one active debit-balance asset account in the company's general ledger. The platform stores only an optional last-four-digit suffix, never the full bank account number.
 - Added statement headers with statement number, period, opening/closing balances, and multiple transaction lines; duplicate statement numbers and duplicate external references within a statement are rejected.
 - Added reconciliation candidates from posted journal lines belonging to the linked bank GL account and falling inside the statement period.
@@ -400,3 +400,4 @@ Bank accounts and statement reconciliation — 6 December 2026 (first release; v
 - Added API permissions aligned with finance roles and company-scoped foreign keys. Accounts clerks can read; only company admins and accounts managers can create accounts/statements, match, and reconcile.
 - Added an Arabic/French/English workspace under Banking & Reconciliation. It supports multiple manually entered statement lines and candidate matching.
 - Current limitations: only company-base-currency bank accounts; no bank feeds, OFX/MT940/CSV upload, automated statement parsing, foreign-currency bank ledgers, bank fees/interest journal generation, transfers, or cash-flow forecasting. Transactions missing from the GL must be recorded and posted through the appropriate finance workflow before they can be matched. No live bank data or financial transactions were imported or executed.
+- Verification on 6 December 2026: automated Python suite passed (303 passed, 3 skipped); migration upgrade/rollback safety passed; read-only database inspection passed; frontend build passed; Render API and frontend deployments reached Live. API build logs confirmed runtime database revision `bn20261206a` on Neon. No production bank accounts, statements, matches, or financial postings were created.
