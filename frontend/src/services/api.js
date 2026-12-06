@@ -998,3 +998,7 @@ export async function deleteLedgerDraftEntry(companyId, entryId) {
 export async function reverseLedgerEntry(companyId, entryId, payload) {
   return postJson(ledgerPath(companyId, `/entries/${encodeURIComponent(entryId)}/reverse`), payload);
 }
+
+export async function prepareAccountsInstallmentLedgerPayment(companyId, invoiceId, installmentId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments/${encodeURIComponent(installmentId)}/prepare-ledger-payment`, payload);
+}
