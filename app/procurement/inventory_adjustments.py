@@ -129,16 +129,16 @@ def create_stock_adjustment(
                 except Exception:
                     recorded_count = None
                 break
-        if recorded_count != counted_quantity:
+        if recorded_count != counted_quantity or (data.bin_id is not None and existing_adjustment.bin_id != data.bin_id):
             raise HTTPException(
                 status_code=409,
-                detail="This stock-count reference was already used with a different counted quantity",
+                detail="This stock-count reference was already used with a different counted quantity or bin",
             )
         current_balance = db.scalar(select(InventoryBalance).where(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == warehouse.id,
             InventoryBalance.item_id == item.id,
-            InventoryBalance.bin_id == bin_record.id,
+            InventoryBalance.bin_id == existing_adjustment.bin_id,
         ))
         return {
             "message": "Stock count adjustment was already recorded",
