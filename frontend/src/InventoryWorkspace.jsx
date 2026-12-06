@@ -95,7 +95,7 @@ const words = {
     title: "إدارة المخزون",
     subtitle: "المستودعات والأصناف والاستلام وحركة المخزون",
     overview: "الأرصدة",
-    valuation: "تقييم المخزون", valuationTitle: "تقييم المخزون بالتكلفة المتوسطة المرجحة المتحركة",
+    currency: "العملة", valuation: "تقييم المخزون", valuationTitle: "تقييم المخزون بالتكلفة المتوسطة المرجحة المتحركة",
     valuationMethod: "طريقة التقييم: المتوسط المرجح المتحرك", valuationSeed: "تحديد تكلفة المخزون الحالي",
     unitCost: "تكلفة الوحدة بالعملة الأساسية", totalCost: "القيمة الإجمالية", averageCost: "متوسط تكلفة الوحدة",
     valuationEmpty: "لا توجد أرصدة تقييم بعد. ابدأ بتسجيل استلام أو تهيئة تكلفة المخزون الموجود.",
@@ -201,7 +201,7 @@ const words = {
     title: "Gestion des stocks",
     subtitle: "Entrepôts, articles, réceptions et mouvements",
     overview: "Stocks",
-    valuation: "Valorisation", valuationTitle: "Valorisation au coût moyen pondéré mobile",
+    currency: "Devise", valuation: "Valorisation", valuationTitle: "Valorisation au coût moyen pondéré mobile",
     valuationMethod: "Méthode : coût moyen pondéré mobile", valuationSeed: "Initialiser le coût du stock existant",
     unitCost: "Coût unitaire en devise de base", totalCost: "Valeur totale", averageCost: "Coût unitaire moyen",
     valuationEmpty: "Aucune valorisation. Enregistrez une réception ou initialisez le coût du stock existant.",
@@ -307,7 +307,7 @@ const words = {
     title: "Inventory management",
     subtitle: "Warehouses, items, receipts and stock movements",
     overview: "Balances",
-    valuation: "Valuation", valuationTitle: "Moving weighted-average inventory valuation",
+    currency: "Currency", valuation: "Valuation", valuationTitle: "Moving weighted-average inventory valuation",
     valuationMethod: "Method: moving weighted average", valuationSeed: "Initialize existing stock cost",
     unitCost: "Unit cost in company base currency", totalCost: "Total value", averageCost: "Average unit cost",
     valuationEmpty: "No valuation balances yet. Record a receipt or initialize the cost of existing stock.",
@@ -1564,7 +1564,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         <thead>
                           <tr>
                             <th>{t.record}</th>
-                            <th>{t.warehouse}</th>
+                            <th>{t.warehouseName}</th>
                             <th>{bt.bin}</th>
                             <th>{t.available}</th>
                             <th>{t.reserved}</th>
@@ -2002,7 +2002,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 <div className="inv-panel" style={{ marginBottom: 14 }}>
                   <div className="inv-head"><h3>{t.receiptHistory}</h3><span className="inv-muted">{receipts.length} · {t.resultCount}</span></div>
                   {receipts.length === 0 ? <div className="inv-empty">{t.noReceipts}</div> : <div className="inv-table-wrap"><table>
-                    <thead><tr><th></th><th>{t.receiptNumber}</th><th>{t.purchaseOrder}</th><th>{t.supplier}</th><th>{t.warehouse}</th><th>{t.date}</th><th>{t.status}</th></tr></thead>
+                    <thead><tr><th></th><th>{t.receiptNumber}</th><th>{t.purchaseOrder}</th><th>{t.supplier}</th><th>{t.warehouseName}</th><th>{t.date}</th><th>{t.status}</th></tr></thead>
                     <tbody>{receipts.map((receipt) => <tr key={receipt.id}>
                       <td><input type="checkbox" aria-label={receipt.receipt_number} checked={String(selectedReceiptId) === String(receipt.id)} onChange={(event) => setSelectedReceiptId(event.target.checked ? receipt.id : "")}/></td>
                       <td><strong>{receipt.receipt_number}</strong></td><td>{receipt.purchase_order_number || "—"}</td><td>{receipt.supplier_name || "—"}</td><td>{receipt.warehouse_name || "—"}</td><td>{receipt.received_at ? new Date(receipt.received_at).toLocaleString() : "—"}</td><td>{receipt.status}</td>
@@ -2035,7 +2035,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                       </div>
 
                       <div className="inv-field">
-                        <label>{t.warehouse}</label>
+                        <label>{t.warehouseName}</label>
                         <select
                           value={receiptWarehouse}
                           onChange={(e) => setReceiptWarehouse(e.target.value)}
@@ -2284,14 +2284,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 }}>
                   <div className="inv-form">
                     <div className="inv-field">
-                      <label>{t.warehouse}</label>
+                      <label>{t.warehouseName}</label>
                       <select required value={valuationSeedForm.warehouse_id} onChange={(e) => setValuationSeedForm((v) => ({ ...v, warehouse_id: e.target.value }))}>
                         <option value="">{t.selectWarehouse}</option>
                         {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                       </select>
                     </div>
                     <div className="inv-field">
-                      <label>{t.item}</label>
+                      <label>{t.itemName}</label>
                       <select required value={valuationSeedForm.item_id} onChange={(e) => setValuationSeedForm((v) => ({ ...v, item_id: e.target.value }))}>
                         <option value="">{t.selectItem}</option>
                         {items.map((item) => <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>)}
@@ -2311,7 +2311,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 <div className="inv-table-wrap" style={{ marginTop: 16 }}>
                   {valuationLoading ? <div className="inv-empty">{t.loading}</div> : valuationBalances.length === 0 ? <div className="inv-empty">{t.valuationEmpty}</div> : (
                     <table>
-                      <thead><tr><th>{t.warehouse}</th><th>{t.item}</th><th>{t.quantity}</th><th>{t.averageCost}</th><th>{t.totalCost}</th><th>{t.currency}</th></tr></thead>
+                      <thead><tr><th>{t.warehouseName}</th><th>{t.itemName}</th><th>{t.quantity}</th><th>{t.averageCost}</th><th>{t.totalCost}</th><th>{t.currency}</th></tr></thead>
                       <tbody>{valuationBalances.map((row) => <tr key={row.warehouse_id + ":" + row.item_id}>
                         <td>{warehouses.find((w) => w.id === row.warehouse_id)?.name || row.warehouse_id}</td>
                         <td>{items.find((item) => item.id === row.item_id)?.name || row.item_id}</td>
@@ -2403,7 +2403,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                       <thead>
                         <tr>
                           <th>{t.record}</th>
-                          <th>{t.warehouse}</th>
+                          <th>{t.warehouseName}</th>
                           <th>{bt.bin}</th>
                           <th>{t.movementType}</th>
                           <th>{t.movementQuantity}</th>
