@@ -683,6 +683,19 @@ def test_catalog_linked_manual_po_receiving_reuses_one_inventory_item(
         uploaded_by=context["manager"].id,
     )
     db.add(invoice)
+    db.flush()
+    _persist_invoice_lines(
+        db,
+        context["company"].id,
+        invoice,
+        InvoiceLinesCreate(lines=[{
+            "manual_purchase_order_item_id": po_line["id"],
+            "quantity": "1",
+            "unit": po_line["unit"],
+            "unit_price": "120",
+            "tax_amount": "0",
+        }]),
+    )
     db.commit()
     _refresh_match(db, invoice)
     assert invoice.match_status == "awaiting_receipt"
