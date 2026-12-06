@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timezone
 import json
+from hashlib import sha256
 from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
@@ -24,6 +25,10 @@ from app.procurement.accounts_models import (
     AccountsInvoice, AccountsInvoiceLine, AccountsInstallment,
     ChequeRequest, ChequeRequestAttachment,
 )
+from app.procurement.general_ledger_models import (
+    FiscalPeriod, JournalEntry, JournalLine, LedgerAccount,
+)
+from app.procurement.models import Company
 from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
 from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
@@ -320,6 +325,20 @@ class InvoiceLineInput(BaseModel):
 
 class InvoiceLinesCreate(BaseModel):
     lines: list[InvoiceLineInput] = Field(min_length=1, max_length=200)
+
+class InvoiceLedgerAllocation(BaseModel):
+    invoice_line_id: str | None = Field(default=None, max_length=36)
+    account_id: str = Field(min_length=1, max_length=36)
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+
+
+class InvoiceLedgerPosting(BaseModel):
+    period_id: str = Field(min_length=1, max_length=36)
+    payable_account_id: str = Field(min_length=1, max_length=36)
+    tax_account_id: str | None = Field(default=None, max_length=36)
+    exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, max_digits=18, decimal_places=8)
+    allocations: list[InvoiceLedgerAllocation] = Field(min_length=1, max_length=200)
+
 
 
 def _invoice_line_out(row: AccountsInvoiceLine):
@@ -750,6 +769,180 @@ def approve_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db
 @router.post("/{invoice_id}/reject")
 def reject_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _review(company_id, invoice_id, payload, db, user, "rejected")
+
+
+@router.post("/{invoice_id}/prepare-ledger-posting", status_code=201)
+def prepare_invoice_ledger_posting(
+    company_id: str,
+    invoice_id: str,
+    payload: InvoiceLedgerPosting,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Prepare an auditable draft journal for an approved supplier invoice.
+
+    A manager allocates invoice net value to expense/asset accounts. Tax and
+    payable control accounts are explicit. Posting remains a separate action.
+    """
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved supplier invoices can be prepared for ledger posting")
+
+    existing = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "supplier_invoice",
+        JournalEntry.reference_id == invoice.id,
+    ))
+    if existing:
+        return {"id": existing.id, "entry_number": existing.entry_number,
+                "status": existing.status, "message": "A ledger journal already exists for this invoice"}
+
+    company = db.get(Company, company_id)
+    if company is None or not company.currency:
+        raise HTTPException(409, "Company base currency is not configured")
+    base_currency = str(company.currency).upper()
+    currency = str(invoice.currency).upper()
+    if len(currency) != 3 or not currency.isalpha():
+        raise HTTPException(409, "Supplier invoice currency is invalid")
+    rate = payload.exchange_rate.quantize(Decimal("0.00000001"))
+    if currency == base_currency and rate != Decimal("1"):
+        raise HTTPException(422, "Exchange rate must be 1 when invoice currency equals company base currency")
+
+    entry_date = invoice.invoice_date.date() if isinstance(invoice.invoice_date, datetime) else invoice.invoice_date
+    entry_date = entry_date or date.today()
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.id == payload.period_id,
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= entry_date <= period.end_date):
+        raise HTTPException(409, "Create or select an open fiscal period containing the invoice date")
+
+    invoice_lines = db.scalars(select(AccountsInvoiceLine).where(
+        AccountsInvoiceLine.company_id == company_id,
+        AccountsInvoiceLine.invoice_id == invoice.id,
+    ).order_by(AccountsInvoiceLine.id)).all()
+    allocation_total = sum((item.amount for item in payload.allocations), Decimal("0"))
+    if allocation_total != Decimal(str(invoice.subtotal)):
+        raise HTTPException(422, "Debit allocations must add up exactly to the invoice subtotal")
+
+    account_ids = {payload.payable_account_id}
+    if payload.tax_account_id:
+        account_ids.add(payload.tax_account_id)
+    account_ids.update(item.account_id for item in payload.allocations)
+    accounts = db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.id.in_(account_ids),
+        LedgerAccount.is_active.is_(True),
+    )).all()
+    account_map = {item.id: item for item in accounts}
+    if len(account_map) != len(account_ids):
+        raise HTTPException(422, "One or more selected ledger accounts are inactive or outside this company")
+    payable = account_map[payload.payable_account_id]
+    if payable.system_key != "accounts_payable" or payable.account_type != "liability":
+        raise HTTPException(422, "Select the configured Accounts Payable control account")
+    if Decimal(str(invoice.tax_amount)) > 0:
+        if not payload.tax_account_id:
+            raise HTTPException(422, "Select the input-tax recoverable account")
+        tax_account = account_map[payload.tax_account_id]
+        if tax_account.system_key != "vat_input" or tax_account.account_type != "asset":
+            raise HTTPException(422, "Select the configured Input VAT recoverable account")
+    elif payload.tax_account_id:
+        raise HTTPException(422, "A tax account is not needed when the invoice has no tax")
+
+    prepared_allocations = []
+    if invoice_lines:
+        allocated_by_line = {}
+        for item in payload.allocations:
+            if not item.invoice_line_id:
+                raise HTTPException(422, "Each allocation must identify an invoice line")
+            allocated_by_line[item.invoice_line_id] = allocated_by_line.get(item.invoice_line_id, Decimal("0")) + item.amount
+            account = account_map[item.account_id]
+            if account.account_type not in ("asset", "expense"):
+                raise HTTPException(422, "Invoice cost allocations must use asset or expense accounts")
+            prepared_allocations.append((item.account_id, item.amount, item.invoice_line_id))
+        expected_ids = {line.id for line in invoice_lines}
+        if set(allocated_by_line) != expected_ids:
+            raise HTTPException(422, "Every invoice line must be allocated exactly once or split across allocations")
+        for line in invoice_lines:
+            if allocated_by_line[line.id] != Decimal(str(line.line_subtotal)):
+                raise HTTPException(422, f"Allocations do not match invoice line {line.description}")
+    else:
+        if any(item.invoice_line_id for item in payload.allocations):
+            raise HTTPException(422, "This invoice has no recorded invoice lines; use general allocations")
+        for item in payload.allocations:
+            account = account_map[item.account_id]
+            if account.account_type not in ("asset", "expense"):
+                raise HTTPException(422, "Invoice cost allocations must use asset or expense accounts")
+            prepared_allocations.append((item.account_id, item.amount, None))
+
+    entry_id = str(uuid4())
+    entry_number = f"JE-{entry_date:%Y%m%d}-{entry_id[:8].upper()}"
+    request_data = {
+        "invoice_id": invoice.id, "period_id": period.id,
+        "payable_account_id": payload.payable_account_id,
+        "tax_account_id": payload.tax_account_id,
+        "exchange_rate": str(rate),
+        "allocations": sorted([(a, str(v), line_id) for a, v, line_id in prepared_allocations]),
+    }
+    request_hash = sha256(json.dumps(request_data, sort_keys=True).encode()).hexdigest()
+    journal = JournalEntry(
+        id=entry_id, company_id=company_id, period_id=period.id,
+        entry_number=entry_number, entry_date=entry_date,
+        description=f"Supplier invoice {invoice.invoice_number}",
+        currency=currency, base_currency=base_currency, exchange_rate=rate,
+        status="draft", reference_type="supplier_invoice", reference_id=invoice.id,
+        idempotency_key=f"ap-invoice:{invoice.id}", request_hash=request_hash,
+        created_by=user.id,
+    )
+    db.add(journal)
+    for account_id, amount, line_id in prepared_allocations:
+        debit = amount.quantize(Decimal("0.0001"))
+        db.add(JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=account_id,
+            description=f"Invoice cost allocation {line_id or ''}".strip(),
+            debit=debit, credit=Decimal("0"),
+            base_debit=(debit * rate).quantize(Decimal("0.0001")),
+            base_credit=Decimal("0"),
+        ))
+    tax_amount = Decimal(str(invoice.tax_amount)).quantize(Decimal("0.0001"))
+    if tax_amount > 0:
+        db.add(JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=payload.tax_account_id,
+            description="Recoverable input tax",
+            debit=tax_amount, credit=Decimal("0"),
+            base_debit=(tax_amount * rate).quantize(Decimal("0.0001")),
+            base_credit=Decimal("0"),
+        ))
+    total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
+    db.add(JournalLine(
+        company_id=company_id, entry_id=entry_id, account_id=payload.payable_account_id,
+        description=f"Supplier payable {invoice.invoice_number}",
+        debit=Decimal("0"), credit=total,
+        base_debit=Decimal("0"), base_credit=(total * rate).quantize(Decimal("0.0001")),
+    ))
+    try:
+        db.commit()
+        db.refresh(journal)
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "supplier_invoice",
+            JournalEntry.reference_id == invoice.id,
+        ))
+        if existing:
+            return {"id": existing.id, "entry_number": existing.entry_number,
+                    "status": existing.status, "message": "A ledger journal already exists for this invoice"}
+        raise HTTPException(409, "Ledger journal could not be created for this invoice")
+    return {"id": journal.id, "entry_number": journal.entry_number,
+            "status": journal.status,
+            "message": "Draft journal created; review and post it from General Ledger"}
 
 
 # CHEQUE REQUEST WORKFLOW
