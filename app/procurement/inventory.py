@@ -454,6 +454,7 @@ def list_inventory_balances(
             ).label("reserved_quantity"),
         )
         .where(
+            InventoryMovement.company_id == company_id,
             InventoryMovement.movement_type.in_(
                 ("stock_reservation", "stock_reservation_release")
             )
