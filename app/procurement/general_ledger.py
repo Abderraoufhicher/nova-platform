@@ -625,6 +625,11 @@ def delete_draft_entry(company_id: str, entry_id: str, user: User = Depends(get_
         raise HTTPException(404, "Journal entry not found")
     if row.status != "draft":
         raise HTTPException(409, "Posted journal entries are immutable; create a reversal instead")
+    if row.reference_type == "inventory_cost":
+        raise HTTPException(
+            409,
+            "Inventory valuation journals are linked to the immutable stock-cost ledger. Correct them through an inventory return or stock adjustment.",
+        )
     if row.reference_type == "supplier_invoice":
         from app.procurement.inventory_models import InventoryInvoiceCostSettlement
         draft_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
