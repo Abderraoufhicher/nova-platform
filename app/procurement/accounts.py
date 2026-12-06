@@ -386,7 +386,6 @@ def _inventory_receipt_cost_for_po_line(
         movement_link.in_(receipt_lines),
     ).order_by(InventoryCostTransaction.created_at, InventoryCostTransaction.id)).all()
     cost_quantity = sum((Decimal(str(tx.quantity)) for tx, _ in rows), Decimal("0"))
-    total_cost = sum((Decimal(str(tx.total_cost)) for tx, _ in rows), Decimal("0"))
     if cost_quantity != received_quantity:
         raise HTTPException(
             409,
@@ -397,9 +396,12 @@ def _inventory_receipt_cost_for_po_line(
         raise HTTPException(409, "One purchase-order line maps to inconsistent inventory items")
     return {
         "quantity": received_quantity,
-        "total_cost": total_cost,
-        "average_unit_cost": total_cost / received_quantity,
         "item_id": next(iter(item_ids)),
+        "transactions": [{
+            "id": tx.id,
+            "quantity": Decimal(str(tx.quantity)),
+            "total_cost": Decimal(str(tx.total_cost)),
+        } for tx, _ in rows],
     }
 
 
