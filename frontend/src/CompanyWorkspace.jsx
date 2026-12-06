@@ -1476,6 +1476,8 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
                     <button
                       type="button"
                       key={section.id}
+                      aria-label={t[section.label]}
+                      title={t[section.label]}
                       className={
                         activeSection === (section.target || section.id)
                           ? "nova-sidebar-item active"
