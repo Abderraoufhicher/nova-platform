@@ -610,6 +610,14 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
     row.status = "posted"
     row.posted_by = user.id
     row.posted_at = datetime.now(timezone.utc)
+    if row.reference_type == "inventory_cost":
+        from app.procurement.inventory_models import InventoryCostTransaction
+        cost_transaction = db.scalar(select(InventoryCostTransaction).where(
+            InventoryCostTransaction.company_id == company_id,
+            InventoryCostTransaction.movement_id == row.reference_id,
+        ).with_for_update())
+        if cost_transaction is not None:
+            cost_transaction.accounting_status = "posted"
     db.commit()
     db.refresh(row)
     return _entry_out(db, row)
