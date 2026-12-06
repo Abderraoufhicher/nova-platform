@@ -479,6 +479,7 @@ def test_copilot_understands_purchase_strategy_as_a_strategy_request(copilot_cli
         db.add(manual_po)
         db.flush()
         db.add(ManualPurchaseOrderItem(
+            company_id=ids["a"],
             purchase_order_id=manual_po.id, item_description="Steel bar",
             category="Structural Steel", quantity=Decimal("10"), unit="MT",
             unit_price=Decimal("250"), line_total=Decimal("2500"), currency="USD",
