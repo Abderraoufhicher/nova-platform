@@ -119,6 +119,51 @@ class SelfSetupInput(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+
+class BackupCodeRegenerationInput(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=20)
+
+
+@router.post("/backup-codes/regenerate")
+def regenerate_backup_codes(
+    data: BackupCodeRegenerationInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(data.password, user.hashed_password):
+        raise HTTPException(401, "Password confirmation failed")
+
+    row = db.scalar(
+        select(UserSecurity)
+        .where(UserSecurity.user_id == user.id)
+        .with_for_update()
+    )
+    if row is None or not row.totp_enabled:
+        raise HTTPException(409, "Two-factor authentication is not enabled")
+
+    rate_key = f"mfa-backup-regenerate:{user.id}"
+    check_login_attempts([rate_key])
+    secret = _decrypt(row.totp_secret_enc)
+    code = data.code.strip().replace(" ", "")
+    now_step = int(datetime.now(timezone.utc).timestamp() // 30)
+    matched = next(
+        (step for step in range(now_step - 1, now_step + 2)
+         if step > row.last_totp_counter and secret and pyotp.TOTP(secret).verify(code, for_time=step * 30)),
+        None,
+    )
+    if matched is None:
+        record_login_failure([rate_key])
+        raise HTTPException(401, "Invalid or already-used authenticator code")
+
+    clear_login_failures(rate_key)
+    codes = [secrets.token_hex(5).upper() for _ in range(10)]
+    row.backup_code_hashes = [hashlib.sha256(item.encode()).hexdigest() for item in codes]
+    row.last_totp_counter = matched
+    db.commit()
+    return {"backup_codes": codes, "backup_codes_remaining": len(codes)}
+
+
 @router.post("/self-setup")
 def self_setup(data: SelfSetupInput, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # Require fresh proof of the account password before changing a security factor.
