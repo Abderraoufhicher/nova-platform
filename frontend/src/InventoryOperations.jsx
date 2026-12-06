@@ -17,6 +17,7 @@ import {
   releaseInventoryReservation,
   getReturnableInventoryIssues,
   returnInventoryStock,
+  getInventoryLots,
   getInventoryLotBalances,
   getInventorySerials,
 } from "./services/inventory";
@@ -289,10 +290,16 @@ export default function InventoryOperations({
       setTrackingSerials([]);
       return;
     }
-    const lotWarehouse = mode === "return" || mode === "opening" ? "" : warehouseId;
-    getInventoryLotBalances(company.id, lotWarehouse, itemId, false)
-      .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !binId || mode === "return" || row.bin_id === binId)))
-      .catch(() => setTrackingLots([]));
+    if (mode === "return") {
+      getInventoryLots(company.id, itemId)
+        .then((rows) => setTrackingLots(Array.isArray(rows) ? rows : []))
+        .catch(() => setTrackingLots([]));
+    } else {
+      const lotWarehouse = mode === "opening" ? "" : warehouseId;
+      getInventoryLotBalances(company.id, lotWarehouse, itemId, false)
+        .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !binId || row.bin_id === binId)))
+        .catch(() => setTrackingLots([]));
+    }
     getInventorySerials(company.id, itemId, mode === "return" ? "" : warehouseId, mode === "return" ? "issued" : "in_stock")
       .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) => !binId || mode === "return" || row.current_bin_id === binId) : []))
       .catch(() => setTrackingSerials([]));
