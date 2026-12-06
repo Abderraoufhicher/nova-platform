@@ -190,18 +190,44 @@ def upgrade():
     )
 
 
+def _index_exists(bind, table, name):
+    return any(
+        index.get("name") == name
+        for index in sa.inspect(bind).get_indexes(table)
+    )
+
+
+def _drop_unique(bind, table, name):
+    if not any(
+        constraint.get("name") == name
+        for constraint in sa.inspect(bind).get_unique_constraints(table)
+    ):
+        return
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table(table, recreate="always") as batch:
+            batch.drop_constraint(name, type_="unique")
+    else:
+        op.drop_constraint(name, table, type_="unique")
+
+
 def downgrade():
     bind = op.get_bind()
-    if "inventory_items" in sa.inspect(bind).get_table_names():
+    tables = set(sa.inspect(bind).get_table_names())
+
+    if "inventory_items" in tables:
+        index_name = "ix_inventory_items_material_catalog_item_id"
+        if _index_exists(bind, "inventory_items", index_name):
+            op.drop_index(index_name, table_name="inventory_items")
         if _fk_exists(bind, "inventory_items", "fk_inventory_item_company_catalog_material"):
             if bind.dialect.name == "sqlite":
                 with op.batch_alter_table("inventory_items", recreate="always") as batch:
                     batch.drop_constraint(
                         "fk_inventory_item_company_catalog_material", type_="foreignkey"
                     )
-                    batch.drop_constraint(
-                        "uq_inventory_item_company_catalog_material", type_="unique"
-                    )
+                    if _unique_exists(bind, "inventory_items", ["company_id", "material_catalog_item_id"]):
+                        batch.drop_constraint(
+                            "uq_inventory_item_company_catalog_material", type_="unique"
+                        )
                     if "material_catalog_item_id" in _columns(bind, "inventory_items"):
                         batch.drop_column("material_catalog_item_id")
             else:
@@ -217,27 +243,43 @@ def downgrade():
                 if "material_catalog_item_id" in _columns(bind, "inventory_items"):
                     op.drop_column("inventory_items", "material_catalog_item_id")
 
-    if "procurement_manual_purchase_order_items" in sa.inspect(bind).get_table_names():
-        if bind.dialect.name == "sqlite":
-            with op.batch_alter_table(
-                "procurement_manual_purchase_order_items", recreate="always"
-            ) as batch:
-                for name in (
-                    "fk_manual_po_item_company_catalog_material",
-                    "fk_manual_po_item_company_order",
-                ):
-                    if _fk_exists(bind, "procurement_manual_purchase_order_items", name):
-                        batch.drop_constraint(name, type_="foreignkey")
+    if "procurement_manual_purchase_order_items" in tables:
+        index_name = "ix_procurement_manual_purchase_order_items_company_id"
+        if _index_exists(bind, "procurement_manual_purchase_order_items", index_name):
+            op.drop_index(index_name, table_name="procurement_manual_purchase_order_items")
+        fk_names = (
+            "fk_manual_po_item_company_catalog_material",
+            "fk_manual_po_item_company_order",
+        )
+        existing_fks = {
+            fk.get("name")
+            for fk in sa.inspect(bind).get_foreign_keys(
+                "procurement_manual_purchase_order_items"
+            )
+        }
+        if any(name in existing_fks for name in fk_names):
+            if bind.dialect.name == "sqlite":
+                with op.batch_alter_table(
+                    "procurement_manual_purchase_order_items", recreate="always"
+                ) as batch:
+                    for name in fk_names:
+                        if name in existing_fks:
+                            batch.drop_constraint(name, type_="foreignkey")
+                    if "company_id" in _columns(bind, "procurement_manual_purchase_order_items"):
+                        batch.drop_column("company_id")
+            else:
+                for name in fk_names:
+                    if name in existing_fks:
+                        op.drop_constraint(
+                            name, "procurement_manual_purchase_order_items",
+                            type_="foreignkey",
+                        )
                 if "company_id" in _columns(bind, "procurement_manual_purchase_order_items"):
-                    batch.drop_column("company_id")
-        else:
-            for name in (
-                "fk_manual_po_item_company_catalog_material",
-                "fk_manual_po_item_company_order",
-            ):
-                if _fk_exists(bind, "procurement_manual_purchase_order_items", name):
-                    op.drop_constraint(
-                        name, "procurement_manual_purchase_order_items", type_="foreignkey"
+                    op.drop_column(
+                        "procurement_manual_purchase_order_items", "company_id"
                     )
-            if "company_id" in _columns(bind, "procurement_manual_purchase_order_items"):
-                op.drop_column("company_id")
+
+    _drop_unique(
+        bind, "procurement_manual_purchase_orders", "uq_manual_po_company_id"
+    )
+    _drop_unique(bind, "material_catalog_items", "uq_material_item_company_id")
