@@ -25,6 +25,7 @@ from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderItem,
 )
+from app.procurement.inventory_costing import receive_cost, valuation_snapshot
 from app.procurement.inventory_models import (
     InventoryWarehouse,
     InventoryBin,
@@ -209,6 +210,8 @@ class ReceiptCreate(BaseModel):
     warehouse_id: str
     purchase_order_id: str
     purchase_order_type: str = Field(default="rfq", pattern="^(rfq|manual)$")
+    # Company-base-currency units per one unit of the PO currency; required for foreign-currency receipts.
+    exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=8)
     receipt_number: str = Field(min_length=1, max_length=80)
     supplier_delivery_note: str | None = None
     notes: str | None = None
@@ -1055,6 +1058,18 @@ def receive_purchase_order(
             serial_numbers=line.serial_numbers,
             created_by=user.id,
         )
+        cost_record = receive_cost(
+            db,
+            company_id=company_id,
+            warehouse_id=warehouse.id,
+            item_id=item.id,
+            movement=movement,
+            quantity=requested_quantity,
+            unit_price=Decimal(str(po_item.unit_price)),
+            purchase_currency=order.currency,
+            exchange_rate=data.exchange_rate,
+            user_id=user.id,
+        )
         response_lines.append({
             "purchase_order_item_id": po_item.id,
             "item_id": item.id,
@@ -1148,3 +1163,18 @@ from app.procurement.inventory_bins import get_default_bin, get_inventory_bin  #
 
 # Tracking routes are registered after the inventory router and models exist.
 from app.procurement import inventory_tracking  # noqa: E402,F401
+
+
+@router.get("/companies/{company_id}/inventory/valuation")
+def get_inventory_valuation(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    return {
+        "costing_method": "moving_weighted_average",
+        "cost_pool": "company_item_warehouse",
+        "bin_policy": "bins_share_the_warehouse_average",
+        "balances": valuation_snapshot(db, company_id),
+    }
