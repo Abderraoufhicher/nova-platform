@@ -10,6 +10,7 @@ import {
   getInventoryBalances,
   getInventoryLots,
   getInventoryLotBalances,
+  getInventorySerials,
 } from "./services/inventory";
 
 const copy = {
@@ -29,7 +30,9 @@ const copy = {
     noData: "أنشئ مستودعاً وصنفاً أولاً.",
     balanceLoading: "جارٍ تحميل الرصيد...",
     balanceError: "تعذر تحميل رصيد المستودع. يرجى إعادة اختيار المستودع.",
-    trackedBlocked: "تسوية الأرقام التسلسلية غير متاحة بعد. لا يمكن تعديل رصيد صنف متتبع تسلسلياً بالجرد الإجمالي.",
+    trackedBlocked: "يجب إدخال رقم تسلسلي فريد لكل وحدة تم العثور عليها فعلياً. الأرقام المحجوزة لا يمكن تسجيلها كمفقودة.",
+    serialCounts: "الأرقام التسلسلية الموجودة فعلياً (رقم واحد في كل سطر)",
+    serialHelp: "يمكن إدخال أرقام مسجلة أو أرقام جديدة تم العثور عليها. الأرقام المسجلة في مستودع آخر أو الصادرة لا يمكن نقلها بالجرد.",
     lotCounts: "الكمية الفعلية لكل دفعة (رقم الدفعة | الكمية)",
     lotHelp: "أدخل كل دفعة في سطر مستقل. يجب أن يتطابق مجموع كميات الدفعات مع إجمالي الكمية الفعلية.",
   },
@@ -49,7 +52,9 @@ const copy = {
     noData: "Créez d'abord un entrepôt et un article.",
     balanceLoading: "Chargement du stock...",
     balanceError: "Impossible de charger le stock. Veuillez sélectionner à nouveau l'entrepôt.",
-    trackedBlocked: "Le rapprochement des numéros de série n'est pas encore disponible. Le comptage global des articles sérialisés est bloqué.",
+    trackedBlocked: "Saisissez un numéro de série unique pour chaque unité physiquement présente. Les numéros réservés ne peuvent pas être déclarés manquants.",
+    serialCounts: "Numéros de série physiquement présents (un par ligne)",
+    serialHelp: "Vous pouvez saisir des numéros enregistrés ou de nouveaux numéros trouvés. Les numéros situés dans un autre entrepôt ou déjà sortis ne peuvent pas être déplacés par inventaire.",
     lotCounts: "Quantité physique par lot (numéro | quantité)",
     lotHelp: "Saisissez un lot par ligne. La somme doit correspondre à la quantité physique totale.",
   },
@@ -69,7 +74,9 @@ const copy = {
     noData: "Create a warehouse and an item first.",
     balanceLoading: "Loading warehouse balance...",
     balanceError: "Unable to load the warehouse balance. Please select the warehouse again.",
-    trackedBlocked: "Serial-number reconciliation is not available yet. Aggregate counts for serial-tracked items are blocked.",
+    trackedBlocked: "Enter one unique serial number for every unit physically found. Reserved serials cannot be marked missing.",
+    serialCounts: "Serial numbers physically present (one per line)",
+    serialHelp: "Enter registered serials or newly discovered serials. Serials assigned to another warehouse or already issued cannot be moved through a stock count.",
     lotCounts: "Physical quantity per lot (lot number | quantity)",
     lotHelp: "Enter one lot per line. The sum must equal the total physical count.",
   },
@@ -172,6 +179,8 @@ export default function InventoryAdjustment({
   const [balanceError, setBalanceError] = useState("");
   const [trackedLots, setTrackedLots] = useState([]);
   const [lotCountsText, setLotCountsText] = useState("");
+  const [serialCountsText, setSerialCountsText] = useState("");
+  const [trackedSerials, setTrackedSerials] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -237,6 +246,22 @@ export default function InventoryAdjustment({
 
   useEffect(() => {
     let active = true;
+    setTrackedSerials([]);
+    if (!selectedItem || selectedItem.tracking_mode !== "serial" || !warehouseId) return () => { active = false; };
+    getInventorySerials(company.id, itemId, warehouseId, "")
+      .then((rows) => {
+        if (!active) return;
+        const effectiveBin = binId || bins.find((bin) => bin.warehouse_id === warehouseId && bin.is_default)?.id || "";
+        setTrackedSerials((Array.isArray(rows) ? rows : []).filter((row) =>
+          row.current_bin_id === effectiveBin && ["in_stock", "returned", "reserved"].includes(row.status)
+        ));
+      })
+      .catch(() => { if (active) setTrackedSerials([]); });
+    return () => { active = false; };
+  }, [company.id, warehouseId, binId, itemId, selectedItem?.tracking_mode, bins]);
+
+  useEffect(() => {
+    let active = true;
     setTrackedLots([]);
     if (!selectedItem || selectedItem.tracking_mode !== "lot" || !warehouseId) return () => { active = false; };
     const effectiveBin = binId || bins.find((bin) => bin.warehouse_id === warehouseId && bin.is_default)?.id || "";
@@ -272,12 +297,19 @@ export default function InventoryAdjustment({
       return;
     }
 
-    if (selectedItem?.tracking_mode === "serial") {
-      setError(t.trackedBlocked);
-      return;
-    }
-
     let trackingPayload = {};
+    if (selectedItem?.tracking_mode === "serial") {
+      const serialNumbers = String(serialCountsText || "").split(/[\\r\\n,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
+      if (
+        Number(counted) !== Math.floor(Number(counted))
+        || serialNumbers.length !== Number(counted)
+        || new Set(serialNumbers).size !== serialNumbers.length
+      ) {
+        setError(t.trackedBlocked);
+        return;
+      }
+      trackingPayload.serial_numbers = serialNumbers;
+    }
     if (selectedItem?.tracking_mode === "lot") {
       const rows = String(lotCountsText || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const parsed = rows.map((line) => {
@@ -314,6 +346,7 @@ export default function InventoryAdjustment({
       setNotice(t.success);
       setCounted("");
       setLotCountsText("");
+      setSerialCountsText("");
       setReason("");
       setReference("");
 
@@ -386,6 +419,7 @@ export default function InventoryAdjustment({
                   setItemId("");
                   setCounted("");
                   setLotCountsText("");
+                  setSerialCountsText("");
                   setError("");
                   setNotice("");
                 }}
@@ -401,7 +435,7 @@ export default function InventoryAdjustment({
 
             <div className="inv-field">
               <label>{language === "ar" ? "الموقع الداخلي" : language === "fr" ? "Emplacement" : "Bin / location"}</label>
-              <select value={binId} onChange={(e) => { setBinId(e.target.value); setItemId(""); setCounted(""); setLotCountsText(""); }}>
+              <select value={binId} onChange={(e) => { setBinId(e.target.value); setItemId(""); setCounted(""); setLotCountsText(""); setSerialCountsText(""); }}>
                 <option value="">{t.select}</option>
                 {bins.filter((bin) => bin.warehouse_id === warehouseId).map((bin) => (
                   <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
@@ -417,6 +451,7 @@ export default function InventoryAdjustment({
                   setItemId(e.target.value);
                   setCounted("");
                   setLotCountsText("");
+                  setSerialCountsText("");
                   setError("");
                 }}
               >
@@ -431,12 +466,20 @@ export default function InventoryAdjustment({
               </select>
             </div>
 
-            {selectedItem?.tracking_mode && selectedItem.tracking_mode !== "none" && (
-              <div className="inv-alert" style={{ gridColumn: "1 / -1" }}>{t.trackedBlocked}</div>
-            )}
-
             {selectedItem?.tracking_mode === "serial" && (
-              <div className="inv-alert" style={{ gridColumn: "1 / -1" }}>{t.trackedBlocked}</div>
+              <div className="inv-field full">
+                <label>{t.serialCounts}</label>
+                <textarea
+                  rows={5}
+                  value={serialCountsText}
+                  placeholder={"SN-001\\nSN-002\\nSN-003"}
+                  onChange={(e) => setSerialCountsText(e.target.value)}
+                />
+                <span className="inv-balance-status">
+                  {t.serialHelp}
+                  {trackedSerials.length > 0 ? " · " + trackedSerials.map((serial) => serial.serial_number + (serial.status === "reserved" ? " (reserved)" : "")).join(" · ") : ""}
+                </span>
+              </div>
             )}
             {selectedItem?.tracking_mode === "lot" && (
               <div className="inv-field full">
@@ -516,7 +559,7 @@ export default function InventoryAdjustment({
                 Boolean(balanceError) ||
                 !warehouseId ||
                 !itemId ||
-                selectedItem?.tracking_mode === "serial"
+                false
               }
             >
               {saving ? t.saving : t.submit}
