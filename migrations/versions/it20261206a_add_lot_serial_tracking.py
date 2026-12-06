@@ -99,8 +99,29 @@ def upgrade():
         if name not in {i["name"] for i in sa.inspect(bind).get_indexes(table)}:
             op.create_index(name, table, columns)
 
+    existing_indexes = {entry["name"] for entry in sa.inspect(bind).get_indexes("inventory_lots")}
+    if "uq_inventory_lot_company_item_number_ci" not in existing_indexes:
+        op.create_index(
+            "uq_inventory_lot_company_item_number_ci", "inventory_lots",
+            ["company_id", "item_id", sa.text("lower(lot_number)")], unique=True,
+        )
+    existing_indexes = {entry["name"] for entry in sa.inspect(bind).get_indexes("inventory_serials")}
+    if "uq_inventory_serial_company_item_number_ci" not in existing_indexes:
+        op.create_index(
+            "uq_inventory_serial_company_item_number_ci", "inventory_serials",
+            ["company_id", "item_id", sa.text("lower(serial_number)")], unique=True,
+        )
+
 
 def downgrade():
+    bind = op.get_bind()
+    for table, index_name in (
+        ("inventory_serials", "uq_inventory_serial_company_item_number_ci"),
+        ("inventory_lots", "uq_inventory_lot_company_item_number_ci"),
+    ):
+        indexes = {entry["name"] for entry in sa.inspect(bind).get_indexes(table)}
+        if index_name in indexes:
+            op.drop_index(index_name, table_name=table)
     op.drop_table("inventory_movement_tracking")
     op.drop_table("inventory_serials")
     op.drop_table("inventory_lot_balances")
