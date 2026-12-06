@@ -991,3 +991,10 @@ export async function getAccountsInvoiceLines(companyId, invoiceId) {
 export async function prepareAccountsInvoiceLedgerPosting(companyId, invoiceId, payload) {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/prepare-ledger-posting`, payload);
 }
+
+export async function deleteLedgerDraftEntry(companyId, entryId) {
+  return request(ledgerPath(companyId, `/entries/${encodeURIComponent(entryId)}`), { method: "DELETE" });
+}
+export async function reverseLedgerEntry(companyId, entryId, payload) {
+  return postJson(ledgerPath(companyId, `/entries/${encodeURIComponent(entryId)}/reverse`), payload);
+}
