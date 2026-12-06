@@ -285,6 +285,7 @@ export default function InventoryOperations({
     const itemId = mode === "return" ? selectedReturnIssue?.item_id : form.item_id;
     const warehouseId = mode === "transfer" ? form.source_warehouse_id : form.warehouse_id;
     const binId = mode === "transfer" ? form.source_bin_id : form.bin_id;
+    const effectiveBinId = binId || bins.find((bin) => bin.warehouse_id === warehouseId && bin.is_default)?.id || "";
     if (!itemId) {
       setTrackingLots([]);
       setTrackingSerials([]);
@@ -297,11 +298,11 @@ export default function InventoryOperations({
     } else {
       const lotWarehouse = mode === "opening" ? "" : warehouseId;
       getInventoryLotBalances(company.id, lotWarehouse, itemId, false)
-        .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !binId || row.bin_id === binId)))
+        .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !effectiveBinId || row.bin_id === effectiveBinId)))
         .catch(() => setTrackingLots([]));
     }
     getInventorySerials(company.id, itemId, mode === "return" ? "" : warehouseId, mode === "return" ? "issued" : "in_stock")
-      .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) => !binId || mode === "return" || row.current_bin_id === binId) : []))
+      .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) => mode === "return" || !effectiveBinId || row.current_bin_id === effectiveBinId) : []))
       .catch(() => setTrackingSerials([]));
   }, [company.id, form.item_id, form.warehouse_id, form.bin_id, form.source_warehouse_id, form.source_bin_id, mode, selectedIssueId, returnableIssues, items]);
 
@@ -381,7 +382,7 @@ export default function InventoryOperations({
           trackingPayload.lot_allocations = parts.map((part) => {
             const lot = trackingLots.find((row) => row.lot_number.toLowerCase() === part.number.toLowerCase());
             if (!lot) throw new Error(\`Lot not found at the selected location: \${part.number}\`);
-            return { lot_id: lot.lot_id, quantity: part.quantity };
+            return { lot_id: lot.lot_id || lot.id, quantity: part.quantity };
           });
         }
       } else if (trackingMode === "serial") {
