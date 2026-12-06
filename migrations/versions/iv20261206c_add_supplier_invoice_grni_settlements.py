@@ -47,5 +47,6 @@ def upgrade():
 
 def downgrade():
     op.drop_table("inventory_invoice_cost_settlements")
-    op.drop_index("ix_inventory_movements_source_receipt_line_id", table_name="inventory_movements")
-    op.drop_column("inventory_movements", "source_receipt_line_id")
+    with op.batch_alter_table("inventory_movements") as batch_op:
+        batch_op.drop_index("ix_inventory_movements_source_receipt_line_id")
+        batch_op.drop_column("source_receipt_line_id")
