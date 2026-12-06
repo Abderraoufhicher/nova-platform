@@ -36,6 +36,8 @@ from app.procurement.purchase_order_audit import (
 )
 from app.procurement.inventory import router as inventory_router
 from app.procurement.accounts import router as accounts_router
+from app.procurement.general_ledger import router as general_ledger_router
+from app.procurement import general_ledger_models as general_ledger_models  # noqa: F401
 from app.procurement.email_senders import router as email_senders_router
 from app.procurement.agent_control import router as agent_control_router
 from app.procurement.developer import router as developer_router
@@ -97,6 +99,7 @@ app.include_router(rfq_router)
 app.include_router(quotations_router)
 app.include_router(inventory_router)
 app.include_router(accounts_router)
+app.include_router(general_ledger_router)
 app.include_router(email_senders_router)
 app.include_router(agent_control_router)
 app.include_router(developer_router)
