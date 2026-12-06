@@ -441,6 +441,30 @@ def list_inventory_balances(
 ):
     check_membership(db, company_id, user)
 
+    reservations = (
+        select(
+            InventoryMovement.company_id.label("company_id"),
+            InventoryMovement.warehouse_id.label("warehouse_id"),
+            InventoryMovement.item_id.label("item_id"),
+            func.sum(
+                case(
+                    (InventoryMovement.movement_type == "stock_reservation", InventoryMovement.quantity),
+                    else_=-InventoryMovement.quantity,
+                )
+            ).label("reserved_quantity"),
+        )
+        .where(
+            InventoryMovement.movement_type.in_(
+                ("stock_reservation", "stock_reservation_release")
+            )
+        )
+        .group_by(
+            InventoryMovement.company_id,
+            InventoryMovement.warehouse_id,
+            InventoryMovement.item_id,
+        )
+    ).subquery("inventory_reserved_totals")
+
     stmt = (
         select(
             InventoryItem.id.label("item_id"),
@@ -459,29 +483,7 @@ def list_inventory_balances(
             InventoryWarehouse.company_id == InventoryItem.company_id,
         )
         .outerjoin(
-            (
-                select(
-                    InventoryMovement.company_id.label("company_id"),
-                    InventoryMovement.warehouse_id.label("warehouse_id"),
-                    InventoryMovement.item_id.label("item_id"),
-                    func.sum(
-                        case(
-                            (InventoryMovement.movement_type == "stock_reservation", InventoryMovement.quantity),
-                            else_=-InventoryMovement.quantity,
-                        )
-                    ).label("reserved_quantity"),
-                )
-                .where(
-                    InventoryMovement.movement_type.in_(
-                        ("stock_reservation", "stock_reservation_release")
-                    )
-                )
-                .group_by(
-                    InventoryMovement.company_id,
-                    InventoryMovement.warehouse_id,
-                    InventoryMovement.item_id,
-                )
-            ).subquery("inventory_reserved_totals"),
+            reservations,
             and_(
                 reservations.c.company_id == company_id,
                 reservations.c.warehouse_id == InventoryWarehouse.id,
