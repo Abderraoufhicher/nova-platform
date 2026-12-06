@@ -359,6 +359,8 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
     for line, debit, credit in normalized:
         base_debit = (debit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
         base_credit = (credit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        if (debit > 0 and base_debit <= 0) or (credit > 0 and base_credit <= 0):
+            raise HTTPException(422, "Journal line is too small to represent in company base currency")
         base_debit_total += base_debit
         base_credit_total += base_credit
         base_lines.append([line, debit, credit, base_debit, base_credit])
