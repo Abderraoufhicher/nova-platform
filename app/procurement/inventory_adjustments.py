@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -19,17 +19,10 @@ from app.procurement.inventory import (
     WRITE_ROLES,
 )
 
-from app.procurement.purchase_orders import (
-    PurchaseOrder,
-    PurchaseOrderItem,
-)
-
 from app.procurement.inventory_models import (
     InventoryItem,
     InventoryBalance,
     InventoryMovement,
-    InventoryReceipt,
-    InventoryReceiptLine,
 )
 
 
@@ -39,86 +32,6 @@ class StockAdjustmentCreate(BaseModel):
     counted_quantity: Decimal = Field(ge=0)
     reason: str = Field(min_length=3, max_length=1000)
     reference: str | None = Field(default=None, max_length=120)
-
-
-@router.get(
-    "/companies/{company_id}/inventory/purchase-orders/{purchase_order_id}/received-quantities"
-)
-def get_purchase_order_received_quantities(
-    company_id: str,
-    purchase_order_id: str,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Return received and remaining quantities for every PO line."""
-
-    check_membership(db, company_id, user)
-
-    order = db.scalar(
-        select(PurchaseOrder).where(
-            PurchaseOrder.id == purchase_order_id,
-            PurchaseOrder.company_id == company_id,
-        )
-    )
-
-    if order is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Purchase order not found",
-        )
-
-    po_items = list(
-        db.scalars(
-            select(PurchaseOrderItem).where(
-                PurchaseOrderItem.purchase_order_id == order.id
-            )
-        ).all()
-    )
-
-    results = []
-
-    for po_item in po_items:
-        received = db.scalar(
-            select(
-                func.coalesce(
-                    func.sum(InventoryReceiptLine.quantity),
-                    0,
-                )
-            )
-            .join(
-                InventoryReceipt,
-                InventoryReceipt.id == InventoryReceiptLine.receipt_id,
-            )
-            .where(
-                InventoryReceipt.company_id == company_id,
-                InventoryReceipt.purchase_order_id == order.id,
-                InventoryReceipt.status == "posted",
-                InventoryReceiptLine.purchase_order_item_id == po_item.id,
-            )
-        )
-
-        ordered_quantity = Decimal(str(po_item.quantity))
-        received_quantity = Decimal(str(received or 0))
-        remaining_quantity = max(
-            Decimal("0"),
-            ordered_quantity - received_quantity,
-        )
-
-        results.append({
-            "purchase_order_item_id": po_item.id,
-            "item_description": po_item.item_description,
-            "unit": po_item.unit,
-            "ordered_quantity": str(ordered_quantity),
-            "received_quantity": str(received_quantity),
-            "remaining_quantity": str(remaining_quantity),
-            "fully_received": remaining_quantity == 0,
-        })
-
-    return {
-        "purchase_order_id": order.id,
-        "purchase_order_number": order.po_number,
-        "lines": results,
-    }
 
 
 @router.post(
