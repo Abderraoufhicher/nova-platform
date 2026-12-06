@@ -39,6 +39,7 @@ from app.procurement.inventory import (
     receive_purchase_order,
 )
 from app.procurement.inventory_models import (
+    InventoryItem,
     InventoryWarehouse,
     ManualInventoryReceipt,
     ManualInventoryReceiptLine,
@@ -588,6 +589,7 @@ def test_catalog_linked_manual_po_persists_catalog_number_and_requires_matching_
         purchase_order_id=created["id"]
     ).one()
     assert saved_line.catalog_item_id == catalog_item.id
+    assert saved_line.company_id == context["company"].id
     assert saved_line.item_no == "RB-025"
 
     invalid_payload = ManualPurchaseOrderCreate(
@@ -605,6 +607,146 @@ def test_catalog_linked_manual_po_persists_catalog_number_and_requires_matching_
         create_manual_purchase_order(
             company_id=context["company"].id,
             payload=invalid_payload,
+            user=context["manager"],
+            db=db,
+        )
+    assert error.value.status_code == 422
+
+
+
+def test_catalog_linked_manual_po_receiving_reuses_one_inventory_item(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+    catalog_item = MaterialCatalogItem(
+        company_id=context["company"].id,
+        item_no="RB-050",
+        description="Steel round bar 50mm",
+        unit="TON",
+        material_category="Structural Steel",
+        is_active=True,
+        created_by=context["manager"].id,
+    )
+    db.add(catalog_item)
+    db.commit()
+
+    payload = ManualPurchaseOrderCreate(
+        supplier_id=context["supplier"].id,
+        currency="AED",
+        items=[{
+            "catalog_item_id": catalog_item.id,
+            "item_description": "Steel round bar 50mm",
+            "quantity": Decimal("2"),
+            "unit": "TON",
+            "unit_price": Decimal("120"),
+        }],
+    )
+    created = create_manual_purchase_order(
+        company_id=context["company"].id,
+        payload=payload,
+        user=context["manager"],
+        db=db,
+    )
+    issued = issue_manual_purchase_order(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=IssueManualPurchaseOrderRequest(
+            comment="Approved catalog-linked material order"
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    po_line = issued["items"][0]
+    warehouse = InventoryWarehouse(
+        company_id=context["company"].id,
+        warehouse_code="CATALOG",
+        name="Catalog-linked warehouse",
+        created_by=context["manager"].id,
+        is_active=True,
+    )
+    db.add(warehouse)
+    db.commit()
+
+    first = receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-CATALOG-001",
+            lines=[{
+                "purchase_order_item_id": po_line["id"],
+                "quantity": "0.5",
+            }],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    second = receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-CATALOG-002",
+            lines=[{
+                "purchase_order_item_id": po_line["id"],
+                "quantity": "0.5",
+            }],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+
+    assert first["lines"][0]["item_id"] == second["lines"][0]["item_id"]
+    stock_items = db.query(InventoryItem).filter_by(
+        company_id=context["company"].id,
+        material_catalog_item_id=catalog_item.id,
+    ).all()
+    assert len(stock_items) == 1
+    assert stock_items[0].sku == "RB-050"
+    assert stock_items[0].unit == "TON"
+
+
+def test_manual_po_rejects_catalog_material_from_another_company(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+    other_company = Company(
+        name="Other NOVA Company",
+        country="AE",
+        currency="AED",
+    )
+    db.add(other_company)
+    db.flush()
+    foreign_material = MaterialCatalogItem(
+        company_id=other_company.id,
+        item_no="FOREIGN-001",
+        description="Foreign company material",
+        unit="PCS",
+        is_active=True,
+        created_by=context["manager"].id,
+    )
+    db.add(foreign_material)
+    db.commit()
+
+    payload = ManualPurchaseOrderCreate(
+        supplier_id=context["supplier"].id,
+        currency="AED",
+        items=[{
+            "catalog_item_id": foreign_material.id,
+            "item_description": "Foreign company material",
+            "quantity": Decimal("1"),
+            "unit": "PCS",
+            "unit_price": Decimal("1"),
+        }],
+    )
+    with pytest.raises(HTTPException) as error:
+        create_manual_purchase_order(
+            company_id=context["company"].id,
+            payload=payload,
             user=context["manager"],
             db=db,
         )
