@@ -447,7 +447,7 @@ export default function InventoryAdjustment({
                   placeholder="LOT-001 | 4"
                   onChange={(e) => setLotCountsText(e.target.value)}
                 />
-                <span className="inv-balance-status">{t.lotHelp} {trackedLots.map((lot) => \`\${lot.lot_number}: \${lot.quantity}\`).join(" · ")}</span>
+                <span className="inv-balance-status">{t.lotHelp} {trackedLots.map((lot) => lot.lot_number + ": " + lot.quantity).join(" · ")}</span>
               </div>
             )}
 
