@@ -2,6 +2,7 @@
 """Stock issue and inter-warehouse transfer APIs for NOVA ERP."""
 
 from decimal import Decimal
+from uuid import NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -27,6 +28,14 @@ from app.procurement.inventory_models import (
 )
 
 
+class OpeningBalanceCreate(BaseModel):
+    warehouse_id: str
+    item_id: str
+    quantity: Decimal = Field(gt=0)
+    reference: str = Field(min_length=1, max_length=120)
+    notes: str | None = None
+
+
 class StockIssueCreate(BaseModel):
     warehouse_id: str
     item_id: str
@@ -42,6 +51,151 @@ class StockTransferCreate(BaseModel):
     quantity: Decimal = Field(gt=0)
     reference: str | None = Field(default=None, max_length=120)
     notes: str | None = None
+
+
+@router.post(
+    "/companies/{company_id}/inventory/opening-balances",
+    status_code=201,
+)
+def create_inventory_opening_balance(
+    company_id: str,
+    data: OpeningBalanceCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Opening stock changes the accounting basis of inventory and is restricted
+    # to company administrators and procurement managers.
+    check_membership(db, company_id, user, ("company_admin", "procurement_manager"))
+
+    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    item = db.scalar(
+        select(InventoryItem).where(
+            InventoryItem.id == data.item_id,
+            InventoryItem.company_id == company_id,
+            InventoryItem.is_active.is_(True),
+        )
+    )
+    if item is None:
+        raise HTTPException(404, "Inventory item not found or inactive")
+
+    reference = data.reference.strip()
+    idempotency_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-inventory-opening:{company_id}:{warehouse.id}:{item.id}:{reference.casefold()}",
+    ))
+
+    previous_request = db.scalar(
+        select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.warehouse_id == warehouse.id,
+            InventoryMovement.item_id == item.id,
+            InventoryMovement.movement_type == "opening_balance",
+            InventoryMovement.reference_id == idempotency_id,
+        )
+    )
+    if previous_request is not None:
+        if Decimal(str(previous_request.quantity)) != Decimal(str(data.quantity)):
+            raise HTTPException(409, "This opening-balance reference was already used with a different quantity")
+        current_balance = db.scalar(
+            select(InventoryBalance).where(
+                InventoryBalance.company_id == company_id,
+                InventoryBalance.warehouse_id == warehouse.id,
+                InventoryBalance.item_id == item.id,
+            )
+        )
+        return {
+            "message": "Opening balance was already recorded",
+            "movement_id": previous_request.id,
+            "reference_id": idempotency_id,
+            "warehouse_id": warehouse.id,
+            "item_id": item.id,
+            "quantity": str(previous_request.quantity),
+            "unit": item.unit,
+            "balance_after": str(current_balance.quantity if current_balance else 0),
+            "idempotent_replay": True,
+        }
+
+    existing_opening = db.scalar(
+        select(InventoryMovement.id).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.warehouse_id == warehouse.id,
+            InventoryMovement.item_id == item.id,
+            InventoryMovement.movement_type == "opening_balance",
+        ).limit(1)
+    )
+    if existing_opening:
+        raise HTTPException(409, "An opening balance has already been recorded for this item and warehouse")
+
+    any_movement = db.scalar(
+        select(InventoryMovement.id).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.warehouse_id == warehouse.id,
+            InventoryMovement.item_id == item.id,
+        ).limit(1)
+    )
+    if any_movement:
+        raise HTTPException(409, "Opening balance is only allowed before the first stock movement")
+
+    balance = db.scalar(
+        select(InventoryBalance)
+        .where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.item_id == item.id,
+        )
+        .with_for_update()
+    )
+    if balance is not None and Decimal(str(balance.quantity)) != 0:
+        raise HTTPException(409, "A non-zero stock balance already exists")
+
+    if balance is None:
+        balance = InventoryBalance(
+            company_id=company_id,
+            warehouse_id=warehouse.id,
+            item_id=item.id,
+            quantity=Decimal("0"),
+        )
+        db.add(balance)
+        db.flush()
+
+    quantity = Decimal(str(data.quantity))
+    balance.quantity = quantity
+    movement = InventoryMovement(
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=item.id,
+        movement_type="opening_balance",
+        quantity=quantity,
+        reference_type="opening_balance",
+        reference_id=idempotency_id,
+        notes="Opening balance reference: " + reference + (
+            " | " + data.notes.strip() if data.notes and data.notes.strip() else ""
+        ),
+        created_by=user.id,
+    )
+    db.add(movement)
+
+    try:
+        db.commit()
+        db.refresh(movement)
+        db.refresh(balance)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Opening balance could not be posted due to a concurrent stock change")
+
+    return {
+        "message": "Inventory opening balance posted successfully",
+        "movement_id": movement.id,
+        "reference_id": idempotency_id,
+        "warehouse_id": warehouse.id,
+        "warehouse_name": warehouse.name,
+        "item_id": item.id,
+        "item_name": item.name,
+        "quantity": str(quantity),
+        "unit": item.unit,
+        "balance_after": str(balance.quantity),
+        "idempotent_replay": False,
+    }
 
 
 @router.post(
