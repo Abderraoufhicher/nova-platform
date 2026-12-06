@@ -222,6 +222,11 @@ def create_stock_adjustment(
             InventorySerial.current_bin_id == bin_record.id,
             InventorySerial.status.in_(("in_stock", "returned", "reserved")),
         ).with_for_update()).all())
+        if Decimal(len(current_serials)) != system_quantity:
+            raise HTTPException(
+                409,
+                "Aggregate stock and registered serial records are inconsistent; reconcile the serial register before counting",
+            )
         requested_records = list(db.scalars(select(InventorySerial).where(
             InventorySerial.company_id == company_id,
             InventorySerial.item_id == item.id,
