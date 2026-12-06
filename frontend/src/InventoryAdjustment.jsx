@@ -27,6 +27,7 @@ const copy = {
     noData: "أنشئ مستودعاً وصنفاً أولاً.",
     balanceLoading: "جارٍ تحميل الرصيد...",
     balanceError: "تعذر تحميل رصيد المستودع. يرجى إعادة اختيار المستودع.",
+    trackedBlocked: "الجرد المباشر للأصناف المتتبعة بالدُفعات أو الأرقام التسلسلية غير متاح بعد. استخدم حركات التتبع حتى يكتمل مسار التسوية.",
   },
   fr: {
     title: "Inventaire physique et ajustement",
@@ -44,6 +45,7 @@ const copy = {
     noData: "Créez d'abord un entrepôt et un article.",
     balanceLoading: "Chargement du stock...",
     balanceError: "Impossible de charger le stock. Veuillez sélectionner à nouveau l'entrepôt.",
+    trackedBlocked: "Le comptage des articles suivis par lot ou numéro de série n'est pas encore disponible. Utilisez les mouvements de traçabilité jusqu'à l'activation du rapprochement.",
   },
   en: {
     title: "Physical stock count and adjustment",
@@ -61,6 +63,7 @@ const copy = {
     noData: "Create a warehouse and an item first.",
     balanceLoading: "Loading warehouse balance...",
     balanceError: "Unable to load the warehouse balance. Please select the warehouse again.",
+    trackedBlocked: "Physical counts for lot- or serial-tracked items are not available yet. Use tracked stock movements until reconciliation is implemented.",
   },
 };
 
@@ -239,6 +242,11 @@ export default function InventoryAdjustment({
       return;
     }
 
+    if (selectedItem?.tracking_mode && selectedItem.tracking_mode !== "none") {
+      setError(t.trackedBlocked);
+      return;
+    }
+
     if (balanceLoading || balanceError) {
       setError(balanceError || t.balanceLoading);
       return;
@@ -372,6 +380,10 @@ export default function InventoryAdjustment({
                   ))}
               </select>
             </div>
+
+            {selectedItem?.tracking_mode && selectedItem.tracking_mode !== "none" && (
+              <div className="inv-alert" style={{ gridColumn: "1 / -1" }}>{t.trackedBlocked}</div>
+            )}
 
             <div className="inv-field">
               <label>{t.system}</label>
