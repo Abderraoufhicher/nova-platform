@@ -14,7 +14,9 @@ export default function TwoFactorSettings({ language = "en" }) {
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [backup, setBackup] = useState([]);\n  const [recoveryPassword, setRecoveryPassword] = useState("");\n  const [recoveryCode, setRecoveryCode] = useState("");
+  const [backup, setBackup] = useState([]);
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -42,7 +44,7 @@ export default function TwoFactorSettings({ language = "en" }) {
 
 
   async function regenerate() {
-    if (!recoveryPassword || !/^\\d{6}$/.test(recoveryCode.trim())) return;
+    if (!recoveryPassword || !/^\d{6}$/.test(recoveryCode.trim())) return;
     setLoading(true); setError("");
     try {
       const result = await regenerateMfaBackupCodes(recoveryPassword, recoveryCode.trim());
