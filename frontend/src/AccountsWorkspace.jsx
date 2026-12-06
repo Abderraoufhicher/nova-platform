@@ -101,19 +101,15 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   }
 
   function updateInvoiceLine(index, key, value) {
-    setInvoiceLines(current => {
-      const next = current.map((line, i) => i === index ? {...line, [key]:value} : line);
-      calculateInvoiceLines(next);
-      return next;
-    });
+    const next = invoiceLines.map((line, i) => i === index ? {...line, [key]:value} : line);
+    setInvoiceLines(next);
+    calculateInvoiceLines(next);
   }
 
   function removeInvoiceLine(index) {
-    setInvoiceLines(current => {
-      const next = current.filter((_, i) => i !== index);
-      calculateInvoiceLines(next);
-      return next;
-    });
+    const next = invoiceLines.filter((_, i) => i !== index);
+    setInvoiceLines(next);
+    calculateInvoiceLines(next);
   }
 
   async function submit(event) {
