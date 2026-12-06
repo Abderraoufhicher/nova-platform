@@ -837,7 +837,10 @@ def issue_inventory_stock(
         quantity=quantity,
         reference_type="stock_issue",
         reference_id=reference_id,
-        notes=data.notes or data.reference,
+        notes=(
+            (f"Reference: {reference}" if reference else "")
+            + ((" | " + data.notes.strip()) if data.notes and data.notes.strip() else "")
+        ) or None,
         created_by=user.id,
     )
 
@@ -1008,7 +1011,10 @@ def transfer_inventory_stock(
         Decimal(str(destination_balance.quantity)) + quantity
     )
 
-    movement_notes = data.notes or data.reference
+    movement_notes = (
+        (f"Reference: {reference}" if reference else "")
+        + ((" | " + data.notes.strip()) if data.notes and data.notes.strip() else "")
+    ) or None
 
     # One linked outgoing movement.
     outgoing = InventoryMovement(
