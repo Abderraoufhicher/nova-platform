@@ -15,7 +15,7 @@ from app.config import settings
 from app.db import get_db
 from app.models import User, UserSecurity
 from app.security import (JWT_ALGORITHM, check_login_attempts, clear_login_failures,
-                          create_access_token, get_current_user, record_login_failure)
+                          create_access_token, get_current_user, record_login_failure, verify_password)
 
 router = APIRouter(prefix="/auth/2fa", tags=["Two-factor authentication"])
 
@@ -90,7 +90,13 @@ def _challenge_user(authorization: str | None, db: Session, expected: set[str]):
         if payload.get("type") not in expected or not str(payload.get("sub", "")).isdecimal():
             raise ValueError("wrong challenge type")
         user = db.get(User, int(payload["sub"]))
-        row = db.get(UserSecurity, user.id) if user else None
+        # Serialize challenge consumption: concurrent requests using the same
+        # challenge must not both pass the single-use JTI check.
+        row = db.scalar(
+            select(UserSecurity)
+            .where(UserSecurity.user_id == user.id)
+            .with_for_update()
+        ) if user else None
         if user is None or row is None or not payload.get("jti") or row.last_challenge_jti != payload.get("jti"):
             raise ValueError("challenge already used")
         return user, row
@@ -109,8 +115,15 @@ def status(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "backup_codes_remaining": len(row.backup_code_hashes) if row else 0}
 
 
+class SelfSetupInput(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
 @router.post("/self-setup")
-def self_setup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def self_setup(data: SelfSetupInput, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # Require fresh proof of the account password before changing a security factor.
+    if not verify_password(data.password, user.hashed_password):
+        raise HTTPException(401, "Password confirmation failed")
     row = _security_row(db, user.id)
     if row.totp_enabled:
         raise HTTPException(409, "Two-factor authentication is already enabled")
