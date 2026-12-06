@@ -5,7 +5,8 @@ import { getPlatformAdminPermissions, getPlatformAdministrators, grantPlatformAd
 export default function PlatformAdministration({ language = "en" }) {
   const ar = language === "ar", fr = language === "fr";
   const tr = (a, f, e) => ar ? a : fr ? f : e;
-  const [registrations, setRegistrations] = useState([]);\n  const [permissions, setPermissions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [permissions, setPermissions] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [email, setEmail] = useState("");
   const [scopes, setScopes] = useState([]);
@@ -13,11 +14,19 @@ export default function PlatformAdministration({ language = "en" }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const refresh = async () => {
-    const [p, a] = await Promise.all([getPlatformAdminPermissions(), getPlatformAdministrators()]);
-    setPermissions(p); setAdmins(a);
+    const [r, p, a] = await Promise.all([getPlatformCompanyRegistrationRequests(), getPlatformAdminPermissions(), getPlatformAdministrators()]);
+    setRegistrations(r); setPermissions(p); setAdmins(a);
   };
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
-  const decideRegistration = async (companyId, decision) => {\n    const reason = decision === "reject" ? (window.prompt(tr("سبب الرفض (اختياري)","Motif du refus (facultatif)","Rejection reason (optional)") ) || "") : "";\n    if (decision === "reject" && !window.confirm(tr("تأكيد رفض طلب الشركة؟","Confirmer le refus de cette demande ?","Confirm rejecting this company request?"))) return;\n    if (decision === "approve" && !window.confirm(tr("تأكيد قبول الشركة وتفعيل حسابها؟","Confirmer l’approbation et l’activation de cette société ?","Approve this company and activate its account?"))) return;\n    setBusy(true); setError(""); setMessage("");\n    try { const result = await decidePlatformCompanyRegistration(companyId, decision, reason); await refresh(); setMessage(result.message || tr("تم تحديث الطلب.","Demande mise à jour.","Request updated.")); }\n    catch(e) { setError(e.message); } finally { setBusy(false); }\n  };\n  const toggle = key => setScopes(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key]);
+  const decideRegistration = async (companyId, decision) => {
+    const reason = decision === "reject" ? (window.prompt(tr("سبب الرفض (اختياري)","Motif du refus (facultatif)","Rejection reason (optional)") ) || "") : "";
+    if (decision === "reject" && !window.confirm(tr("تأكيد رفض طلب الشركة؟","Confirmer le refus de cette demande ?","Confirm rejecting this company request?"))) return;
+    if (decision === "approve" && !window.confirm(tr("تأكيد قبول الشركة وتفعيل حسابها؟","Confirmer l’approbation et l’activation de cette société ?","Approve this company and activate its account?"))) return;
+    setBusy(true); setError(""); setMessage("");
+    try { const result = await decidePlatformCompanyRegistration(companyId, decision, reason); await refresh(); setMessage(result.message || tr("تم تحديث الطلب.","Demande mise à jour.","Request updated.")); }
+    catch(e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const toggle = key => setScopes(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key]);
   const submit = async event => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
