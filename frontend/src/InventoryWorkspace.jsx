@@ -896,35 +896,82 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     setImportingCatalog(true);
     try {
       const catalog = await loadSharedMaterialCatalog(company.id);
-      const existing = new Set(items.map((item) => String(item.sku || "").trim().toLocaleLowerCase()));
-      const candidates = (catalog.items || []).filter((item) =>
-        item.is_active !== false &&
-        item.item_no &&
-        item.description &&
-        item.unit &&
-        !existing.has(String(item.item_no).trim().toLocaleLowerCase())
-      );
-      let imported = 0;
+      let created = 0;
+      let linked = 0;
       let skipped = 0;
-      for (const item of candidates) {
+
+      for (const catalogItem of (catalog.items || [])) {
+        if (
+          catalogItem.is_active === false ||
+          !catalogItem.id ||
+          !catalogItem.item_no ||
+          !catalogItem.description ||
+          !catalogItem.unit
+        ) {
+          skipped += 1;
+          continue;
+        }
+
+        const itemNo = String(catalogItem.item_no).trim();
+        const unit = String(catalogItem.unit).trim();
+        const existingItem = items.find(
+          (entry) =>
+            String(entry.sku || "").trim().toLocaleLowerCase() ===
+            itemNo.toLocaleLowerCase()
+        );
+
         try {
-          await createInventoryItem(company.id, {
-            sku: String(item.item_no).trim(),
-            name: String(item.description).trim().slice(0, 250),
-            description: String(item.description).trim(),
-            category: item.material_category || item.category || null,
-            unit: String(item.unit).trim(),
-            minimum_stock: "0",
-          });
-          existing.add(String(item.item_no).trim().toLocaleLowerCase());
-          imported += 1;
+          if (existingItem) {
+            if (existingItem.material_catalog_item_id === catalogItem.id) {
+              skipped += 1;
+              continue;
+            }
+            if (
+              existingItem.material_catalog_item_id ||
+              String(existingItem.unit || "").trim().toLocaleLowerCase() !==
+                unit.toLocaleLowerCase()
+            ) {
+              skipped += 1;
+              continue;
+            }
+
+            await updateInventoryItem(company.id, existingItem.id, {
+              sku: existingItem.sku,
+              name: existingItem.name,
+              description: existingItem.description || null,
+              specification: existingItem.specification || null,
+              category: existingItem.category || catalogItem.material_category || null,
+              unit: existingItem.unit,
+              minimum_stock: Number(existingItem.minimum_stock || 0),
+              is_active: existingItem.is_active !== false,
+              material_catalog_item_id: catalogItem.id,
+            });
+            linked += 1;
+          } else {
+            await createInventoryItem(company.id, {
+              sku: itemNo,
+              material_catalog_item_id: catalogItem.id,
+              name: String(catalogItem.description).trim().slice(0, 250),
+              description: String(catalogItem.description).trim(),
+              category: catalogItem.material_category || catalogItem.category || null,
+              unit,
+              minimum_stock: "0",
+            });
+            created += 1;
+          }
         } catch (err) {
           if (String(err?.message || "").includes("409")) skipped += 1;
           else throw err;
         }
       }
+
       await loadData();
-      setNotice(`${t.catalogImportDone} ${imported} · ${skipped} ${language === "ar" ? "موجود مسبقاً" : language === "fr" ? "déjà présents" : "already existed"}`);
+      const summary = language === "ar"
+        ? `أُنشئ ${created} · رُبط ${linked} · تم تجاوز ${skipped}`
+        : language === "fr"
+          ? `${created} créés · ${linked} liés · ${skipped} ignorés`
+          : `${created} created · ${linked} linked · ${skipped} skipped`;
+      setNotice(`${t.catalogImportDone} ${summary}`);
     } catch (err) {
       setError(err.message || t.error);
     } finally {
