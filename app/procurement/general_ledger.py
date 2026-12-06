@@ -558,6 +558,11 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(404, "Journal entry not found")
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
+    if original.reference_type == "inventory_cost":
+        raise HTTPException(
+            409,
+            "Inventory valuation journals must be corrected through an inventory return or stock adjustment so the physical quantity and cost ledger remain synchronized.",
+        )
     if original.reference_type == "supplier_invoice":
         payment_entries = db.scalars(select(JournalEntry).where(
             JournalEntry.company_id == company_id,
