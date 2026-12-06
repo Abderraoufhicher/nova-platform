@@ -84,7 +84,7 @@ General Ledger foundation — 6 December 2026:
 Accounts Payable matching hardening — 6 December 2026:
 - Invoice matching without line-level invoice details no longer reports a successful match. It is explicitly marked `po_only` and requires an accounts-manager review note before approval.
 - Invoice uploads and line-level cumulative billing checks lock the linked purchase order while validating totals and quantities, preventing concurrent invoices from independently passing the same PO limits.
-- The Accounts module remains an AP workflow foundation; no general ledger, journal posting, bank reconciliation, or statutory accounting capability is claimed.
+- Accounts Payable remains a workflow foundation with manager-controlled draft journal preparation for approved invoices and recorded installment payments. This is not full AP automation, bank reconciliation, or statutory accounting.
 - No acceptance tests or payment transactions were run; deployment/build verification is not functional sign-off.
 
 ## Module scope and acceptance criteria
