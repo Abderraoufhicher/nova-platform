@@ -1159,7 +1159,7 @@ function App() {
 
           {user.is_platform_owner && <PlatformAdministration language={language} />}
 
-          <CompanyWorkspace language={language} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { safeStorageRemove("sessionStorage", "nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
+          <CompanyWorkspace language={language} user={user} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { safeStorageRemove("sessionStorage", "nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
         </main>
       ) : (
         <main className="auth-layout">
