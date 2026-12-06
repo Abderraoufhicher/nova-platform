@@ -210,8 +210,9 @@ export default function AccountsWorkspace({ company, language = "ar", userRole =
       const period = ledgerPeriods.find(p => p.status === "open" && p.start_date <= invoiceDate && p.end_date >= invoiceDate);
       const payable = ledgerAccounts.find(a => a.system_key === "accounts_payable");
       const tax = ledgerAccounts.find(a => a.system_key === "vat_input");
-      const allocations = (invoiceLines || []).length
-        ? invoiceLines.map(line => ({ invoice_line_id: line.id, account_id: "", amount: String(line.line_subtotal), description: line.description }))
+      const positiveLines = (invoiceLines || []).filter(line => Number(line.line_subtotal || 0) > 0);
+      const allocations = positiveLines.length
+        ? positiveLines.map(line => ({ invoice_line_id: line.id, account_id: "", amount: String(line.line_subtotal), description: line.description }))
         : [{ invoice_line_id: null, account_id: "", amount: String(invoice.subtotal), description: invoice.invoice_number }];
       setLedgerPosting({
         period_id: period?.id || "",
