@@ -1032,3 +1032,18 @@ export async function getBankStatement(companyId, statementId) { return request(
 export async function getBankMatchCandidates(companyId, statementId) { return request(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/candidates`)); }
 export async function matchBankStatementLine(companyId, statementId, lineId, journalLineId) { return postJson(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/lines/${encodeURIComponent(lineId)}/match`), { journal_line_id: journalLineId }); }
 export async function reconcileBankStatement(companyId, statementId) { return postJson(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/reconcile`), {}); }
+
+
+// PAYROLL AND EMPLOYEE EXPENSES
+const peopleFinancePath = (companyId, suffix = "") => `/procurement/companies/${encodeURIComponent(companyId)}/people-finance${suffix}`;
+export async function getHRProfiles(companyId) { return request(`/procurement/companies/${encodeURIComponent(companyId)}/hr/employees`); }
+export async function getPayrollCompensations(companyId) { return request(peopleFinancePath(companyId, "/compensations")); }
+export async function savePayrollCompensation(companyId, payload) { return postJson(peopleFinancePath(companyId, "/compensations"), payload); }
+export async function getPayrollRuns(companyId) { return request(peopleFinancePath(companyId, "/payroll-runs")); }
+export async function createPayrollRun(companyId, payload) { return postJson(peopleFinancePath(companyId, "/payroll-runs"), payload); }
+export async function approvePayrollRun(companyId, runId) { return postJson(peopleFinancePath(companyId, `/payroll-runs/${encodeURIComponent(runId)}/approve`), {}); }
+export async function preparePayrollJournal(companyId, runId, periodId) { return postJson(peopleFinancePath(companyId, `/payroll-runs/${encodeURIComponent(runId)}/prepare-journal`), { period_id: periodId }); }
+export async function getExpenseClaims(companyId) { return request(peopleFinancePath(companyId, "/expense-claims")); }
+export async function createExpenseClaim(companyId, payload) { return postJson(peopleFinancePath(companyId, "/expense-claims"), payload); }
+export async function decideExpenseClaim(companyId, claimId, payload) { return postJson(peopleFinancePath(companyId, `/expense-claims/${encodeURIComponent(claimId)}/decision`), payload); }
+export async function prepareExpenseClaimJournal(companyId, claimId, periodId) { return postJson(peopleFinancePath(companyId, `/expense-claims/${encodeURIComponent(claimId)}/prepare-journal`), { period_id: periodId }); }
