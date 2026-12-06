@@ -508,7 +508,7 @@ class InventoryCostTransaction(Base):
     movement_id: Mapped[str] = mapped_column(ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=False)
     reference_movement_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_movements.id", ondelete="RESTRICT"), nullable=True, index=True)
     movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    journal_entry_id: Mapped[str | None] = mapped_column(ForeignKey("ledger_journal_entries.id", ondelete="RESTRICT"), nullable=True, index=True)
+    journal_entry_id: Mapped[str | None] = mapped_column(ForeignKey("ledger_journal_entries.id", ondelete="RESTRICT", name="fk_inventory_cost_tx_journal_entry"), nullable=True, index=True)
     accounting_status: Mapped[str] = mapped_column(String(24), default="pending_period", server_default="pending_period", nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
