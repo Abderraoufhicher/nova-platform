@@ -73,6 +73,8 @@ def apply_receipt_tracking(
     if item.tracking_mode == "lot":
         if serials or not lots:
             raise HTTPException(422, "A lot-tracked item requires lot allocations only")
+        if any(Decimal(str(x.quantity)) <= 0 for x in lots):
+            raise HTTPException(422, "Every lot allocation quantity must be greater than zero")
         if sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
             raise HTTPException(422, "Lot allocation quantities must equal the received quantity")
         seen = set()
@@ -101,10 +103,11 @@ def apply_receipt_tracking(
                 db.flush()
             elif (manufacture and lot.manufacture_date and lot.manufacture_date != manufacture) or (expiry and lot.expiry_date and lot.expiry_date != expiry):
                 _tracking_error("The lot number already exists with different date details")
-            elif manufacture and lot.manufacture_date is None:
-                lot.manufacture_date = manufacture
-            elif expiry and lot.expiry_date is None:
-                lot.expiry_date = expiry
+            else:
+                if manufacture and lot.manufacture_date is None:
+                    lot.manufacture_date = manufacture
+                if expiry and lot.expiry_date is None:
+                    lot.expiry_date = expiry
             lot_balance = db.scalar(select(InventoryLotBalance).where(
                 InventoryLotBalance.company_id == company_id,
                 InventoryLotBalance.warehouse_id == warehouse_id,
@@ -244,7 +247,9 @@ def list_inventory_tracking_history(
 
 def _validated_lot_allocations(db, company_id, item, warehouse_id, bin_id, quantity, allocations):
     rows = list(allocations or [])
-    if not rows or sum((Decimal(str(x.quantity)) for x in rows), Decimal("0")) != quantity:
+    if not rows or any(Decimal(str(x.quantity)) <= 0 for x in rows):
+        raise HTTPException(422, "Every lot allocation quantity must be greater than zero")
+    if sum((Decimal(str(x.quantity)) for x in rows), Decimal("0")) != quantity:
         raise HTTPException(422, "Lot allocations must add up exactly to the stock movement quantity")
     seen = set()
     for allocation in rows:
@@ -351,8 +356,12 @@ def apply_return_tracking(*, db, company_id, item, issue_movement_id, warehouse_
         if lots or serials: raise HTTPException(422, "This item does not use lot or serial tracking")
         return
     if item.tracking_mode == "lot":
-        if serials or not lots or sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
+        if serials or not lots or any(Decimal(str(x.quantity)) <= 0 for x in lots):
+            raise HTTPException(422, "Every returned lot allocation quantity must be greater than zero")
+        if sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
             raise HTTPException(422, "Returned lot allocations must equal the return quantity")
+        if len({x.lot_id for x in lots}) != len(lots):
+            raise HTTPException(422, "A lot may appear only once in one return")
         for allocation in lots:
             issued = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).where(
                 InventoryMovementTracking.company_id == company_id, InventoryMovementTracking.movement_id == issue_movement_id,
@@ -365,6 +374,8 @@ def apply_return_tracking(*, db, company_id, item, issue_movement_id, warehouse_
                 InventoryMovement.reference_id == issue_movement_id, InventoryMovementTracking.lot_id == allocation.lot_id,
             ))
             amount = Decimal(str(allocation.quantity))
+            if amount <= 0:
+                raise HTTPException(422, "Return lot quantities must be greater than zero")
             if amount > Decimal(str(issued or 0)) - Decimal(str(returned or 0)):
                 raise HTTPException(409, "Return exceeds the unreturned quantity for one or more lots")
             lot = db.scalar(select(InventoryLot).where(
