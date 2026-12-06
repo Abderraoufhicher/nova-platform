@@ -568,8 +568,8 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
       case "paymentTerm": return <PaymentTermsWorkspace company={selectedCompany} language={language} variant="term" />;
       case "supplierQuotations": return <SupplierQuotationsDirectory company={selectedCompany} language={language} />;
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
-      case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} />;
-      case "generalLedger": return <GeneralLedgerWorkspace company={selectedCompany} language={language} />;
+      case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} userRole={currentMembershipRole} />;
+      case "generalLedger": return <GeneralLedgerWorkspace company={selectedCompany} language={language} userRole={currentMembershipRole} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
