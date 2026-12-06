@@ -21,6 +21,7 @@ import {
   approvePurchaseRequest,
   getRFQs,
   createRFQ,
+  createSupplier,
   issueRFQ,
   closeRFQ,
 } from "./services/api";
@@ -59,7 +60,13 @@ const translations = {
     approveRequest: "اعتماد طلب الشراء",
     requestSubmittedSuccess: "تم إرسال طلب الشراء للموافقة.",
     requestApprovedSuccess: "تم اعتماد طلب الشراء.",
-    noSuppliers: "أضف الموردين أولاً قبل إنشاء RFQ.",
+    noSuppliers: "لا توجد موردون مسجلون لهذه الشركة. أضف المورد هنا أو من دليل الموردين.",
+    addSupplier: "إضافة مورد جديد",
+    supplierName: "اسم المورد",
+    supplierEmail: "البريد الإلكتروني للمورد",
+    supplierPhone: "رقم الهاتف",
+    saveSupplier: "حفظ وإضافة المورد",
+    supplierAdded: "تمت إضافة المورد إلى دليل هذه الشركة واختياره لطلب RFQ.",
     selectRequest: "اختر طلب شراء",
     selectSuppliers: "اختر الموردين",
     status: "الحالة",
@@ -168,7 +175,13 @@ const translations = {
     approveRequest: "Approve purchase request",
     requestSubmittedSuccess: "Purchase request submitted for approval.",
     requestApprovedSuccess: "Purchase request approved.",
-    noSuppliers: "Add suppliers before creating an RFQ.",
+    noSuppliers: "No suppliers are registered for this company. Add one here or from the supplier directory.",
+    addSupplier: "Add a supplier",
+    supplierName: "Supplier name",
+    supplierEmail: "Supplier email",
+    supplierPhone: "Phone number",
+    saveSupplier: "Save and select supplier",
+    supplierAdded: "Supplier added to this company’s directory and selected for the RFQ.",
     selectRequest: "Select a purchase request",
     selectSuppliers: "Select suppliers",
     status: "Status",
@@ -226,6 +239,8 @@ export default function RFQWorkspace({
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [supplierDraft, setSupplierDraft] = useState({ name: "", email: "", phone: "" });
+  const [addingSupplier, setAddingSupplier] = useState(false);
 
   const [form, setForm] = useState({
     purchase_request_id: "",
@@ -311,6 +326,32 @@ export default function RFQWorkspace({
           : [...current.supplier_ids, id],
       };
     });
+  }
+
+  async function handleAddSupplier(event) {
+    event.preventDefault();
+    if (!company?.id || !supplierDraft.name.trim() || !supplierDraft.email.trim() || addingSupplier) return;
+    setAddingSupplier(true);
+    setError("");
+    setNotice("");
+    try {
+      const created = await createSupplier(company.id, {
+        name: supplierDraft.name,
+        email: supplierDraft.email,
+        phone: supplierDraft.phone,
+      });
+      setSuppliers((current) => [...current.filter((item) => item.id !== created.id), created]);
+      setForm((current) => ({
+        ...current,
+        supplier_ids: [...new Set([...current.supplier_ids, created.id])],
+      }));
+      setSupplierDraft({ name: "", email: "", phone: "" });
+      setNotice(t.supplierAdded);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setAddingSupplier(false);
+    }
   }
 
   function resetForm() {
@@ -873,6 +914,26 @@ export default function RFQWorkspace({
                 />{" "}
                 {t.selectSuppliers} *
               </h3>
+
+              <form className="nova-rfq-grid" onSubmit={handleAddSupplier} style={{ marginBottom: 14 }}>
+                <div className="nova-rfq-field">
+                  <label>{t.supplierName} *</label>
+                  <input value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} required maxLength={200} />
+                </div>
+                <div className="nova-rfq-field">
+                  <label>{t.supplierEmail} *</label>
+                  <input type="email" value={supplierDraft.email} onChange={(event) => setSupplierDraft((current) => ({ ...current, email: event.target.value }))} required maxLength={254} />
+                </div>
+                <div className="nova-rfq-field">
+                  <label>{t.supplierPhone}</label>
+                  <input value={supplierDraft.phone} onChange={(event) => setSupplierDraft((current) => ({ ...current, phone: event.target.value }))} maxLength={40} />
+                </div>
+                <div className="nova-rfq-field" style={{ justifyContent: "end" }}>
+                  <button type="submit" className="nova-rfq-btn" disabled={addingSupplier || !supplierDraft.name.trim() || !supplierDraft.email.trim()}>
+                    <Plus size={14} /> {addingSupplier ? t.saving : t.saveSupplier}
+                  </button>
+                </div>
+              </form>
 
               <div className="nova-rfq-suppliers">
                 {suppliers.map((supplier) => (
