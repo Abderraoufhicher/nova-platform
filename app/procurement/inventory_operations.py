@@ -32,6 +32,7 @@ from app.procurement.inventory_models import (
     InventoryLotBalance,
     InventorySerial,
     InventoryMovementTracking,
+    InventoryCostTransaction,
 )
 from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 from app.procurement.inventory_tracking import (
@@ -955,6 +956,12 @@ def create_inventory_opening_balance(
     if previous_request is not None:
         if Decimal(str(previous_request.quantity)) != Decimal(str(data.quantity)) or (data.bin_id is not None and previous_request.bin_id != data.bin_id):
             raise HTTPException(409, "This opening-balance reference was already used with a different quantity")
+        previous_cost = db.scalar(select(InventoryCostTransaction).where(
+            InventoryCostTransaction.company_id == company_id,
+            InventoryCostTransaction.movement_id == previous_request.id,
+        ))
+        if previous_cost is None or Decimal(str(previous_cost.unit_cost)) != Decimal(str(data.unit_cost)):
+            raise HTTPException(409, "This opening-balance reference was already used with a different unit cost")
         current_balance = db.scalar(
             select(InventoryBalance).where(
                 InventoryBalance.company_id == company_id,
