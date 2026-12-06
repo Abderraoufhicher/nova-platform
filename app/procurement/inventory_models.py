@@ -550,6 +550,7 @@ class InventoryInvoiceCostSettlement(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     exchange_rate: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
     receipt_cost_allocations: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    is_reversed: Mapped[bool] = mapped_column(default=False, server_default="false", nullable=False)
     grni_amount_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
     invoice_amount_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
     price_variance_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
