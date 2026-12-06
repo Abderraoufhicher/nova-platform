@@ -780,7 +780,7 @@ function App() {
 
   if (initializing) {
     return (
-      <div className={`app-shell ${dark ? "dark" : "light"}`} style={paletteStyle}>
+      <div className={`app-shell nova-core-ui ${dark ? "dark" : "light"}`} style={paletteStyle}>
         <div className="loading-screen">
           <div className="nova-mark">N</div>
           <span>NOVA</span>
@@ -790,7 +790,7 @@ function App() {
   }
 
   return (
-    <div className={`app-shell ${dark ? "dark" : "light"}`} style={paletteStyle}>
+    <div className={`app-shell nova-core-ui ${dark ? "dark" : "light"}`} style={paletteStyle}>
       <style>{`
         .nova-user-menu {
           position: relative;
