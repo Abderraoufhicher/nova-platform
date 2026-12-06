@@ -1164,7 +1164,7 @@ def test_supplier_invoice_clears_grni_by_exact_receipt_and_records_price_varianc
         settlements.append(settlement)
         assert settlement is not None
         assert len(settlement.receipt_cost_allocations) == 1
-        assert settlement.receipt_cost_allocations[0]["quantity"] == "0.5"
+        assert Decimal(settlement.receipt_cost_allocations[0]["quantity"]) == Decimal("0.5")
 
     assert settlements[0].grni_amount_base == Decimal("18.0000")
     assert settlements[0].price_variance_base == Decimal("0.5000")
