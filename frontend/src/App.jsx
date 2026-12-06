@@ -1039,6 +1039,52 @@ function App() {
                 <span>{user.email}</span>
               </div>
 
+              <details style={{ borderBottom: "1px solid var(--border)", paddingBottom: 8, marginBottom: 7 }}>
+                <summary className="nova-menu-action" style={{ cursor: "pointer", listStyle: "none" }}>
+                  <ShieldCheck size={17} />
+                  <span>{language === "ar" ? "هوية الحساب والصلاحيات" : language === "fr" ? "Identité et autorisations" : "Account identity & access"}</span>
+                  <ChevronDown size={14} />
+                </summary>
+                <div style={{ padding: "7px 10px 9px", display: "grid", gap: 8, fontSize: 11 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                    <span style={{ color: "var(--muted)" }}>{language === "ar" ? "الدور العام" : language === "fr" ? "Rôle global" : "Global role"}</span>
+                    <strong style={{ color: user.is_platform_owner ? "var(--success)" : "var(--text)" }}>
+                      {user.is_platform_owner
+                        ? (language === "ar" ? "مالك المنصة" : language === "fr" ? "Propriétaire de la plateforme" : "Platform Owner")
+                        : (language === "ar" ? "مستخدم حساب" : language === "fr" ? "Utilisateur du compte" : "Account user")}
+                    </strong>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <span style={{ color: "var(--muted)" }}>{language === "ar" ? "البريد الإلكتروني" : language === "fr" ? "E-mail" : "Email verification"}</span>
+                    <strong>{user.email_verified
+                      ? (language === "ar" ? "موثّق" : language === "fr" ? "Vérifié" : "Verified")
+                      : (language === "ar" ? "غير موثّق" : language === "fr" ? "Non vérifié" : "Not verified")}</strong>
+                  </div>
+                  <div style={{ color: "var(--muted)", fontWeight: 700 }}>
+                    {language === "ar" ? "صلاحيات الشركات" : language === "fr" ? "Accès aux entreprises" : "Company access"}
+                  </div>
+                  {(user.company_memberships || []).length ? user.company_memberships.map((membership) => (
+                    <div key={membership.company_id} style={{ padding: "7px 8px", borderRadius: 8, background: "var(--surface-2)", display: "grid", gap: 3 }}>
+                      <strong style={{ color: "var(--text)" }}>{membership.company_name}</strong>
+                      <span style={{ color: "var(--muted)" }}>
+                        {({ company_admin: language === "ar" ? "مدير الشركة" : language === "fr" ? "Administrateur" : "Company Admin",
+                            procurement_manager: language === "ar" ? "مدير المشتريات" : language === "fr" ? "Responsable achats" : "Procurement Manager",
+                            procurement_user: language === "ar" ? "مستخدم المشتريات" : language === "fr" ? "Utilisateur achats" : "Procurement User",
+                            requester: language === "ar" ? "مقدم طلبات" : language === "fr" ? "Demandeur" : "Requester",
+                            hr_manager: language === "ar" ? "مدير الموارد البشرية" : language === "fr" ? "Responsable RH" : "HR Manager",
+                            accounting_manager: language === "ar" ? "مدير الحسابات" : language === "fr" ? "Responsable comptable" : "Accounting Manager" })[membership.role] || membership.role}
+                        {" · "}{membership.is_active
+                          ? (language === "ar" ? "نشط" : language === "fr" ? "Actif" : "Active")
+                          : (language === "ar" ? "غير نشط" : language === "fr" ? "Inactif" : "Inactive")}
+                      </span>
+                    </div>
+                  )) : <span style={{ color: "var(--muted)" }}>{language === "ar" ? "لا توجد عضويات شركات" : language === "fr" ? "Aucune entreprise associée" : "No company memberships"}</span>}
+                  <span style={{ color: "var(--muted)", lineHeight: 1.6 }}>
+                    {language === "ar" ? "صلاحية مالك المنصة مستقلة عن صلاحياتك داخل كل شركة." : language === "fr" ? "Le rôle de propriétaire est distinct des rôles dans chaque entreprise." : "Platform ownership is separate from your role in each company."}
+                  </span>
+                </div>
+              </details>
+
               <label className="nova-menu-action" style={{display:"flex",alignItems:"center",gap:8}}>
                 <Globe size={17} />
                 <span>{t.language}</span>
