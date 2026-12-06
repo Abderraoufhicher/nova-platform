@@ -930,3 +930,48 @@ export async function getPlatformCompanyRegistrationRequests() {
 export async function decidePlatformCompanyRegistration(companyId, decision, reason = "") {
   return postJson(`/platform-admin/company-registration-requests/${encodeURIComponent(companyId)}/decision`, { decision, reason });
 }
+
+
+// GENERAL LEDGER
+const ledgerPath = (companyId, suffix = "") =>
+  `/procurement/companies/${encodeURIComponent(companyId)}/ledger${suffix}`;
+
+export async function getLedgerAccounts(companyId) {
+  return request(ledgerPath(companyId, "/accounts"));
+}
+export async function createLedgerAccount(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/accounts"), payload);
+}
+export async function getLedgerPeriods(companyId) {
+  return request(ledgerPath(companyId, "/periods"));
+}
+export async function createLedgerPeriod(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/periods"), payload);
+}
+export async function closeLedgerPeriod(companyId, periodId) {
+  return postJson(ledgerPath(companyId, `/periods/${encodeURIComponent(periodId)}/close`), {});
+}
+export async function getLedgerEntries(companyId, status = "") {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return request(ledgerPath(companyId, `/entries${query}`));
+}
+export async function createLedgerEntry(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/entries"), payload);
+}
+export async function postLedgerEntry(companyId, entryId) {
+  return postJson(ledgerPath(companyId, `/entries/${encodeURIComponent(entryId)}/post`), {});
+}
+export async function getLedgerTrialBalance(companyId, fromDate = "", toDate = "") {
+  const params = new URLSearchParams();
+  if (fromDate) params.set("from_date", fromDate);
+  if (toDate) params.set("to_date", toDate);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return request(ledgerPath(companyId, `/trial-balance${query}`));
+}
+export async function getLedgerAccountStatement(companyId, accountId, fromDate = "", toDate = "") {
+  const params = new URLSearchParams();
+  if (fromDate) params.set("from_date", fromDate);
+  if (toDate) params.set("to_date", toDate);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return request(ledgerPath(companyId, `/accounts/${encodeURIComponent(accountId)}/ledger${query}`));
+}
