@@ -19,7 +19,11 @@ from app.procurement.models import (
 )
 from app.procurement.materials import MaterialCatalogItem
 from app.procurement.accounts_models import AccountsInvoice
-from app.procurement.accounts import _refresh_match
+from app.procurement.accounts import (
+    InvoiceLinesCreate,
+    _persist_invoice_lines,
+    _refresh_match,
+)
 from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderItem,
@@ -778,3 +782,122 @@ def test_manual_po_rejects_catalog_material_from_another_company(
             db=db,
         )
     assert error.value.status_code == 422
+
+
+
+def test_invoice_lines_match_po_price_and_posted_manual_receipts(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+    created = create_order(context)
+    issued = issue_manual_purchase_order(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=IssueManualPurchaseOrderRequest(
+            comment="Issue order for invoice three-way match"
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    po_line = issued["items"][0]
+    warehouse = InventoryWarehouse(
+        company_id=context["company"].id,
+        warehouse_code="3WAY",
+        name="Three-way match warehouse",
+        created_by=context["manager"].id,
+        is_active=True,
+    )
+    db.add(warehouse)
+    db.commit()
+
+    invoice = AccountsInvoice(
+        company_id=context["company"].id,
+        purchase_order_id=None,
+        manual_purchase_order_id=issued["id"],
+        supplier_id=context["supplier"].id,
+        invoice_number="INV-3WAY-001",
+        currency="AED",
+        subtotal=Decimal("100"),
+        tax_amount=Decimal("0"),
+        total_amount=Decimal("100"),
+        status="pending_review",
+        match_status="not_matched",
+        original_filename="invoice.pdf",
+        content_type="application/pdf",
+        file_size=5,
+        file_data=b"%PDF-",
+        uploaded_by=context["manager"].id,
+    )
+    db.add(invoice)
+    db.flush()
+    _persist_invoice_lines(
+        db,
+        context["company"].id,
+        invoice,
+        InvoiceLinesCreate(lines=[{
+            "manual_purchase_order_item_id": po_line["id"],
+            "quantity": "1",
+            "unit": po_line["unit"],
+            "unit_price": "100",
+            "tax_amount": "0",
+        }]),
+    )
+    _refresh_match(db, invoice)
+    assert invoice.match_status == "awaiting_receipt"
+    db.commit()
+
+    receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-3WAY-001",
+            lines=[{
+                "purchase_order_item_id": po_line["id"],
+                "quantity": "1",
+            }],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    _refresh_match(db, invoice)
+    assert invoice.match_status == "matched"
+    assert "Three-way match passed" in invoice.match_notes
+
+    price_variance_invoice = AccountsInvoice(
+        company_id=context["company"].id,
+        purchase_order_id=None,
+        manual_purchase_order_id=issued["id"],
+        supplier_id=context["supplier"].id,
+        invoice_number="INV-3WAY-002",
+        currency="AED",
+        subtotal=Decimal("101"),
+        tax_amount=Decimal("0"),
+        total_amount=Decimal("101"),
+        status="pending_review",
+        match_status="not_matched",
+        original_filename="invoice-2.pdf",
+        content_type="application/pdf",
+        file_size=5,
+        file_data=b"%PDF-",
+        uploaded_by=context["manager"].id,
+    )
+    db.add(price_variance_invoice)
+    db.flush()
+    _persist_invoice_lines(
+        db,
+        context["company"].id,
+        price_variance_invoice,
+        InvoiceLinesCreate(lines=[{
+            "manual_purchase_order_item_id": po_line["id"],
+            "quantity": "1",
+            "unit": po_line["unit"],
+            "unit_price": "101",
+            "tax_amount": "0",
+        }]),
+    )
+    _refresh_match(db, price_variance_invoice)
+    assert price_variance_invoice.match_status == "exception"
+    assert "unit price variance" in price_variance_invoice.match_notes
