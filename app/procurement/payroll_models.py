@@ -11,7 +11,7 @@ from app.db import Base
 class PayrollCompensation(Base):
     __tablename__ = "payroll_compensations"
     __table_args__ = (
-        UniqueConstraint("company_id", "membership_id", "effective_from", name="uq_payroll_comp_company_member_effective"),
+        UniqueConstraint("company_id", "membership_id", name="uq_payroll_comp_company_member"),
         ForeignKeyConstraint(["company_id", "membership_id"], ["company_memberships.company_id", "company_memberships.id"], name="fk_payroll_comp_company_member", ondelete="RESTRICT"),
         CheckConstraint("currency = upper(currency)", name="ck_payroll_comp_currency_upper"),
         CheckConstraint("base_salary >= 0 AND allowances >= 0 AND fixed_deductions >= 0", name="ck_payroll_comp_nonnegative"),
