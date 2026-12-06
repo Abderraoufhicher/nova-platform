@@ -156,7 +156,7 @@ class InventoryBalance(Base):
     item_id: Mapped[str] = mapped_column(
         ForeignKey("inventory_items.id"), nullable=False, index=True
     )
-    bin_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_bins.id"), nullable=True, index=True)
+    bin_id: Mapped[str] = mapped_column(ForeignKey("inventory_bins.id"), nullable=False, index=True)
     quantity: Mapped[Decimal] = mapped_column(
         Numeric(18, 4), default=Decimal("0"), nullable=False
     )

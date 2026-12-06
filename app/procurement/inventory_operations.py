@@ -27,15 +27,23 @@ from app.procurement.inventory_models import (
     InventoryMovement,
     InventoryWarehouse,
 )
+from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 
 
-def get_active_reservations(db: Session, company_id: str, warehouse_id: str, item_id: str):
+def resolve_inventory_bin(db: Session, company_id: str, warehouse_id: str, bin_id: str | None = None):
+    if bin_id:
+        return get_inventory_bin(db, company_id, warehouse_id, bin_id)
+    return get_default_bin(db, company_id, warehouse_id)
+
+
+def get_active_reservations(db: Session, company_id: str, warehouse_id: str, item_id: str, bin_id: str | None = None):
     """Return active reservation movements and their unreleased quantities."""
     movements = list(db.scalars(
         select(InventoryMovement).where(
             InventoryMovement.company_id == company_id,
             InventoryMovement.warehouse_id == warehouse_id,
             InventoryMovement.item_id == item_id,
+            *([InventoryMovement.bin_id == bin_id] if bin_id else []),
             InventoryMovement.movement_type.in_(
                 ("stock_reservation", "stock_reservation_release")
             ),
@@ -62,10 +70,10 @@ def get_active_reservations(db: Session, company_id: str, warehouse_id: str, ite
     ]
 
 
-def get_reserved_quantity(db: Session, company_id: str, warehouse_id: str, item_id: str) -> Decimal:
+def get_reserved_quantity(db: Session, company_id: str, warehouse_id: str, item_id: str, bin_id: str | None = None) -> Decimal:
     return sum(
         (entry["remaining"] for entry in get_active_reservations(
-            db, company_id, warehouse_id, item_id
+            db, company_id, warehouse_id, item_id, bin_id
         )),
         Decimal("0"),
     )
@@ -73,6 +81,7 @@ def get_reserved_quantity(db: Session, company_id: str, warehouse_id: str, item_
 
 class OpeningBalanceCreate(BaseModel):
     warehouse_id: str
+    bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
     reference: str = Field(min_length=1, max_length=120)
@@ -81,6 +90,7 @@ class OpeningBalanceCreate(BaseModel):
 
 class StockIssueCreate(BaseModel):
     warehouse_id: str
+    bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
     reference: str | None = Field(default=None, max_length=120)
@@ -89,6 +99,7 @@ class StockIssueCreate(BaseModel):
 
 class StockReservationCreate(BaseModel):
     warehouse_id: str
+    bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
     reference: str = Field(min_length=1, max_length=120)
@@ -102,6 +113,7 @@ class StockReservationRelease(BaseModel):
 class StockReturnCreate(BaseModel):
     issue_movement_id: str
     warehouse_id: str
+    bin_id: str | None = None
     quantity: Decimal = Field(gt=0)
     reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
@@ -109,7 +121,9 @@ class StockReturnCreate(BaseModel):
 
 class StockTransferCreate(BaseModel):
     source_warehouse_id: str
+    source_bin_id: str | None = None
     destination_warehouse_id: str
+    destination_bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
     reference: str | None = Field(default=None, max_length=120)
@@ -206,6 +220,7 @@ def reserve_inventory_stock(
 ):
     check_membership(db, company_id, user, WRITE_ROLES)
     warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    bin_record = resolve_inventory_bin(db, company_id, warehouse.id, data.bin_id)
     item = db.scalar(select(InventoryItem).where(
         InventoryItem.id == data.item_id,
         InventoryItem.company_id == company_id,
@@ -217,11 +232,12 @@ def reserve_inventory_stock(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
         InventoryBalance.item_id == item.id,
+        InventoryBalance.bin_id == bin_record.id,
     ).with_for_update())
     if balance is None:
         raise HTTPException(409, "No stock balance exists for this item")
     on_hand = Decimal(str(balance.quantity))
-    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id)
+    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id, bin_record.id)
     available = on_hand - reserved
     quantity = Decimal(str(data.quantity))
     reference = data.reference.strip()
@@ -260,6 +276,7 @@ def reserve_inventory_stock(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
+        bin_id=bin_record.id,
         movement_type="stock_reservation",
         quantity=quantity,
         reference_type="stock_reservation",
@@ -322,6 +339,7 @@ def release_inventory_reservation(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
         InventoryBalance.item_id == reservation.item_id,
+        InventoryBalance.bin_id == reservation.bin_id,
     ).with_for_update())
     release_id = str(uuid5(
         NAMESPACE_URL,
@@ -348,7 +366,7 @@ def release_inventory_reservation(
         }
 
     active_rows = get_active_reservations(
-        db, company_id, warehouse.id, reservation.item_id
+        db, company_id, warehouse.id, reservation.item_id, reservation.bin_id
     )
     active = next(
         (row for row in active_rows if row["movement"].id == reservation.id),
@@ -363,6 +381,7 @@ def release_inventory_reservation(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=reservation.item_id,
+        bin_id=reservation.bin_id,
         movement_type="stock_reservation_release",
         quantity=release_quantity,
         reference_type="stock_reservation",
@@ -520,6 +539,7 @@ def return_issued_inventory_stock(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == existing_return.warehouse_id,
             InventoryBalance.item_id == issue.item_id,
+            InventoryBalance.bin_id == existing_return.bin_id,
         ))
         return {
             "message": "Stock return was already recorded",
@@ -534,6 +554,9 @@ def return_issued_inventory_stock(
         }
 
     warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    bin_record = resolve_inventory_bin(db, company_id, warehouse.id, data.bin_id)
+    if existing_return is not None and existing_return.bin_id != bin_record.id:
+        raise HTTPException(409, "This return reference was already used with a different destination bin")
 
     returned_before = db.scalar(select(
         func.coalesce(func.sum(InventoryMovement.quantity), 0)
@@ -556,12 +579,14 @@ def return_issued_inventory_stock(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
         InventoryBalance.item_id == item.id,
+        InventoryBalance.bin_id == bin_record.id,
     ).with_for_update())
     if balance is None:
         balance = InventoryBalance(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
+            bin_id=bin_record.id,
             quantity=Decimal("0"),
         )
         db.add(balance)
@@ -573,6 +598,7 @@ def return_issued_inventory_stock(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
+        bin_id=bin_record.id,
         movement_type="stock_return",
         quantity=quantity,
         reference_type="stock_issue",
@@ -620,6 +646,7 @@ def create_inventory_opening_balance(
     check_membership(db, company_id, user, ("company_admin", "procurement_manager"))
 
     warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    bin_record = resolve_inventory_bin(db, company_id, warehouse.id, data.bin_id)
     item = db.scalar(
         select(InventoryItem).where(
             InventoryItem.id == data.item_id,
@@ -643,6 +670,7 @@ def create_inventory_opening_balance(
             InventoryMovement.company_id == company_id,
             InventoryMovement.warehouse_id == warehouse.id,
             InventoryMovement.item_id == item.id,
+            InventoryMovement.bin_id == bin_record.id,
             InventoryMovement.movement_type == "opening_balance",
             InventoryMovement.reference_id == idempotency_id,
         )
@@ -655,6 +683,7 @@ def create_inventory_opening_balance(
                 InventoryBalance.company_id == company_id,
                 InventoryBalance.warehouse_id == warehouse.id,
                 InventoryBalance.item_id == item.id,
+                InventoryBalance.bin_id == bin_record.id,
             )
         )
         return {
@@ -685,6 +714,7 @@ def create_inventory_opening_balance(
             InventoryMovement.company_id == company_id,
             InventoryMovement.warehouse_id == warehouse.id,
             InventoryMovement.item_id == item.id,
+            InventoryMovement.bin_id == bin_record.id,
         ).limit(1)
     )
     if any_movement:
@@ -696,6 +726,7 @@ def create_inventory_opening_balance(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == warehouse.id,
             InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == bin_record.id,
         )
         .with_for_update()
     )
@@ -707,6 +738,7 @@ def create_inventory_opening_balance(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
+            bin_id=bin_record.id,
             quantity=Decimal("0"),
         )
         db.add(balance)
@@ -718,6 +750,7 @@ def create_inventory_opening_balance(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
+        bin_id=bin_record.id,
         movement_type="opening_balance",
         quantity=quantity,
         reference_type="opening_balance",
@@ -767,6 +800,7 @@ def issue_inventory_stock(
     warehouse = get_warehouse(
         db, company_id, data.warehouse_id, lock=True
     )
+    bin_record = resolve_inventory_bin(db, company_id, warehouse.id, data.bin_id)
 
     item = db.scalar(
         select(InventoryItem).where(
@@ -785,6 +819,7 @@ def issue_inventory_stock(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == warehouse.id,
             InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == bin_record.id,
         )
         .with_for_update()
     )
@@ -794,7 +829,7 @@ def issue_inventory_stock(
         if balance is not None
         else Decimal("0")
     )
-    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id)
+    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id, bin_record.id)
     available = on_hand - reserved
 
     quantity = Decimal(str(data.quantity))
@@ -845,6 +880,7 @@ def issue_inventory_stock(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
+        bin_id=bin_record.id,
         movement_type="issue",
         quantity=quantity,
         reference_type="stock_issue",
@@ -916,6 +952,8 @@ def transfer_inventory_stock(
 
     source = locked_warehouses[data.source_warehouse_id]
     destination = locked_warehouses[data.destination_warehouse_id]
+    source_bin = resolve_inventory_bin(db, company_id, source.id, data.source_bin_id)
+    destination_bin = resolve_inventory_bin(db, company_id, destination.id, data.destination_bin_id)
 
     item = db.scalar(
         select(InventoryItem).where(
@@ -938,6 +976,7 @@ def transfer_inventory_stock(
                 InventoryBalance.company_id == company_id,
                 InventoryBalance.warehouse_id == warehouse_id,
                 InventoryBalance.item_id == item.id,
+                InventoryBalance.bin_id == (source_bin.id if warehouse_id == source.id else destination_bin.id),
             )
             .with_for_update()
         )
@@ -965,7 +1004,9 @@ def transfer_inventory_stock(
         ))
         if (
             Decimal(str(existing_outgoing.quantity)) != quantity
+            or existing_outgoing.bin_id != source_bin.id
             or existing_incoming is None
+            or existing_incoming.bin_id != destination_bin.id
             or Decimal(str(existing_incoming.quantity)) != quantity
         ):
             raise HTTPException(409, "This transfer reference conflicts with an existing transfer")
@@ -995,7 +1036,7 @@ def transfer_inventory_stock(
 
     source_quantity = Decimal(str(source_balance.quantity))
     reserved_quantity = get_reserved_quantity(
-        db, company_id, source.id, item.id
+        db, company_id, source.id, item.id, source_bin.id
     )
     available_quantity = source_quantity - reserved_quantity
 
@@ -1012,6 +1053,7 @@ def transfer_inventory_stock(
             company_id=company_id,
             warehouse_id=destination.id,
             item_id=item.id,
+            bin_id=destination_bin.id,
             quantity=Decimal("0"),
         )
         db.add(destination_balance)
@@ -1033,6 +1075,7 @@ def transfer_inventory_stock(
         company_id=company_id,
         warehouse_id=source.id,
         item_id=item.id,
+        bin_id=source_bin.id,
         movement_type="transfer_out",
         quantity=quantity,
         reference_type="stock_transfer",
@@ -1046,6 +1089,7 @@ def transfer_inventory_stock(
         company_id=company_id,
         warehouse_id=destination.id,
         item_id=item.id,
+        bin_id=destination_bin.id,
         movement_type="transfer_in",
         quantity=quantity,
         reference_type="stock_transfer",

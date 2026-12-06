@@ -19,6 +19,7 @@ from app.procurement.inventory import (
     make_id,
     WRITE_ROLES,
 )
+from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 
 from app.procurement.inventory_models import (
     InventoryItem,
@@ -31,6 +32,7 @@ from app.procurement.inventory_operations import get_reserved_quantity
 
 class StockAdjustmentCreate(BaseModel):
     warehouse_id: str
+    bin_id: str | None = None
     item_id: str
     counted_quantity: Decimal = Field(ge=0)
     reason: str = Field(min_length=3, max_length=1000)
@@ -56,6 +58,10 @@ def create_stock_adjustment(
         lock=True,
     )
 
+    bin_record = (
+        get_inventory_bin(db, company_id, warehouse.id, data.bin_id)
+        if data.bin_id else get_default_bin(db, company_id, warehouse.id)
+    )
     item = db.scalar(
         select(InventoryItem).where(
             InventoryItem.id == data.item_id,
@@ -76,6 +82,7 @@ def create_stock_adjustment(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == warehouse.id,
             InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == bin_record.id,
         )
         .with_for_update()
     )
@@ -88,7 +95,7 @@ def create_stock_adjustment(
 
     counted_quantity = Decimal(str(data.counted_quantity))
     reserved_quantity = get_reserved_quantity(
-        db, company_id, warehouse.id, item.id
+        db, company_id, warehouse.id, item.id, bin_record.id
     )
     if counted_quantity < reserved_quantity:
         raise HTTPException(
@@ -131,6 +138,7 @@ def create_stock_adjustment(
             InventoryBalance.company_id == company_id,
             InventoryBalance.warehouse_id == warehouse.id,
             InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == bin_record.id,
         ))
         return {
             "message": "Stock count adjustment was already recorded",
@@ -164,6 +172,7 @@ def create_stock_adjustment(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
+            bin_id=bin_record.id,
             quantity=Decimal("0"),
         )
         db.add(balance)
@@ -190,6 +199,7 @@ def create_stock_adjustment(
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
+        bin_id=bin_record.id,
         movement_type=movement_type,
         quantity=abs(difference),
         reference_type="inventory_count",
