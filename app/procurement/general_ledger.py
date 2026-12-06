@@ -1049,3 +1049,308 @@ def account_ledger(company_id: str, account_id: str, from_date: date | None = No
                              "credit": line.base_credit, "running_balance": running})
     return {"account": _account_out(account), "base_currency": _company(db, company_id)[1],
             "transactions": transactions, "closing_balance": running}
+
+
+# Controlled financial year setup, year-end close, and tax summary foundations.
+
+class OpeningBalancesInput(BaseModel):
+    period_id: str
+    entry_date: date
+    description: str = Field(default="Opening account balances", min_length=3, max_length=500)
+    lines: list[JournalLineInput] = Field(min_length=2, max_length=200)
+
+
+class YearEndCloseInput(BaseModel):
+    start_date: date
+    end_date: date
+    period_id: str
+
+
+@router.get("/opening-balances")
+def get_opening_balances(company_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    rows = db.scalars(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "opening_balance",
+    ).order_by(JournalEntry.entry_date)).all()
+    return [_entry_out(db, row) for row in rows]
+
+
+@router.post("/opening-balances", status_code=201)
+def create_opening_balances(company_id: str, payload: OpeningBalancesInput,
+                            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Create the single controlled opening trial-balance journal for a company."""
+    _member(db, company_id, user, write=True)
+    _, base_currency = _company(db, company_id)
+    existing = db.scalar(select(JournalEntry.id).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "opening_balance",
+    ).with_for_update())
+    if existing:
+        raise HTTPException(409, "Opening balances have already been initialized for this company")
+    later_activity = db.scalar(select(func.count(JournalEntry.id)).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.status == "posted",
+        JournalEntry.entry_date >= payload.entry_date,
+    )) or 0
+    if later_activity:
+        raise HTTPException(409, "Opening balances must be entered before posting transactions on or after the opening date")
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.id == payload.period_id,
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= payload.entry_date <= period.end_date):
+        raise HTTPException(409, "Choose an open fiscal period containing the opening date")
+    account_ids = list(dict.fromkeys(line.account_id for line in payload.lines))
+    accounts = db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.id.in_(account_ids),
+        LedgerAccount.is_active.is_(True),
+    ).with_for_update()).all()
+    account_map = {a.id: a for a in accounts}
+    if len(account_map) != len(account_ids):
+        raise HTTPException(422, "Every opening balance account must be active and belong to this company")
+    if any(account_map[line.account_id].system_key == "inventory" for line in payload.lines):
+        raise HTTPException(422, "Inventory opening values must use the Inventory Opening Balance workflow so stock quantities and valuation stay synchronized")
+    journal_payload = JournalEntryCreate(
+        period_id=payload.period_id,
+        entry_date=payload.entry_date,
+        description=payload.description,
+        currency=base_currency,
+        exchange_rate=Decimal("1"),
+        reference_type="opening_balance",
+        reference_id=payload.entry_date.isoformat(),
+        idempotency_key=f"opening-balance:{company_id}",
+        lines=payload.lines,
+    )
+    return create_entry(company_id, journal_payload, user, db)
+
+
+@router.post("/year-end/prepare", status_code=201)
+def prepare_year_end_close(company_id: str, payload: YearEndCloseInput,
+                           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Prepare, but never auto-post, the P&L closing journal for a fiscal year."""
+    _member(db, company_id, user, write=True)
+    if payload.end_date < payload.start_date:
+        raise HTTPException(422, "Year-end date range is invalid")
+    _, base_currency = _company(db, company_id)
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.id == payload.period_id,
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= payload.end_date <= period.end_date):
+        raise HTTPException(409, "Choose an open fiscal period containing the year-end date")
+    reference_id = f"{payload.start_date.isoformat()}:{payload.end_date.isoformat()}"
+    existing = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "year_end_close",
+        JournalEntry.reference_id == reference_id,
+    ).with_for_update())
+    if existing:
+        return _entry_out(db, existing)
+    drafts = db.scalar(select(func.count(JournalEntry.id)).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.entry_date >= payload.start_date,
+        JournalEntry.entry_date <= payload.end_date,
+        JournalEntry.status == "draft",
+    )) or 0
+    if drafts:
+        raise HTTPException(409, "Post or remove all draft journals dated in the fiscal year before preparing its close")
+    from app.procurement.inventory_models import InventoryCostTransaction, InventoryMovement
+    pending_costs = db.scalar(select(func.count(InventoryCostTransaction.id)).join(
+        InventoryMovement, and_(
+            InventoryMovement.id == InventoryCostTransaction.movement_id,
+            InventoryMovement.company_id == company_id,
+        )
+    ).where(
+        InventoryCostTransaction.company_id == company_id,
+        InventoryCostTransaction.accounting_status == "pending_period",
+        InventoryMovement.created_at >= datetime.combine(payload.start_date, datetime.min.time(), tzinfo=timezone.utc),
+        InventoryMovement.created_at < datetime.combine(payload.end_date + __import__("datetime").timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc),
+    )) or 0
+    if pending_costs:
+        raise HTTPException(409, "Prepare and post all pending inventory valuation journals before year-end close")
+    totals = db.execute(select(
+        LedgerAccount,
+        func.coalesce(func.sum(JournalLine.base_debit), 0),
+        func.coalesce(func.sum(JournalLine.base_credit), 0),
+    ).join(JournalLine, and_(
+        JournalLine.company_id == company_id,
+        JournalLine.account_id == LedgerAccount.id,
+    )).join(JournalEntry, and_(
+        JournalEntry.company_id == company_id,
+        JournalEntry.id == JournalLine.entry_id,
+    )).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.account_type.in_(("revenue", "expense")),
+        JournalEntry.company_id == company_id,
+        JournalEntry.status == "posted",
+        JournalEntry.entry_date >= payload.start_date,
+        JournalEntry.entry_date <= payload.end_date,
+    ).group_by(LedgerAccount.id).order_by(LedgerAccount.code)).all()
+    closing_lines = []
+    net_income = Decimal("0")
+    for account, debit_value, credit_value in totals:
+        debit = Decimal(str(debit_value)).quantize(Q4, rounding=ROUND_HALF_UP)
+        credit = Decimal(str(credit_value)).quantize(Q4, rounding=ROUND_HALF_UP)
+        net_debit = debit - credit
+        if net_debit > 0:
+            closing_lines.append((account, Decimal("0"), net_debit))
+        elif net_debit < 0:
+            closing_lines.append((account, -net_debit, Decimal("0")))
+        if account.account_type == "revenue":
+            net_income += credit - debit
+        else:
+            net_income -= debit - credit
+    if not closing_lines:
+        raise HTTPException(409, "There are no posted revenue or expense balances to close for this date range")
+    retained = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key == "retained_earnings",
+        LedgerAccount.is_active.is_(True),
+    ).with_for_update())
+    if retained is None:
+        retained = db.scalar(select(LedgerAccount).where(
+            LedgerAccount.company_id == company_id,
+            LedgerAccount.code == "3100",
+        ).with_for_update())
+        if retained is not None and (retained.account_type != "equity" or retained.normal_balance != "credit" or not retained.is_active):
+            raise HTTPException(409, "Account code 3100 conflicts with the retained earnings mapping")
+        if retained is None:
+            retained = LedgerAccount(company_id=company_id, code="3100", name="Retained earnings",
+                account_type="equity", normal_balance="credit", system_key="retained_earnings", is_active=True)
+            db.add(retained)
+            db.flush()
+        else:
+            retained.system_key = "retained_earnings"
+    net_income = net_income.quantize(Q4, rounding=ROUND_HALF_UP)
+    if net_income > 0:
+        closing_lines.append((retained, Decimal("0"), net_income))
+    elif net_income < 0:
+        closing_lines.append((retained, -net_income, Decimal("0")))
+    total_debit = sum((d for _, d, _ in closing_lines), Decimal("0"))
+    total_credit = sum((c for _, _, c in closing_lines), Decimal("0"))
+    if total_debit <= 0 or total_debit != total_credit:
+        raise HTTPException(422, "Year-end closing journal is not balanced; review source account balances")
+    entry_id = str(uuid4())
+    canonical = {"company_id": company_id, "range": reference_id,
+        "lines": [{"account_id": a.id, "debit": str(d), "credit": str(c)} for a, d, c in closing_lines]}
+    request_hash = sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    entry = JournalEntry(
+        id=entry_id, company_id=company_id, period_id=period.id,
+        entry_number=f"YE-{payload.end_date:%Y%m%d}-{entry_id[:8].upper()}",
+        entry_date=payload.end_date, description=f"Year-end close {reference_id}",
+        currency=base_currency, base_currency=base_currency, exchange_rate=Decimal("1"),
+        status="draft", reference_type="year_end_close", reference_id=reference_id,
+        idempotency_key=f"year-end-close:{company_id}:{reference_id}",
+        request_hash=request_hash, created_by=user.id,
+    )
+    db.add(entry)
+    db.flush()
+    for account, debit, credit in closing_lines:
+        db.add(JournalLine(company_id=company_id, entry_id=entry.id, account_id=account.id,
+            description=f"Year-end close — {account.code} {account.name}"[:300],
+            debit=debit, credit=credit, base_debit=debit, base_credit=credit))
+    try:
+        db.commit()
+        db.refresh(entry)
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "year_end_close",
+            JournalEntry.reference_id == reference_id,
+        ))
+        if existing:
+            return _entry_out(db, existing)
+        raise HTTPException(409, "Year-end close journal could not be created")
+    return {**_entry_out(db, entry), "net_income": str(net_income),
+        "message": "Draft only. Review and post this journal before finalizing the year."}
+
+
+@router.post("/year-end/finalize")
+def finalize_year_end(company_id: str, payload: YearEndCloseInput,
+                      user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Close every fiscal period in the supplied year only after its close journal is posted."""
+    _member(db, company_id, user, write=True)
+    if payload.end_date < payload.start_date:
+        raise HTTPException(422, "Year-end date range is invalid")
+    reference_id = f"{payload.start_date.isoformat()}:{payload.end_date.isoformat()}"
+    close_entry = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "year_end_close",
+        JournalEntry.reference_id == reference_id,
+    ).with_for_update())
+    if close_entry is None or close_entry.status != "posted":
+        raise HTTPException(409, "Post the year-end closing journal in the General Ledger before finalizing the year")
+    periods = db.scalars(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.start_date >= payload.start_date,
+        FiscalPeriod.end_date <= payload.end_date,
+    ).order_by(FiscalPeriod.start_date).with_for_update()).all()
+    if not periods or periods[0].start_date != payload.start_date or periods[-1].end_date != payload.end_date:
+        raise HTTPException(409, "Fiscal periods must fully cover the requested year without partial periods")
+    cursor = payload.start_date
+    from datetime import timedelta
+    for item in periods:
+        if item.start_date != cursor:
+            raise HTTPException(409, "Fiscal periods contain a gap or overlap; resolve the fiscal calendar before closing")
+        cursor = item.end_date + timedelta(days=1)
+    if cursor != payload.end_date + timedelta(days=1):
+        raise HTTPException(409, "Fiscal periods do not continuously cover the requested year")
+    drafts = db.scalar(select(func.count(JournalEntry.id)).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.entry_date >= payload.start_date,
+        JournalEntry.entry_date <= payload.end_date,
+        JournalEntry.status == "draft",
+    )) or 0
+    if drafts:
+        raise HTTPException(409, "All draft journals must be posted or removed before finalizing the year")
+    for item in periods:
+        if item.status == "open":
+            item.status = "closed"
+            item.closed_at = datetime.now(timezone.utc)
+            item.closed_by = user.id
+    db.commit()
+    return {"closed_periods": len(periods), "start_date": payload.start_date,
+        "end_date": payload.end_date, "year_end_journal_id": close_entry.id,
+        "message": "Fiscal periods closed. The year-end closing journal remains part of the posted audit trail."}
+
+
+@router.get("/tax-summary")
+def tax_summary(company_id: str, from_date: date, to_date: date,
+                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Management summary of posted tax-control accounts; not a statutory tax return."""
+    _member(db, company_id, user)
+    if to_date < from_date:
+        raise HTTPException(422, "End date must not precede start date")
+    company, base_currency = _company(db, company_id)
+    rows = db.execute(select(
+        LedgerAccount.system_key,
+        func.coalesce(func.sum(JournalLine.base_debit), 0),
+        func.coalesce(func.sum(JournalLine.base_credit), 0),
+    ).join(JournalLine, and_(
+        JournalLine.company_id == company_id,
+        JournalLine.account_id == LedgerAccount.id,
+    )).join(JournalEntry, and_(
+        JournalEntry.company_id == company_id,
+        JournalEntry.id == JournalLine.entry_id,
+    )).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key.in_(("tax_payable", "vat_input")),
+        JournalEntry.company_id == company_id,
+        JournalEntry.status == "posted",
+        JournalEntry.entry_date >= from_date,
+        JournalEntry.entry_date <= to_date,
+    ).group_by(LedgerAccount.system_key)).all()
+    totals = {key: (Decimal(str(debit)), Decimal(str(credit))) for key, debit, credit in rows}
+    payable_debit, payable_credit = totals.get("tax_payable", (Decimal("0"), Decimal("0")))
+    input_debit, input_credit = totals.get("vat_input", (Decimal("0"), Decimal("0")))
+    output_tax = (payable_credit - payable_debit).quantize(Q4, rounding=ROUND_HALF_UP)
+    recoverable_tax = (input_debit - input_credit).quantize(Q4, rounding=ROUND_HALF_UP)
+    return {"country": company.country, "base_currency": base_currency,
+        "from_date": from_date, "to_date": to_date,
+        "output_tax_payable": str(output_tax), "input_tax_recoverable": str(recoverable_tax),
+        "net_tax_position": str(output_tax - recoverable_tax),
+        "scope": "Posted general-ledger tax-control accounts only",
+        "disclaimer": "Management summary only. Tax codes, jurisdiction-specific rules, filing formats, e-invoicing, and legal compliance are not implemented."}
