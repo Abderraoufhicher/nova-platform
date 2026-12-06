@@ -1117,28 +1117,69 @@ def prepare_invoice_ledger_posting(
         )
         if receipt_cost is None:
             continue
-        settled_quantity = Decimal(str(db.scalar(select(
-            func.coalesce(func.sum(InventoryInvoiceCostSettlement.quantity), 0)
-        ).where(
+
+        prior_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
             InventoryInvoiceCostSettlement.company_id == company_id,
             InventoryInvoiceCostSettlement.po_line_id == po_line_id,
-        )) or 0))
-        available_quantity = receipt_cost["quantity"] - settled_quantity
+        ).order_by(InventoryInvoiceCostSettlement.created_at, InventoryInvoiceCostSettlement.id)).all()
+        allocated_by_receipt = {}
+        for prior in prior_settlements:
+            if not prior.receipt_cost_allocations:
+                raise HTTPException(
+                    409,
+                    "A previous invoice cleared this PO line without receipt-level allocation details. Reconcile that legacy GRNI settlement before preparing another invoice.",
+                )
+            for allocation in prior.receipt_cost_allocations:
+                receipt_id = allocation["cost_transaction_id"]
+                entry = allocated_by_receipt.setdefault(
+                    receipt_id, {"quantity": Decimal("0"), "amount": Decimal("0")}
+                )
+                entry["quantity"] += Decimal(str(allocation["quantity"]))
+                entry["amount"] += Decimal(str(allocation["amount_base"]))
+
         line_quantity = Decimal(str(invoice_line.quantity))
-        if line_quantity > available_quantity:
+        remaining_to_allocate = line_quantity
+        receipt_allocations = []
+        grni_base = Decimal("0")
+        available_quantity = Decimal("0")
+        for receipt_tx in receipt_cost["transactions"]:
+            prior = allocated_by_receipt.get(
+                receipt_tx["id"], {"quantity": Decimal("0"), "amount": Decimal("0")}
+            )
+            remaining_qty = receipt_tx["quantity"] - prior["quantity"]
+            remaining_cost = receipt_tx["total_cost"] - prior["amount"]
+            if remaining_qty < 0 or remaining_cost < 0:
+                raise HTTPException(409, "Previously settled GRNI quantity or value exceeds its original receipt cost")
+            available_quantity += remaining_qty
+            if remaining_to_allocate <= 0 or remaining_qty <= 0:
+                continue
+            take = min(remaining_to_allocate, remaining_qty)
+            amount = (
+                remaining_cost
+                if take == remaining_qty
+                else (remaining_cost * take / remaining_qty).quantize(Decimal("0.0001"))
+            )
+            receipt_allocations.append({
+                "cost_transaction_id": receipt_tx["id"],
+                "quantity": str(take),
+                "amount_base": str(amount),
+            })
+            grni_base += amount
+            remaining_to_allocate -= take
+        if remaining_to_allocate > 0:
             raise HTTPException(
                 409,
                 f"Received inventory for invoice line '{invoice_line.description}' has already been fully or partly cleared by another supplier invoice.",
             )
-        grni_base = (receipt_cost["average_unit_cost"] * line_quantity).quantize(Decimal("0.0001"))
         invoice_base = (Decimal(str(invoice_line.line_subtotal)) * rate).quantize(Decimal("0.0001"))
         inventory_line_costs[invoice_line.id] = {
             **receipt_cost,
             "po_line_id": po_line_id,
             "quantity": line_quantity,
-            "grni_base": grni_base,
+            "receipt_cost_allocations": receipt_allocations,
+            "grni_base": grni_base.quantize(Decimal("0.0001")),
             "invoice_base": invoice_base,
-            "variance_base": invoice_base - grni_base,
+            "variance_base": invoice_base - grni_base.quantize(Decimal("0.0001")),
         }
 
     allocation_total = sum((item.amount for item in payload.allocations), Decimal("0"))
