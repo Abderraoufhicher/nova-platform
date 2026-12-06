@@ -1066,6 +1066,7 @@ def prepare_invoice_ledger_posting(
         AccountsInvoiceLine.company_id == company_id,
         AccountsInvoiceLine.invoice_id == invoice.id,
     ).order_by(AccountsInvoiceLine.id)).all()
+    invoice_lines_by_id = {line.id: line for line in invoice_lines}
 
     inventory_line_costs = {}
     if not invoice_lines:
@@ -1203,8 +1204,39 @@ def prepare_invoice_ledger_posting(
         created_by=user.id,
     )
     db.add(journal)
+    grni_account = _ensure_inventory_account(db, company_id, "accruals") if inventory_line_costs else None
+    variance_account = _ensure_inventory_account(db, company_id, "purchase_price_variance") if inventory_line_costs else None
     debit_lines = []
     for account_id, amount, line_id in prepared_allocations:
+        if line_id in inventory_line_costs:
+            settlement = inventory_line_costs[line_id]
+            grni_base = settlement["grni_base"]
+            grni_transaction = (grni_base / rate).quantize(Decimal("0.0001"))
+            if grni_base > 0 and grni_transaction <= 0:
+                raise HTTPException(422, "GRNI amount is below the invoice-currency precision")
+            if grni_base > 0:
+                debit_lines.append({
+                    "account_id": grni_account.id,
+                    "description": f"Clear GRNI for invoice line {line_id}",
+                    "debit": grni_transaction,
+                    "base_debit": grni_base,
+                })
+            variance_base = settlement["variance_base"]
+            variance_transaction = (
+                Decimal(str(invoice_lines_by_id[line_id].line_subtotal)) - grni_transaction
+            ).quantize(Decimal("0.0001"))
+            if variance_base != 0:
+                if variance_transaction == 0 or (variance_transaction > 0) != (variance_base > 0):
+                    raise HTTPException(422, "Inventory price variance cannot be represented safely at the selected currency precision")
+                debit_lines.append({
+                    "account_id": variance_account.id,
+                    "description": f"Inventory purchase price variance for invoice line {line_id}",
+                    "debit": variance_transaction if variance_transaction > 0 else Decimal("0"),
+                    "credit": -variance_transaction if variance_transaction < 0 else Decimal("0"),
+                    "base_debit": variance_base if variance_base > 0 else Decimal("0"),
+                    "base_credit": -variance_base if variance_base < 0 else Decimal("0"),
+                })
+            continue
         debit = amount.quantize(Decimal("0.0001"))
         base_debit = (debit * rate).quantize(Decimal("0.0001"))
         if base_debit <= 0:
