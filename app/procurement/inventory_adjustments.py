@@ -91,6 +91,8 @@ def create_stock_adjustment(
         raise HTTPException(422, "Lot-tracked adjustments cannot contain serial selections")
     if item.tracking_mode == "serial" and data.lot_counts:
         raise HTTPException(422, "Serial-tracked adjustments cannot contain lot counts")
+    if item.tracking_mode == "serial" and data.serial_ids:
+        raise HTTPException(422, "Use serial_numbers for physical counts, not serial_ids")
     if item.tracking_mode == "none" and (data.lot_counts or data.serial_ids or data.serial_numbers):
         raise HTTPException(422, "Untracked items cannot contain lot or serial count selections")
 
