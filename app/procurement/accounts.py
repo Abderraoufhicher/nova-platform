@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from app.procurement.inventory_models import (
     InventoryReceipt, InventoryReceiptLine,
     ManualInventoryReceipt, ManualInventoryReceiptLine,
+    InventoryCostTransaction, InventoryMovement, InventoryInvoiceCostSettlement,
 )
 from app.procurement.purchase_orders import PurchaseOrderItem
 from sqlalchemy.orm import Session
@@ -346,6 +347,99 @@ class InstallmentLedgerPosting(BaseModel):
     cash_account_id: str = Field(min_length=1, max_length=36)
     exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, max_digits=18, decimal_places=8)
 
+
+
+def _inventory_receipt_cost_for_po_line(
+    db: Session, company_id: str, po_line_id: str, manual: bool,
+):
+    if manual:
+        line_model, receipt_model, movement_link = (
+            ManualInventoryReceiptLine, ManualInventoryReceipt, InventoryMovement.source_receipt_line_id
+        )
+    else:
+        line_model, receipt_model, movement_link = (
+            InventoryReceiptLine, InventoryReceipt, InventoryMovement.receipt_line_id
+        )
+    receipt_lines = select(line_model.id).join(
+        receipt_model, receipt_model.id == line_model.receipt_id
+    ).where(
+        receipt_model.company_id == company_id,
+        receipt_model.status == "posted",
+        line_model.purchase_order_item_id == po_line_id,
+    )
+    received_quantity = Decimal(str(db.scalar(select(
+        func.coalesce(func.sum(line_model.quantity), 0)
+    ).join(receipt_model, receipt_model.id == line_model.receipt_id).where(
+        receipt_model.company_id == company_id,
+        receipt_model.status == "posted",
+        line_model.purchase_order_item_id == po_line_id,
+    )) or 0))
+    if received_quantity <= 0:
+        return None
+    rows = db.execute(select(InventoryCostTransaction, InventoryMovement).join(
+        InventoryMovement, InventoryMovement.id == InventoryCostTransaction.movement_id
+    ).where(
+        InventoryCostTransaction.company_id == company_id,
+        InventoryCostTransaction.movement_type == "receipt",
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "receipt",
+        movement_link.in_(receipt_lines),
+    ).order_by(InventoryCostTransaction.created_at, InventoryCostTransaction.id)).all()
+    cost_quantity = sum((Decimal(str(tx.quantity)) for tx, _ in rows), Decimal("0"))
+    total_cost = sum((Decimal(str(tx.total_cost)) for tx, _ in rows), Decimal("0"))
+    if cost_quantity != received_quantity:
+        raise HTTPException(
+            409,
+            "A posted goods receipt has no complete inventory cost record. Reconcile or initialize the legacy receipt valuation before preparing this supplier invoice.",
+        )
+    item_ids = {tx.item_id for tx, _ in rows}
+    if len(item_ids) != 1:
+        raise HTTPException(409, "One purchase-order line maps to inconsistent inventory items")
+    return {
+        "quantity": received_quantity,
+        "total_cost": total_cost,
+        "average_unit_cost": total_cost / received_quantity,
+        "item_id": next(iter(item_ids)),
+    }
+
+
+def _ensure_inventory_account(db: Session, company_id: str, system_key: str):
+    specs = {
+        "accruals": ("2200", "Goods received not invoiced", "liability", "credit"),
+        "purchase_price_variance": ("5100", "Inventory purchase price variance", "expense", "debit"),
+    }
+    code, name, account_type, normal = specs[system_key]
+    row = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key == system_key,
+    ).with_for_update())
+    if row:
+        if not row.is_active:
+            raise HTTPException(409, f"The {system_key} account is inactive")
+        return row
+    company = db.scalar(select(Company).where(Company.id == company_id).with_for_update())
+    row = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key == system_key,
+    ).with_for_update())
+    if row:
+        if not row.is_active:
+            raise HTTPException(409, f"The {system_key} account is inactive")
+        return row
+    base_code = code
+    suffix = 0
+    while db.scalar(select(LedgerAccount.id).where(
+        LedgerAccount.company_id == company_id, LedgerAccount.code == code,
+    )) is not None:
+        suffix += 1
+        code = f"SYS-{base_code}-{system_key[:8].upper()}" if suffix == 1 else f"SYS-{base_code}-{suffix}"
+    row = LedgerAccount(
+        company_id=company_id, code=code, name=name,
+        account_type=account_type, normal_balance=normal, system_key=system_key,
+    )
+    db.add(row)
+    db.flush()
+    return row
 
 
 def _invoice_line_out(row: AccountsInvoiceLine):
