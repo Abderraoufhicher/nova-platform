@@ -40,6 +40,7 @@ const labels = {
     quantity: "الكمية",
     trackingAllocation: "تخصيص الدُفعات (رقم الدفعة=الكمية، مفصولة بفواصل)",
     trackingSerials: "الأرقام التسلسلية (مفصولة بفواصل)",
+    trackedReserveBlocked: "حجز الدُفعات والأرقام التسلسلية غير متاح بعد؛ لا يمكن حجز هذا الصنف حالياً.",
     reference: "المرجع",
     notes: "ملاحظات",
     submitIssue: "تأكيد الصرف",
@@ -69,6 +70,7 @@ const labels = {
     quantity: "Quantité",
     trackingAllocation: "Lots (numéro=quantité, séparés par des virgules)",
     trackingSerials: "Numéros de série (séparés par des virgules)",
+    trackedReserveBlocked: "La réservation des articles suivis par lot ou numéro de série n'est pas encore disponible.",
     reference: "Référence",
     notes: "Notes",
     submitIssue: "Confirmer la sortie",
@@ -98,6 +100,7 @@ const labels = {
     quantity: "Quantity",
     trackingAllocation: "Lot allocations (lot number=quantity, comma-separated)",
     trackingSerials: "Serial numbers (comma-separated)",
+    trackedReserveBlocked: "Reservations for lot- or serial-tracked items are not available yet.",
     reference: "Reference",
     notes: "Notes",
     submitIssue: "Confirm issue",
@@ -550,6 +553,12 @@ export default function InventoryOperations({
           </div>
         )}
 
+        {mode === "reserve" && trackingMode !== "none" && (
+          <div className="inv-alert">
+            {t.trackedReserveBlocked}
+          </div>
+        )}
+
         {mode === "opening" && (
           <div className="inv-alert" style={{ background: "rgba(103,82,213,.10)", color: "inherit" }}>
             {t.openingHelp}
@@ -763,6 +772,7 @@ export default function InventoryOperations({
               (mode !== "release" && warehouses.length === 0) ||
               ((mode === "issue" || mode === "transfer" || mode === "opening" || mode === "reserve") && availableItems.length === 0) ||
               (mode === "release" && reservations.length === 0) ||
+              (mode === "reserve" && trackingMode !== "none") ||
               (mode === "return" && returnableIssues.length === 0)
             }
           >
