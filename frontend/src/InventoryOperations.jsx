@@ -230,7 +230,12 @@ export default function InventoryOperations({
       return;
     }
 
-    if (mode === "issue" && !form.warehouse_id) {
+    if (mode !== "transfer" && !form.warehouse_id) {
+      setError(t.required);
+      return;
+    }
+
+    if (mode === "opening" && !form.reference.trim()) {
       setError(t.required);
       return;
     }
@@ -337,6 +342,17 @@ export default function InventoryOperations({
           >
             <ArrowLeftRight size={14} />
             {t.transfer}
+          </button>
+          <button
+            type="button"
+            className={mode === "opening" ? "active" : ""}
+            onClick={() => {
+              setMode("opening");
+              resetMessages();
+            }}
+          >
+            <PackagePlus size={14} />
+            {t.opening}
           </button>
 
           <button
