@@ -50,7 +50,7 @@ class BankAccountCreate(BaseModel):
     account_code: str = Field(min_length=1, max_length=32)
     bank_name: str = Field(min_length=2, max_length=120)
     display_name: str = Field(min_length=2, max_length=120)
-    account_last4: str | None = Field(default=None, pattern=r"^\\d{4}$")
+    account_last4: str | None = Field(default=None, pattern=r"^\d{4}$")
     currency: str = Field(min_length=3, max_length=3)
     ledger_account_id: str
 
