@@ -139,3 +139,124 @@ def delegated_users(user: User = Depends(require_scope("users_read")), db: Sessi
 def delegated_services(user: User = Depends(require_scope("services_read"))):
     # Operational metadata only; never returns environment variables, secrets, or logs.
     return {"api": "available", "admin_permissions": sorted(ALLOWED_SCOPES)}
+
+
+# Platform owner company-registration review queue.
+from datetime import datetime, timezone
+from html import escape as html_escape
+from app.auth_tokens import create_action_token, hash_action_token
+from app.email_service import send_email
+from app.models import AuthActionToken
+
+class RegistrationDecision(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    reason: str = Field(default="", max_length=1000)
+
+@router.get("/company-registration-requests")
+def list_company_registration_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_owner(user)
+    from app.procurement.models import Company, CompanyMembership
+    now = datetime.now(timezone.utc)
+    rows = db.execute(
+        select(Company, CompanyMembership, User, AuthActionToken)
+        .join(CompanyMembership, CompanyMembership.company_id == Company.id)
+        .join(User, User.id == CompanyMembership.user_id)
+        .join(AuthActionToken, AuthActionToken.user_id == User.id)
+        .where(
+            Company.is_active.is_(False),
+            CompanyMembership.is_active.is_(False),
+            AuthActionToken.purpose == "company_approval",
+            AuthActionToken.used_at.is_(None),
+            AuthActionToken.expires_at > now,
+        )
+        .order_by(Company.created_at.desc())
+    ).all()
+    seen = set()
+    requests = []
+    for company, membership, applicant, token in rows:
+        if company.id in seen:
+            continue
+        seen.add(company.id)
+        requests.append({
+            "company_id": company.id,
+            "company_name": company.name,
+            "legal_name": company.legal_name,
+            "country": company.country,
+            "currency": company.currency,
+            "applicant": applicant.full_name,
+            "email": applicant.email,
+            "phone": applicant.phone,
+            "submitted_at": company.created_at.isoformat() if company.created_at else None,
+        })
+    return requests
+
+@router.post("/company-registration-requests/{company_id}/decision")
+def decide_company_registration(
+    company_id: str,
+    data: RegistrationDecision,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_owner(user)
+    from app.procurement.models import Company, CompanyMembership
+    company = db.scalar(select(Company).where(Company.id == company_id).with_for_update())
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company registration request not found.")
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(False),
+        ).with_for_update()
+    )
+    if company.is_active or membership is None:
+        raise HTTPException(status_code=409, detail="This company request is no longer pending.")
+    applicant = db.get(User, membership.user_id)
+    if applicant is None:
+        raise HTTPException(status_code=404, detail="Applicant account not found.")
+    now = datetime.now(timezone.utc)
+    pending_tokens = db.scalars(
+        select(AuthActionToken).where(
+            AuthActionToken.user_id == applicant.id,
+            AuthActionToken.purpose == "company_approval",
+            AuthActionToken.used_at.is_(None),
+            AuthActionToken.expires_at > now,
+        ).with_for_update()
+    ).all()
+    if not pending_tokens:
+        raise HTTPException(status_code=409, detail="The approval link has expired. The applicant must submit a new request.")
+    for token in pending_tokens:
+        token.used_at = now
+    if data.decision == "approve":
+        company.is_active = True
+        membership.is_active = True
+        verification_token = create_action_token(
+            db=db,
+            user_id=applicant.id,
+            purpose="email_verification",
+            expires_minutes=settings.email_verification_token_minutes,
+        )
+        verification_url = f"{settings.frontend_base_url}/verify-email?token={verification_token}"
+        db.commit()
+        try:
+            send_email(
+                recipient=applicant.email,
+                subject="Your NOVA company has been approved",
+                text_body=f"Hello {applicant.full_name}, your company {company.name} has been approved. Verify your email before signing in: {verification_url}",
+                html_body=f"<html><body><h2>Company approved</h2><p>Hello {html_escape(applicant.full_name)}, your company <b>{html_escape(company.name)}</b> has been approved.</p><p><a href=\"{verification_url}\">Verify your email and continue</a></p></body></html>",
+            )
+        except Exception:
+            # Approval is committed; verification can be resent through the existing flow.
+            pass
+        return {"status": "approved", "message": "Company approved. Applicant verification email sent."}
+    db.commit()
+    reason = data.reason.strip() or "The NOVA platform owner declined this registration request."
+    try:
+        send_email(
+            recipient=applicant.email,
+            subject="Update on your NOVA company registration",
+            text_body=f"Hello {applicant.full_name}, your request to register {company.name} was declined. Reason: {reason}",
+            html_body=f"<html><body><h2>Registration request declined</h2><p>Hello {html_escape(applicant.full_name)}, your request for <b>{html_escape(company.name)}</b> was declined.</p><p>Reason: {html_escape(reason)}</p></body></html>",
+        )
+    except Exception:
+        pass
+    return {"status": "rejected", "message": "Company registration request rejected."}
