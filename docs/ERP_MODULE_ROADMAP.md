@@ -47,6 +47,7 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - Stock returns are linked directly to the original issue movement. The API calculates the unreturned quantity across all return destinations, prevents over-return, updates the receiving warehouse balance and writes an auditable return movement.
 - The inventory operations workspace supports issue-linked returns in Arabic, French, and English; users select the original issue, destination warehouse, quantity, and return reference.
 - Return references are unique per original issue, independent of destination warehouse. Reusing a reference with a different quantity or destination is rejected instead of creating a second return.
+- Physical stock-count adjustments now use deterministic company/warehouse/item/reference identifiers. Replaying the same reference and counted quantity returns the existing adjustment; reusing it with a different count is rejected.
 - The return selector displays the original business reference (when supplied), rather than exposing only the internal movement identifier.
 - Reservation, return, issue, and referenced transfer creation use deterministic movement identifiers for safe retries; full reservation release is also idempotent. Issue and transfer idempotency activates when a business reference is supplied. Returns may be received into any active warehouse belonging to the same company.
 
