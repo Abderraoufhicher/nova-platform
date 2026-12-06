@@ -104,6 +104,10 @@ def update_bin(company_id: str, bin_id: str, data: BinUpdate, user: User = Depen
         db.query(InventoryBin).filter(InventoryBin.company_id == company_id, InventoryBin.warehouse_id == record.warehouse_id, InventoryBin.id != record.id).update({InventoryBin.is_default: False}, synchronize_session=False)
     record.name, record.zone, record.aisle, record.rack, record.shelf = data.name.strip(), data.zone, data.aisle, data.rack, data.shelf
     record.is_active, record.is_default = data.is_active, data.is_default
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "The warehouse default bin changed concurrently; refresh and retry")
     db.refresh(record)
     return record
