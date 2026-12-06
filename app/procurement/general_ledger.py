@@ -532,15 +532,14 @@ def delete_draft_entry(company_id: str, entry_id: str, user: User = Depends(get_
         raise HTTPException(409, "Posted journal entries are immutable; create a reversal instead")
     if row.reference_type == "supplier_invoice":
         from app.procurement.inventory_models import InventoryInvoiceCostSettlement
-        settlement_exists = db.scalar(select(InventoryInvoiceCostSettlement.id).where(
+        draft_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
             InventoryInvoiceCostSettlement.company_id == company_id,
             InventoryInvoiceCostSettlement.journal_entry_id == row.id,
-        ))
-        if settlement_exists:
-            raise HTTPException(
-                409,
-                "This supplier invoice journal has already consumed received quantities from GRNI. Reverse the invoice workflow rather than deleting its draft journal.",
-            )
+        ).with_for_update()).all()
+        # A draft has no posted accounting effect; release its receipt quantities
+        # atomically so the same approved invoice can be prepared again.
+        for settlement in draft_settlements:
+            db.delete(settlement)
     db.query(JournalLine).filter(
         JournalLine.company_id == company_id, JournalLine.entry_id == entry_id
     ).delete(synchronize_session=False)
