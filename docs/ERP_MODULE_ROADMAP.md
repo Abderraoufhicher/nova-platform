@@ -377,3 +377,15 @@ A module is complete only when all of the following are true:
 - Do not migrate or modify production data without a reviewed migration and backup.
 - Do not add paid Render services or paid infrastructure without separate approval.
 - Do not claim SAP equivalence, statutory compliance, customer-hosted availability, or autonomous code deployment without the corresponding acceptance evidence.
+
+
+Accounts Receivable foundation — 6 December 2026 (implementation in progress on `nova-repair`; not yet deployed):
+- Added company-scoped customer master records with unique customer codes, contact/tax details, credit-limit metadata, payment terms, and active/inactive status.
+- Added sales invoice headers and line items with currency, explicit exchange rate, invoice/due dates, and validated subtotal/tax/total calculations.
+- Issuing a sales invoice creates a balanced, reviewable General Ledger draft: debit Trade Receivables, credit Sales Revenue, and credit Tax Payable where tax is present. The customer invoice becomes posted only when the linked GL journal is posted.
+- Added customer receipts with invoice allocations. Receipts create a draft journal debiting Bank and crediting Trade Receivables; the receipt is counted against customer balances only after its GL journal is posted.
+- Added customer statements and receivables aging buckets (current, 1–30, 31–60, 61–90, over 90 days), calculated from posted invoices and posted receipt allocations.
+- AR data is company-scoped in the API and database composite foreign keys. Finance write actions are restricted to company_admin/accounts_manager; accounts clerks can read.
+- Direct GL deletion of an unposted AR invoice journal returns its source invoice to draft; deletion of an unposted receipt journal voids the receipt. Direct GL reversals of AR journals are blocked to avoid desynchronizing the customer subledger.
+- Interim constraints: receipt allocations must be fully applied to posted invoices; payment and invoice currencies and exchange rates must match. Unapplied cash, multi-currency realized FX allocation, credit notes/returns, invoice discounts, revenue recognition/deferred revenue, delivery/COGS integration, and jurisdiction-specific tax compliance are not yet implemented. The current UI supports one invoice line per draft and one invoice allocation per receipt; backend APIs support multiple lines and allocations.
+- Verification is pending for the latest AR API/UI commits. Migration upgrade/rollback safety passed for the new AR schema migration. No production invoices, customer receipts, or financial postings were created.
