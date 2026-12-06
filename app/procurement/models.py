@@ -58,6 +58,7 @@ class CompanyMembership(Base):
             "user_id",
             name="uq_company_membership_user",
         ),
+        UniqueConstraint("company_id", "id", name="uq_company_membership_company_id"),
     )
 
     id: Mapped[str] = mapped_column(
