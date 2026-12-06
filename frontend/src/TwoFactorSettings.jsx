@@ -3,9 +3,9 @@ import { ShieldCheck, LockKeyhole } from "lucide-react";
 import { getMfaStatus, beginOptionalMfaSetup, verifyOptionalMfaSetup } from "./services/api";
 
 const copy = {
-  ar: { title: "المصادقة الثنائية", enabled: "مفعّلة", required: "مطلوبة حسب صلاحيات الحساب", off: "غير مفعّلة", enable: "تفعيل المصادقة الثنائية", intro: "استخدم Google Authenticator أو Microsoft Authenticator.", key: "مفتاح الإعداد", code: "رمز التحقق من التطبيق", verify: "تأكيد التفعيل", saving: "جارٍ الحفظ...", backup: "احفظ رموز الاسترداد؛ ستظهر مرة واحدة فقط.", error: "تعذر تحميل إعدادات الأمان." },
-  fr: { title: "Authentification à deux facteurs", enabled: "Activée", required: "Obligatoire selon le rôle du compte", off: "Désactivée", enable: "Activer l’authentification à deux facteurs", intro: "Utilisez Google Authenticator ou Microsoft Authenticator.", key: "Clé de configuration", code: "Code de l’application", verify: "Confirmer l’activation", saving: "Enregistrement…", backup: "Conservez les codes de secours ; ils ne seront affichés qu’une seule fois.", error: "Impossible de charger les paramètres de sécurité." },
-  en: { title: "Two-factor authentication", enabled: "Enabled", required: "Required for this account role", off: "Not enabled", enable: "Enable two-factor authentication", intro: "Use Google Authenticator or Microsoft Authenticator.", key: "Setup key", code: "Authenticator code", verify: "Confirm activation", saving: "Saving…", backup: "Save these recovery codes; they are shown only once.", error: "Could not load security settings." },
+  ar: { title: "المصادقة الثنائية", password: "كلمة المرور الحالية", enabled: "مفعّلة", required: "مطلوبة حسب صلاحيات الحساب", off: "غير مفعّلة", enable: "تفعيل المصادقة الثنائية", intro: "استخدم Google Authenticator أو Microsoft Authenticator.", key: "مفتاح الإعداد", code: "رمز التحقق من التطبيق", verify: "تأكيد التفعيل", saving: "جارٍ الحفظ...", backup: "احفظ رموز الاسترداد؛ ستظهر مرة واحدة فقط.", error: "تعذر تحميل إعدادات الأمان." },
+  fr: { title: "Authentification à deux facteurs", password: "Mot de passe actuel", enabled: "Activée", required: "Obligatoire selon le rôle du compte", off: "Désactivée", enable: "Activer l’authentification à deux facteurs", intro: "Utilisez Google Authenticator ou Microsoft Authenticator.", key: "Clé de configuration", code: "Code de l’application", verify: "Confirmer l’activation", saving: "Enregistrement…", backup: "Conservez les codes de secours ; ils ne seront affichés qu’une seule fois.", error: "Impossible de charger les paramètres de sécurité." },
+  en: { title: "Two-factor authentication", password: "Current password", enabled: "Enabled", required: "Required for this account role", off: "Not enabled", enable: "Enable two-factor authentication", intro: "Use Google Authenticator or Microsoft Authenticator.", key: "Setup key", code: "Authenticator code", verify: "Confirm activation", saving: "Saving…", backup: "Save these recovery codes; they are shown only once.", error: "Could not load security settings." },
 };
 
 export default function TwoFactorSettings({ language = "en" }) {
@@ -13,6 +13,7 @@ export default function TwoFactorSettings({ language = "en" }) {
   const [status, setStatus] = useState(null);
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [backup, setBackup] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -24,7 +25,7 @@ export default function TwoFactorSettings({ language = "en" }) {
 
   async function start() {
     setLoading(true); setError("");
-    try { const result = await beginOptionalMfaSetup(); setSecret(result.secret || ""); }
+    try { const result = await beginOptionalMfaSetup(password); setSecret(result.secret || ""); setPassword(""); }
     catch (e) { setError(e.message || t.error); }
     finally { setLoading(false); }
   }
@@ -44,7 +45,7 @@ export default function TwoFactorSettings({ language = "en" }) {
     <div style={{display:"grid",gap:9,paddingTop:10,fontSize:11,color:"var(--muted)"}}>
       {status && <div>{status.enabled ? t.enabled : status.required ? t.required : t.off}</div>}
       {error && <div style={{color:"var(--danger)"}}>{error}</div>}
-      {!status?.enabled && !status?.required && !secret && !backup.length && <button type="button" className="nova-menu-action" disabled={loading} onClick={start}><LockKeyhole size={15}/>{loading ? t.saving : t.enable}</button>}
+      {!status?.enabled && !status?.required && !secret && !backup.length && <><label>{t.password}</label><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} style={{width:"100%",padding:10,border:"1px solid var(--border)",borderRadius:8,background:"var(--surface)",color:"var(--text)"}}/><button type="button" className="nova-menu-action" disabled={loading || !password} onClick={start}><LockKeyhole size={15}/>{loading ? t.saving : t.enable}</button></>}
       {secret && <>
         <span>{t.intro}</span><strong>{t.key}</strong>
         <code style={{padding:9,borderRadius:8,background:"var(--surface-2)",overflowWrap:"anywhere",color:"var(--text)"}}>{secret}</code>
