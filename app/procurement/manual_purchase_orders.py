@@ -350,6 +350,7 @@ def create_manual_purchase_order(
 ):
     require_po_role(db, company_id, user, CREATE_ROLES)
 
+    catalog_items_by_id = {}
     for line in payload.items:
         if line.catalog_item_id:
             catalog_item = db.scalar(
@@ -361,8 +362,15 @@ def create_manual_purchase_order(
             )
             if catalog_item is None:
                 raise HTTPException(422, "Selected catalog item is not active in this company")
-            if line.item_no and line.item_no.casefold() != catalog_item.item_no.casefold():
+            if line.item_no and line.item_no.strip().casefold() != catalog_item.item_no.casefold():
                 raise HTTPException(422, "Catalog item number does not match the selected item")
+            if line.unit.strip().casefold() != catalog_item.unit.strip().casefold():
+                raise HTTPException(
+                    422,
+                    f"Unit does not match catalog item {catalog_item.item_no}: "
+                    f"expected {catalog_item.unit}, received {line.unit}",
+                )
+            catalog_items_by_id[line.catalog_item_id] = catalog_item
 
     supplier = db.scalar(
         select(ProcurementSupplier).where(
@@ -432,7 +440,11 @@ def create_manual_purchase_order(
                 purchase_order_id=order.id,
                 item_description=item.item_description,
                 catalog_item_id=item.catalog_item_id,
-                item_no=item.item_no,
+                item_no=(
+                    catalog_items_by_id[item.catalog_item_id].item_no
+                    if item.catalog_item_id
+                    else item.item_no
+                ),
                 specification=item.specification,
                 category=item.category,
                 quantity=item.quantity,
