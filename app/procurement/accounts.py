@@ -83,6 +83,7 @@ def _out(row: AccountsInvoice):
 def _refresh_invoice_line_match(
     db: Session,
     row: AccountsInvoice,
+    po,
     invoice_lines: list[AccountsInvoiceLine],
 ) -> None:
     tolerance = Decimal("0.01")
@@ -188,9 +189,33 @@ def _refresh_invoice_line_match(
             row.match_status = "exception"
             row.match_notes = f"Invoice unit differs from PO unit for {line.description}"
             return
-        if abs(Decimal(str(line.unit_price)) - Decimal(str(po_line.unit_price))) > tolerance:
+        po_subtotal = Decimal(str(getattr(po, "subtotal", 0) or 0))
+        po_discount = Decimal(str(getattr(po, "discount_amount", 0) or 0))
+        net_po_subtotal = po_subtotal - po_discount
+        if po_subtotal <= 0 or net_po_subtotal <= 0:
             row.match_status = "exception"
-            row.match_notes = f"Invoice unit price variance exceeds 0.01 for {line.description}"
+            row.match_notes = "Purchase order has an invalid taxable subtotal or discount"
+            return
+        discount_factor = net_po_subtotal / po_subtotal
+        expected_unit_price = Decimal(str(po_line.unit_price)) * discount_factor
+        if abs(Decimal(str(line.unit_price)) - expected_unit_price) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Invoice net unit price differs from the discounted PO price for {line.description}"
+            )
+            return
+        expected_tax = (
+            Decimal(str(row.subtotal))
+            * Decimal(str(getattr(po, "tax_amount", 0) or 0))
+            / net_po_subtotal
+        )
+        if abs(expected_tax - Decimal(str(row.tax_amount))) > Decimal("0.02"):
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Invoice tax variance exceeds 0.02 against the PO tax rate "
+                f"(expected {expected_tax.quantize(Decimal('0.0001'))}, "
+                f"received {row.tax_amount})"
+            )
             return
         billed_qty = Decimal(str(billed_qty or 0))
         received_qty = Decimal(str(received_qty or 0))
@@ -265,7 +290,7 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
         AccountsInvoiceLine.invoice_id == row.id,
     )).all()
     if invoice_lines:
-        _refresh_invoice_line_match(db, row, invoice_lines)
+        _refresh_invoice_line_match(db, row, po, invoice_lines)
         return
 
     if row.purchase_order_id:
