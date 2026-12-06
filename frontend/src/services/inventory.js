@@ -193,19 +193,25 @@ export function getInventoryLots(companyId, itemId = "") {
   return inventoryRequest(`${base(companyId)}/lots${query}`);
 }
 
-export function getInventoryLotBalances(companyId, filters = {}) {
+export function getInventoryLotBalances(companyId, filters = {}, itemId = "", includeExpired = true) {
+  const normalized = typeof filters === "string"
+    ? { warehouse_id: filters, item_id: itemId, include_expired: String(includeExpired) }
+    : filters || {};
   const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value) params.set(key, value);
+  Object.entries(normalized).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
   });
   const query = params.toString();
   return inventoryRequest(`${base(companyId)}/lot-balances${query ? `?${query}` : ""}`);
 }
 
-export function getInventorySerials(companyId, filters = {}) {
+export function getInventorySerials(companyId, filters = {}, warehouseId = "", status = "") {
+  const normalized = typeof filters === "string"
+    ? { item_id: filters, warehouse_id: warehouseId, status }
+    : filters || {};
   const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value) params.set(key, value);
+  Object.entries(normalized).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
   });
   const query = params.toString();
   return inventoryRequest(`${base(companyId)}/serials${query ? `?${query}` : ""}`);
