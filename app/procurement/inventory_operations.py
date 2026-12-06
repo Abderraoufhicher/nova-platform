@@ -39,6 +39,9 @@ from app.procurement.inventory_tracking import (
     apply_return_tracking, apply_receipt_tracking, apply_reservation_tracking,
     apply_reservation_release_tracking,
 )
+from app.procurement.inventory_costing import (
+    receive_cost, issue_cost, transfer_cost, return_cost, _company_currency,
+)
 
 
 def resolve_inventory_bin(db: Session, company_id: str, warehouse_id: str, bin_id: str | None = None):
@@ -95,6 +98,7 @@ class OpeningBalanceCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
+    unit_cost: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
     lot_allocations: list[LotAllocationInput] = Field(default_factory=list)
     serial_numbers: list[str] = Field(default_factory=list)
     reference: str = Field(min_length=1, max_length=120)
@@ -644,6 +648,10 @@ def fulfill_inventory_reservation(
             serial.current_warehouse_id = None
             serial.current_bin_id = None
             serial.last_movement_id = issue.id
+    issue_cost(
+        db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement=issue, quantity=quantity, user_id=user.id,
+    )
     try:
         db.commit()
         db.refresh(issue)
@@ -872,6 +880,10 @@ def return_issued_inventory_stock(
         warehouse_id=warehouse.id, bin_id=bin_record.id, quantity=quantity,
         movement=movement, lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
     )
+    return_cost(
+        db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement=movement, issue_movement_id=issue.id, quantity=quantity, user_id=user.id,
+    )
     try:
         db.commit()
         db.refresh(movement)
@@ -1033,6 +1045,12 @@ def create_inventory_opening_balance(
         lot_allocations=data.lot_allocations, serial_numbers=data.serial_numbers,
         created_by=user.id,
     )
+    receive_cost(
+        db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement=movement, quantity=quantity, unit_price=data.unit_cost,
+        purchase_currency=_company_currency(db, company_id),
+        exchange_rate=None, user_id=user.id, movement_type="opening_balance",
+    )
 
     try:
         db.commit()
@@ -1176,6 +1194,10 @@ def issue_inventory_stock(
         db=db, company_id=company_id, item=item, warehouse_id=warehouse.id,
         bin_id=bin_record.id, quantity=quantity, movement=movement,
         lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
+    issue_cost(
+        db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement=movement, quantity=quantity, user_id=user.id,
     )
 
     try:
@@ -1402,6 +1424,11 @@ def transfer_inventory_stock(
         destination_warehouse_id=destination.id, destination_bin_id=destination_bin.id,
         quantity=quantity, outgoing=outgoing, incoming=incoming,
         lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
+    transfer_cost(
+        db, company_id=company_id, source_warehouse_id=source.id,
+        destination_warehouse_id=destination.id, item_id=item.id,
+        outgoing=outgoing, incoming=incoming, quantity=quantity, user_id=user.id,
     )
 
     try:
