@@ -391,6 +391,28 @@ def _inventory_receipt_cost_for_po_line(
             409,
             "A posted goods receipt has no complete inventory cost record. Reconcile or initialize the legacy receipt valuation before preparing this supplier invoice.",
         )
+    for tx, _movement in rows:
+        if Decimal(str(tx.total_cost)) <= 0:
+            continue
+        if not tx.journal_entry_id:
+            raise HTTPException(
+                409,
+                "A received inventory cost is waiting for its fiscal-period journal. Prepare the pending inventory journal before posting this supplier invoice.",
+            )
+        receipt_journal = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.id == tx.journal_entry_id,
+        ))
+        if receipt_journal is None:
+            raise HTTPException(409, "A receipt valuation journal is missing; GRNI cannot be cleared safely")
+        reversed_journal = db.scalar(select(JournalEntry.id).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "reversal",
+            JournalEntry.reference_id == receipt_journal.id,
+            JournalEntry.status == "posted",
+        ))
+        if reversed_journal:
+            raise HTTPException(409, "A receipt valuation journal was reversed; reconcile inventory accounting before clearing GRNI")
     item_ids = {tx.item_id for tx, _ in rows}
     if len(item_ids) != 1:
         raise HTTPException(409, "One purchase-order line maps to inconsistent inventory items")
