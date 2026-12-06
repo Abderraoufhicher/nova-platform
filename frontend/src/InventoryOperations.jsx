@@ -384,7 +384,7 @@ export default function InventoryOperations({
         } else {
           trackingPayload.lot_allocations = parts.map((part) => {
             const lot = trackingLots.find((row) => row.lot_number.toLowerCase() === part.number.toLowerCase());
-            if (!lot) throw new Error(\`Lot not found at the selected location: \${part.number}\`);
+            if (!lot) throw new Error(`Lot not found at the selected location: ${part.number}`);
             return { lot_id: lot.lot_id || lot.id, quantity: part.quantity };
           });
         }
@@ -394,7 +394,7 @@ export default function InventoryOperations({
         } else {
           trackingPayload.serial_ids = trackingParts.map((number) => {
             const serial = trackingSerials.find((row) => row.serial_number.toLowerCase() === number.toLowerCase());
-            if (!serial) throw new Error(\`Serial number not available: \${number}\`);
+            if (!serial) throw new Error(`Serial number not available: ${number}`);
             return serial.id;
           });
         }
@@ -712,7 +712,7 @@ export default function InventoryOperations({
                   onChange={(e) => update("tracking_values", e.target.value)}
                 />
                 {mode !== "opening" && trackingLots.length > 0 && (
-                  <small>{trackingLots.map((lot) => \`\${lot.lot_number}: \${lot.quantity}\`).join(" · ")}</small>
+                  <small>{trackingLots.map((lot) => `${lot.lot_number}: ${lot.quantity}`).join(" · ")}</small>
                 )}
               </div>
             )}
