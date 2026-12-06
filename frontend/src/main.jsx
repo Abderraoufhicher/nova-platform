@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import "./workspace-polish.css";
 import "./nova-redesign.css";
+import "./nova-core-ui.css";
 
 function StartupPanel({ title, message, detail }) {
   return (
