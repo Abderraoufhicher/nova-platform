@@ -397,7 +397,7 @@ def get_current_user(
     if user.role == "service" and not _service_path_allowed(request.url.path, request.method):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Service accounts are restricted to procurement, agent events, and token management",
+            detail="Service accounts are restricted to the tenant-scoped agent-service API",
         )
 
     return user
