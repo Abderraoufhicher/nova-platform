@@ -32,6 +32,8 @@ import {
   receivePurchaseOrder,
   getPurchaseOrderReceivedQuantities,
   getInventoryReceipts,
+  getInventoryValuation,
+  seedInventoryValuation,
 } from "./services/inventory";
 import DocumentActionBar from "./DocumentActionBar";
 import { loadSharedMaterialCatalog } from "./services/materialCatalog";
@@ -93,6 +95,12 @@ const words = {
     title: "إدارة المخزون",
     subtitle: "المستودعات والأصناف والاستلام وحركة المخزون",
     overview: "الأرصدة",
+    valuation: "تقييم المخزون", valuationTitle: "تقييم المخزون بالتكلفة المتوسطة المرجحة المتحركة",
+    valuationMethod: "طريقة التقييم: المتوسط المرجح المتحرك", valuationSeed: "تحديد تكلفة المخزون الحالي",
+    unitCost: "تكلفة الوحدة بالعملة الأساسية", totalCost: "القيمة الإجمالية", averageCost: "متوسط تكلفة الوحدة",
+    valuationEmpty: "لا توجد أرصدة تقييم بعد. ابدأ بتسجيل استلام أو تهيئة تكلفة المخزون الموجود.",
+    valuationSeedHelp: "استخدم هذا الإجراء مرة واحدة لكل صنف ومستودع لتهيئة تكلفة الكمية الموجودة قبل بدء الصرف.",
+    valuationSeedSuccess: "تمت تهيئة تكلفة المخزون الحالي.",
     warehouses: "المستودعات",
     items: "الأصناف",
     supplier: "المورد",
@@ -193,6 +201,12 @@ const words = {
     title: "Gestion des stocks",
     subtitle: "Entrepôts, articles, réceptions et mouvements",
     overview: "Stocks",
+    valuation: "Valorisation", valuationTitle: "Valorisation au coût moyen pondéré mobile",
+    valuationMethod: "Méthode : coût moyen pondéré mobile", valuationSeed: "Initialiser le coût du stock existant",
+    unitCost: "Coût unitaire en devise de base", totalCost: "Valeur totale", averageCost: "Coût unitaire moyen",
+    valuationEmpty: "Aucune valorisation. Enregistrez une réception ou initialisez le coût du stock existant.",
+    valuationSeedHelp: "À utiliser une seule fois par article et entrepôt pour valoriser le stock existant avant toute sortie.",
+    valuationSeedSuccess: "La valorisation du stock existant a été initialisée.",
     warehouses: "Entrepôts",
     items: "Articles",
     supplier: "Fournisseur",
@@ -293,6 +307,12 @@ const words = {
     title: "Inventory management",
     subtitle: "Warehouses, items, receipts and stock movements",
     overview: "Balances",
+    valuation: "Valuation", valuationTitle: "Moving weighted-average inventory valuation",
+    valuationMethod: "Method: moving weighted average", valuationSeed: "Initialize existing stock cost",
+    unitCost: "Unit cost in company base currency", totalCost: "Total value", averageCost: "Average unit cost",
+    valuationEmpty: "No valuation balances yet. Record a receipt or initialize the cost of existing stock.",
+    valuationSeedHelp: "Use once per item and warehouse to initialize the cost of existing on-hand stock before issuing it.",
+    valuationSeedSuccess: "Existing inventory valuation initialized.",
     warehouses: "Warehouses",
     items: "Items",
     supplier: "Supplier",
@@ -723,6 +743,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [balances, setBalances] = useState([]);
   const [movements, setMovements] = useState([]);
   const [receipts, setReceipts] = useState([]);
+  const [valuationBalances, setValuationBalances] = useState([]);
+  const [valuationLoading, setValuationLoading] = useState(false);
+  const [valuationSeedForm, setValuationSeedForm] = useState({ warehouse_id: "", item_id: "", unit_cost: "", reference: "" });
   const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [orders, setOrders] = useState([]);
   const [warehouseFilter, setWarehouseFilter] = useState("");
@@ -807,6 +830,17 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   useEffect(() => {
     loadData();
   }, [company.id, warehouseFilter, movementItemFilter]);
+
+  useEffect(() => {
+    if (section !== "valuation") return;
+    let active = true;
+    setValuationLoading(true);
+    getInventoryValuation(company.id)
+      .then((result) => { if (active) setValuationBalances(Array.isArray(result?.balances) ? result.balances : []); })
+      .catch((err) => { if (active) setError(err.message || t.error); })
+      .finally(() => { if (active) setValuationLoading(false); });
+    return () => { active = false; };
+  }, [section, company.id]);
 
   useEffect(() => {
     if (!receiptWarehouse && warehouses.length) {
@@ -1442,6 +1476,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           >
             <ArrowDownToLine size={14} />
             {t.receiving}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "valuation" ? "active" : ""}`}
+            onClick={() => setSection("valuation")}
+          >
+            <Package size={14} />
+            {t.valuation}
           </button>
 
           <button
@@ -2210,6 +2252,77 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     </div>
                   </form>
                 )}
+              </div>
+            )}
+
+            {section === "valuation" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div>
+                    <h2>{t.valuationTitle}</h2>
+                    <span className="inv-muted">{t.valuationMethod}</span>
+                  </div>
+                </div>
+                <div className="inv-alert" style={{ background: "rgba(103,82,213,.10)", color: "inherit" }}>{t.valuationSeedHelp}</div>
+                <form onSubmit={async (event) => {
+                  event.preventDefault(); setError(""); setNotice("");
+                  if (!valuationSeedForm.warehouse_id || !valuationSeedForm.item_id || valuationSeedForm.unit_cost === "" || !valuationSeedForm.reference.trim()) { setError(t.required); return; }
+                  setSaving(true);
+                  try {
+                    await seedInventoryValuation(company.id, {
+                      warehouse_id: valuationSeedForm.warehouse_id,
+                      item_id: valuationSeedForm.item_id,
+                      unit_cost: Number(valuationSeedForm.unit_cost),
+                      reference: valuationSeedForm.reference.trim(),
+                    });
+                    const result = await getInventoryValuation(company.id);
+                    setValuationBalances(Array.isArray(result?.balances) ? result.balances : []);
+                    setValuationSeedForm({ warehouse_id: "", item_id: "", unit_cost: "", reference: "" });
+                    setNotice(t.valuationSeedSuccess);
+                  } catch (err) { setError(err.message || t.error); }
+                  finally { setSaving(false); }
+                }}>
+                  <div className="inv-form">
+                    <div className="inv-field">
+                      <label>{t.warehouse}</label>
+                      <select required value={valuationSeedForm.warehouse_id} onChange={(e) => setValuationSeedForm((v) => ({ ...v, warehouse_id: e.target.value }))}>
+                        <option value="">{t.selectWarehouse}</option>
+                        {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="inv-field">
+                      <label>{t.item}</label>
+                      <select required value={valuationSeedForm.item_id} onChange={(e) => setValuationSeedForm((v) => ({ ...v, item_id: e.target.value }))}>
+                        <option value="">{t.selectItem}</option>
+                        {items.map((item) => <option key={item.id} value={item.id}>{item.sku} — {item.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="inv-field">
+                      <label>{t.unitCost}</label>
+                      <input required type="number" min="0" step="0.0001" value={valuationSeedForm.unit_cost} onChange={(e) => setValuationSeedForm((v) => ({ ...v, unit_cost: e.target.value }))} />
+                    </div>
+                    <div className="inv-field">
+                      <label>{t.reference}</label>
+                      <input required value={valuationSeedForm.reference} onChange={(e) => setValuationSeedForm((v) => ({ ...v, reference: e.target.value }))} />
+                    </div>
+                  </div>
+                  <button className="inv-btn inv-primary" disabled={saving || valuationLoading || !warehouses.length || !items.length} type="submit">{saving ? t.saving : t.valuationSeed}</button>
+                </form>
+                <div className="inv-table-wrap" style={{ marginTop: 16 }}>
+                  {valuationLoading ? <div className="inv-empty">{t.loading}</div> : valuationBalances.length === 0 ? <div className="inv-empty">{t.valuationEmpty}</div> : (
+                    <table>
+                      <thead><tr><th>{t.warehouse}</th><th>{t.item}</th><th>{t.quantity}</th><th>{t.averageCost}</th><th>{t.totalCost}</th><th>{t.currency}</th></tr></thead>
+                      <tbody>{valuationBalances.map((row) => <tr key={row.warehouse_id + ":" + row.item_id}>
+                        <td>{warehouses.find((w) => w.id === row.warehouse_id)?.name || row.warehouse_id}</td>
+                        <td>{items.find((item) => item.id === row.item_id)?.name || row.item_id}</td>
+                        <td>{Number(row.quantity).toLocaleString()}</td>
+                        <td>{Number(row.average_unit_cost).toLocaleString(undefined, { maximumFractionDigits: 8 })}</td>
+                        <td>{Number(row.total_cost).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</td>
+                        <td>{row.currency}</td>
+                      </tr>)}</tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             )}
 
