@@ -882,3 +882,12 @@ export async function getPlatformAdminPermissions() { return request("/platform-
 export async function getPlatformAdministrators() { return request("/platform-admin/administrators"); }
 export async function grantPlatformAdministrator(email, scopes) { return postJson("/platform-admin/administrators", { email, scopes }); }
 export async function revokePlatformAdministrator(id) { return request(`/platform-admin/administrators/${encodeURIComponent(id)}`, { method: "DELETE" }); }
+
+
+// Platform owner: company registration review queue.
+export async function getPlatformCompanyRegistrationRequests() {
+  return request("/platform-admin/company-registration-requests");
+}
+export async function decidePlatformCompanyRegistration(companyId, decision, reason = "") {
+  return postJson(`/platform-admin/company-registration-requests/${encodeURIComponent(companyId)}/decision`, { decision, reason });
+}
