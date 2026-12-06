@@ -20,6 +20,7 @@ from app.procurement.inventory import (
     get_warehouse,
     make_id,
     WRITE_ROLES,
+    LotAllocationInput,
 )
 from app.procurement.inventory_models import (
     InventoryItem,
@@ -88,7 +89,7 @@ class OpeningBalanceCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
-    lot_allocations: list = Field(default_factory=list)
+    lot_allocations: list[LotAllocationInput] = Field(default_factory=list)
     serial_numbers: list[str] = Field(default_factory=list)
     reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
