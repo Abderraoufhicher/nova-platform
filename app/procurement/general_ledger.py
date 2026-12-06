@@ -566,6 +566,30 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
         ))
         if reversed_invoice:
             raise HTTPException(409, "The supplier invoice journal has been reversed")
+    elif row.reference_type == "ar_invoice":
+        from app.procurement.ar_models import ARInvoice
+        source_invoice = db.scalar(select(ARInvoice).where(
+            ARInvoice.company_id == company_id, ARInvoice.id == row.reference_id
+        ).with_for_update())
+        if source_invoice is None or source_invoice.status != "pending_post" or source_invoice.journal_entry_id != row.id:
+            raise HTTPException(409, "The source sales invoice is no longer awaiting this journal")
+    elif row.reference_type == "ar_payment":
+        from app.procurement.ar_models import ARPayment, ARInvoice, ARPaymentAllocation
+        source_payment = db.scalar(select(ARPayment).where(
+            ARPayment.company_id == company_id, ARPayment.id == row.reference_id
+        ).with_for_update())
+        if source_payment is None or source_payment.status != "pending_post" or source_payment.journal_entry_id != row.id:
+            raise HTTPException(409, "The source customer receipt is no longer awaiting this journal")
+        allocations = db.scalars(select(ARPaymentAllocation).where(
+            ARPaymentAllocation.company_id == company_id,
+            ARPaymentAllocation.payment_id == source_payment.id,
+        )).all()
+        for allocation in allocations:
+            source_invoice = db.scalar(select(ARInvoice).where(
+                ARInvoice.company_id == company_id, ARInvoice.id == allocation.invoice_id
+            ).with_for_update())
+            if source_invoice is None or source_invoice.status != "posted":
+                raise HTTPException(409, "A customer receipt can only be posted against posted sales invoices")
     elif row.reference_type == "reversal":
         original_entry = db.scalar(select(JournalEntry).where(
             JournalEntry.company_id == company_id,
@@ -637,6 +661,20 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
     row.status = "posted"
     row.posted_by = user.id
     row.posted_at = datetime.now(timezone.utc)
+    if row.reference_type == "ar_invoice":
+        from app.procurement.ar_models import ARInvoice
+        source_invoice = db.scalar(select(ARInvoice).where(
+            ARInvoice.company_id == company_id, ARInvoice.id == row.reference_id
+        ).with_for_update())
+        if source_invoice is not None:
+            source_invoice.status = "posted"
+    elif row.reference_type == "ar_payment":
+        from app.procurement.ar_models import ARPayment
+        source_payment = db.scalar(select(ARPayment).where(
+            ARPayment.company_id == company_id, ARPayment.id == row.reference_id
+        ).with_for_update())
+        if source_payment is not None:
+            source_payment.status = "posted"
     if row.reference_type == "inventory_cost":
         from app.procurement.inventory_models import InventoryCostTransaction
         cost_transaction = db.scalar(select(InventoryCostTransaction).where(
