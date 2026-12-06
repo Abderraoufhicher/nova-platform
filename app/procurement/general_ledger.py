@@ -371,22 +371,34 @@ def trial_balance(company_id: str, from_date: date | None = None, to_date: date 
     _member(db, company_id, user)
     if from_date and to_date and to_date < from_date:
         raise HTTPException(422, "End date must not precede start date")
-    stmt = (
-        select(LedgerAccount, func.coalesce(func.sum(JournalLine.base_debit), 0),
-               func.coalesce(func.sum(JournalLine.base_credit), 0))
-        .outerjoin(JournalLine, and_(JournalLine.account_id == LedgerAccount.id,
-                                     JournalLine.company_id == company_id))
-        .outerjoin(JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
-                                      JournalEntry.company_id == company_id,
-                                      JournalEntry.status == "posted"))
-        .where(LedgerAccount.company_id == company_id)
-        .group_by(LedgerAccount.id)
-        .order_by(LedgerAccount.code)
+    posted_totals = (
+        select(
+            JournalLine.account_id.label("account_id"),
+            func.sum(JournalLine.base_debit).label("debit"),
+            func.sum(JournalLine.base_credit).label("credit"),
+        )
+        .join(JournalEntry, and_(
+            JournalEntry.id == JournalLine.entry_id,
+            JournalEntry.company_id == company_id,
+            JournalEntry.status == "posted",
+        ))
+        .where(JournalLine.company_id == company_id)
     )
     if from_date:
-        stmt = stmt.where((JournalEntry.entry_date >= from_date) | (JournalEntry.id.is_(None)))
+        posted_totals = posted_totals.where(JournalEntry.entry_date >= from_date)
     if to_date:
-        stmt = stmt.where((JournalEntry.entry_date <= to_date) | (JournalEntry.id.is_(None)))
+        posted_totals = posted_totals.where(JournalEntry.entry_date <= to_date)
+    posted_totals = posted_totals.group_by(JournalLine.account_id).subquery()
+    stmt = (
+        select(
+            LedgerAccount,
+            func.coalesce(posted_totals.c.debit, 0),
+            func.coalesce(posted_totals.c.credit, 0),
+        )
+        .outerjoin(posted_totals, posted_totals.c.account_id == LedgerAccount.id)
+        .where(LedgerAccount.company_id == company_id)
+        .order_by(LedgerAccount.code)
+    )
     rows = db.execute(stmt).all()
     result = []
     for account, debit, credit in rows:
