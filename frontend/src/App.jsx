@@ -602,7 +602,6 @@ function App() {
 
   async function completeAuthenticatedLogin(backupCodes = []) {
       const currentUser = await getCurrentUser();
-      setUser(currentUser);
       try {
         const preferences = await getUserUIPreferences();
         if (preferences?.language) setLanguage(normalizeNovaLanguage(preferences.language, "en"));
@@ -1279,11 +1278,17 @@ function App() {
                         ? t.resendTitle
                         : mode === "reset"
                           ? t.resetTitle
-                          : mode === "company-approval"
-                            ? t.companyApprovalTitle
-                            : mode === "verify"
-                              ? t.verifyTitle
-                            : t.loginTitle}
+                          : mode === "mfa-enroll"
+                            ? t.mfaSetupTitle
+                            : mode === "mfa-challenge"
+                              ? t.mfaTitle
+                              : mode === "mfa-backup"
+                                ? t.mfaBackupTitle
+                                : mode === "company-approval"
+                                  ? t.companyApprovalTitle
+                                  : mode === "verify"
+                                    ? t.verifyTitle
+                                    : t.loginTitle}
                 </h2>
 
                 <p>
