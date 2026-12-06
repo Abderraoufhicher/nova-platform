@@ -21,7 +21,7 @@ def upgrade():
             if add_journal:
                 batch_op.add_column(sa.Column(
                     "journal_entry_id", sa.String(36),
-                    sa.ForeignKey("ledger_journal_entries.id", ondelete="RESTRICT"),
+                    sa.ForeignKey("ledger_journal_entries.id", ondelete="RESTRICT", name="fk_inventory_cost_tx_journal_entry"),
                     nullable=True,
                 ))
             if add_status:
