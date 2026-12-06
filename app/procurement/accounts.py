@@ -569,7 +569,7 @@ def _persist_invoice_lines(
 
         already_billed = db.scalar(
             select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
-            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice.id)
+            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
             .where(
                 AccountsInvoiceLine.company_id == company_id,
                 AccountsInvoice.status != "rejected",
@@ -592,7 +592,7 @@ def _persist_invoice_lines(
         total_sum += line_total
         prepared.append(AccountsInvoiceLine(
             company_id=company_id,
-            invoice.id=invoice.id,
+            invoice_id=invoice.id,
             purchase_order_item_id=line.purchase_order_item_id,
             manual_purchase_order_item_id=line.manual_purchase_order_item_id,
             description=po_line.item_description,
