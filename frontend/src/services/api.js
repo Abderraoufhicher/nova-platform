@@ -951,6 +951,12 @@ export async function createLedgerPeriod(companyId, payload) {
 export async function closeLedgerPeriod(companyId, periodId) {
   return postJson(ledgerPath(companyId, `/periods/${encodeURIComponent(periodId)}/close`), {});
 }
+export async function getPendingInventoryJournals(companyId) {
+  return request(ledgerPath(companyId, "/inventory/pending-journals"));
+}
+export async function preparePendingInventoryJournals(companyId, periodId) {
+  return postJson(ledgerPath(companyId, "/inventory/pending-journals/prepare"), { period_id: periodId });
+}
 export async function getLedgerEntries(companyId, status = "") {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
   return request(ledgerPath(companyId, `/entries${query}`));
