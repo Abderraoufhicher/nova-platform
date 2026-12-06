@@ -39,6 +39,7 @@ DEFAULT_ACCOUNTS = (
     ("2200", "Accrued expenses", "liability", "credit", "accruals"),
     ("2300", "Payroll payable", "liability", "credit", "payroll_payable"),
     ("2310", "Employee reimbursements payable", "liability", "credit", "employee_reimbursements_payable"),
+    ("2320", "Payroll deductions payable", "liability", "credit", "payroll_deductions_payable"),
     ("3000", "Owner equity", "equity", "credit", "equity"),
     ("3100", "Retained earnings", "equity", "credit", "retained_earnings"),
     ("4000", "Sales revenue", "revenue", "credit", "sales"),
@@ -200,7 +201,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "vat_input", "accounts_payable", "tax_payable", "accruals", "equity",
         "retained_earnings", "sales", "other_income", "cogs",
         "operating_expenses", "purchase_price_variance", "fx_gain", "fx_loss",
-        "payroll_payable", "employee_reimbursements_payable", "payroll_expense",
+        "payroll_payable", "employee_reimbursements_payable", "payroll_deductions_payable", "payroll_expense",
     }
     if system_key and system_key not in allowed_system_keys:
         raise HTTPException(422, "Unsupported system account key")
@@ -215,7 +216,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "cash": "asset", "bank": "asset", "accounts_receivable": "asset",
         "inventory": "asset", "prepayments": "asset", "vat_input": "asset",
         "accounts_payable": "liability", "tax_payable": "liability", "accruals": "liability",
-        "payroll_payable": "liability", "employee_reimbursements_payable": "liability",
+        "payroll_payable": "liability", "employee_reimbursements_payable": "liability", "payroll_deductions_payable": "liability",
         "equity": "equity", "retained_earnings": "equity",
         "sales": "revenue", "other_income": "revenue", "fx_gain": "revenue",
         "cogs": "expense", "operating_expenses": "expense",
