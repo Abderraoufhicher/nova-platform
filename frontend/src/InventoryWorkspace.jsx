@@ -31,6 +31,7 @@ import {
   getInventoryReceipts,
 } from "./services/inventory";
 import DocumentActionBar from "./DocumentActionBar";
+import { loadSharedMaterialCatalog } from "./services/materialCatalog";
 import { openDocumentWindow } from "./documentPrint";
 
 import InventoryOperations from "./InventoryOperations";
@@ -54,6 +55,8 @@ const words = {
     adjustments: "الجرد والتسويات",
     addWarehouse: "إضافة مستودع",
     addItem: "إضافة صنف",
+    importCatalog: "استيراد من دليل المواد",
+    catalogImportDone: "تمت مزامنة أصناف دليل المواد مع المخزون.",
     editItem: "تعديل الصنف",
     updateItem: "حفظ التعديلات",
     successItemUpdated: "تم تحديث الصنف بنجاح.",
@@ -142,6 +145,8 @@ const words = {
     adjustments: "Inventaire et ajustements",
     addWarehouse: "Ajouter un entrepôt",
     addItem: "Ajouter un article",
+    importCatalog: "Importer depuis le catalogue",
+    catalogImportDone: "Les articles du catalogue ont été synchronisés avec le stock.",
     editItem: "Modifier l’article",
     updateItem: "Enregistrer les modifications",
     successItemUpdated: "Article mis à jour.",
@@ -230,6 +235,8 @@ const words = {
     adjustments: "Stock count and adjustments",
     addWarehouse: "Add warehouse",
     addItem: "Add item",
+    importCatalog: "Import from material catalog",
+    catalogImportDone: "Material catalog items have been synchronized with inventory.",
     editItem: "Edit item",
     updateItem: "Save changes",
     successItemUpdated: "Inventory item updated successfully.",
@@ -650,6 +657,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [showItemForm, setShowItemForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [importingCatalog, setImportingCatalog] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [previewRecord, setPreviewRecord] = useState(null);
@@ -878,6 +886,48 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     setShowItemForm(true);
     setError("");
     setNotice("");
+  }
+
+  async function importCatalogItemsToInventory() {
+    setError("");
+    setNotice("");
+    setImportingCatalog(true);
+    try {
+      const catalog = await loadSharedMaterialCatalog(company.id);
+      const existing = new Set(items.map((item) => String(item.sku || "").trim().toLocaleLowerCase()));
+      const candidates = (catalog.items || []).filter((item) =>
+        item.is_active !== false &&
+        item.item_no &&
+        item.description &&
+        item.unit &&
+        !existing.has(String(item.item_no).trim().toLocaleLowerCase())
+      );
+      let imported = 0;
+      let skipped = 0;
+      for (const item of candidates) {
+        try {
+          await createInventoryItem(company.id, {
+            sku: String(item.item_no).trim(),
+            name: String(item.description).trim().slice(0, 250),
+            description: String(item.description).trim(),
+            category: item.material_category || item.category || null,
+            unit: String(item.unit).trim(),
+            minimum_stock: "0",
+          });
+          existing.add(String(item.item_no).trim().toLocaleLowerCase());
+          imported += 1;
+        } catch (err) {
+          if (String(err?.message || "").includes("409")) skipped += 1;
+          else throw err;
+        }
+      }
+      await loadData();
+      setNotice(`${t.catalogImportDone} ${imported} · ${skipped} ${language === "ar" ? "موجود مسبقاً" : language === "fr" ? "déjà présents" : "already existed"}`);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setImportingCatalog(false);
+    }
   }
 
   function updateReceiptLine(lineId, field, value) {
@@ -1378,17 +1428,29 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     </span>
                   </div>
 
-                  <button
-                    className="inv-btn inv-primary"
-                    onClick={() => {
-                      setEditingItemId("");
-                      setItemForm(emptyItem);
-                      setShowItemForm((value) => !value);
-                    }}
-                  >
-                    <Plus size={14} />
-                    {t.addItem}
-                  </button>
+                  <div className="inv-actions" style={{ marginTop: 0 }}>
+                    <button
+                      type="button"
+                      className="inv-btn"
+                      onClick={importCatalogItemsToInventory}
+                      disabled={importingCatalog || saving}
+                    >
+                      <RefreshCw size={14} />
+                      {importingCatalog ? t.loading : t.importCatalog}
+                    </button>
+                    <button
+                      type="button"
+                      className="inv-btn inv-primary"
+                      onClick={() => {
+                        setEditingItemId("");
+                        setItemForm(emptyItem);
+                        setShowItemForm((value) => !value);
+                      }}
+                    >
+                      <Plus size={14} />
+                      {t.addItem}
+                    </button>
+                  </div>
                 </div>
 
                 {showItemForm && (
