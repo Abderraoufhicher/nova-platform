@@ -15,7 +15,6 @@ def upgrade():
         row.get("name")
         for row in sa.inspect(bind).get_check_constraints("inventory_serials")
     }
-    if "ck_inventory_serial_status" in checks:
     with op.batch_alter_table("inventory_serials") as batch_op:
         if "ck_inventory_serial_status" in checks:
             batch_op.drop_constraint("ck_inventory_serial_status", type_="check")
