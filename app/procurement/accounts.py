@@ -1069,6 +1069,8 @@ def prepare_invoice_ledger_posting(
     total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
     base_debit_total = sum((line["base_debit"] for line in debit_lines), Decimal("0"))
     base_credit_total = (total * rate).quantize(Decimal("0.0001"))
+    if base_credit_total <= 0:
+        raise HTTPException(422, "Invoice total is too small to represent in company base currency")
     rounding_delta = base_debit_total - base_credit_total
     if rounding_delta:
         if abs(rounding_delta) > Decimal("0.0001") * len(debit_lines):
