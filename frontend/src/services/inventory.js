@@ -121,6 +121,10 @@ export function receivePurchaseOrder(companyId, payload) {
   return post(`${base(companyId)}/receipts`, payload);
 }
 
+export function createInventoryOpeningBalance(companyId, payload) {
+  return post(`${base(companyId)}/opening-balances`, payload);
+}
+
 export function issueInventoryStock(companyId, payload) {
   return post(`${base(companyId)}/issues`, payload);
 }
