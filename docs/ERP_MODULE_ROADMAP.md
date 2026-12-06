@@ -70,6 +70,16 @@ Lot/batch/serial tracking has been added to `nova-repair` and deployed to the ex
 
 Reservation-to-issue fulfillment is now implemented through a dedicated action that posts the issue and reservation release together while preserving lot/serial traceability. Still outstanding before Inventory can be called complete: inventory valuation policy and finance posting, and authorization/concurrency/rollback acceptance coverage. Serial cycle-count reconciliation and the follow-on `missing` status constraint migration (`it20261206b`) are implemented and deployed to Render. Acceptance tests and live inventory transactions remain deferred by user request; deployment/build success is not acceptance-test sign-off.
 
+Inventory valuation — 6 December 2026:
+- Implemented moving weighted-average costing with a cost pool per company, item, and warehouse; all bins in the same warehouse share that average.
+- Added immutable inventory cost transactions and valuation balances in company base currency, with before/after quantity and value snapshots.
+- Purchase receipts take the PO line unit price and convert it using an explicit receipt exchange rate when the PO currency differs from the company base currency. The rate is defined as base-currency units per one PO-currency unit.
+- Opening balances now require a unit cost. Existing on-hand stock can be initialized once per item/warehouse through a manager-restricted valuation seed action; it does not fabricate a cost from quantity-only legacy records.
+- Issues, reservation fulfillment, stock returns, warehouse transfers, positive/negative stock-count adjustments are costed. Returns use the original issue cost; warehouse transfers carry the source cost and do not create a profit/loss journal.
+- Generated balanced general-ledger journals remain drafts for review. Receipts debit Inventory and credit Goods Received Not Invoiced (accruals); issues debit COGS and credit Inventory; returns reverse the cost effect; opening/seed balances and count adjustments use offset accounts. Draft creation occurs in the same database transaction as the inventory cost record when an open fiscal period covers the movement date. If no eligible period exists, the valuation entry is retained with accounting status "pending_period" and no journal is fabricated.
+- This is not yet a complete inventory accounting close: supplier invoice price variances, landed-cost allocation, automatic FX revaluation, and a controlled reconciliation workflow for legacy stock remain outstanding. Journal drafts have not been posted.
+- No acceptance tests or live inventory/financial transactions were run, by user request. The valuation implementation is not production acceptance sign-off.
+
 General Ledger foundation — 6 December 2026:
 - Added company-scoped chart-of-accounts records with default asset, liability, equity, revenue, and expense accounts; additional accounts are validated against their account type and normal balance.
 - Added company-scoped fiscal periods with overlap prevention, period closing, and server-side checks that prevent journal creation or posting in a closed period.
