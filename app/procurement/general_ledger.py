@@ -481,6 +481,14 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
                 ))
                 if payment_reversal is None:
                     raise HTTPException(409, "Reverse all posted supplier payment journals before reversing the invoice")
+            from app.procurement.inventory_models import InventoryInvoiceCostSettlement
+            linked_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
+                InventoryInvoiceCostSettlement.company_id == company_id,
+                InventoryInvoiceCostSettlement.journal_entry_id == original_entry.id,
+                InventoryInvoiceCostSettlement.is_reversed.is_(False),
+            ).with_for_update()).all()
+            for settlement in linked_settlements:
+                settlement.is_reversed = True
     period = db.scalar(select(FiscalPeriod).where(
         FiscalPeriod.company_id == company_id, FiscalPeriod.id == row.period_id
     ).with_for_update())
