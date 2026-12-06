@@ -60,15 +60,19 @@ def _existing(db, company_id, movement_id):
 
 def _record(db, *, company_id, warehouse_id, item_id, movement, reference_movement_id,
             movement_type, currency, quantity, unit_cost, total_cost, pool, user_id):
-    before_qty = Decimal(str(pool.quantity))
-    before_value = Decimal(str(pool.total_cost))
+    after_qty = Decimal(str(pool.quantity))
+    after_value = Decimal(str(pool.total_cost))
+    if movement_type in ("issue", "transfer_out"):
+        before_qty, before_value = after_qty + quantity, after_value + total_cost
+    else:
+        before_qty, before_value = after_qty - quantity, after_value - total_cost
     tx = InventoryCostTransaction(
         company_id=company_id, warehouse_id=warehouse_id, item_id=item_id,
         movement_id=movement.id, reference_movement_id=reference_movement_id,
         movement_type=movement_type, currency=currency, quantity=quantity,
         unit_cost=unit_cost, total_cost=total_cost,
-        quantity_before=before_qty, quantity_after=Decimal(str(pool.quantity)),
-        value_before=before_value, value_after=Decimal(str(pool.total_cost)),
+        quantity_before=before_qty, quantity_after=after_qty,
+        value_before=before_value, value_after=after_value,
         created_by=user_id,
     )
     db.add(tx)
