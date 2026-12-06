@@ -5,6 +5,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import make_url
 
 from app.config import settings
 from app.db import Base, database_url
@@ -51,6 +52,12 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations using a live database connection."""
 
+    target = make_url(database_url)
+    print(
+        "NOVA Alembic database target:",
+        f"host={target.host or 'local'}",
+        f"database={target.database or 'default'}",
+    )
     connectable = create_engine(
         database_url,
         poolclass=pool.NullPool,
