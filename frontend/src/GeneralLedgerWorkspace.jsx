@@ -3,12 +3,13 @@ import {
   getLedgerAccounts, getLedgerPeriods, createLedgerPeriod,
   getLedgerEntries, createLedgerEntry, postLedgerEntry,
   getLedgerTrialBalance, getLedgerProfitAndLoss, getLedgerBalanceSheet,
+  closeLedgerPeriod, deleteLedgerDraftEntry, reverseLedgerEntry,
 } from "./services/api";
 
 const text = {
   ar: {
     title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
-    refresh: "تحديث", accounts: "دليل الحسابات", periods: "الفترات المالية",
+    refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان",
     account: "الحساب", debit: "مدين", credit: "دائن", addLine: "إضافة سطر",
@@ -23,7 +24,7 @@ const text = {
   },
   en: {
     title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
-    refresh: "Refresh", accounts: "Chart of accounts", periods: "Fiscal periods",
+    refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description",
     account: "Account", debit: "Debit", credit: "Credit", addLine: "Add line",
@@ -38,7 +39,7 @@ const text = {
   },
   fr: {
     title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
-    refresh: "Actualiser", accounts: "Plan comptable", periods: "Périodes fiscales",
+    refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé",
     account: "Compte", debit: "Débit", credit: "Crédit", addLine: "Ajouter une ligne",
@@ -153,6 +154,38 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
     finally { setBusy(false); }
   }
 
+  async function closePeriod(periodId) {
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try { await closeLedgerPeriod(company.id, periodId); setNotice(t.closePeriod); await load(); }
+    catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteDraft(entryId) {
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try { await deleteLedgerDraftEntry(company.id, entryId); await load(); }
+    catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
+  async function reverseEntry(entryId) {
+    if (!company?.id || busy) return;
+    const reversalDate = today();
+    const period = periods.find(p => p.status === "open" && p.start_date <= reversalDate && p.end_date >= reversalDate);
+    if (!period) { setError(t.noPeriods); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await reverseLedgerEntry(company.id, entryId, {
+        period_id: period.id, entry_date: reversalDate,
+      });
+      setNotice(t.successDraft);
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
   async function postEntry(entryId) {
     if (!company?.id || busy) return;
     setBusy(true); setError(""); setNotice("");
@@ -213,8 +246,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
           </section>
           <section className="nova-gl-card">
             <div className="nova-gl-row"><strong>{t.periods}</strong>{canManageLedger && <button type="button" onClick={createAnnualPeriod} disabled={busy}>{t.createPeriod}</button>}</div>
-            <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.name}</th><th>{t.date}</th><th>{t.period}</th></tr></thead>
-              <tbody>{periods.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.start_date} — {p.end_date}</td><td><span className="nova-gl-tag">{p.status}</span></td></tr>)}</tbody>
+            <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.name}</th><th>{t.date}</th><th>{t.period}</th><th></th></tr></thead>
+              <tbody>{periods.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.start_date} — {p.end_date}</td><td><span className="nova-gl-tag">{p.status}</span></td><td>{canManageLedger && p.status==="open" && <button type="button" onClick={()=>closePeriod(p.id)} disabled={busy}>{t.closePeriod}</button>}</td></tr>)}</tbody>
             </table></div>
           </section>
         </div>
@@ -286,7 +319,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
               <td>{entry.entry_date}</td><td>{entry.entry_number}<br/>{entry.description}</td>
               <td>{money(entry.total_debit,currency)}</td><td>{money(entry.total_credit,currency)}</td>
               <td><span className="nova-gl-tag">{entry.status==="posted"?t.posted:t.draft}</span></td>
-              <td>{entry.status==="draft" && canManageLedger ? <button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button> : entry.status==="posted" ? "✓" : t.draft}</td>
+              <td>{entry.status==="draft" && canManageLedger ? <div className="nova-gl-actions"><button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button><button type="button" onClick={()=>deleteDraft(entry.id)} disabled={busy}>{t.deleteDraft}</button></div> : entry.status==="posted" && canManageLedger ? <button type="button" onClick={()=>reverseEntry(entry.id)} disabled={busy}>{t.reverse}</button> : entry.status==="posted" ? "✓" : t.draft}</td>
             </tr>) : <tr><td colSpan="6">{t.noEntries}</td></tr>}</tbody>
           </table></div>
         </section>
