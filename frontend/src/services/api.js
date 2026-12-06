@@ -1047,3 +1047,21 @@ export async function getExpenseClaims(companyId) { return request(peopleFinance
 export async function createExpenseClaim(companyId, payload) { return postJson(peopleFinancePath(companyId, "/expense-claims"), payload); }
 export async function decideExpenseClaim(companyId, claimId, payload) { return postJson(peopleFinancePath(companyId, `/expense-claims/${encodeURIComponent(claimId)}/decision`), payload); }
 export async function prepareExpenseClaimJournal(companyId, claimId, periodId) { return postJson(peopleFinancePath(companyId, `/expense-claims/${encodeURIComponent(claimId)}/prepare-journal`), { period_id: periodId }); }
+
+// OPENING BALANCES, YEAR-END CLOSE AND TAX SUMMARY
+export async function getOpeningBalances(companyId) {
+  return request(ledgerPath(companyId, "/opening-balances"));
+}
+export async function createOpeningBalances(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/opening-balances"), payload);
+}
+export async function prepareYearEndClose(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/year-end/prepare"), payload);
+}
+export async function finalizeYearEnd(companyId, payload) {
+  return postJson(ledgerPath(companyId, "/year-end/finalize"), payload);
+}
+export async function getTaxSummary(companyId, fromDate, toDate) {
+  const params = new URLSearchParams({ from_date: fromDate, to_date: toDate });
+  return request(ledgerPath(companyId, `/tax-summary?${params.toString()}`));
+}
