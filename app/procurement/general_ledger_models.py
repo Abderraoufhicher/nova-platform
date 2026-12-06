@@ -90,6 +90,7 @@ class JournalEntry(Base):
 class JournalLine(Base):
     __tablename__ = "ledger_journal_lines"
     __table_args__ = (
+        UniqueConstraint("company_id", "id", name="uq_ledger_line_company_id"),
         ForeignKeyConstraint(["company_id", "entry_id"], ["ledger_journal_entries.company_id", "ledger_journal_entries.id"], name="fk_ledger_line_company_entry", ondelete="CASCADE"),
         ForeignKeyConstraint(["company_id", "account_id"], ["ledger_accounts.company_id", "ledger_accounts.id"], name="fk_ledger_line_company_account", ondelete="RESTRICT"),
         CheckConstraint("debit >= 0 AND credit >= 0", name="ck_ledger_line_nonnegative"),
