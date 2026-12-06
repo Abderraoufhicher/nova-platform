@@ -176,8 +176,8 @@ def create_stock_adjustment(
     )
 
     movement_notes = (
-        f"Stock count adjustment. Reason: {data.reason.strip()}"
-        + f" | Counted quantity: {counted_quantity}"
+        f"Stock count adjustment | Counted quantity: {counted_quantity}"
+        + f" | Reason: {data.reason.strip()}"
     )
 
     if reference:
