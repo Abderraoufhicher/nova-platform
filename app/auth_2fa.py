@@ -109,6 +109,41 @@ def status(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "backup_codes_remaining": len(row.backup_code_hashes) if row else 0}
 
 
+@router.post("/self-setup")
+def self_setup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    row = _security_row(db, user.id)
+    if row.totp_enabled:
+        raise HTTPException(409, "Two-factor authentication is already enabled")
+    secret = pyotp.random_base32()
+    row.pending_secret_enc = _encrypt(secret)
+    db.commit()
+    return {"secret": secret, "otpauth_uri": pyotp.TOTP(secret).provisioning_uri(
+        name=user.email or str(user.id), issuer_name="NOVA Platform")}
+
+
+@router.post("/self-setup/verify")
+def verify_self_setup(data: CodeInput, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    row = _security_row(db, user.id)
+    if row.totp_enabled:
+        raise HTTPException(409, "Two-factor authentication is already enabled")
+    rate_key = f"mfa-self-setup:{user.id}"
+    check_login_attempts([rate_key])
+    secret = _decrypt(row.pending_secret_enc)
+    if not secret or not pyotp.TOTP(secret).verify(data.code.strip(), valid_window=1):
+        record_login_failure([rate_key])
+        raise HTTPException(400, "Invalid authenticator code")
+    clear_login_failures(rate_key)
+    codes = [secrets.token_hex(5).upper() for _ in range(10)]
+    row.totp_secret_enc = _encrypt(secret)
+    row.pending_secret_enc = None
+    row.totp_enabled = True
+    row.backup_code_hashes = [hashlib.sha256(code.encode()).hexdigest() for code in codes]
+    row.last_totp_counter = int(datetime.now(timezone.utc).timestamp() // 30)
+    db.commit()
+    return {"access_token": create_access_token(str(user.id), mfa_verified=True),
+            "token_type": "bearer", "backup_codes": codes}
+
+
 @router.post("/setup")
 def setup(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     user, row = _challenge_user(authorization, db, {"mfa_enroll"})
