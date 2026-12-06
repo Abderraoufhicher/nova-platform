@@ -15,6 +15,7 @@ import {
   getInventoryReservations,
   createInventoryReservation,
   releaseInventoryReservation,
+  fulfillInventoryReservation,
   getReturnableInventoryIssues,
   returnInventoryStock,
   getInventoryLots,
@@ -24,6 +25,7 @@ import {
 
 const labels = {
   ar: {
+    fulfill: "تحويل الحجز إلى صرف", submitFulfill: "تأكيد الصرف من الحجز", successFulfill: "تم تحويل الحجز إلى حركة صرف بنجاح.",
     issue: "صرف مواد",
     opening: "الرصيد الافتتاحي",
     reserve: "حجز مخزون", release: "تحرير حجز", reservation: "الحجز النشط",
@@ -54,6 +56,7 @@ const labels = {
     saving: "جارٍ التنفيذ...",
   },
   fr: {
+    fulfill: "Convertir la réservation en sortie", submitFulfill: "Confirmer la sortie réservée", successFulfill: "La réservation a été convertie en sortie de stock.",
     issue: "Sortie de stock",
     opening: "Stock initial",
     reserve: "Réserver du stock", release: "Libérer une réservation", reservation: "Réservation active",
@@ -84,6 +87,7 @@ const labels = {
     saving: "Traitement...",
   },
   en: {
+    fulfill: "Fulfill reservation", submitFulfill: "Issue reserved stock", successFulfill: "Reserved stock was issued successfully.",
     issue: "Stock issue",
     opening: "Opening balance",
     reserve: "Reserve stock", release: "Release reservation", reservation: "Active reservation",
@@ -318,8 +322,8 @@ export default function InventoryOperations({
     event.preventDefault();
     resetMessages();
 
-    if (mode === "release") {
-      if (!selectedReservationId) {
+    if (mode === "release" || mode === "fulfill") {
+      if (!selectedReservationId || (mode === "fulfill" && !form.reference.trim())) {
         setError(t.required);
         return;
       }
@@ -451,6 +455,12 @@ export default function InventoryOperations({
           ...trackingPayload,
         });
         setNotice(t.successReturn);
+      } else if (mode === "fulfill") {
+        await fulfillInventoryReservation(company.id, selectedReservationId, {
+          reference: form.reference.trim(),
+          notes: form.notes.trim() || null,
+        });
+        setNotice(t.successFulfill);
       } else {
         const payload = { notes: form.notes.trim() || null };
         await releaseInventoryReservation(company.id, selectedReservationId, payload);
@@ -458,7 +468,7 @@ export default function InventoryOperations({
       }
 
       setForm(initialForm);
-      if (mode === "reserve" || mode === "release") {
+      if (mode === "reserve" || mode === "release" || mode === "fulfill") {
         await loadReservations();
         setSelectedReservationId("");
       }
@@ -534,6 +544,9 @@ export default function InventoryOperations({
           <button type="button" className={mode === "release" ? "active" : ""} onClick={() => { setMode("release"); resetMessages(); }}>
             {t.release}
           </button>
+          <button type="button" className={mode === "fulfill" ? "active" : ""} onClick={() => { setMode("fulfill"); resetMessages(); }}>
+            {t.fulfill}
+          </button>
           <button type="button" className={mode === "return" ? "active" : ""} onClick={() => { setMode("return"); resetMessages(); }}>
             {t.returns}
           </button>
@@ -562,7 +575,7 @@ export default function InventoryOperations({
 
         <form onSubmit={submit}>
           <div className="operation-form">
-            {mode === "release" && <div className="operation-field full">
+            {(mode === "release" || mode === "fulfill") && <div className="operation-field full">
               <label>{t.reservation}</label>
               <select required value={selectedReservationId} onChange={(e) => setSelectedReservationId(e.target.value)}>
                 <option value="">{t.select}</option>
@@ -580,7 +593,7 @@ export default function InventoryOperations({
                 </option>)}
               </select>
             </div>}
-            {mode !== "release" && (mode !== "transfer" ? (
+            {mode !== "release" && mode !== "fulfill" && (mode !== "transfer" ? (
               <div className="operation-field">
                 <label>{t.warehouse}</label>
                 <select
@@ -647,7 +660,7 @@ export default function InventoryOperations({
               </>
             ))}
 
-            {mode !== "transfer" && mode !== "release" && (
+            {mode !== "transfer" && mode !== "release" && mode !== "fulfill" && (
               <div className="operation-field">
                 <label>{t.bin}</label>
                 <select value={form.bin_id} onChange={(e) => update("bin_id", e.target.value)}>
@@ -680,7 +693,7 @@ export default function InventoryOperations({
                 </div>
               </>
             )}
-            {mode !== "release" && mode !== "return" && <div className="operation-field">
+            {mode !== "release" && mode !== "fulfill" && mode !== "return" && <div className="operation-field">
               <label>{t.item}</label>
               <select
                 required
@@ -698,7 +711,7 @@ export default function InventoryOperations({
               </select>
             </div>}
 
-            {trackingMode === "lot" && mode !== "release" && (
+            {trackingMode === "lot" && mode !== "release" && mode !== "fulfill" && (
               <div className="operation-field full">
                 <label>{t.trackingAllocation}</label>
                 <input
@@ -711,7 +724,7 @@ export default function InventoryOperations({
                 )}
               </div>
             )}
-            {trackingMode === "serial" && mode !== "release" && (
+            {trackingMode === "serial" && mode !== "release" && mode !== "fulfill" && (
               <div className="operation-field full">
                 <label>{t.trackingSerials}</label>
                 <input
@@ -724,7 +737,7 @@ export default function InventoryOperations({
                 )}
               </div>
             )}
-            {mode !== "release" && <div className="operation-field">
+            {mode !== "release" && mode !== "fulfill" && <div className="operation-field">
               <label>{t.quantity}</label>
               <input
                 required
@@ -764,9 +777,9 @@ export default function InventoryOperations({
             className="operation-submit"
             disabled={
               saving ||
-              (mode !== "release" && warehouses.length === 0) ||
+              (mode !== "release" && mode !== "fulfill" && warehouses.length === 0) ||
               ((mode === "issue" || mode === "transfer" || mode === "opening" || mode === "reserve") && availableItems.length === 0) ||
-              (mode === "release" && reservations.length === 0) ||
+              ((mode === "release" || mode === "fulfill") && reservations.length === 0) ||
               (mode === "reserve" && trackingMode !== "none") ||
               (mode === "return" && returnableIssues.length === 0)
             }
@@ -783,7 +796,9 @@ export default function InventoryOperations({
                       ? t.submitReserve
                       : mode === "return"
                         ? t.returns
-                        : t.submitRelease}
+                        : mode === "fulfill"
+                          ? t.submitFulfill
+                          : t.submitRelease}
           </button>
         </form>
       </div>
