@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowUpFromLine,
   ArrowLeftRight,
@@ -12,12 +12,18 @@ import {
   issueInventoryStock,
   transferInventoryStock,
   createInventoryOpeningBalance,
+  getInventoryReservations,
+  createInventoryReservation,
+  releaseInventoryReservation,
 } from "./services/inventory";
 
 const labels = {
   ar: {
     issue: "صرف مواد",
     opening: "الرصيد الافتتاحي",
+    reserve: "حجز مخزون", release: "تحرير حجز", reservation: "الحجز النشط",
+    submitReserve: "تأكيد الحجز", submitRelease: "تحرير الكمية",
+    successReserve: "تم حجز الكمية بنجاح.", successRelease: "تم تحرير الكمية المحجوزة.",
     submitOpening: "تسجيل الرصيد الافتتاحي",
     openingHelp: "يسجل مرة واحدة فقط قبل أول حركة للصنف في المستودع. يتطلب صلاحية مدير الشركة أو مدير المشتريات.",
     transfer: "تحويل بين المستودعات",
@@ -41,6 +47,9 @@ const labels = {
   fr: {
     issue: "Sortie de stock",
     opening: "Stock initial",
+    reserve: "Réserver du stock", release: "Libérer une réservation", reservation: "Réservation active",
+    submitReserve: "Confirmer la réservation", submitRelease: "Libérer la quantité",
+    successReserve: "Stock réservé avec succès.", successRelease: "Quantité réservée libérée.",
     submitOpening: "Enregistrer le stock initial",
     openingHelp: "À enregistrer une seule fois avant le premier mouvement de l’article dans l’entrepôt. Réservé à l’administrateur ou au responsable des achats.",
     transfer: "Transfert entre entrepôts",
@@ -64,6 +73,9 @@ const labels = {
   en: {
     issue: "Stock issue",
     opening: "Opening balance",
+    reserve: "Reserve stock", release: "Release reservation", reservation: "Active reservation",
+    submitReserve: "Confirm reservation", submitRelease: "Release quantity",
+    successReserve: "Stock reserved successfully.", successRelease: "Reserved quantity released.",
     submitOpening: "Post opening balance",
     openingHelp: "Recorded once, before the first stock movement for this item in this warehouse. Requires company administrator or procurement manager permission.",
     transfer: "Warehouse transfer",
@@ -204,6 +216,8 @@ export default function InventoryOperations({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [reservations, setReservations] = useState([]);
+  const [selectedReservationId, setSelectedReservationId] = useState("");
 
   function update(field, value) {
     setForm((current) => ({
@@ -211,6 +225,19 @@ export default function InventoryOperations({
       [field]: value,
     }));
   }
+
+  async function loadReservations() {
+    try {
+      const rows = await getInventoryReservations(company.id);
+      setReservations(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setError(err.message || "Unable to load reservations");
+    }
+  }
+
+  useEffect(() => {
+    loadReservations();
+  }, [company.id]);
 
   function resetMessages() {
     setError("");
@@ -221,23 +248,24 @@ export default function InventoryOperations({
     event.preventDefault();
     resetMessages();
 
-    if (
-      !form.item_id ||
-      !form.quantity ||
-      Number(form.quantity) <= 0
-    ) {
-      setError(t.required);
-      return;
-    }
-
-    if (mode !== "transfer" && !form.warehouse_id) {
-      setError(t.required);
-      return;
-    }
-
-    if (mode === "opening" && !form.reference.trim()) {
-      setError(t.required);
-      return;
+    if (mode === "release") {
+      if (!selectedReservationId || (form.quantity && Number(form.quantity) <= 0)) {
+        setError(t.required);
+        return;
+      }
+    } else {
+      if (!form.item_id || !form.quantity || Number(form.quantity) <= 0) {
+        setError(t.required);
+        return;
+      }
+      if (mode !== "transfer" && !form.warehouse_id) {
+        setError(t.required);
+        return;
+      }
+      if ((mode === "opening" || mode === "reserve") && !form.reference.trim()) {
+        setError(t.required);
+        return;
+      }
     }
 
     if (
@@ -281,17 +309,33 @@ export default function InventoryOperations({
         });
 
         setNotice(t.successTransfer);
-      } else {
+      } else if (mode === "opening") {
         await createInventoryOpeningBalance(company.id, {
           ...common,
           warehouse_id: form.warehouse_id,
           reference: form.reference.trim(),
         });
-
         setNotice(t.successOpening);
+      } else if (mode === "reserve") {
+        await createInventoryReservation(company.id, {
+          ...common,
+          warehouse_id: form.warehouse_id,
+          reference: form.reference.trim(),
+        });
+        setNotice(t.successReserve);
+      } else {
+        const payload = form.quantity
+          ? { quantity: Number(form.quantity), notes: form.notes.trim() || null }
+          : { notes: form.notes.trim() || null };
+        await releaseInventoryReservation(company.id, selectedReservationId, payload);
+        setNotice(t.successRelease);
       }
 
       setForm(initialForm);
+      if (mode === "reserve" || mode === "release") {
+        await loadReservations();
+        setSelectedReservationId("");
+      }
 
       if (onSuccess) {
         await onSuccess();
@@ -316,7 +360,7 @@ export default function InventoryOperations({
 
       <div className="inv-panel">
         <div className="inv-head">
-          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : t.opening}</h2>
+          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : t.release}</h2>
         </div>
 
         <div className="operation-switch">
@@ -354,6 +398,12 @@ export default function InventoryOperations({
             <PackagePlus size={14} />
             {t.opening}
           </button>
+          <button type="button" className={mode === "reserve" ? "active" : ""} onClick={() => { setMode("reserve"); resetMessages(); }}>
+            {t.reserve}
+          </button>
+          <button type="button" className={mode === "release" ? "active" : ""} onClick={() => { setMode("release"); resetMessages(); }}>
+            {t.release}
+          </button>
 
         </div>
 
@@ -379,7 +429,16 @@ export default function InventoryOperations({
 
         <form onSubmit={submit}>
           <div className="operation-form">
-            {mode !== "transfer" ? (
+            {mode === "release" && <div className="operation-field full">
+              <label>{t.reservation}</label>
+              <select required value={selectedReservationId} onChange={(e) => setSelectedReservationId(e.target.value)}>
+                <option value="">{t.select}</option>
+                {reservations.map((reservation) => <option key={reservation.id} value={reservation.id}>
+                  {reservation.sku} — {reservation.item_name} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
+                </option>)}
+              </select>
+            </div>}
+            {mode !== "release" && (mode !== "transfer" ? (
               <div className="operation-field">
                 <label>{t.warehouse}</label>
                 <select
@@ -446,7 +505,7 @@ export default function InventoryOperations({
               </>
             )}
 
-            <div className="operation-field">
+            {mode !== "release" && <div className="operation-field">
               <label>{t.item}</label>
               <select
                 required
@@ -462,7 +521,7 @@ export default function InventoryOperations({
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
 
             <div className="operation-field">
               <label>{t.quantity}</label>
@@ -478,7 +537,7 @@ export default function InventoryOperations({
               />
             </div>
 
-            <div className="operation-field">
+            {mode !== "release" && <div className="operation-field">
               <label>{t.reference}</label>
               <input
                 value={form.reference}
@@ -486,7 +545,7 @@ export default function InventoryOperations({
                   update("reference", e.target.value)
                 }
               />
-            </div>
+            </div>}
 
             <div className="operation-field full">
               <label>{t.notes}</label>
@@ -503,15 +562,21 @@ export default function InventoryOperations({
             className="operation-submit"
             disabled={
               saving ||
-              warehouses.length === 0 ||
-              availableItems.length === 0
+              (mode !== "release" && (warehouses.length === 0 || availableItems.length === 0)) ||
+              (mode === "release" && reservations.length === 0)
             }
           >
             {saving
               ? t.saving
               : mode === "issue"
                 ? t.submitIssue
-                : t.submitTransfer}
+                : mode === "transfer"
+                  ? t.submitTransfer
+                  : mode === "opening"
+                    ? t.submitOpening
+                    : mode === "reserve"
+                      ? t.submitReserve
+                      : t.submitRelease}
           </button>
         </form>
       </div>
