@@ -52,6 +52,7 @@ from app.procurement.inventory import (
 from app.procurement.general_ledger_models import (
     FiscalPeriod, LedgerAccount, JournalEntry, JournalLine,
 )
+from app.procurement.general_ledger import post_entry
 from app.procurement.inventory_models import (
     InventoryItem,
     InventoryWarehouse,
@@ -1158,6 +1159,38 @@ def test_supplier_invoice_clears_grni_by_exact_receipt_and_records_price_varianc
             user=context["manager"],
         )
         assert result["inventory_grni_lines_settled"] == 1
+        invoice_journal = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == context["company"].id,
+            JournalEntry.reference_type == "supplier_invoice",
+            JournalEntry.reference_id == invoice.id,
+        ))
+        if index == 1:
+            with pytest.raises(HTTPException) as error:
+                post_entry(
+                    company_id=context["company"].id,
+                    entry_id=invoice_journal.id,
+                    user=context["manager"],
+                    db=db,
+                )
+            assert error.value.status_code == 409
+            receipt_journals = db.scalars(select(JournalEntry).where(
+                JournalEntry.company_id == context["company"].id,
+                JournalEntry.reference_type == "inventory_cost",
+            ).order_by(JournalEntry.entry_date, JournalEntry.id)).all()
+            assert len(receipt_journals) == 2
+            for receipt_journal in receipt_journals:
+                post_entry(
+                    company_id=context["company"].id,
+                    entry_id=receipt_journal.id,
+                    user=context["manager"],
+                    db=db,
+                )
+        post_entry(
+            company_id=context["company"].id,
+            entry_id=invoice_journal.id,
+            user=context["manager"],
+            db=db,
+        )
         settlement = db.scalar(select(InventoryInvoiceCostSettlement).where(
             InventoryInvoiceCostSettlement.invoice_id == invoice.id
         ))
