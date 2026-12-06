@@ -21,6 +21,7 @@ import {
 import {
   getInventoryBins,
   createInventoryBin,
+  updateInventoryBin,
   getWarehouses,
   createWarehouse,
   getInventoryItems,
@@ -41,7 +42,7 @@ import InventoryAdjustment from "./InventoryAdjustment";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
-const binWords = {"ar":{"tab":"المواقع الداخلية","title":"إدارة المواقع الداخلية","add":"إضافة موقع","warehouse":"المستودع","code":"رمز الموقع","name":"اسم الموقع","zone":"المنطقة","aisle":"الممر","rack":"الرف","shelf":"الطبقة","def":"الموقع الافتراضي","save":"حفظ الموقع","success":"تم إنشاء الموقع بنجاح.","empty":"لا توجد مواقع داخلية."},"fr":{"tab":"Emplacements","title":"Gestion des emplacements","add":"Ajouter un emplacement","warehouse":"Entrepôt","code":"Code","name":"Nom","zone":"Zone","aisle":"Allée","rack":"Rack","shelf":"Étagère","def":"Emplacement par défaut","save":"Enregistrer","success":"Emplacement créé.","empty":"Aucun emplacement."},"en":{"tab":"Bins","title":"Bin / Location Management","add":"Add bin","warehouse":"Warehouse","code":"Bin code","name":"Bin name","zone":"Zone","aisle":"Aisle","rack":"Rack","shelf":"Shelf","def":"Default bin","save":"Save bin","success":"Bin created successfully.","empty":"No active bins."}};
+const binWords = {"ar":{"tab":"المواقع الداخلية","title":"إدارة المواقع الداخلية","add":"إضافة موقع","warehouse":"المستودع","code":"رمز الموقع","name":"اسم الموقع","zone":"المنطقة","aisle":"الممر","rack":"الرف","shelf":"الطبقة","def":"الموقع الافتراضي","actions":"الإجراءات","setDefault":"تعيين كافتراضي","save":"حفظ الموقع","success":"تم إنشاء الموقع بنجاح.","empty":"لا توجد مواقع داخلية."},"fr":{"tab":"Emplacements","title":"Gestion des emplacements","add":"Ajouter un emplacement","warehouse":"Entrepôt","code":"Code","name":"Nom","zone":"Zone","aisle":"Allée","rack":"Rack","shelf":"Étagère","def":"Emplacement par défaut","actions":"Actions","setDefault":"Définir par défaut","save":"Enregistrer","success":"Emplacement créé.","empty":"Aucun emplacement."},"en":{"tab":"Bins","title":"Bin / Location Management","add":"Add bin","warehouse":"Warehouse","code":"Bin code","name":"Bin name","zone":"Zone","aisle":"Aisle","rack":"Rack","shelf":"Shelf","def":"Default bin","actions":"Actions","setDefault":"Set as default","save":"Save bin","success":"Bin created successfully.","empty":"No active bins."}};
 
 const movementTypeLabels = {
   ar: {
@@ -921,6 +922,29 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     }
   }
 
+  async function handleSetDefaultBin(bin) {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await updateInventoryBin(company.id, bin.id, {
+        name: bin.name,
+        zone: bin.zone || null,
+        aisle: bin.aisle || null,
+        rack: bin.rack || null,
+        shelf: bin.shelf || null,
+        is_active: true,
+        is_default: true,
+      });
+      await loadData();
+      setNotice(language === "ar" ? "تم تعيين الموقع الافتراضي." : language === "fr" ? "Emplacement par défaut défini." : "Default bin updated.");
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleCreateItem(event) {
     event.preventDefault();
     setError("");
@@ -1599,8 +1623,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                   <div className="inv-actions"><button className="inv-btn inv-primary" disabled={saving}>{saving ? t.saving : bt.save}</button><button type="button" className="inv-btn" onClick={()=>setShowBinForm(false)}>{t.cancel}</button></div>
                 </form>}
                 {bins.length === 0 ? <div className="inv-empty">{bt.empty}</div> : <div className="inv-table-wrap"><table>
-                  <thead><tr><th>{bt.warehouse}</th><th>{bt.code}</th><th>{bt.name}</th><th>{bt.zone}</th><th>{bt.aisle}</th><th>{bt.rack}</th><th>{bt.shelf}</th><th>{bt.def}</th></tr></thead>
-                  <tbody>{bins.map(bin=><tr key={bin.id}><td>{warehouses.find(w=>w.id===bin.warehouse_id)?.name || bin.warehouse_id}</td><td>{bin.bin_code}</td><td>{bin.name}</td><td>{bin.zone || "—"}</td><td>{bin.aisle || "—"}</td><td>{bin.rack || "—"}</td><td>{bin.shelf || "—"}</td><td>{bin.is_default ? "✓" : "—"}</td></tr>)}</tbody>
+                  <thead><tr><th>{bt.warehouse}</th><th>{bt.code}</th><th>{bt.name}</th><th>{bt.zone}</th><th>{bt.aisle}</th><th>{bt.rack}</th><th>{bt.shelf}</th><th>{bt.def}</th><th>{bt.actions}</th></tr></thead>
+                  <tbody>{bins.map(bin=><tr key={bin.id}><td>{warehouses.find(w=>w.id===bin.warehouse_id)?.name || bin.warehouse_id}</td><td>{bin.bin_code}</td><td>{bin.name}</td><td>{bin.zone || "—"}</td><td>{bin.aisle || "—"}</td><td>{bin.rack || "—"}</td><td>{bin.shelf || "—"}</td><td>{bin.is_default ? "✓" : "—"}</td><td>{bin.is_default ? "—" : <button type="button" className="inv-btn" disabled={saving} onClick={() => handleSetDefaultBin(bin)}>{bt.setDefault}</button>}</td></tr>)}</tbody>
                 </table></div>}
               </div>
             )}

@@ -191,6 +191,7 @@ def list_inventory_reservations(
         result.append({
             "id": reservation.id,
             "warehouse_id": reservation.warehouse_id,
+            "bin_id": reservation.bin_id,
             "item_id": reservation.item_id,
             "item_name": item.name if item else reservation.item_id,
             "sku": item.sku if item else "",
@@ -471,6 +472,7 @@ def list_returnable_stock_issues(
             "unit": item.unit if item else "",
             "original_warehouse_id": issue.warehouse_id,
             "original_warehouse_name": warehouse.name if warehouse else issue.warehouse_id,
+            "original_bin_id": issue.bin_id,
             "issued_quantity": str(issued),
             "returned_quantity": str(returned),
             "remaining_quantity": str(remaining),

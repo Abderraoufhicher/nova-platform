@@ -484,7 +484,7 @@ export default function InventoryOperations({
               <select required value={selectedReservationId} onChange={(e) => setSelectedReservationId(e.target.value)}>
                 <option value="">{t.select}</option>
                 {reservations.map((reservation) => <option key={reservation.id} value={reservation.id}>
-                  {reservation.sku} — {reservation.item_name} · {reservation.warehouse_name} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
+                  {reservation.sku} — {reservation.item_name} · {reservation.warehouse_name} · {bins.find((bin) => bin.id === reservation.bin_id)?.bin_code || ""} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
                 </option>)}
               </select>
             </div>}
@@ -493,7 +493,7 @@ export default function InventoryOperations({
               <select required value={selectedIssueId} onChange={(e) => setSelectedIssueId(e.target.value)}>
                 <option value="">{t.select}</option>
                 {returnableIssues.map((issue) => <option key={issue.issue_movement_id} value={issue.issue_movement_id}>
-                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {issue.remaining_quantity} {issue.unit} · {issue.issue_reference} · {new Date(issue.issued_at).toLocaleDateString()}
+                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {bins.find((bin) => bin.id === issue.original_bin_id)?.bin_code || ""} · {issue.remaining_quantity} {issue.unit} · {issue.issue_reference} · {new Date(issue.issued_at).toLocaleDateString()}
                 </option>)}
               </select>
             </div>}
