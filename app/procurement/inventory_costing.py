@@ -296,15 +296,24 @@ def return_cost(db: Session, *, company_id: str, warehouse_id: str, item_id: str
     if original is None or original.movement_type not in ("issue",):
         raise HTTPException(409, "Original issue has no valuation record; return cannot be costed safely")
     qty = Decimal(str(quantity))
-    already_returned = db.scalar(select(func.coalesce(func.sum(InventoryCostTransaction.quantity), 0)).where(
+    prior_returns = db.execute(select(
+        func.coalesce(func.sum(InventoryCostTransaction.quantity), 0),
+        func.coalesce(func.sum(InventoryCostTransaction.total_cost), 0),
+    ).where(
         InventoryCostTransaction.company_id == company_id,
         InventoryCostTransaction.reference_movement_id == issue_movement_id,
         InventoryCostTransaction.movement_type == "stock_return",
-    ))
-    if Decimal(str(already_returned or 0)) + qty > Decimal(str(original.quantity)):
+    )).one()
+    already_returned = Decimal(str(prior_returns[0] or 0))
+    already_returned_value = Decimal(str(prior_returns[1] or 0))
+    if already_returned + qty > Decimal(str(original.quantity)):
         raise HTTPException(409, "Returned quantity exceeds the originally issued quantity")
-    remaining_after = Decimal(str(original.quantity)) - Decimal(str(already_returned or 0)) - qty
-    amount = Decimal(str(original.total_cost)) if remaining_after == 0 else _money(qty * Decimal(str(original.unit_cost)))
+    remaining_after = Decimal(str(original.quantity)) - already_returned - qty
+    remaining_original_value = max(Decimal("0"), Decimal(str(original.total_cost)) - already_returned_value)
+    amount = remaining_original_value if remaining_after == 0 else min(
+        remaining_original_value,
+        _money(qty * Decimal(str(original.unit_cost))),
+    )
     unit = _rate(amount / qty)
     currency = _company_currency(db, company_id)
     pool = _pool(db, company_id, warehouse_id, item_id, currency)
