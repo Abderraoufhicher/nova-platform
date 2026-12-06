@@ -121,6 +121,10 @@ class PeriodCreate(BaseModel):
     end_date: date
 
 
+class PendingInventoryJournalsPrepare(BaseModel):
+    period_id: str = Field(min_length=1, max_length=36)
+
+
 class JournalLineInput(BaseModel):
     account_id: str
     description: str = Field(min_length=1, max_length=300)
@@ -284,6 +288,57 @@ def close_period(company_id: str, period_id: str, user: User = Depends(get_curre
     period.closed_by = user.id
     db.commit()
     return _period_out(period)
+
+
+@router.post("/inventory/pending-journals/prepare")
+def prepare_pending_inventory_journals(
+    company_id: str,
+    payload: PendingInventoryJournalsPrepare,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create draft GL journals for previously valued movements awaiting an open period."""
+    _member(db, company_id, user, write=True)
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.id == payload.period_id,
+    ).with_for_update())
+    if period is None or period.status != "open":
+        raise HTTPException(409, "Choose an open fiscal period")
+    from app.procurement.inventory_models import InventoryCostTransaction, InventoryMovement
+    from app.procurement.inventory_costing import _create_inventory_draft_journal
+
+    pending = db.scalars(select(InventoryCostTransaction).where(
+        InventoryCostTransaction.company_id == company_id,
+        InventoryCostTransaction.journal_entry_id.is_(None),
+        InventoryCostTransaction.accounting_status == "pending_period",
+        InventoryCostTransaction.total_cost > 0,
+    ).order_by(InventoryCostTransaction.created_at, InventoryCostTransaction.id).with_for_update()).all()
+    created = []
+    outside_period = 0
+    for tx in pending:
+        movement = db.scalar(select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.id == tx.movement_id,
+        ).with_for_update())
+        if movement is None:
+            raise HTTPException(409, "A pending inventory cost record has no source movement")
+        movement_date = movement.created_at.date() if movement.created_at else date.today()
+        if not (period.start_date <= movement_date <= period.end_date):
+            outside_period += 1
+            continue
+        _create_inventory_draft_journal(
+            db, tx, movement, user.id, period_override=period
+        )
+        if tx.journal_entry_id:
+            created.append(tx.journal_entry_id)
+    db.commit()
+    return {
+        "created_count": len(created),
+        "journal_entry_ids": created,
+        "pending_outside_selected_period": outside_period,
+        "message": "Pending inventory movements were prepared as draft journals. Review and post each journal separately.",
+    }
 
 
 @router.get("/entries")
