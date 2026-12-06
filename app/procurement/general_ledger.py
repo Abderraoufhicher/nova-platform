@@ -499,7 +499,7 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
     if original.reference_type == "supplier_invoice":
-        payment_exists = db.scalar(select(JournalEntry.id).where(
+        payment_entries = db.scalars(select(JournalEntry).where(
             JournalEntry.company_id == company_id,
             JournalEntry.reference_type == "supplier_payment",
             JournalEntry.reference_id.in_(
@@ -508,7 +508,18 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
                 )
             ),
             JournalEntry.status == "posted",
-        ).limit(1))
+        )).all()
+        payment_exists = None
+        for payment_entry in payment_entries:
+            payment_reversal = db.scalar(select(JournalEntry.id).where(
+                JournalEntry.company_id == company_id,
+                JournalEntry.reference_type == "reversal",
+                JournalEntry.reference_id == payment_entry.id,
+                JournalEntry.status == "posted",
+            ))
+            if payment_reversal is None:
+                payment_exists = payment_entry.id
+                break
         if payment_exists:
             raise HTTPException(409, "Reverse the supplier payment journals before reversing the invoice journal")
     existing = db.scalar(select(JournalEntry).where(
