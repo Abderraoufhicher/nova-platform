@@ -217,3 +217,21 @@ def valuation_snapshot(db: Session, company_id: str):
         "currency": row.currency, "quantity": str(row.quantity),
         "total_cost": str(row.total_cost), "average_unit_cost": str(row.average_unit_cost),
     } for row in rows]
+
+
+def adjustment_in_cost(db: Session, *, company_id: str, warehouse_id: str, item_id: str,
+                       movement: InventoryMovement, quantity: Decimal,
+                       user_id: int, supplied_unit_cost: Decimal | None = None):
+    currency = _company_currency(db, company_id)
+    pool = _pool(db, company_id, warehouse_id, item_id, currency)
+    unit = Decimal(str(supplied_unit_cost)) if supplied_unit_cost is not None else Decimal(str(pool.average_unit_cost))
+    if unit < 0:
+        raise HTTPException(422, "Adjustment unit cost cannot be negative")
+    if unit == 0 and pool.quantity == 0 and supplied_unit_cost is None:
+        raise HTTPException(422, "A unit cost is required when adding stock to an item with no existing valuation")
+    return receive_cost(
+        db, company_id=company_id, warehouse_id=warehouse_id, item_id=item_id,
+        movement=movement, quantity=quantity, unit_price=unit,
+        purchase_currency=currency, exchange_rate=None, user_id=user_id,
+        movement_type=movement.movement_type,
+    )
