@@ -520,7 +520,9 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
             InventoryInvoiceCostSettlement.is_reversed.is_(False),
         ).with_for_update()).all()
         for settlement in settlements:
-            for allocation in settlement.receipt_cost_allocations or []:
+            if not settlement.receipt_cost_allocations:
+                raise HTTPException(409, "This invoice has a legacy GRNI settlement without receipt-level audit details; reconcile it before posting")
+            for allocation in settlement.receipt_cost_allocations:
                 cost_tx = db.scalar(select(InventoryCostTransaction).where(
                     InventoryCostTransaction.company_id == company_id,
                     InventoryCostTransaction.id == allocation["cost_transaction_id"],
