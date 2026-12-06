@@ -40,8 +40,12 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - The overview exposes the replenishment quantity required to return to the configured minimum stock level.
 - The movement ledger supports filtering by warehouse and item and displays source reference and timestamp.
 - A duplicate purchase-order receipt-progress route was removed so the unified endpoint remains responsible for both RFQ and manual purchase orders.
+- Stock reservations and full releases now use append-only, company-scoped inventory movement records; they require no new table or Alembic migration.
+- Reservation creation and release use deterministic identifiers so safe retries do not double-reserve or double-release. Partial release is intentionally not exposed yet; a reservation is released in full.
+- Stock issue, inter-warehouse transfer, and physical-count adjustments now respect active reservations. On-hand, reserved, and available quantities are returned separately.
+- Replenishment alerts are based on available (on-hand less reserved) stock, and the inventory workspace exposes reserve/release actions in Arabic, French, and English.
 
-Still outstanding before Inventory can be called complete: reservations/available quantity, returns, bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and the full authorization/concurrency/rollback acceptance coverage. No live acceptance test with company data is claimed by this progress note.
+Still outstanding before Inventory can be called complete: returns tied to original issues, bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. No automated tests or live acceptance tests were run for this reservation slice, by request.
 
 ## Module scope and acceptance criteria
 
