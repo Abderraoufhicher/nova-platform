@@ -308,8 +308,12 @@ export default function InventoryOperations({
         .then((rows) => setTrackingLots((Array.isArray(rows) ? rows : []).filter((row) => !effectiveBinId || row.bin_id === effectiveBinId)))
         .catch(() => setTrackingLots([]));
     }
-    getInventorySerials(company.id, itemId, mode === "return" ? "" : warehouseId, mode === "return" ? "issued" : "in_stock")
-      .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) => mode === "return" || !effectiveBinId || row.current_bin_id === effectiveBinId) : []))
+    getInventorySerials(company.id, itemId, mode === "return" ? "" : warehouseId, mode === "return" ? "issued" : "")
+      .then((rows) => setTrackingSerials(Array.isArray(rows) ? rows.filter((row) =>
+        mode === "return"
+          ? row.status === "issued"
+          : ["in_stock", "returned"].includes(row.status) && (!effectiveBinId || row.current_bin_id === effectiveBinId)
+      ) : []))
       .catch(() => setTrackingSerials([]));
   }, [company.id, form.item_id, form.warehouse_id, form.bin_id, form.source_warehouse_id, form.source_bin_id, mode, selectedIssueId, returnableIssues, items]);
 
@@ -500,7 +504,7 @@ export default function InventoryOperations({
 
       <div className="inv-panel">
         <div className="inv-head">
-          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : mode === "return" ? t.returns : t.release}</h2>
+          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : mode === "return" ? t.returns : mode === "fulfill" ? t.fulfill : t.release}</h2>
         </div>
 
         <div className="operation-switch">
@@ -780,7 +784,6 @@ export default function InventoryOperations({
               (mode !== "release" && mode !== "fulfill" && warehouses.length === 0) ||
               ((mode === "issue" || mode === "transfer" || mode === "opening" || mode === "reserve") && availableItems.length === 0) ||
               ((mode === "release" || mode === "fulfill") && reservations.length === 0) ||
-              (mode === "reserve" && trackingMode !== "none") ||
               (mode === "return" && returnableIssues.length === 0)
             }
           >
