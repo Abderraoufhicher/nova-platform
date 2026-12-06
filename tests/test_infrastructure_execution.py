@@ -58,9 +58,9 @@ def execution_client():
         db.commit()
         ids = {"company": company.id}
         tokens = {
-            "requester": create_access_token(str(requester.id)),
-            "approver": create_access_token(str(approver.id)),
-            "employee": create_access_token(str(employee.id)),
+            "requester": create_access_token(str(requester.id), mfa_verified=True),
+            "approver": create_access_token(str(approver.id), mfa_verified=True),
+            "employee": create_access_token(str(employee.id), mfa_verified=True),
         }
 
     with TestClient(application) as client:
