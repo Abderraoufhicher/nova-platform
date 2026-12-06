@@ -340,11 +340,52 @@ def logout(
     return {"message": "Session revoked. Clear the local session now."}
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me")
 def me(
     user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    return user
+    """Return the authenticated identity and company-scoped roles.
+
+    Platform ownership is determined only by the server-side owner email
+    configuration; company membership roles remain independent.
+    """
+    from app.procurement.models import Company, CompanyMembership
+
+    owner_email = (settings.nova_platform_owner_email or "").strip().lower()
+    is_platform_owner = bool(owner_email) and user.email.strip().lower() == owner_email
+
+    memberships = db.execute(
+        select(
+            CompanyMembership.company_id,
+            Company.name,
+            CompanyMembership.role,
+            CompanyMembership.is_active,
+        )
+        .join(Company, Company.id == CompanyMembership.company_id)
+        .where(CompanyMembership.user_id == user.id)
+        .order_by(Company.name)
+    ).all()
+
+    return {
+        "id": user.id,
+        "email": user.email,
+        "email_verified": user.email_verified,
+        "phone": user.phone,
+        "full_name": user.full_name,
+        "role": user.role,
+        "is_platform_owner": is_platform_owner,
+        "platform_role": "platform_owner" if is_platform_owner else "account_user",
+        "company_memberships": [
+            {
+                "company_id": company_id,
+                "company_name": company_name,
+                "role": membership_role,
+                "is_active": is_active,
+            }
+            for company_id, company_name, membership_role, is_active in memberships
+        ],
+    }
 
 
 @router.post("/verify-email")
