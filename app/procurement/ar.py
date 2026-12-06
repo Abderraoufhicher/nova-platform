@@ -118,9 +118,30 @@ def _journal(db, company_id, user_id, on_date, currency, base_currency, rate,
         created_by=user_id,
     )
     db.add(row)
+    normalized = []
+    base_debit_total = Decimal("0")
+    base_credit_total = Decimal("0")
     for account, debit, credit in lines:
         base_debit = (debit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
         base_credit = (credit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        base_debit_total += base_debit
+        base_credit_total += base_credit
+        normalized.append([account, debit, credit, base_debit, base_credit])
+    delta = base_debit_total - base_credit_total
+    if delta:
+        if abs(delta) > Q4 * len(normalized):
+            raise HTTPException(422, "Base-currency rounding difference exceeds permitted precision")
+        if delta < 0:
+            target = next((x for x in reversed(normalized) if x[1] > 0), None)
+            if target is None:
+                raise HTTPException(422, "Unable to balance base-currency debit rounding")
+            target[3] += abs(delta)
+        else:
+            target = next((x for x in reversed(normalized) if x[2] > 0), None)
+            if target is None:
+                raise HTTPException(422, "Unable to balance base-currency credit rounding")
+            target[4] += abs(delta)
+    for account, debit, credit, base_debit, base_credit in normalized:
         db.add(JournalLine(
             company_id=company_id, entry_id=entry_id, account_id=account.id,
             description=description[:300], debit=debit, credit=credit,
@@ -373,6 +394,8 @@ def record_payment(company_id: str, payload: PaymentCreate,
     rate = payload.exchange_rate.quantize(Q8, rounding=ROUND_HALF_UP)
     if currency == base and rate != 1:
         raise HTTPException(422, "Exchange rate must equal 1 for the company base currency")
+    if len({x.invoice_id for x in payload.allocations}) != len(payload.allocations):
+        raise HTTPException(422, "Each invoice can appear only once in a receipt allocation")
     allocated = sum((x.amount for x in payload.allocations), Decimal("0"))
     if allocated != payload.amount:
         raise HTTPException(422, "Allocate the full receipt amount to posted invoices; unapplied receipts are not supported yet")
