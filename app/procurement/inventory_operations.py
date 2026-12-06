@@ -1,6 +1,7 @@
 
 """Stock issue and inter-warehouse transfer APIs for NOVA ERP."""
 
+from datetime import date
 from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
@@ -553,7 +554,7 @@ def fulfill_inventory_reservation(
             ).with_for_update())
             if lot is None:
                 raise HTTPException(409, "A reserved lot is no longer valid for this item")
-            if lot.expiry_date and lot.expiry_date.date() < __import__("datetime").date.today():
+            if lot.expiry_date and lot.expiry_date.date() < date.today():
                 raise HTTPException(409, f"Expired lot '{lot.lot_number}' cannot be issued")
             lot_balance = db.scalar(select(InventoryLotBalance).where(
                 InventoryLotBalance.company_id == company_id,
