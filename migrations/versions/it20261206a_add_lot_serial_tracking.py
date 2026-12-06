@@ -150,6 +150,12 @@ def downgrade():
     op.drop_table("inventory_serials")
     op.drop_table("inventory_lot_balances")
     op.drop_table("inventory_lots")
-    # Dropping the column also drops its check constraint. Do not remove a
-    # pre-existing company/id unique constraint that may have come from metadata.
-    op.drop_column("inventory_items", "tracking_mode")
+    # Remove the check before dropping its column; batch mode is required by SQLite.
+    # Do not remove a pre-existing company/id unique constraint that may have come from metadata.
+    item_columns = {c["name"] for c in sa.inspect(bind).get_columns("inventory_items")}
+    item_checks = {entry.get("name") for entry in sa.inspect(bind).get_check_constraints("inventory_items")}
+    if "tracking_mode" in item_columns:
+        with op.batch_alter_table("inventory_items") as batch_op:
+            if "ck_inventory_item_tracking_mode" in item_checks:
+                batch_op.drop_constraint("ck_inventory_item_tracking_mode", type_="check")
+            batch_op.drop_column("tracking_mode")
