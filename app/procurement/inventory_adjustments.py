@@ -1,6 +1,7 @@
 """Physical stock count, adjustments and receipt progress endpoints."""
 
 from decimal import Decimal
+from uuid import uuid5, NAMESPACE_URL
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -98,6 +99,54 @@ def create_stock_adjustment(
             ),
         )
     difference = counted_quantity - system_quantity
+    reference = data.reference.strip() if data.reference and data.reference.strip() else None
+    adjustment_id = (
+        str(uuid5(
+            NAMESPACE_URL,
+            f"nova-stock-adjustment:{company_id}:{warehouse.id}:{item.id}:{reference.casefold()}",
+        ))
+        if reference else make_id()
+    )
+    existing_adjustment = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == adjustment_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type.in_(("adjustment_in", "adjustment_out")),
+        InventoryMovement.reference_type == "inventory_count",
+    )) if reference else None
+    if existing_adjustment is not None:
+        recorded_count = None
+        for part in (existing_adjustment.notes or "").split(" | "):
+            if part.startswith("Counted quantity: "):
+                try:
+                    recorded_count = Decimal(part.split(": ", 1)[1])
+                except Exception:
+                    recorded_count = None
+                break
+        if recorded_count != counted_quantity:
+            raise HTTPException(
+                status_code=409,
+                detail="This stock-count reference was already used with a different counted quantity",
+            )
+        current_balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.item_id == item.id,
+        ))
+        return {
+            "message": "Stock count adjustment was already recorded",
+            "adjusted": True,
+            "adjustment_id": adjustment_id,
+            "movement_id": existing_adjustment.id,
+            "movement_type": existing_adjustment.movement_type,
+            "warehouse_id": warehouse.id,
+            "warehouse_name": warehouse.name,
+            "item_id": item.id,
+            "item_name": item.name,
+            "unit": item.unit,
+            "counted_quantity": str(recorded_count),
+            "balance_after": str(current_balance.quantity if current_balance else 0),
+            "idempotent_replay": True,
+        }
 
     if difference == 0:
         return {
@@ -126,18 +175,18 @@ def create_stock_adjustment(
         else "adjustment_out"
     )
 
-    adjustment_id = make_id()
-
     movement_notes = (
         f"Stock count adjustment. Reason: {data.reason.strip()}"
+        + f" | Counted quantity: {counted_quantity}"
     )
 
-    if data.reference and data.reference.strip():
-        movement_notes += f" | Reference: {data.reference.strip()}"
+    if reference:
+        movement_notes += f" | Reference: {reference}"
 
     balance.quantity = counted_quantity
 
     movement = InventoryMovement(
+        id=adjustment_id,
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
@@ -179,4 +228,5 @@ def create_stock_adjustment(
         "balance_after": str(balance.quantity),
         "reason": data.reason,
         "created_by": user.id,
+        "idempotent_replay": False,
     }
