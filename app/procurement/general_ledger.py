@@ -752,6 +752,8 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(404, "Journal entry not found")
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
+    if original.reference_type in ("ar_invoice", "ar_payment"):
+        raise HTTPException(409, "Accounts Receivable corrections and credit notes must use a dedicated subledger workflow; direct reversal is disabled")
     if original.reference_type == "inventory_cost":
         raise HTTPException(
             409,
