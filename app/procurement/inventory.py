@@ -725,11 +725,41 @@ def receive_purchase_order(
                     f"{item.unit}, purchase order unit is {po_item.unit}",
                 )
         else:
-            raise HTTPException(
-                422,
-                "This purchase-order line has no material code or catalog reference. "
-                "Select the correct inventory item explicitly before receiving it.",
+            # Legacy PO lines without a catalog code receive a deterministic
+            # line-specific SKU. This avoids unsafe fuzzy name matching while
+            # keeping older issued purchase orders receivable.
+            generated_sku = f"PO-{po_item.id[:16].upper()}"
+            item = db.scalar(
+                select(InventoryItem).where(
+                    InventoryItem.company_id == company_id,
+                    InventoryItem.sku == generated_sku,
+                    InventoryItem.is_active.is_(True),
+                )
             )
+            if item is None:
+                description = (po_item.item_description or "").strip()
+                if len(description) < 2:
+                    raise HTTPException(
+                        422, "Purchase order item description is required"
+                    )
+                item = InventoryItem(
+                    company_id=company_id,
+                    sku=generated_sku,
+                    name=description[:250],
+                    description=description,
+                    specification=getattr(po_item, "specification", None),
+                    category=getattr(po_item, "category", None),
+                    unit=po_item.unit.strip(),
+                    minimum_stock=Decimal("0"),
+                    created_by=user.id,
+                )
+                db.add(item)
+                db.flush()
+            if item.unit.strip().casefold() != po_item.unit.strip().casefold():
+                raise HTTPException(
+                    409,
+                    f"Unit mismatch for generated stock item {generated_sku}",
+                )
 
         received_before = db.scalar(
             select(func.coalesce(func.sum(receipt_line_model.quantity), 0))
