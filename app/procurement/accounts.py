@@ -526,6 +526,13 @@ def _persist_invoice_lines(
     invoice: AccountsInvoice,
     payload: InvoiceLinesCreate,
 ):
+    existing_lines = db.scalar(select(func.count(AccountsInvoiceLine.id)).where(
+        AccountsInvoiceLine.company_id == company_id,
+        AccountsInvoiceLine.invoice_id == invoice.id,
+    ))
+    if existing_lines:
+        raise HTTPException(409, "Invoice lines have already been recorded")
+
     po_type = "award" if invoice.purchase_order_id else "manual"
     po_id = invoice.purchase_order_id or invoice.manual_purchase_order_id
     if not po_id:
