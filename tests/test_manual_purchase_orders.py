@@ -900,4 +900,40 @@ def test_invoice_lines_match_po_price_and_posted_manual_receipts(
     )
     _refresh_match(db, price_variance_invoice)
     assert price_variance_invoice.match_status == "exception"
-    assert "unit price variance" in price_variance_invoice.match_notes
+    assert "discounted PO price" in price_variance_invoice.match_notes
+
+    tax_variance_invoice = AccountsInvoice(
+        company_id=context["company"].id,
+        purchase_order_id=None,
+        manual_purchase_order_id=issued["id"],
+        supplier_id=context["supplier"].id,
+        invoice_number="INV-3WAY-003",
+        currency="AED",
+        subtotal=Decimal("97.5"),
+        tax_amount=Decimal("4.5"),
+        total_amount=Decimal("102"),
+        status="pending_review",
+        match_status="not_matched",
+        original_filename="invoice-3.pdf",
+        content_type="application/pdf",
+        file_size=5,
+        file_data=b"%PDF-",
+        uploaded_by=context["manager"].id,
+    )
+    db.add(tax_variance_invoice)
+    db.flush()
+    _persist_invoice_lines(
+        db,
+        context["company"].id,
+        tax_variance_invoice,
+        InvoiceLinesCreate(lines=[{
+            "manual_purchase_order_item_id": po_line["id"],
+            "quantity": "1",
+            "unit": po_line["unit"],
+            "unit_price": "97.5",
+            "tax_amount": "4.5",
+        }]),
+    )
+    _refresh_match(db, tax_variance_invoice)
+    assert tax_variance_invoice.match_status == "exception"
+    assert "tax variance" in tax_variance_invoice.match_notes
