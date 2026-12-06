@@ -72,7 +72,13 @@ export default function AgentReportsWorkspace({ company, language = "ar" }) {
       <style>{`
         .nova-agent-reports{color:var(--text-primary,var(--text,inherit));font-size:12px}
         .nar-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-        .nar-head h2{font-size:18px;margin:0 0 5px}.nar-head p{margin:0;color:var(--muted,#888);font-size:11px}
+        .nar-head h2{font-size:18px;margin:0 0 5px;font-weight:700;line-height:1.35;letter-spacing:-.2px}
+        .nar-head p{margin:0;color:var(--muted,#888);font-size:12px;line-height:1.6}
+        .nar-lines{font-size:12px;line-height:1.75}
+        .nar-lines li{margin:4px 0}
+        .nar-ref small{font-size:10px}
+        .nar-ref strong,.nar-supplier{font-size:11px}
+        .nar-card h3{font-size:12px;font-weight:650}
         .nar-btn{border:1px solid var(--border,rgba(130,130,150,.25));background:var(--surface,transparent);color:inherit;border-radius:8px;padding:8px 11px;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
         .nar-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
         .nar-agent{display:flex;align-items:center;gap:12px;text-align:start;padding:14px;border:1px solid var(--border,rgba(130,130,150,.2));border-radius:10px;background:var(--surface,transparent);color:inherit;cursor:pointer;min-height:72px}
@@ -96,7 +102,7 @@ export default function AgentReportsWorkspace({ company, language = "ar" }) {
         @media(max-width:600px){.nar-grid{grid-template-columns:1fr}.nar-card{padding:11px}}
       `}</style>
       <div className="nar-head">
-        <div><h2><FileText size={18} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:7}}/>{(NOVA_MODULE_TITLES[language]?.agentReports || t.title)}</h2><p>{t.subtitle}</p></div>
+        <div><h2 className="nar-section-title"><FileText size={18} style={{display:"inline",verticalAlign:"middle",marginInlineEnd:7}}/>{(NOVA_MODULE_TITLES[language]?.agentReports || t.title)}</h2><p className="nar-section-description">{t.subtitle}</p></div>
         {selectedAgent && <button className="nar-btn" onClick={load} disabled={loading}><RefreshCw size={14}/>{t.refresh}</button>}
       </div>
 
