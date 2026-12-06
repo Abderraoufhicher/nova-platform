@@ -12,7 +12,7 @@ import app.main  # noqa: F401
 from app.db import Base
 from app.models import User
 from app.procurement.models import Company
-from app.procurement.general_ledger_models import FiscalPeriod, JournalEntry
+from app.procurement.general_ledger_models import FiscalPeriod, JournalEntry, JournalLine
 from app.procurement.ar_models import ARCustomer, ARInvoice
 from app.procurement import ar, general_ledger
 
@@ -75,7 +75,10 @@ def test_sales_invoice_creates_balanced_draft_then_posts_to_customer_subledger(a
     assert source.status == "posted"
     journal = ctx["db"].get(JournalEntry, issued["journal_entry_id"])
     assert journal.reference_type == "ar_invoice"
-    assert sum(Decimal(str(x.debit)) for x in journal.lines) == Decimal("210.0000") if hasattr(journal, "lines") else True
+    journal_lines = ctx["db"].scalars(select(JournalLine).where(JournalLine.entry_id == journal.id)).all()
+    assert sum(Decimal(str(x.debit)) for x in journal_lines) == Decimal("210.0000")
+    assert sum(Decimal(str(x.credit)) for x in journal_lines) == Decimal("210.0000")
+    assert sum(Decimal(str(x.base_debit)) for x in journal_lines) == sum(Decimal(str(x.base_credit)) for x in journal_lines)
 
 
 def test_customer_and_invoice_are_company_scoped(ar_context):
