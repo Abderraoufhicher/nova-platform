@@ -374,8 +374,8 @@ def record_payment(company_id: str, payload: PaymentCreate,
     if currency == base and rate != 1:
         raise HTTPException(422, "Exchange rate must equal 1 for the company base currency")
     allocated = sum((x.amount for x in payload.allocations), Decimal("0"))
-    if allocated > payload.amount:
-        raise HTTPException(422, "Payment allocations cannot exceed the receipt amount")
+    if allocated != payload.amount:
+        raise HTTPException(422, "Allocate the full receipt amount to posted invoices; unapplied receipts are not supported yet")
     row = ARPayment(company_id=company_id, customer_id=customer.id,
         payment_reference=payload.payment_reference.strip(), payment_date=payload.payment_date,
         currency=currency, exchange_rate=rate, amount=payload.amount,
@@ -390,6 +390,8 @@ def record_payment(company_id: str, payload: PaymentCreate,
             raise HTTPException(409, "Allocations require a posted invoice belonging to this customer")
         if invoice.currency != currency:
             raise HTTPException(422, "Payment and allocated invoices must use the same currency")
+        if Decimal(str(invoice.exchange_rate)) != rate:
+            raise HTTPException(422, "Payment exchange rate must match the invoice rate until realized FX allocation is implemented")
         already = db.scalar(select(func.coalesce(func.sum(ARPaymentAllocation.amount), 0))
             .join(ARPayment, ARPayment.id == ARPaymentAllocation.payment_id)
             .where(ARPaymentAllocation.company_id == company_id,
