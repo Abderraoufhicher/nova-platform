@@ -122,32 +122,44 @@ def list_inventory_reservations(
     check_membership(db, company_id, user)
     filters = [
         InventoryMovement.company_id == company_id,
-        InventoryMovement.movement_type == "stock_reservation",
+        InventoryMovement.movement_type.in_(
+            ("stock_reservation", "stock_reservation_release")
+        ),
     ]
     if warehouse_id:
         filters.append(InventoryMovement.warehouse_id == warehouse_id)
     if item_id:
         filters.append(InventoryMovement.item_id == item_id)
-    reservation_rows = list(db.scalars(
+
+    movements = list(db.scalars(
         select(InventoryMovement).where(*filters)
-        .order_by(InventoryMovement.created_at.desc())
+        .order_by(InventoryMovement.created_at, InventoryMovement.id)
     ).all())
+    reservations = {
+        movement.id: {
+            "movement": movement,
+            "quantity": Decimal(str(movement.quantity)),
+            "released": Decimal("0"),
+        }
+        for movement in movements
+        if movement.movement_type == "stock_reservation"
+    }
+    for movement in movements:
+        if movement.movement_type == "stock_reservation_release":
+            entry = reservations.get(movement.reference_id or "")
+            if entry:
+                entry["released"] += Decimal(str(movement.quantity))
+
     result = []
-    for reservation in reservation_rows:
-        active = get_active_reservations(
-            db, company_id, reservation.warehouse_id, reservation.item_id
-        )
-        entry = next(
-            (row for row in active if row["movement"].id == reservation.id),
-            None,
-        )
-        remaining = entry["remaining"] if entry else Decimal("0")
+    for entry in reservations.values():
+        reservation = entry["movement"]
+        remaining = entry["quantity"] - entry["released"]
         if remaining <= 0:
             continue
-        item = db.scalar(select(InventoryItem).where(
-            InventoryItem.id == reservation.item_id,
-            InventoryItem.company_id == company_id,
-        ))
+        item = db.get(InventoryItem, reservation.item_id)
+        raw_reference = reservation.notes or ""
+        reference = raw_reference.split(" | ", 1)[0]
+        notes = raw_reference.split(" | ", 1)[1] if " | " in raw_reference else ""
         result.append({
             "id": reservation.id,
             "warehouse_id": reservation.warehouse_id,
@@ -155,13 +167,15 @@ def list_inventory_reservations(
             "item_name": item.name if item else reservation.item_id,
             "sku": item.sku if item else "",
             "unit": item.unit if item else "",
-            "quantity": str(reservation.quantity),
-            "released_quantity": str(entry["released"] if entry else 0),
+            "quantity": str(entry["quantity"]),
+            "released_quantity": str(entry["released"]),
             "remaining_quantity": str(remaining),
-            "reference": reservation.notes or "",
+            "reference": reference,
+            "notes": notes,
             "created_at": reservation.created_at,
             "active": True,
         })
+    result.sort(key=lambda row: row["created_at"], reverse=True)
     return result
 
 
