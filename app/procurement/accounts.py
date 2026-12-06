@@ -10,14 +10,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
-from app.procurement.inventory_models import InventoryReceipt, InventoryReceiptLine
+from app.procurement.inventory_models import (
+    InventoryReceipt, InventoryReceiptLine,
+    ManualInventoryReceipt, ManualInventoryReceiptLine,
+)
 from app.procurement.purchase_orders import PurchaseOrderItem
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
 from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment, ChequeRequest, ChequeRequestAttachment
-from app.procurement.manual_purchase_orders import ManualPurchaseOrder
+from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
 from app.procurement.models import ProcurementSupplier
 from app.procurement.purchase_orders import PurchaseOrder
 from app.procurement.quotations import require_company_access
@@ -148,8 +151,46 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
             row.match_status = "matched"
             row.match_notes = f"Supplier, PO, currency, cumulative invoice value and posted GRN reconciled ({received_value} {row.currency})"
     else:
-        row.match_status = "po_only"
-        row.match_notes = "Supplier, manual PO, currency and cumulative invoice total checked; no linked GRN exists for manual POs, so manager review is required"
+        received_value = db.scalar(
+            select(func.coalesce(func.sum(
+                ManualInventoryReceiptLine.quantity * ManualPurchaseOrderItem.unit_price
+            ), 0))
+            .join(
+                ManualInventoryReceipt,
+                ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id,
+            )
+            .join(
+                ManualPurchaseOrderItem,
+                ManualPurchaseOrderItem.id == ManualInventoryReceiptLine.purchase_order_item_id,
+            )
+            .where(
+                ManualInventoryReceipt.company_id == row.company_id,
+                ManualInventoryReceipt.purchase_order_id == row.manual_purchase_order_id,
+                ManualInventoryReceipt.status == "posted",
+            )
+        )
+        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
+            AccountsInvoice.company_id == row.company_id,
+            AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id,
+            AccountsInvoice.status != "rejected",
+        ))
+        received_value = Decimal(str(received_value or 0))
+        billed_subtotal = Decimal(str(billed_subtotal or 0))
+        if received_value <= 0:
+            row.match_status = "awaiting_receipt"
+            row.match_notes = "Manual purchase order checked; waiting for a posted manual goods receipt"
+        elif billed_subtotal > received_value:
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Cumulative invoice subtotals exceed value of manually received goods: "
+                f"{received_value} {row.currency}"
+            )
+        else:
+            row.match_status = "matched"
+            row.match_notes = (
+                f"Supplier, manual PO, currency, cumulative invoice value and posted "
+                f"manual GRN reconciled ({received_value} {row.currency})"
+            )
 
 
 class InvoiceReview(BaseModel):
