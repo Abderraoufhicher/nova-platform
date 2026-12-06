@@ -53,7 +53,7 @@ def copilot_client():
         ])
         db.commit()
         ids = {"a": company_a.id, "b": company_b.id}
-        tokens = {"a": create_access_token(str(owner_a.id)), "b": create_access_token(str(owner_b.id)), "employee": create_access_token(str(employee.id))}
+        tokens = {"a": create_access_token(str(owner_a.id), mfa_verified=True), "b": create_access_token(str(owner_b.id), mfa_verified=True), "employee": create_access_token(str(employee.id), mfa_verified=True)}
 
     with TestClient(application) as client:
         yield client, ids, tokens, engine
@@ -261,7 +261,7 @@ def test_warehouse_manager_can_read_only_authorized_inventory_summary(copilot_cl
             item_id=item.id, quantity=Decimal("5"),
         ))
         db.commit()
-        token = create_access_token(str(warehouse_user.id))
+        token = create_access_token(str(warehouse_user.id), mfa_verified=True)
 
     auth(client, token)
     response = client.post(
