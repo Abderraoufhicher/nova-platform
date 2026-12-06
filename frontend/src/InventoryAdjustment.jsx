@@ -313,6 +313,7 @@ export default function InventoryAdjustment({
 
       setNotice(t.success);
       setCounted("");
+      setLotCountsText("");
       setReason("");
       setReference("");
 
@@ -384,6 +385,7 @@ export default function InventoryAdjustment({
                   setBinId("");
                   setItemId("");
                   setCounted("");
+                  setLotCountsText("");
                   setError("");
                   setNotice("");
                 }}
@@ -399,7 +401,7 @@ export default function InventoryAdjustment({
 
             <div className="inv-field">
               <label>{language === "ar" ? "الموقع الداخلي" : language === "fr" ? "Emplacement" : "Bin / location"}</label>
-              <select value={binId} onChange={(e) => { setBinId(e.target.value); setItemId(""); setCounted(""); }}>
+              <select value={binId} onChange={(e) => { setBinId(e.target.value); setItemId(""); setCounted(""); setLotCountsText(""); }}>
                 <option value="">{t.select}</option>
                 {bins.filter((bin) => bin.warehouse_id === warehouseId).map((bin) => (
                   <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
@@ -414,6 +416,7 @@ export default function InventoryAdjustment({
                 onChange={(e) => {
                   setItemId(e.target.value);
                   setCounted("");
+                  setLotCountsText("");
                   setError("");
                 }}
               >
