@@ -299,6 +299,24 @@ def transfer_cost(db: Session, *, company_id: str, source_warehouse_id: str,
         movement=outgoing, quantity=quantity, user_id=user_id,
     )
     currency = source_tx.currency
+    existing_destination_pool = db.scalar(select(InventoryValuationBalance).where(
+        InventoryValuationBalance.company_id == company_id,
+        InventoryValuationBalance.warehouse_id == destination_warehouse_id,
+        InventoryValuationBalance.item_id == item_id,
+    ).with_for_update())
+    if existing_destination_pool is None:
+        destination_physical = Decimal(str(db.scalar(select(
+            func.coalesce(func.sum(InventoryBalance.quantity), 0)
+        ).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == destination_warehouse_id,
+            InventoryBalance.item_id == item_id,
+        )) or 0))
+        if destination_physical - Decimal(str(quantity)) > 0:
+            raise HTTPException(
+                409,
+                "The destination warehouse contains legacy stock without a cost basis. Initialize its valuation before transferring more stock into it.",
+            )
     dest_pool = _pool(db, company_id, destination_warehouse_id, item_id, currency)
     dest_before_qty = Decimal(str(dest_pool.quantity))
     dest_before_value = Decimal(str(dest_pool.total_cost))
@@ -347,6 +365,24 @@ def return_cost(db: Session, *, company_id: str, warehouse_id: str, item_id: str
     )
     unit = _rate(amount / qty)
     currency = _company_currency(db, company_id)
+    existing_pool = db.scalar(select(InventoryValuationBalance).where(
+        InventoryValuationBalance.company_id == company_id,
+        InventoryValuationBalance.warehouse_id == warehouse_id,
+        InventoryValuationBalance.item_id == item_id,
+    ).with_for_update())
+    if existing_pool is None:
+        physical_on_hand = Decimal(str(db.scalar(select(
+            func.coalesce(func.sum(InventoryBalance.quantity), 0)
+        ).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse_id,
+            InventoryBalance.item_id == item_id,
+        )) or 0))
+        if physical_on_hand - qty > 0:
+            raise HTTPException(
+                409,
+                "This warehouse contains legacy stock without a cost basis. Initialize its valuation before recording a stock return.",
+            )
     pool = _pool(db, company_id, warehouse_id, item_id, currency)
     before_qty, before_value = Decimal(str(pool.quantity)), Decimal(str(pool.total_cost))
     pool.quantity = before_qty + qty
