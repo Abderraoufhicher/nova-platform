@@ -25,6 +25,7 @@ Q4 = Decimal("0.0001")
 PAYROLL_ROLES = ("company_admin", "hr_manager", "accounts_manager")
 FINANCE_ROLES = ("company_admin", "hr_manager", "accounts_manager", "accounts_clerk")
 APPROVER_ROLES = ("company_admin", "hr_manager", "accounts_manager")
+EXPENSE_APPROVER_ROLES = ("company_admin", "accounts_manager")
 POSTER_ROLES = ("company_admin", "accounts_manager")
 
 SYSTEM_ACCOUNTS = {
@@ -352,7 +353,7 @@ def create_expense_claim(company_id:str,payload:ExpenseClaimInput,user:User=Depe
 
 @router.post("/expense-claims/{claim_id}/decision")
 def decide_expense_claim(company_id:str,claim_id:str,payload:ExpenseApproval,user:User=Depends(get_current_user),db:Session=Depends(get_db)):
-    member=_member(db,company_id,user);_require(member,APPROVER_ROLES)
+    member=_member(db,company_id,user);_require(member,EXPENSE_APPROVER_ROLES)
     row=db.scalar(select(ExpenseClaim).where(ExpenseClaim.company_id==company_id,ExpenseClaim.id==claim_id).with_for_update())
     if row is None: raise HTTPException(404,"Expense claim not found")
     if row.status!="submitted": raise HTTPException(409,"Only submitted expense claims can be approved or rejected")
