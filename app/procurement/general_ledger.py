@@ -507,9 +507,37 @@ def balance_sheet(company_id: str, as_of: date, user: User = Depends(get_current
         totals[account.account_type] += amount
         details.append({"account_id": account.id, "code": account.code, "name": account.name,
                         "account_type": account.account_type, "balance": amount})
+    income_rows = db.execute(
+        select(LedgerAccount.account_type,
+               func.coalesce(func.sum(JournalLine.base_debit), 0),
+               func.coalesce(func.sum(JournalLine.base_credit), 0))
+        .join(JournalLine, and_(JournalLine.account_id == LedgerAccount.id,
+                                JournalLine.company_id == company_id))
+        .join(JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
+                                 JournalEntry.company_id == company_id,
+                                 JournalEntry.status == "posted"))
+        .where(LedgerAccount.company_id == company_id,
+               LedgerAccount.account_type.in_(("revenue", "expense")),
+               JournalEntry.entry_date <= as_of)
+        .group_by(LedgerAccount.account_type)
+    ).all()
+    revenue = Decimal("0")
+    expenses = Decimal("0")
+    for kind, debit, credit in income_rows:
+        if kind == "revenue":
+            revenue += Decimal(str(credit)) - Decimal(str(debit))
+        else:
+            expenses += Decimal(str(debit)) - Decimal(str(credit))
+    current_earnings = revenue - expenses
+    totals["equity"] += current_earnings
+    details.append({"account_id": None, "code": None, "name": "Current period earnings",
+                    "account_type": "equity", "balance": current_earnings})
     return {"base_currency": _company(db, company_id)[1], "as_of": as_of,
             "assets": totals["asset"], "liabilities": totals["liability"],
-            "equity": totals["equity"], "rows": details}
+            "equity": totals["equity"],
+            "liabilities_and_equity": totals["liability"] + totals["equity"],
+            "balance_difference": totals["asset"] - totals["liability"] - totals["equity"],
+            "rows": details}
 
 
 @router.get("/trial-balance")
