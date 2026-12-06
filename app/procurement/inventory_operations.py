@@ -25,6 +25,7 @@ from app.procurement.inventory_models import (
     InventoryItem,
     InventoryBalance,
     InventoryMovement,
+    InventoryWarehouse,
 )
 
 
@@ -147,11 +148,6 @@ def list_inventory_reservations(
             InventoryItem.id == reservation.item_id,
             InventoryItem.company_id == company_id,
         ))
-        warehouse = db.scalar(select(InventoryBalance.warehouse_id).where(
-            InventoryBalance.company_id == company_id,
-            InventoryBalance.warehouse_id == reservation.warehouse_id,
-            InventoryBalance.item_id == reservation.item_id,
-        ))
         result.append({
             "id": reservation.id,
             "warehouse_id": reservation.warehouse_id,
@@ -257,9 +253,14 @@ def release_inventory_reservation(
     ).with_for_update())
     if reservation is None:
         raise HTTPException(404, "Stock reservation not found")
-    warehouse = get_warehouse(
-        db, company_id, reservation.warehouse_id, lock=True
-    )
+    # Releasing a reservation must remain possible even if the warehouse
+    # was subsequently deactivated; it does not create a stock movement.
+    warehouse = db.scalar(select(InventoryWarehouse).where(
+        InventoryWarehouse.id == reservation.warehouse_id,
+        InventoryWarehouse.company_id == company_id,
+    ).with_for_update())
+    if warehouse is None:
+        raise HTTPException(404, "Reservation warehouse not found")
     balance = db.scalar(select(InventoryBalance).where(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
