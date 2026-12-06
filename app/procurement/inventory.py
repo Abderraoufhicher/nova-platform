@@ -189,6 +189,7 @@ class InventoryItemOut(BaseModel):
 class ReceiptLineCreate(BaseModel):
     purchase_order_item_id: str
     item_id: str | None = None
+    bin_id: str | None = None
     quantity: Decimal = Field(gt=0)
     notes: str | None = None
 
@@ -205,6 +206,9 @@ class ReceiptCreate(BaseModel):
 
 class BalanceOut(BaseModel):
     item_id: str
+    bin_id: str
+    bin_code: str
+    bin_name: str
     sku: str
     item_name: str
     unit: str
@@ -225,6 +229,7 @@ class MovementOut(BaseModel):
     company_id: str
     warehouse_id: str
     item_id: str
+    bin_id: str
     receipt_line_id: str | None
     movement_type: str
     quantity: Decimal
@@ -446,65 +451,57 @@ def list_inventory_balances(
     db: Session = Depends(get_db),
 ):
     check_membership(db, company_id, user)
-
     reservations = (
         select(
             InventoryMovement.company_id.label("company_id"),
             InventoryMovement.warehouse_id.label("warehouse_id"),
             InventoryMovement.item_id.label("item_id"),
-            func.sum(
-                case(
-                    (InventoryMovement.movement_type == "stock_reservation", InventoryMovement.quantity),
-                    else_=-InventoryMovement.quantity,
-                )
-            ).label("reserved_quantity"),
+            InventoryMovement.bin_id.label("bin_id"),
+            func.sum(case(
+                (InventoryMovement.movement_type == "stock_reservation", InventoryMovement.quantity),
+                else_=-InventoryMovement.quantity,
+            )).label("reserved_quantity"),
         )
         .where(
             InventoryMovement.company_id == company_id,
-            InventoryMovement.movement_type.in_(
-                ("stock_reservation", "stock_reservation_release")
-            )
+            InventoryMovement.movement_type.in_(("stock_reservation", "stock_reservation_release")),
         )
         .group_by(
-            InventoryMovement.company_id,
-            InventoryMovement.warehouse_id,
-            InventoryMovement.item_id,
+            InventoryMovement.company_id, InventoryMovement.warehouse_id,
+            InventoryMovement.item_id, InventoryMovement.bin_id,
         )
     ).subquery("inventory_reserved_totals")
-
     stmt = (
         select(
-            InventoryItem.id.label("item_id"),
-            InventoryItem.sku,
-            InventoryItem.name.label("item_name"),
-            InventoryItem.unit,
+            InventoryItem.id.label("item_id"), InventoryItem.sku,
+            InventoryItem.name.label("item_name"), InventoryItem.unit,
             InventoryWarehouse.id.label("warehouse_id"),
             InventoryWarehouse.name.label("warehouse_name"),
+            InventoryBin.id.label("bin_id"), InventoryBin.bin_code,
+            InventoryBin.name.label("bin_name"),
             func.coalesce(InventoryBalance.quantity, 0).label("quantity"),
             func.coalesce(reservations.c.reserved_quantity, 0).label("reserved_quantity"),
             InventoryItem.minimum_stock,
         )
         .select_from(InventoryItem)
-        .join(
-            InventoryWarehouse,
-            InventoryWarehouse.company_id == InventoryItem.company_id,
-        )
-        .outerjoin(
-            reservations,
-            and_(
-                reservations.c.company_id == company_id,
-                reservations.c.warehouse_id == InventoryWarehouse.id,
-                reservations.c.item_id == InventoryItem.id,
-            ),
-        )
-        .outerjoin(
-            InventoryBalance,
-            and_(
-                InventoryBalance.company_id == company_id,
-                InventoryBalance.item_id == InventoryItem.id,
-                InventoryBalance.warehouse_id == InventoryWarehouse.id,
-            ),
-        )
+        .join(InventoryWarehouse, InventoryWarehouse.company_id == InventoryItem.company_id)
+        .join(InventoryBin, and_(
+            InventoryBin.company_id == company_id,
+            InventoryBin.warehouse_id == InventoryWarehouse.id,
+            InventoryBin.is_active.is_(True),
+        ))
+        .outerjoin(reservations, and_(
+            reservations.c.company_id == company_id,
+            reservations.c.warehouse_id == InventoryWarehouse.id,
+            reservations.c.item_id == InventoryItem.id,
+            reservations.c.bin_id == InventoryBin.id,
+        ))
+        .outerjoin(InventoryBalance, and_(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.item_id == InventoryItem.id,
+            InventoryBalance.warehouse_id == InventoryWarehouse.id,
+            InventoryBalance.bin_id == InventoryBin.id,
+        ))
         .where(
             InventoryItem.company_id == company_id,
             InventoryItem.is_active.is_(True),
@@ -512,36 +509,29 @@ def list_inventory_balances(
             InventoryWarehouse.is_active.is_(True),
         )
     )
-
     if warehouse_id:
         get_warehouse(db, company_id, warehouse_id)
         stmt = stmt.where(InventoryWarehouse.id == warehouse_id)
-
-    rows = db.execute(stmt.order_by(InventoryItem.name, InventoryWarehouse.name)).all()
-
+    rows = db.execute(stmt.order_by(
+        InventoryItem.name, InventoryWarehouse.name, InventoryBin.bin_code
+    )).all()
     return [
         BalanceOut(
-            item_id=row.item_id,
-            sku=row.sku,
-            item_name=row.item_name,
-            unit=row.unit,
-            warehouse_id=row.warehouse_id,
-            warehouse_name=row.warehouse_name,
-            quantity=row.quantity,
-            reserved_quantity=row.reserved_quantity,
+            item_id=row.item_id, sku=row.sku, item_name=row.item_name,
+            unit=row.unit, warehouse_id=row.warehouse_id,
+            warehouse_name=row.warehouse_name, bin_id=row.bin_id,
+            bin_code=row.bin_code, bin_name=row.bin_name,
+            quantity=row.quantity, reserved_quantity=row.reserved_quantity,
             available_quantity=max(
-                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity)),
-                Decimal("0"),
+                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity)), Decimal("0")
             ),
             minimum_stock=row.minimum_stock,
             below_minimum=(
                 Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity))
             ) < Decimal(str(row.minimum_stock)),
             suggested_replenishment=max(
-                Decimal(str(row.minimum_stock))
-                - Decimal(str(row.quantity))
-                + Decimal(str(row.reserved_quantity)),
-                Decimal("0"),
+                Decimal(str(row.minimum_stock)) - Decimal(str(row.quantity))
+                + Decimal(str(row.reserved_quantity)), Decimal("0")
             ),
         )
         for row in rows
@@ -763,6 +753,10 @@ def receive_purchase_order(
 
     response_lines = []
     for line in data.lines:
+        line_bin = (
+            get_inventory_bin(db, company_id, warehouse.id, line.bin_id)
+            if line.bin_id else get_default_bin(db, company_id, warehouse.id)
+        )
         po_item = db.scalar(
             select(item_model)
             .where(
@@ -948,6 +942,7 @@ def receive_purchase_order(
                 InventoryBalance.company_id == company_id,
                 InventoryBalance.warehouse_id == warehouse.id,
                 InventoryBalance.item_id == item.id,
+                InventoryBalance.bin_id == line_bin.id,
             )
             .with_for_update()
         )
@@ -956,6 +951,7 @@ def receive_purchase_order(
                 company_id=company_id,
                 warehouse_id=warehouse.id,
                 item_id=item.id,
+                bin_id=line_bin.id,
                 quantity=Decimal("0"),
             )
             db.add(balance)
@@ -966,6 +962,7 @@ def receive_purchase_order(
             company_id=company_id,
             warehouse_id=warehouse.id,
             item_id=item.id,
+            bin_id=line_bin.id,
             receipt_line_id=(
                 receipt_line.id if data.purchase_order_type == "rfq" else None
             ),

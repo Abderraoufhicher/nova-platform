@@ -253,7 +253,7 @@ def reserve_inventory_stock(
         InventoryMovement.movement_type == "stock_reservation",
     ))
     if existing_reservation is not None:
-        if Decimal(str(existing_reservation.quantity)) != quantity:
+        if Decimal(str(existing_reservation.quantity)) != quantity or (data.bin_id is not None and existing_reservation.bin_id != data.bin_id):
             raise HTTPException(409, "This reservation reference was already used with a different quantity")
         return {
             "message": "Stock reservation was already recorded",
@@ -526,6 +526,7 @@ def return_issued_inventory_stock(
         if (
             Decimal(str(existing_return.quantity)) != quantity
             or existing_return.warehouse_id != data.warehouse_id
+            or (data.bin_id is not None and existing_return.bin_id != data.bin_id)
         ):
             raise HTTPException(
                 409,
@@ -676,7 +677,7 @@ def create_inventory_opening_balance(
         )
     )
     if previous_request is not None:
-        if Decimal(str(previous_request.quantity)) != Decimal(str(data.quantity)):
+        if Decimal(str(previous_request.quantity)) != Decimal(str(data.quantity)) or (data.bin_id is not None and previous_request.bin_id != data.bin_id):
             raise HTTPException(409, "This opening-balance reference was already used with a different quantity")
         current_balance = db.scalar(
             select(InventoryBalance).where(
@@ -844,7 +845,7 @@ def issue_inventory_stock(
         InventoryMovement.movement_type == "issue",
     )) if reference else None
     if existing_issue is not None:
-        if Decimal(str(existing_issue.quantity)) != quantity:
+        if Decimal(str(existing_issue.quantity)) != quantity or (data.bin_id is not None and existing_issue.bin_id != data.bin_id):
             raise HTTPException(409, "This issue reference was already used with a different quantity")
         return {
             "message": "Stock issue was already posted",
