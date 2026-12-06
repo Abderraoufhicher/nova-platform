@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
+from app.procurement.accounts_models import AccountsInvoice, AccountsInstallment
 from app.procurement.models import Company
 from app.procurement.quotations import require_company_access
 from app.procurement.general_ledger_models import (
@@ -403,6 +404,41 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
         raise HTTPException(404, "Journal entry not found")
     if row.status == "posted":
         return _entry_out(db, row)
+    if row.reference_type == "supplier_invoice":
+        source_invoice = db.scalar(select(AccountsInvoice).where(
+            AccountsInvoice.company_id == company_id,
+            AccountsInvoice.id == row.reference_id,
+        ).with_for_update())
+        if source_invoice is None or source_invoice.status != "approved":
+            raise HTTPException(409, "The source supplier invoice is no longer approved")
+    elif row.reference_type == "supplier_payment":
+        source_installment = db.scalar(select(AccountsInstallment).where(
+            AccountsInstallment.id == row.reference_id,
+        ).with_for_update())
+        if source_installment is None or source_installment.status != "paid":
+            raise HTTPException(409, "The source installment is no longer marked as paid")
+        source_invoice = db.scalar(select(AccountsInvoice).where(
+            AccountsInvoice.company_id == company_id,
+            AccountsInvoice.id == source_installment.invoice_id,
+        ).with_for_update())
+        if source_invoice is None or source_invoice.status != "approved":
+            raise HTTPException(409, "The source supplier invoice is no longer approved")
+        posted_invoice_journal = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "supplier_invoice",
+            JournalEntry.reference_id == source_invoice.id,
+            JournalEntry.status == "posted",
+        ))
+        if posted_invoice_journal is None:
+            raise HTTPException(409, "The supplier invoice journal must remain posted before payment posting")
+        reversed_invoice = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "reversal",
+            JournalEntry.reference_id == posted_invoice_journal.id,
+            JournalEntry.status == "posted",
+        ))
+        if reversed_invoice:
+            raise HTTPException(409, "The supplier invoice journal has been reversed")
     period = db.scalar(select(FiscalPeriod).where(
         FiscalPeriod.company_id == company_id, FiscalPeriod.id == row.period_id
     ).with_for_update())
@@ -462,6 +498,19 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(404, "Journal entry not found")
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
+    if original.reference_type == "supplier_invoice":
+        payment_exists = db.scalar(select(JournalEntry.id).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "supplier_payment",
+            JournalEntry.reference_id.in_(
+                select(AccountsInstallment.id).where(
+                    AccountsInstallment.invoice_id == original.reference_id
+                )
+            ),
+            JournalEntry.status == "posted",
+        ).limit(1))
+        if payment_exists:
+            raise HTTPException(409, "Reverse the supplier payment journals before reversing the invoice journal")
     existing = db.scalar(select(JournalEntry).where(
         JournalEntry.company_id == company_id,
         JournalEntry.reference_type == "reversal",
