@@ -28,6 +28,48 @@ from app.procurement.inventory_models import (
 )
 
 
+def get_active_reservations(db: Session, company_id: str, warehouse_id: str, item_id: str):
+    """Return active reservation movements and their unreleased quantities."""
+    movements = list(db.scalars(
+        select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.warehouse_id == warehouse_id,
+            InventoryMovement.item_id == item_id,
+            InventoryMovement.movement_type.in_(
+                ("stock_reservation", "stock_reservation_release")
+            ),
+        ).order_by(InventoryMovement.created_at, InventoryMovement.id)
+    ).all())
+    reservations = {
+        movement.id: {
+            "movement": movement,
+            "quantity": Decimal(str(movement.quantity)),
+            "released": Decimal("0"),
+        }
+        for movement in movements
+        if movement.movement_type == "stock_reservation"
+    }
+    for movement in movements:
+        if movement.movement_type == "stock_reservation_release":
+            reservation = reservations.get(movement.reference_id or "")
+            if reservation:
+                reservation["released"] += Decimal(str(movement.quantity))
+    return [
+        {**entry, "remaining": entry["quantity"] - entry["released"]}
+        for entry in reservations.values()
+        if entry["quantity"] > entry["released"]
+    ]
+
+
+def get_reserved_quantity(db: Session, company_id: str, warehouse_id: str, item_id: str) -> Decimal:
+    return sum(
+        (entry["remaining"] for entry in get_active_reservations(
+            db, company_id, warehouse_id, item_id
+        )),
+        Decimal("0"),
+    )
+
+
 class OpeningBalanceCreate(BaseModel):
     warehouse_id: str
     item_id: str
@@ -44,6 +86,19 @@ class StockIssueCreate(BaseModel):
     notes: str | None = None
 
 
+class StockReservationCreate(BaseModel):
+    warehouse_id: str
+    item_id: str
+    quantity: Decimal = Field(gt=0)
+    reference: str = Field(min_length=1, max_length=120)
+    notes: str | None = None
+
+
+class StockReservationRelease(BaseModel):
+    quantity: Decimal | None = Field(default=None, gt=0)
+    notes: str | None = None
+
+
 class StockTransferCreate(BaseModel):
     source_warehouse_id: str
     destination_warehouse_id: str
@@ -51,6 +106,212 @@ class StockTransferCreate(BaseModel):
     quantity: Decimal = Field(gt=0)
     reference: str | None = Field(default=None, max_length=120)
     notes: str | None = None
+
+
+@router.get(
+    "/companies/{company_id}/inventory/reservations",
+)
+def list_inventory_reservations(
+    company_id: str,
+    warehouse_id: str | None = None,
+    item_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    filters = [
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation",
+    ]
+    if warehouse_id:
+        filters.append(InventoryMovement.warehouse_id == warehouse_id)
+    if item_id:
+        filters.append(InventoryMovement.item_id == item_id)
+    reservation_rows = list(db.scalars(
+        select(InventoryMovement).where(*filters)
+        .order_by(InventoryMovement.created_at.desc())
+    ).all())
+    result = []
+    for reservation in reservation_rows:
+        active = get_active_reservations(
+            db, company_id, reservation.warehouse_id, reservation.item_id
+        )
+        entry = next(
+            (row for row in active if row["movement"].id == reservation.id),
+            None,
+        )
+        remaining = entry["remaining"] if entry else Decimal("0")
+        if remaining <= 0:
+            continue
+        item = db.scalar(select(InventoryItem).where(
+            InventoryItem.id == reservation.item_id,
+            InventoryItem.company_id == company_id,
+        ))
+        warehouse = db.scalar(select(InventoryBalance.warehouse_id).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == reservation.warehouse_id,
+            InventoryBalance.item_id == reservation.item_id,
+        ))
+        result.append({
+            "id": reservation.id,
+            "warehouse_id": reservation.warehouse_id,
+            "item_id": reservation.item_id,
+            "item_name": item.name if item else reservation.item_id,
+            "sku": item.sku if item else "",
+            "unit": item.unit if item else "",
+            "quantity": str(reservation.quantity),
+            "released_quantity": str(entry["released"] if entry else 0),
+            "remaining_quantity": str(remaining),
+            "reference": reservation.notes or "",
+            "created_at": reservation.created_at,
+            "active": True,
+        })
+    return result
+
+
+@router.post(
+    "/companies/{company_id}/inventory/reservations",
+    status_code=201,
+)
+def reserve_inventory_stock(
+    company_id: str,
+    data: StockReservationCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, WRITE_ROLES)
+    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == data.item_id,
+        InventoryItem.company_id == company_id,
+        InventoryItem.is_active.is_(True),
+    ))
+    if item is None:
+        raise HTTPException(404, "Inventory item not found or inactive")
+    balance = db.scalar(select(InventoryBalance).where(
+        InventoryBalance.company_id == company_id,
+        InventoryBalance.warehouse_id == warehouse.id,
+        InventoryBalance.item_id == item.id,
+    ).with_for_update())
+    if balance is None:
+        raise HTTPException(409, "No stock balance exists for this item")
+    on_hand = Decimal(str(balance.quantity))
+    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id)
+    available = on_hand - reserved
+    quantity = Decimal(str(data.quantity))
+    if quantity > available:
+        raise HTTPException(
+            409,
+            f"Insufficient available stock. On hand: {on_hand}, reserved: {reserved}, available: {available} {item.unit}",
+        )
+    reservation_id = make_id()
+    reference = data.reference.strip()
+    if not reference:
+        raise HTTPException(422, "Reservation reference is required")
+    movement = InventoryMovement(
+        id=reservation_id,
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=item.id,
+        movement_type="stock_reservation",
+        quantity=quantity,
+        reference_type="stock_reservation",
+        reference_id=reservation_id,
+        notes=reference + ((" | " + data.notes.strip()) if data.notes and data.notes.strip() else ""),
+        created_by=user.id,
+    )
+    db.add(movement)
+    try:
+        db.commit()
+        db.refresh(movement)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Stock reservation could not be saved")
+    return {
+        "message": "Stock reserved successfully",
+        "reservation_id": reservation_id,
+        "warehouse_id": warehouse.id,
+        "item_id": item.id,
+        "quantity": str(quantity),
+        "reserved_after": str(reserved + quantity),
+        "available_after": str(available - quantity),
+        "unit": item.unit,
+    }
+
+
+@router.post(
+    "/companies/{company_id}/inventory/reservations/{reservation_id}/release",
+)
+def release_inventory_reservation(
+    company_id: str,
+    reservation_id: str,
+    data: StockReservationRelease,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, WRITE_ROLES)
+    reservation = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == reservation_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation",
+    ).with_for_update())
+    if reservation is None:
+        raise HTTPException(404, "Stock reservation not found")
+    warehouse = get_warehouse(
+        db, company_id, reservation.warehouse_id, lock=True
+    )
+    balance = db.scalar(select(InventoryBalance).where(
+        InventoryBalance.company_id == company_id,
+        InventoryBalance.warehouse_id == warehouse.id,
+        InventoryBalance.item_id == reservation.item_id,
+    ).with_for_update())
+    active_rows = get_active_reservations(
+        db, company_id, warehouse.id, reservation.item_id
+    )
+    active = next(
+        (row for row in active_rows if row["movement"].id == reservation.id),
+        None,
+    )
+    remaining = active["remaining"] if active else Decimal("0")
+    if remaining <= 0:
+        raise HTTPException(409, "This reservation has already been fully released")
+    release_quantity = (
+        remaining if data.quantity is None else Decimal(str(data.quantity))
+    )
+    if release_quantity > remaining:
+        raise HTTPException(
+            409, f"Release quantity exceeds the outstanding reservation: {remaining}"
+        )
+    release = InventoryMovement(
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=reservation.item_id,
+        movement_type="stock_reservation_release",
+        quantity=release_quantity,
+        reference_type="stock_reservation",
+        reference_id=reservation.id,
+        notes=data.notes,
+        created_by=user.id,
+    )
+    db.add(release)
+    try:
+        db.commit()
+        db.refresh(release)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Reservation release could not be saved")
+    on_hand = Decimal(str(balance.quantity)) if balance else Decimal("0")
+    reserved_after = get_reserved_quantity(
+        db, company_id, warehouse.id, reservation.item_id
+    )
+    return {
+        "message": "Stock reservation released successfully",
+        "reservation_id": reservation.id,
+        "released_quantity": str(release_quantity),
+        "reserved_after": str(reserved_after),
+        "available_after": str(on_hand - reserved_after),
+        "movement_id": release.id,
+    }
 
 
 @router.post(
@@ -237,18 +498,20 @@ def issue_inventory_stock(
         .with_for_update()
     )
 
-    available = (
+    on_hand = (
         Decimal(str(balance.quantity))
         if balance is not None
         else Decimal("0")
     )
+    reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id)
+    available = on_hand - reserved
 
     quantity = Decimal(str(data.quantity))
 
     if quantity > available:
         raise HTTPException(
             409,
-            f"Insufficient stock. Available: {available} {item.unit}",
+            f"Insufficient available stock. On hand: {on_hand}, reserved: {reserved}, available: {available} {item.unit}",
         )
 
     if balance is None:
@@ -365,13 +628,18 @@ def transfer_inventory_stock(
         )
 
     source_quantity = Decimal(str(source_balance.quantity))
+    reserved_quantity = get_reserved_quantity(
+        db, company_id, source.id, item.id
+    )
+    available_quantity = source_quantity - reserved_quantity
     quantity = Decimal(str(data.quantity))
 
-    if quantity > source_quantity:
+    if quantity > available_quantity:
         raise HTTPException(
             409,
-            f"Insufficient stock in source warehouse. "
-            f"Available: {source_quantity} {item.unit}",
+            f"Insufficient available stock in source warehouse. "
+            f"On hand: {source_quantity}, reserved: {reserved_quantity}, "
+            f"available: {available_quantity} {item.unit}",
         )
 
     if destination_balance is None:
