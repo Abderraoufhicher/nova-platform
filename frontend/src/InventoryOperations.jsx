@@ -434,7 +434,7 @@ export default function InventoryOperations({
               <select required value={selectedReservationId} onChange={(e) => setSelectedReservationId(e.target.value)}>
                 <option value="">{t.select}</option>
                 {reservations.map((reservation) => <option key={reservation.id} value={reservation.id}>
-                  {reservation.sku} — {reservation.item_name} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
+                  {reservation.sku} — {reservation.item_name} · {reservation.warehouse_name} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
                 </option>)}
               </select>
             </div>}
