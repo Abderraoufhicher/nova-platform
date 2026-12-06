@@ -1260,22 +1260,31 @@ def prepare_invoice_ledger_posting(
         })
     total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
     base_debit_total = sum((line["base_debit"] for line in debit_lines), Decimal("0"))
-    base_credit_total = (total * rate).quantize(Decimal("0.0001"))
+    base_credit_total = (
+        sum((line.get("base_credit", Decimal("0")) for line in debit_lines), Decimal("0"))
+        + (total * rate).quantize(Decimal("0.0001"))
+    )
     if base_credit_total <= 0:
         raise HTTPException(422, "Invoice total is too small to represent in company base currency")
     rounding_delta = base_debit_total - base_credit_total
     if rounding_delta:
-        if abs(rounding_delta) > Decimal("0.0001") * len(debit_lines):
+        if abs(rounding_delta) > Decimal("0.0001") * max(1, len(debit_lines)):
             raise HTTPException(422, "Invoice base-currency rounding difference exceeds permitted precision")
-        rounding_target = max(debit_lines, key=lambda item: item["base_debit"])
-        rounding_target["base_debit"] -= rounding_delta
-        if rounding_target["base_debit"] <= 0:
-            raise HTTPException(422, "Invoice base-currency rounding cannot be allocated safely")
+        if rounding_delta > 0:
+            rounding_target = max(debit_lines, key=lambda item: item["base_debit"])
+            rounding_target["base_debit"] -= rounding_delta
+            if rounding_target["base_debit"] <= 0:
+                raise HTTPException(422, "Invoice base-currency rounding cannot be allocated safely")
+        else:
+            base_credit_total += rounding_delta
+            if base_credit_total <= 0:
+                raise HTTPException(422, "Invoice base-currency credit rounding cannot be allocated safely")
     for line in debit_lines:
         db.add(JournalLine(
             company_id=company_id, entry_id=entry_id, account_id=line["account_id"],
-            description=line["description"], debit=line["debit"], credit=Decimal("0"),
-            base_debit=line["base_debit"], base_credit=Decimal("0"),
+            description=line["description"],
+            debit=line["debit"], credit=line.get("credit", Decimal("0")),
+            base_debit=line["base_debit"], base_credit=line.get("base_credit", Decimal("0")),
         ))
     db.add(JournalLine(
         company_id=company_id, entry_id=entry_id, account_id=payload.payable_account_id,
@@ -1283,6 +1292,22 @@ def prepare_invoice_ledger_posting(
         debit=Decimal("0"), credit=total,
         base_debit=Decimal("0"), base_credit=base_credit_total,
     ))
+    for invoice_line_id, settlement in inventory_line_costs.items():
+        db.add(InventoryInvoiceCostSettlement(
+            company_id=company_id,
+            invoice_id=invoice.id,
+            invoice_line_id=invoice_line_id,
+            po_line_id=settlement["po_line_id"],
+            item_id=settlement["item_id"],
+            quantity=settlement["quantity"],
+            currency=currency,
+            exchange_rate=rate,
+            grni_amount_base=settlement["grni_base"],
+            invoice_amount_base=settlement["invoice_base"],
+            price_variance_base=settlement["variance_base"],
+            journal_entry_id=entry_id,
+            created_by=user.id,
+        ))
     try:
         db.commit()
         db.refresh(journal)
