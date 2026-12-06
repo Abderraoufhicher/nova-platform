@@ -293,76 +293,16 @@ def _refresh_match(db: Session, row: AccountsInvoice) -> None:
         _refresh_invoice_line_match(db, row, po, invoice_lines)
         return
 
-    if row.purchase_order_id:
-        received_value = db.scalar(
-            select(func.coalesce(func.sum(
-                InventoryReceiptLine.quantity * PurchaseOrderItem.unit_price
-            ), 0))
-            .join(InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id)
-            .join(PurchaseOrderItem, PurchaseOrderItem.id == InventoryReceiptLine.purchase_order_item_id)
-            .where(
-                InventoryReceipt.company_id == row.company_id,
-                InventoryReceipt.purchase_order_id == row.purchase_order_id,
-                InventoryReceipt.status == "posted",
-            )
-        )
-        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
-            AccountsInvoice.company_id == row.company_id,
-            AccountsInvoice.purchase_order_id == row.purchase_order_id,
-            AccountsInvoice.status != "rejected",
-        ))
-        received_value = Decimal(str(received_value or 0))
-        billed_subtotal = Decimal(str(billed_subtotal or 0))
-        if received_value <= 0:
-            row.match_status = "awaiting_receipt"
-            row.match_notes = "Purchase order checked; waiting for a posted goods receipt (GRN)"
-        elif billed_subtotal > received_value:
-            row.match_status = "exception"
-            row.match_notes = f"Cumulative invoice subtotals exceed value of goods received: {received_value} {row.currency}"
-        else:
-            row.match_status = "matched"
-            row.match_notes = f"Supplier, PO, currency, cumulative invoice value and posted GRN reconciled ({received_value} {row.currency})"
-    else:
-        received_value = db.scalar(
-            select(func.coalesce(func.sum(
-                ManualInventoryReceiptLine.quantity * ManualPurchaseOrderItem.unit_price
-            ), 0))
-            .join(
-                ManualInventoryReceipt,
-                ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id,
-            )
-            .join(
-                ManualPurchaseOrderItem,
-                ManualPurchaseOrderItem.id == ManualInventoryReceiptLine.purchase_order_item_id,
-            )
-            .where(
-                ManualInventoryReceipt.company_id == row.company_id,
-                ManualInventoryReceipt.purchase_order_id == row.manual_purchase_order_id,
-                ManualInventoryReceipt.status == "posted",
-            )
-        )
-        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
-            AccountsInvoice.company_id == row.company_id,
-            AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id,
-            AccountsInvoice.status != "rejected",
-        ))
-        received_value = Decimal(str(received_value or 0))
-        billed_subtotal = Decimal(str(billed_subtotal or 0))
-        if received_value <= 0:
-            row.match_status = "awaiting_receipt"
-            row.match_notes = "Manual purchase order checked; waiting for a posted manual goods receipt"
-        elif billed_subtotal > received_value:
-            row.match_status = "exception"
-            row.match_notes = (
-                f"Cumulative invoice subtotals exceed value of manually received goods: "
-                f"{received_value} {row.currency}"
-            )
-        else:
-            row.match_status = "matched"
-            row.match_notes = (
-                f"Supplier, manual PO, currency, cumulative invoice value and posted "
-                f"manual GRN reconciled ({received_value} {row.currency})"
-            )
+    # Without invoice line details we cannot prove line-level quantities,
+    # units, unit prices, or three-way PO/GRN matching. Keep this as an
+    # explicit manager-review exception rather than silently marking it matched.
+    row.match_status = "po_only"
+    row.match_notes = (
+        "Supplier, purchase order, currency and cumulative invoice total were checked, "
+        "but invoice line details are missing. Line-level quantity, unit-price and "
+        "goods-receipt matching could not be established. A manager review note is "
+        "required before approval."
+    )
 
 
 class InvoiceReview(BaseModel):
