@@ -141,6 +141,7 @@ def require_membership_manager(
         user,
         allowed_roles=(
             "company_admin",
+            "company_admin_limited",
             "procurement_manager",
         ),
     )
@@ -209,8 +210,10 @@ def add_registered_employee(
         user,
     )
 
-    if payload.role in ("accounts_manager", "accounts_clerk", "hr_manager") and actor_membership.role != "company_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign HR or accounting manager roles")
+    if payload.role in ("accounts_manager", "accounts_clerk", "hr_manager", "company_admin_limited") and actor_membership.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the full company admin can assign administrator, HR or accounting roles")
+    if actor_membership.role == "company_admin_limited" and payload.role not in ("procurement_user", "requester", "viewer"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Limited company admins can add procurement users, requesters or viewers only")
 
     if (
         actor_membership.role == "procurement_manager"
@@ -346,8 +349,10 @@ def update_member_role(
         user,
     )
 
-    if payload.role in ("accounts_manager", "accounts_clerk", "hr_manager") and actor.role != "company_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can assign accounting roles")
+    if payload.role in ("accounts_manager", "accounts_clerk", "hr_manager", "company_admin_limited") and actor.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the full company admin can assign administrator, HR or accounting roles")
+    if actor.role == "company_admin_limited" and payload.role not in ("procurement_user", "requester", "viewer"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Limited company admins can assign procurement users, requesters or viewers only")
 
     target = get_membership_or_404(
         db,
@@ -355,8 +360,10 @@ def update_member_role(
         membership_id,
     )
 
-    if target.role in ("accounts_manager", "accounts_clerk", "hr_manager") and actor.role != "company_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only company admins can modify HR or accounting manager roles")
+    if target.role in ("accounts_manager", "accounts_clerk", "hr_manager", "company_admin_limited") and actor.role != "company_admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the full company admin can modify administrator, HR or accounting roles")
+    if actor.role == "company_admin_limited" and target.role not in ("procurement_user", "requester", "viewer"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Limited company admins cannot modify privileged company roles")
 
     if target.user_id == user.id:
         raise HTTPException(
@@ -364,8 +371,8 @@ def update_member_role(
             detail="You cannot change your own company role",
         )
 
-    if actor.role == "procurement_manager":
-        if target.role == "company_admin":
+    if actor.role in ("procurement_manager", "company_admin_limited"):
+        if target.role in ("company_admin", "company_admin_limited"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Procurement managers cannot modify company admins",
@@ -561,7 +568,7 @@ def deactivate_member(
         company_id,
         db,
         user,
-        allowed_roles=("company_admin",),
+        allowed_roles=("company_admin", "company_admin_limited"),
     )
 
     target = get_membership_or_404(
@@ -576,10 +583,10 @@ def deactivate_member(
             detail="You cannot deactivate your own membership",
         )
 
-    if target.role == "company_admin" and actor.role != "company_admin":
+    if target.role in ("company_admin", "company_admin_limited") and actor.role != "company_admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only a company admin can deactivate an admin",
+            detail="Only the full company admin can deactivate company administrators",
         )
 
     if target.is_active:
