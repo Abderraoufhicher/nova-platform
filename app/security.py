@@ -311,6 +311,7 @@ def create_access_token(
     sub: str,
     expires_minutes: int | None = None,
     token_type: str = "access",
+    mfa_verified: bool = False,
 ) -> str:
     now = datetime.now(timezone.utc)
     lifetime = expires_minutes or settings.access_token_expire_minutes
@@ -320,6 +321,7 @@ def create_access_token(
         "iat": now,
         "exp": expire,
         "type": token_type,
+        "mfa": mfa_verified,
         "jti": uuid4().hex,
     }
     return jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM)
