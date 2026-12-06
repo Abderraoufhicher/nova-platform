@@ -4,11 +4,13 @@ import {
   getLedgerEntries, createLedgerEntry, postLedgerEntry,
   getLedgerTrialBalance, getLedgerProfitAndLoss, getLedgerBalanceSheet,
   closeLedgerPeriod, deleteLedgerDraftEntry, reverseLedgerEntry, getLedgerAccountStatement,
+  getPendingInventoryJournals, preparePendingInventoryJournals,
 } from "./services/api";
 
 const text = {
   ar: {
-    title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات", scopeNote:"نسخة تأسيسية: قيود فواتير الموردين والسداد تُجهّز يدوياً بموافقة مدير الحسابات؛ المخزون والمبيعات والبنوك والرواتب ليست مرتبطة آلياً بعد.",
+    title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات", scopeNote:"تقييم المخزون بالمتوسط المرجح المتحرك. قيود حركات المخزون تُنشأ كمسودات، وفواتير الموردين المرتبطة بالاستلام تُسوّي GRNI وتُظهر فروقات الأسعار للمراجعة.",
+    pendingInventoryTitle:"قيود تقييم مخزون تنتظر فترة مالية", pendingInventoryHelp:"اختر فترة مفتوحة تشمل تاريخ الحركة لتحضير قيود المخزون المعلقة كمسودات للمراجعة.", pendingInventoryEmpty:"لا توجد قيود مخزون معلقة.", preparePendingInventory:"تحضير القيود المعلقة", pendingOutsidePeriod:"حركات خارج الفترة المختارة",
     refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", addAccount: "إضافة حساب", accountCode: "رمز الحساب", accountName: "اسم الحساب", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان", entryCurrency:"عملة القيد", exchangeRate:"سعر الصرف (عملة الشركة لكل وحدة)",
@@ -23,7 +25,8 @@ const text = {
     error: "تعذر تحميل دفتر الأستاذ.", types: {asset:"الأصول",liability:"الالتزامات",equity:"حقوق الملكية",revenue:"الإيرادات",expense:"المصروفات"},
   },
   en: {
-    title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking", scopeNote:"Initial release: AP invoice and payment journals are manager-prepared drafts; inventory, sales, bank feeds and payroll are not automatically integrated yet.",
+    title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking", scopeNote:"Inventory uses moving weighted-average costing. Stock movements create reviewable draft journals; supplier invoices for received stock clear GRNI and record purchase-price variance for review.",
+    pendingInventoryTitle:"Inventory journals awaiting a fiscal period", pendingInventoryHelp:"Choose an open period containing the movement date to prepare pending inventory journals as drafts for review.", pendingInventoryEmpty:"No pending inventory journals.", preparePendingInventory:"Prepare pending journals", pendingOutsidePeriod:"Movements outside selected period",
     refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", addAccount: "Add account", accountCode: "Account code", accountName: "Account name", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description", entryCurrency:"Entry currency", exchangeRate:"Exchange rate (base currency per 1 transaction-currency unit)",
@@ -38,7 +41,8 @@ const text = {
     error: "Could not load the general ledger.", types: {asset:"Assets",liability:"Liabilities",equity:"Equity",revenue:"Revenue",expense:"Expenses"},
   },
   fr: {
-    title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes", scopeNote:"Version initiale : les écritures fournisseurs sont préparées par un responsable ; stocks, ventes, banques et paie ne sont pas encore intégrés automatiquement.",
+    title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes", scopeNote:"Le stock utilise le coût moyen pondéré mobile. Les mouvements génèrent des brouillons comptables ; les factures des marchandises reçues soldent le GRNI et enregistrent les écarts de prix à vérifier.",
+    pendingInventoryTitle:"Écritures de stock en attente d’une période", pendingInventoryHelp:"Choisissez une période ouverte contenant la date du mouvement pour préparer les écritures en brouillon.", pendingInventoryEmpty:"Aucune écriture de stock en attente.", preparePendingInventory:"Préparer les écritures en attente", pendingOutsidePeriod:"Mouvements hors période sélectionnée",
     refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", addAccount: "Ajouter un compte", accountCode: "Code du compte", accountName: "Nom du compte", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé", entryCurrency:"Devise de l’écriture", exchangeRate:"Taux (devise société par unité de devise de transaction)",
@@ -73,6 +77,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
   const [entryCurrency, setEntryCurrency] = useState(String(company?.currency || "AED").toUpperCase());
   const [entryExchangeRate, setEntryExchangeRate] = useState("1");
   const [periodId, setPeriodId] = useState("");
+  const [pendingPeriodId, setPendingPeriodId] = useState("");
+  const [pendingInventoryJournals, setPendingInventoryJournals] = useState([]);
   const [description, setDescription] = useState("");
   const [newAccount, setNewAccount] = useState({ code:"", name:"", account_type:"expense" });
   const [lines, setLines] = useState([blankLine(), blankLine()]);
@@ -91,11 +97,12 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
     setLoading(true); setError("");
     try {
       const yearStart = `${today().slice(0, 4)}-01-01`;
-      const [a, p, e, tb, pl, bs] = await Promise.all([
+      const [a, p, e, tb, pl, bs, pendingInventory] = await Promise.all([
         getLedgerAccounts(company.id), getLedgerPeriods(company.id),
         getLedgerEntries(company.id), getLedgerTrialBalance(company.id),
         getLedgerProfitAndLoss(company.id, yearStart, today()),
         getLedgerBalanceSheet(company.id, today()),
+        getPendingInventoryJournals(company.id),
       ]);
       setAccounts(Array.isArray(a) ? a : []);
       setPeriods(Array.isArray(p) ? p : []);
@@ -103,9 +110,14 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
       setTrial(tb);
       setProfitLoss(pl);
       setBalanceSheet(bs);
+      setPendingInventoryJournals(Array.isArray(pendingInventory) ? pendingInventory : []);
       setPeriodId(current => {
         if (current && (p || []).some(x => x.id === current && x.status === "open")) return current;
         return (p || []).find(x => x.status === "open" && x.start_date <= today() && x.end_date >= today())?.id || "";
+      });
+      setPendingPeriodId(current => {
+        if (current && (p || []).some(x => x.id === current && x.status === "open")) return current;
+        return (p || []).find(x => x.status === "open")?.id || "";
       });
     } catch (e) { setError(e.message || t.error); }
     finally { setLoading(false); }
@@ -215,6 +227,18 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
     finally { setBusy(false); }
   }
 
+  async function preparePendingInventory() {
+    if (!company?.id || busy || !pendingPeriodId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await preparePendingInventoryJournals(company.id, pendingPeriodId);
+      const outside = Number(result.pending_outside_selected_period || 0);
+      setNotice(`${result.created_count || 0} · ${t.preparePendingInventory}${outside ? ` · ${outside} · ${t.pendingOutsidePeriod}` : ""}`);
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
+  }
+
   async function postEntry(entryId) {
     if (!company?.id || busy) return;
     setBusy(true); setError(""); setNotice("");
@@ -289,6 +313,32 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
             </table></div>
           </section>
         </div>
+
+        <section className="nova-gl-card">
+          <div className="nova-gl-row">
+            <strong>{t.pendingInventoryTitle}</strong>
+            <span className="nova-gl-tag">{pendingInventoryJournals.length}</span>
+          </div>
+          <p style={{margin:"8px 0 12px"}}>{t.pendingInventoryHelp}</p>
+          {pendingInventoryJournals.length ? <>
+            <div className="nova-gl-scroll">
+              <table className="nova-gl-table">
+                <thead><tr><th>{t.date}</th><th>{t.account}</th><th>{t.period}</th><th>{t.totalDebit}</th><th>{t.currency}</th></tr></thead>
+                <tbody>{pendingInventoryJournals.map(row=><tr key={row.id}>
+                  <td>{row.movement_date}</td>
+                  <td>{row.sku} · {row.item_name}<br/>{row.movement_type} · {row.warehouse_name}</td>
+                  <td>{row.quantity}</td><td>{money(row.total_cost,row.currency)}</td><td>{row.currency}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            {canManageLedger && <div className="nova-gl-actions" style={{marginTop:12}}>
+              <select value={pendingPeriodId} onChange={e=>setPendingPeriodId(e.target.value)}>
+                <option value="">—</option>{periods.filter(p=>p.status==="open").map(p=><option key={p.id} value={p.id}>{p.name} · {p.start_date} — {p.end_date}</option>)}
+              </select>
+              <button className="primary" type="button" onClick={preparePendingInventory} disabled={busy || !pendingPeriodId}>{t.preparePendingInventory}</button>
+            </div>}
+          </> : <div className="nova-gl-tag">{t.pendingInventoryEmpty}</div>}
+        </section>
 
         <div className="nova-gl-grid">
           <section className="nova-gl-card">
