@@ -81,6 +81,17 @@ export function createInventoryItem(companyId, payload) {
   return post(`${base(companyId)}/items`, payload);
 }
 
+export function updateInventoryItem(companyId, itemId, payload) {
+  return inventoryRequest(
+    `${base(companyId)}/items/${encodeURIComponent(itemId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export function getInventoryBalances(companyId, warehouseId = "") {
   const query = warehouseId
     ? `?warehouse_id=${encodeURIComponent(warehouseId)}`
