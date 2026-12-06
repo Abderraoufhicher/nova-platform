@@ -1204,7 +1204,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           notes: line.notes || null,
         };
         if (selectedItem?.tracking_mode === "lot") {
-          const allocations = String(line.lot_allocations_text || "").split("\\n").map((row) => row.trim()).filter(Boolean);
+          const allocations = String(line.lot_allocations_text || "").split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
           payload.lot_allocations = allocations.map((row) => {
             const parts = row.split("|").map((part) => part.trim());
             if (parts.length !== 4 || !parts[0] || !(Number(parts[1]) > 0)) {
@@ -1220,7 +1220,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           }).filter(Boolean);
           if (!payload.lot_allocations.length) trackingInputError = "Lot allocations are required for this item";
         } else if (selectedItem?.tracking_mode === "serial") {
-          payload.serial_numbers = String(line.serial_numbers_text || "").split(/[\\n,;]+/).map((value) => value.trim()).filter(Boolean);
+          payload.serial_numbers = String(line.serial_numbers_text || "").split(/[\r\n,;]+/).map((value) => value.trim()).filter(Boolean);
           if (!payload.serial_numbers.length) trackingInputError = "Serial numbers are required for this item";
         }
         return payload;
