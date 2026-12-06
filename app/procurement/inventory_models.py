@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Numeric,
     String,
     Text,
@@ -66,6 +67,16 @@ class InventoryItem(Base):
             "company_id", "sku",
             name="uq_inventory_item_company_sku",
         ),
+        UniqueConstraint(
+            "company_id", "material_catalog_item_id",
+            name="uq_inventory_item_company_catalog_material",
+        ),
+        ForeignKeyConstraint(
+            ["company_id", "material_catalog_item_id"],
+            ["material_catalog_items.company_id", "material_catalog_items.id"],
+            name="fk_inventory_item_company_catalog_material",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "minimum_stock >= 0",
             name="ck_inventory_item_minimum_stock_nonnegative",
@@ -79,6 +90,7 @@ class InventoryItem(Base):
         ForeignKey("companies.id"), nullable=False, index=True
     )
     sku: Mapped[str] = mapped_column(String(80), nullable=False)
+    material_catalog_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     specification: Mapped[str | None] = mapped_column(Text)
