@@ -121,6 +121,10 @@ class InventoryItemCreate(BaseModel):
     minimum_stock: Decimal = Field(default=Decimal("0"), ge=0)
 
 
+class InventoryItemUpdate(InventoryItemCreate):
+    is_active: bool = True
+
+
 class InventoryItemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -302,6 +306,63 @@ def list_inventory_items(
             .order_by(InventoryItem.name)
         ).all()
     )
+
+
+@router.put(
+    "/companies/{company_id}/inventory/items/{item_id}",
+    response_model=InventoryItemOut,
+)
+def update_inventory_item(
+    company_id: str,
+    item_id: str,
+    data: InventoryItemUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, MANAGER_ROLES)
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == item_id,
+        InventoryItem.company_id == company_id,
+    ))
+    if item is None:
+        raise HTTPException(404, "Inventory item not found")
+
+    duplicate = db.scalar(select(InventoryItem).where(
+        InventoryItem.company_id == company_id,
+        InventoryItem.sku == data.sku.strip().upper(),
+        InventoryItem.id != item_id,
+    ))
+    if duplicate:
+        raise HTTPException(409, "SKU already exists in this company")
+
+    if not data.is_active:
+        stocked = db.scalar(select(func.count(InventoryBalance.id)).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.item_id == item_id,
+            InventoryBalance.quantity > 0,
+        ))
+        if stocked:
+            raise HTTPException(
+                409,
+                "This item has stock on hand. Transfer or issue its stock before deactivation.",
+            )
+
+    item.sku = data.sku.strip().upper()
+    item.name = data.name.strip()
+    item.description = data.description
+    item.specification = data.specification
+    item.category = data.category
+    item.unit = data.unit.strip()
+    item.minimum_stock = data.minimum_stock
+    item.is_active = data.is_active
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Inventory item could not be updated")
+    db.refresh(item)
+    return item
 
 
 @router.get(
