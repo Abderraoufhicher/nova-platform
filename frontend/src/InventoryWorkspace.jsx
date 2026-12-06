@@ -73,6 +73,7 @@ const words = {
     minimum: "الحد الأدنى",
     warehouse: "المستودع",
     allWarehouses: "جميع المستودعات",
+    allItems: "جميع الأصناف",
     quantity: "الكمية",
     available: "الرصيد الحالي",
     suggestedReplenishment: "الكمية المقترحة لإعادة الطلب",
@@ -164,6 +165,7 @@ const words = {
     minimum: "Stock minimum",
     warehouse: "Entrepôt",
     allWarehouses: "Tous les entrepôts",
+    allItems: "Tous les articles",
     quantity: "Quantité",
     available: "Stock actuel",
     suggestedReplenishment: "Quantité suggérée à réapprovisionner",
@@ -255,6 +257,7 @@ const words = {
     minimum: "Minimum stock",
     warehouse: "Warehouse",
     allWarehouses: "All warehouses",
+    allItems: "All items",
     quantity: "Quantity",
     available: "Current balance",
     below: "Below minimum",
@@ -644,6 +647,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [orders, setOrders] = useState([]);
   const [warehouseFilter, setWarehouseFilter] = useState("");
+  const [movementItemFilter, setMovementItemFilter] = useState("");
   const [selectedOrder, setSelectedOrder] = useState("");
   const [receiptWarehouse, setReceiptWarehouse] = useState("");
   const [receiptNumber, setReceiptNumber] = useState("");
@@ -692,7 +696,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         getWarehouses(company.id),
         getInventoryItems(company.id),
         getInventoryBalances(company.id, warehouseFilter),
-        getInventoryMovements(company.id, warehouseFilter),
+        getInventoryMovements(company.id, warehouseFilter, movementItemFilter),
         getPurchaseOrders(company.id),
         getManualPurchaseOrders(company.id),
         getInventoryReceipts(company.id),
@@ -719,7 +723,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
 
   useEffect(() => {
     loadData();
-  }, [company.id, warehouseFilter]);
+  }, [company.id, warehouseFilter, movementItemFilter]);
 
   useEffect(() => {
     if (!receiptWarehouse && warehouses.length) {
@@ -1898,17 +1902,30 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     </span>
                   </div>
 
-                  <select
-                    value={warehouseFilter}
-                    onChange={(e) => setWarehouseFilter(e.target.value)}
-                  >
-                    <option value="">{t.allWarehouses}</option>
-                    {warehouses.map((warehouse) => (
-                      <option key={warehouse.id} value={warehouse.id}>
-                        {warehouse.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <select
+                      value={warehouseFilter}
+                      onChange={(e) => setWarehouseFilter(e.target.value)}
+                    >
+                      <option value="">{t.allWarehouses}</option>
+                      {warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={movementItemFilter}
+                      onChange={(e) => setMovementItemFilter(e.target.value)}
+                    >
+                      <option value="">{t.allItems}</option>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.sku} — {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 {movements.length === 0 ? (
@@ -1922,6 +1939,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <th>{t.warehouse}</th>
                           <th>{t.movementType}</th>
                           <th>{t.movementQuantity}</th>
+                          <th>{t.reference}</th>
+                          <th>{t.movementDate}</th>
                           <th>{t.preview}</th>
                         </tr>
                       </thead>
@@ -1945,6 +1964,11 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>{warehouse?.name || movement.warehouse_id}</td>
                               <td>{movement.movement_type}</td>
                               <td>{Number(movement.quantity).toLocaleString()}</td>
+                              <td>
+                                <div>{movement.reference_type || "—"}</div>
+                                <div className="inv-muted">{movement.reference_id || "—"}</div>
+                              </td>
+                              <td>{movement.created_at ? new Date(movement.created_at).toLocaleString() : "—"}</td>
                               <td>
                                 {previewButton(() =>
                                   openPreview(t.movementDetails, [
