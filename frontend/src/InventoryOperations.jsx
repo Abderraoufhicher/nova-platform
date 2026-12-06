@@ -39,7 +39,7 @@ const labels = {
     source: "المستودع المصدر",
     destination: "المستودع المستلم",
     item: "الصنف",
-    quantity: "الكمية",
+    quantity: "الكمية", unitCost: "تكلفة الوحدة بالعملة الأساسية",
     trackingAllocation: "تخصيص الدُفعات (رقم الدفعة=الكمية، مفصولة بفواصل)",
     trackingSerials: "الأرقام التسلسلية (مفصولة بفواصل)",
     trackedReserveBlocked: "حجز الدُفعات والأرقام التسلسلية غير متاح بعد؛ لا يمكن حجز هذا الصنف حالياً.",
@@ -70,7 +70,7 @@ const labels = {
     source: "Entrepôt source",
     destination: "Entrepôt destinataire",
     item: "Article",
-    quantity: "Quantité",
+    quantity: "Quantité", unitCost: "Coût unitaire en devise de base",
     trackingAllocation: "Lots (numéro=quantité, séparés par des virgules)",
     trackingSerials: "Numéros de série (séparés par des virgules)",
     trackedReserveBlocked: "La réservation des articles suivis par lot ou numéro de série n'est pas encore disponible.",
@@ -101,7 +101,7 @@ const labels = {
     source: "Source warehouse",
     destination: "Destination warehouse",
     item: "Item",
-    quantity: "Quantity",
+    quantity: "Quantity", unitCost: "Unit cost in company base currency",
     trackingAllocation: "Lot allocations (lot number=quantity, comma-separated)",
     trackingSerials: "Serial numbers (comma-separated)",
     trackedReserveBlocked: "Reservations for lot- or serial-tracked items are not available yet.",
@@ -128,6 +128,7 @@ const initialForm = {
   destination_bin_id: "",
   item_id: "",
   quantity: "",
+  unit_cost: "0",
   tracking_values: "",
   reference: "",
   notes: "",
@@ -338,7 +339,8 @@ export default function InventoryOperations({
         return;
       }
     } else {
-      if (!form.item_id || !form.quantity || Number(form.quantity) <= 0) {
+      if (!form.item_id || !form.quantity || Number(form.quantity) <= 0 ||
+          (mode === "opening" && (!Number.isFinite(Number(form.unit_cost)) || Number(form.unit_cost) < 0))) {
         setError(t.required);
         return;
       }
@@ -436,6 +438,7 @@ export default function InventoryOperations({
           warehouse_id: form.warehouse_id,
           bin_id: form.bin_id || null,
           reference: form.reference.trim(),
+          unit_cost: Number(form.unit_cost),
           ...trackingPayload,
         });
         setNotice(t.successOpening);
@@ -741,6 +744,17 @@ export default function InventoryOperations({
                 )}
               </div>
             )}
+            {mode === "opening" && <div className="operation-field">
+              <label>{t.unitCost}</label>
+              <input
+                required
+                type="number"
+                min="0"
+                step="0.0001"
+                value={form.unit_cost}
+                onChange={(e) => update("unit_cost", e.target.value)}
+              />
+            </div>}
             {mode !== "release" && mode !== "fulfill" && <div className="operation-field">
               <label>{t.quantity}</label>
               <input
