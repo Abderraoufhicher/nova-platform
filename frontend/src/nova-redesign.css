@@ -1417,3 +1417,132 @@ body { min-height: 100vh !important; min-height: 100dvh !important; }
   .app-shell .nova-dash-list-head,
   .app-shell .nova-dash-row { grid-template-columns: minmax(58px,.8fr) minmax(58px,.8fr) minmax(82px,1fr) minmax(62px,.8fr); gap: 5px; }
 }
+
+
+/* Stage 3 — consistent records, tables, filters and status badges */
+.app-shell .nova-company-content {
+  color: var(--text, var(--nova-text-light));
+}
+.app-shell .nova-company-content :is(
+  .nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-dash-card,
+  .nova-cheques-panel,.dashboard-card,.nova-panel,.nova-card,
+  [class$="-panel"],[class$="-card"]
+) {
+  border: 1px solid var(--border, var(--nova-border-light)) !important;
+  border-radius: var(--nova-radius-2) !important;
+  box-shadow: var(--nova-shadow-soft) !important;
+}
+.app-shell .nova-company-content :is(
+  .nova-company-panel,.nova-agent-card,.nova-agent-runtime,.nova-cheques-panel,
+  .dashboard-card,.nova-panel,.nova-card
+) {
+  background: var(--surface, #fff);
+}
+.app-shell .nova-company-content :is(table,[role="table"]) {
+  width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border: 1px solid var(--border, var(--nova-border-light));
+  border-radius: var(--nova-radius-2);
+  background: var(--surface, #fff);
+  overflow: hidden;
+}
+.app-shell .nova-company-content :is(thead th,[role="columnheader"]) {
+  padding: 11px 12px !important;
+  border-bottom: 1px solid var(--border, var(--nova-border-light)) !important;
+  background: var(--surface-2, #f7f8fc) !important;
+  color: var(--muted, var(--nova-muted-light)) !important;
+  font-size: var(--nova-type-xs) !important;
+  font-weight: 650 !important;
+  text-align: start;
+  white-space: nowrap;
+}
+.app-shell .nova-company-content :is(tbody td,[role="cell"]) {
+  padding: 11px 12px !important;
+  border-bottom: 1px solid var(--border, var(--nova-border-light));
+  color: var(--text, var(--nova-text-light));
+  vertical-align: middle;
+}
+.app-shell .nova-company-content tbody tr:last-child td { border-bottom: 0; }
+.app-shell .nova-company-content tbody tr { transition: background .14s ease; }
+.app-shell .nova-company-content tbody tr:hover { background: var(--surface-2, #f7f8fc); }
+.app-shell .nova-company-content :is(
+  .nova-filter-bar,.nova-list-toolbar,.nova-table-toolbar,.nova-directory-toolbar,
+  .nova-search-row,.nova-po-directory-filters,.nova-vendors-filters
+) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0 0 14px;
+}
+.app-shell .nova-company-content :is(
+  .nova-status,.status-badge,.status-pill,.nova-status-badge,
+  [class*="status-badge"],[class*="status-pill"]
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 23px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--nova-type-xs);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.app-shell .nova-company-content :is(.nova-status,.status-badge,.status-pill,.nova-status-badge,[class*="status-badge"],[class*="status-pill"]):is(.approved,.active,.success,.completed,.received,.paid) {
+  color: #176b4b;
+  background: #e7f6ef;
+  border-color: #c8ead9;
+}
+.app-shell .nova-company-content :is(.nova-status,.status-badge,.status-pill,.nova-status-badge,[class*="status-badge"],[class*="status-pill"]):is(.pending,.draft,.waiting,.in-progress) {
+  color: #805b12;
+  background: #fff5d9;
+  border-color: #f1e2ad;
+}
+.app-shell .nova-company-content :is(.nova-status,.status-badge,.status-pill,.nova-status-badge,[class*="status-badge"],[class*="status-pill"]):is(.rejected,.cancelled,.failed,.overdue,.error) {
+  color: #a32d3a;
+  background: #fdecef;
+  border-color: #f4cbd1;
+}
+.app-shell .nova-company-content :is(.empty-state,.nova-empty,.nova-company-loading,.nova-dash-empty) {
+  color: var(--muted, var(--nova-muted-light));
+}
+.app-shell.dark .nova-company-content :is(table,[role="table"]) {
+  background: var(--surface, #111d30);
+  border-color: var(--border, rgba(174,195,224,.15));
+}
+.app-shell.dark .nova-company-content :is(thead th,[role="columnheader"]) {
+  background: var(--surface-2, #17253b) !important;
+}
+.app-shell.dark .nova-company-content tbody tr:hover { background: rgba(255,255,255,.035); }
+.app-shell.dark .nova-company-content :is(.approved,.active,.success,.completed,.received,.paid) {
+  color: #9be4c2;
+  background: rgba(34,160,104,.16);
+  border-color: rgba(34,160,104,.25);
+}
+.app-shell.dark .nova-company-content :is(.pending,.draft,.waiting,.in-progress) {
+  color: #f4d58b;
+  background: rgba(190,139,36,.15);
+  border-color: rgba(190,139,36,.24);
+}
+.app-shell.dark .nova-company-content :is(.rejected,.cancelled,.failed,.overdue,.error) {
+  color: #ffabb4;
+  background: rgba(198,65,82,.15);
+  border-color: rgba(198,65,82,.25);
+}
+@media (max-width: 700px) {
+  .app-shell .nova-company-content :is(table,[role="table"]) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .app-shell .nova-company-content :is(thead th,[role="columnheader"]),
+  .app-shell .nova-company-content :is(tbody td,[role="cell"]) {
+    padding: 9px 10px !important;
+  }
+}
