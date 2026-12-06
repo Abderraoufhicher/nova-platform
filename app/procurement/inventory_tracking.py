@@ -210,7 +210,7 @@ def list_inventory_serials(
     if warehouse_id:
         stmt = stmt.where(InventorySerial.current_warehouse_id == warehouse_id)
     if status:
-        if status not in {"in_stock", "reserved", "issued", "returned"}:
+        if status not in {"in_stock", "reserved", "issued", "returned", "missing"}:
             raise HTTPException(422, "Invalid serial status filter")
         stmt = stmt.where(InventorySerial.status == status)
     return list(db.scalars(stmt.order_by(InventorySerial.item_id, InventorySerial.serial_number)).all())
