@@ -46,7 +46,7 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - Replenishment alerts are based on available (on-hand less reserved) stock, and the inventory workspace exposes reserve/release actions in Arabic, French, and English.
 - Stock returns are linked directly to the original issue movement. The API calculates the unreturned quantity across all return destinations, prevents over-return, updates the receiving warehouse balance and writes an auditable return movement.
 - The inventory operations workspace supports issue-linked returns in Arabic, French, and English; users select the original issue, destination warehouse, quantity, and return reference.
-- Reservation and return creation use deterministic reference-based movement IDs for retry safety; full reservation release is also idempotent. Returns may be received into any active warehouse belonging to the same company.
+- Reservation, return, issue, and referenced transfer creation use deterministic movement identifiers for safe retries; full reservation release is also idempotent. Issue and transfer idempotency activates when a business reference is supplied. Returns may be received into any active warehouse belonging to the same company.
 
 Still outstanding before Inventory can be called complete: bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. No automated tests or live acceptance tests were run for these development changes, by request.
 
