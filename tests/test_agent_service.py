@@ -28,7 +28,7 @@ def event_payload(company_id: str) -> dict:
     }
 
 
-def build_client():
+def build_client(override_service: bool = True):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -65,7 +65,8 @@ def build_client():
         with Session(engine) as db:
             return db.get(User, service_id)
 
-    application.dependency_overrides[require_agent_service] = service_override
+    if override_service:
+        application.dependency_overrides[require_agent_service] = service_override
     return TestClient(application), engine, a_id, b_id, inactive_id
 
 
@@ -129,6 +130,25 @@ def test_historical_price_lookup_is_company_scoped_and_active_only():
             f"/agent-service/companies/{inactive_id}/historical-prices"
         )
         assert inactive.status_code == 404
+    finally:
+        client.close()
+        engine.dispose()
+
+
+
+def test_agent_service_accepts_shared_private_bridge_credential(monkeypatch):
+    client, engine, company_a, company_b, inactive_id = build_client(override_service=False)
+    try:
+        shared_secret = "bridge-service-test-secret-" + ("x" * 32)
+        monkeypatch.setenv("NOVA_AGENT_BRIDGE_TOKEN", shared_secret)
+        response = client.get(
+            "/agent-service/companies",
+            headers={"X-NOVA-Agent-Bridge-Token": shared_secret},
+        )
+        assert response.status_code == 200, response.text
+        assert {row["id"] for row in response.json()} == {company_a, company_b}
+        denied = client.get("/agent-service/companies")
+        assert denied.status_code == 401
     finally:
         client.close()
         engine.dispose()
