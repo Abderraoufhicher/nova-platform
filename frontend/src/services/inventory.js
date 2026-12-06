@@ -187,3 +187,35 @@ export function updateInventoryBin(companyId, binId, payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function getInventoryLots(companyId, itemId = "") {
+  const query = itemId ? `?item_id=${encodeURIComponent(itemId)}` : "";
+  return inventoryRequest(`${base(companyId)}/lots${query}`);
+}
+
+export function getInventoryLotBalances(companyId, filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) params.set(key, value);
+  });
+  const query = params.toString();
+  return inventoryRequest(`${base(companyId)}/lot-balances${query ? `?${query}` : ""}`);
+}
+
+export function getInventorySerials(companyId, filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) params.set(key, value);
+  });
+  const query = params.toString();
+  return inventoryRequest(`${base(companyId)}/serials${query ? `?${query}` : ""}`);
+}
+
+export function getInventoryTrackingHistory(companyId, filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) params.set(key, value);
+  });
+  const query = params.toString();
+  return inventoryRequest(`${base(companyId)}/tracking-history${query ? `?${query}` : ""}`);
+}
