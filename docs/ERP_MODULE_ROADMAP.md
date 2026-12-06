@@ -70,6 +70,12 @@ Lot/batch/serial tracking has been added to `nova-repair` and deployed to the ex
 
 Reservation-to-issue fulfillment is now implemented through a dedicated action that posts the issue and reservation release together while preserving lot/serial traceability. Still outstanding before Inventory can be called complete: inventory valuation policy and finance posting, and authorization/concurrency/rollback acceptance coverage. Serial cycle-count reconciliation and the follow-on `missing` status constraint migration (`it20261206b`) are implemented and deployed to Render. Acceptance tests and live inventory transactions remain deferred by user request; deployment/build success is not acceptance-test sign-off.
 
+Accounts Payable matching hardening — 6 December 2026:
+- Invoice matching without line-level invoice details no longer reports a successful match. It is explicitly marked `po_only` and requires an accounts-manager review note before approval.
+- Invoice uploads and line-level cumulative billing checks lock the linked purchase order while validating totals and quantities, preventing concurrent invoices from independently passing the same PO limits.
+- The Accounts module remains an AP workflow foundation; no general ledger, journal posting, bank reconciliation, or statutory accounting capability is claimed.
+- No acceptance tests or payment transactions were run; deployment/build verification is not functional sign-off.
+
 ## Module scope and acceptance criteria
 
 ### 1. Finance & Accounting
