@@ -575,6 +575,7 @@ export default function InventoryOperations({
                 required
                 type="number"
                 min="0.0001"
+                max={mode === "return" ? (returnableIssues.find((issue) => issue.issue_movement_id === selectedIssueId)?.remaining_quantity || undefined) : undefined}
                 step="0.0001"
                 value={form.quantity}
                 onChange={(e) =>
