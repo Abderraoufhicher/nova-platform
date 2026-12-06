@@ -10,7 +10,7 @@ import {
 const text = {
   ar: {
     title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات", scopeNote:"تقييم المخزون بالمتوسط المرجح المتحرك. قيود حركات المخزون تُنشأ كمسودات، وفواتير الموردين المرتبطة بالاستلام تُسوّي GRNI وتُظهر فروقات الأسعار للمراجعة.",
-    pendingInventoryTitle:"قيود تقييم مخزون تنتظر فترة مالية", pendingInventoryHelp:"اختر فترة مفتوحة تشمل تاريخ الحركة لتحضير قيود المخزون المعلقة كمسودات للمراجعة.", pendingInventoryEmpty:"لا توجد قيود مخزون معلقة.", preparePendingInventory:"تحضير القيود المعلقة", pendingOutsidePeriod:"حركات خارج الفترة المختارة",
+    pendingItem:"الصنف", pendingWarehouse:"المستودع", pendingQuantity:"الكمية", pendingValue:"القيمة", pendingInventoryTitle:"قيود تقييم مخزون تنتظر فترة مالية", pendingInventoryHelp:"اختر فترة مفتوحة تشمل تاريخ الحركة لتحضير قيود المخزون المعلقة كمسودات للمراجعة.", pendingInventoryEmpty:"لا توجد قيود مخزون معلقة.", preparePendingInventory:"تحضير القيود المعلقة", pendingOutsidePeriod:"حركات خارج الفترة المختارة",
     refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", addAccount: "إضافة حساب", accountCode: "رمز الحساب", accountName: "اسم الحساب", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان", entryCurrency:"عملة القيد", exchangeRate:"سعر الصرف (عملة الشركة لكل وحدة)",
@@ -26,7 +26,7 @@ const text = {
   },
   en: {
     title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking", scopeNote:"Inventory uses moving weighted-average costing. Stock movements create reviewable draft journals; supplier invoices for received stock clear GRNI and record purchase-price variance for review.",
-    pendingInventoryTitle:"Inventory journals awaiting a fiscal period", pendingInventoryHelp:"Choose an open period containing the movement date to prepare pending inventory journals as drafts for review.", pendingInventoryEmpty:"No pending inventory journals.", preparePendingInventory:"Prepare pending journals", pendingOutsidePeriod:"Movements outside selected period",
+    pendingItem:"Item", pendingWarehouse:"Warehouse", pendingQuantity:"Quantity", pendingValue:"Value", pendingInventoryTitle:"Inventory journals awaiting a fiscal period", pendingInventoryHelp:"Choose an open period containing the movement date to prepare pending inventory journals as drafts for review.", pendingInventoryEmpty:"No pending inventory journals.", preparePendingInventory:"Prepare pending journals", pendingOutsidePeriod:"Movements outside selected period",
     refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", addAccount: "Add account", accountCode: "Account code", accountName: "Account name", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description", entryCurrency:"Entry currency", exchangeRate:"Exchange rate (base currency per 1 transaction-currency unit)",
@@ -42,7 +42,7 @@ const text = {
   },
   fr: {
     title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes", scopeNote:"Le stock utilise le coût moyen pondéré mobile. Les mouvements génèrent des brouillons comptables ; les factures des marchandises reçues soldent le GRNI et enregistrent les écarts de prix à vérifier.",
-    pendingInventoryTitle:"Écritures de stock en attente d’une période", pendingInventoryHelp:"Choisissez une période ouverte contenant la date du mouvement pour préparer les écritures en brouillon.", pendingInventoryEmpty:"Aucune écriture de stock en attente.", preparePendingInventory:"Préparer les écritures en attente", pendingOutsidePeriod:"Mouvements hors période sélectionnée",
+    pendingItem:"Article", pendingWarehouse:"Entrepôt", pendingQuantity:"Quantité", pendingValue:"Valeur", pendingInventoryTitle:"Écritures de stock en attente d’une période", pendingInventoryHelp:"Choisissez une période ouverte contenant la date du mouvement pour préparer les écritures en brouillon.", pendingInventoryEmpty:"Aucune écriture de stock en attente.", preparePendingInventory:"Préparer les écritures en attente", pendingOutsidePeriod:"Mouvements hors période sélectionnée",
     refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", addAccount: "Ajouter un compte", accountCode: "Code du compte", accountName: "Nom du compte", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé", entryCurrency:"Devise de l’écriture", exchangeRate:"Taux (devise société par unité de devise de transaction)",
@@ -323,11 +323,12 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
           {pendingInventoryJournals.length ? <>
             <div className="nova-gl-scroll">
               <table className="nova-gl-table">
-                <thead><tr><th>{t.date}</th><th>{t.account}</th><th>{t.period}</th><th>{t.totalDebit}</th><th>{t.currency}</th></tr></thead>
+                <thead><tr><th>{t.date}</th><th>{t.pendingItem}</th><th>{t.pendingWarehouse}</th><th>{t.pendingQuantity}</th><th>{t.pendingValue}</th></tr></thead>
                 <tbody>{pendingInventoryJournals.map(row=><tr key={row.id}>
                   <td>{row.movement_date}</td>
-                  <td>{row.sku} · {row.item_name}<br/>{row.movement_type} · {row.warehouse_name}</td>
-                  <td>{row.quantity}</td><td>{money(row.total_cost,row.currency)}</td><td>{row.currency}</td>
+                  <td>{row.sku} · {row.item_name}</td>
+                  <td>{row.warehouse_name}<br/>{row.movement_type}</td>
+                  <td>{row.quantity}</td><td>{money(row.total_cost,row.currency)}</td>
                 </tr>)}</tbody>
               </table>
             </div>
