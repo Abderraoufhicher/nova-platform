@@ -3,7 +3,7 @@ import {
   getLedgerAccounts, getLedgerPeriods, createLedgerPeriod, createLedgerAccount,
   getLedgerEntries, createLedgerEntry, postLedgerEntry,
   getLedgerTrialBalance, getLedgerProfitAndLoss, getLedgerBalanceSheet,
-  closeLedgerPeriod, deleteLedgerDraftEntry, reverseLedgerEntry,
+  closeLedgerPeriod, deleteLedgerDraftEntry, reverseLedgerEntry, getLedgerAccountStatement,
 } from "./services/api";
 
 const text = {
@@ -68,6 +68,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
   const [trial, setTrial] = useState(null);
   const [profitLoss, setProfitLoss] = useState(null);
   const [balanceSheet, setBalanceSheet] = useState(null);
+  const [accountStatement, setAccountStatement] = useState(null);
   const [entryDate, setEntryDate] = useState(today());
   const [entryCurrency, setEntryCurrency] = useState(String(company?.currency || "AED").toUpperCase());
   const [entryExchangeRate, setEntryExchangeRate] = useState("1");
@@ -171,6 +172,15 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
       await load();
     } catch (e) { setError(e.message || t.error); }
     finally { setBusy(false); }
+  }
+
+  async function openAccountStatement(accountId) {
+    if (!company?.id) return;
+    setError("");
+    try {
+      const result = await getLedgerAccountStatement(company.id, accountId);
+      setAccountStatement(result);
+    } catch (e) { setError(e.message || t.error); }
   }
 
   async function closePeriod(periodId) {
@@ -303,9 +313,19 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
         <section className="nova-gl-card">
           <strong>{t.trial}</strong>
           <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.code}</th><th>{t.account}</th><th>{t.totalDebit}</th><th>{t.totalCredit}</th><th>{t.balance}</th></tr></thead>
-            <tbody>{(trial?.rows || []).map(row=><tr key={row.account_id}><td>{row.code}</td><td>{row.name}</td><td>{money(row.debit,currency)}</td><td>{money(row.credit,currency)}</td><td>{money(row.balance,currency)}</td></tr>)}</tbody>
+            <tbody>{(trial?.rows || []).map(row=><tr key={row.account_id}><td>{row.code}</td><td><button type="button" onClick={()=>openAccountStatement(row.account_id)}>{row.name}</button></td><td>{money(row.debit,currency)}</td><td>{money(row.credit,currency)}</td><td>{money(row.balance,currency)}</td></tr>)}</tbody>
           </table></div>
         </section>
+        {accountStatement && <section className="nova-gl-card">
+          <div className="nova-gl-row"><strong>{accountStatement.account.code} · {accountStatement.account.name}</strong><button type="button" onClick={()=>setAccountStatement(null)}>×</button></div>
+          <div className="nova-gl-scroll"><table className="nova-gl-table">
+            <thead><tr><th>{t.date}</th><th>{t.description}</th><th>{t.totalDebit}</th><th>{t.totalCredit}</th><th>{t.balance}</th></tr></thead>
+            <tbody>{accountStatement.transactions.map((line,index)=><tr key={line.entry_id+":"+index}>
+              <td>{line.entry_date}</td><td>{line.entry_number}<br/>{line.description}</td>
+              <td>{money(line.debit,currency)}</td><td>{money(line.credit,currency)}</td><td>{money(line.running_balance,currency)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>}
 
         {canManageLedger && (
           <section className="nova-gl-card">
