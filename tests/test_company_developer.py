@@ -61,10 +61,10 @@ def developer_client():
         db.flush()
         db.commit()
         tokens = {
-            "owner": create_access_token(str(owner.id)),
-            "other_owner": create_access_token(str(other_owner.id)),
-            "manager": create_access_token(str(manager.id)),
-            "hr": create_access_token(str(hr_manager.id)),
+            "owner": create_access_token(str(owner.id), mfa_verified=True),
+            "other_owner": create_access_token(str(other_owner.id), mfa_verified=True),
+            "manager": create_access_token(str(manager.id), mfa_verified=True),
+            "hr": create_access_token(str(hr_manager.id), mfa_verified=True),
         }
         ids = {"a": company_a.id, "b": company_b.id, "owner_membership": owner_membership.id,
                "manager_membership": manager_membership.id, "hr_membership": hr_membership.id}
