@@ -75,6 +75,7 @@ const words = {
     allWarehouses: "جميع المستودعات",
     quantity: "الكمية",
     available: "الرصيد الحالي",
+    suggestedReplenishment: "الكمية المقترحة لإعادة الطلب",
     below: "أقل من الحد الأدنى",
     normal: "طبيعي",
     noWarehouses: "لا توجد مستودعات. أضف مستودعاً أولاً.",
@@ -165,6 +166,7 @@ const words = {
     allWarehouses: "Tous les entrepôts",
     quantity: "Quantité",
     available: "Stock actuel",
+    suggestedReplenishment: "Quantité suggérée à réapprovisionner",
     below: "Sous le minimum",
     normal: "Normal",
     noWarehouses: "Aucun entrepôt. Ajoutez-en un d'abord.",
@@ -1277,6 +1279,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             <th>{t.record}</th>
                             <th>{t.warehouse}</th>
                             <th>{t.available}</th>
+                            <th>{t.suggestedReplenishment}</th>
                             <th>{t.stockStatus}</th>
                             <th>{t.preview}</th>
                           </tr>
@@ -1292,6 +1295,9 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>
                                 {Number(row.quantity).toLocaleString()} {row.unit}
                               </td>
+                              <td className={row.suggested_replenishment > 0 ? "inv-low" : "inv-ok"}>
+                                {Number(row.suggested_replenishment || 0).toLocaleString()} {row.unit}
+                              </td>
                               <td className={row.below_minimum ? "inv-low" : "inv-ok"}>
                                 {row.below_minimum ? t.below : t.normal}
                               </td>
@@ -1303,6 +1309,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     { label: t.warehouse, value: row.warehouse_name },
                                     { label: t.available, value: `${Number(row.quantity).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.minimum, value: `${Number(row.minimum_stock).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.suggestedReplenishment, value: `${Number(row.suggested_replenishment || 0).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.stockStatus, value: row.below_minimum ? t.below : t.normal },
                                     { label: t.reference, value: row.item_id },
                                     { label: t.reference + " — " + t.warehouse, value: row.warehouse_id },
