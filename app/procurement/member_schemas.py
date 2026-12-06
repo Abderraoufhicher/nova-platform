@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MembershipRole = Literal[
     "company_admin",
+    "company_admin_limited",
     "procurement_manager",
     "procurement_user",
     "requester",
@@ -30,6 +31,7 @@ class MembershipPermissionUpdate(BaseModel):
 class MembershipInvite(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     role: Literal[
+        "company_admin_limited",
         "procurement_manager",
         "procurement_user",
         "requester",
