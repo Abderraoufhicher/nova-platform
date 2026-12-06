@@ -28,15 +28,10 @@ def upgrade():
         )
 
     uniques = inspector.get_unique_constraints("ledger_accounts")
-    if not any(
+    has_system_key_unique = any(
         tuple(item.get("column_names") or ()) == ("company_id", "system_key")
         for item in uniques
-    ):
-        op.create_unique_constraint(
-            "uq_ledger_account_company_system_key",
-            "ledger_accounts",
-            ["company_id", "system_key"],
-        )
+    )
 
     checks = {item.get("name") for item in inspector.get_check_constraints("ledger_accounts")}
     if "ck_ledger_account_normal_side" not in checks:
@@ -53,24 +48,36 @@ def upgrade():
             raise RuntimeError(
                 "Ledger accounts with an invalid normal balance exist; correct them before applying this migration."
             )
-        op.create_check_constraint(
-            "ck_ledger_account_normal_side",
-            "ledger_accounts",
-            "((account_type IN ('asset','expense') AND normal_balance='debit') OR "
-            "(account_type IN ('liability','equity','revenue') AND normal_balance='credit'))",
-        )
+    needs_normal_side_check = "ck_ledger_account_normal_side" not in checks
+    if not has_system_key_unique or needs_normal_side_check:
+        with op.batch_alter_table("ledger_accounts") as batch_op:
+            if not has_system_key_unique:
+                batch_op.create_unique_constraint(
+                    "uq_ledger_account_company_system_key",
+                    ["company_id", "system_key"],
+                )
+            if needs_normal_side_check:
+                batch_op.create_check_constraint(
+                    "ck_ledger_account_normal_side",
+                    "((account_type IN ('asset','expense') AND normal_balance='debit') OR "
+                    "(account_type IN ('liability','equity','revenue') AND normal_balance='credit'))",
+                )
 
 
 def downgrade():
     bind = op.get_bind()
     if "ledger_accounts" not in sa.inspect(bind).get_table_names():
         return
-    checks = {item.get("name") for item in sa.inspect(bind).get_check_constraints("ledger_accounts")}
-    if "ck_ledger_account_normal_side" in checks:
-        op.drop_constraint("ck_ledger_account_normal_side", "ledger_accounts", type_="check")
-    uniques = sa.inspect(bind).get_unique_constraints("ledger_accounts")
-    if any(
+    inspector = sa.inspect(bind)
+    checks = {item.get("name") for item in inspector.get_check_constraints("ledger_accounts")}
+    uniques = inspector.get_unique_constraints("ledger_accounts")
+    has_system_key_unique = any(
         tuple(item.get("column_names") or ()) == ("company_id", "system_key")
         for item in uniques
-    ):
-        op.drop_constraint("uq_ledger_account_company_system_key", "ledger_accounts", type_="unique")
+    )
+    if "ck_ledger_account_normal_side" in checks or has_system_key_unique:
+        with op.batch_alter_table("ledger_accounts") as batch_op:
+            if "ck_ledger_account_normal_side" in checks:
+                batch_op.drop_constraint("ck_ledger_account_normal_side", type_="check")
+            if has_system_key_unique:
+                batch_op.drop_constraint("uq_ledger_account_company_system_key", type_="unique")
