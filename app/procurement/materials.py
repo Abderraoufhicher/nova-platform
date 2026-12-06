@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_db
@@ -451,6 +451,69 @@ def update_material_item(
     ))
     if duplicate:
         raise HTTPException(409, "Item number already exists in this company")
+
+    # Keep linked inventory master data aligned with its source catalog.
+    # A code or unit cannot be changed after stock movements exist because
+    # historical ledger quantities must retain their original unit semantics.
+    from app.procurement.inventory_models import (
+        InventoryBalance,
+        InventoryItem,
+        InventoryMovement,
+    )
+
+    linked_items = list(db.scalars(
+        select(InventoryItem)
+        .where(
+            InventoryItem.company_id == company_id,
+            InventoryItem.material_catalog_item_id == item.id,
+        )
+        .with_for_update()
+    ).all())
+
+    code_changed = payload.item_no.strip().casefold() != item.item_no.strip().casefold()
+    unit_changed = payload.unit.strip().casefold() != item.unit.strip().casefold()
+    if linked_items and (code_changed or unit_changed):
+        for linked in linked_items:
+            movement_count = db.scalar(
+                select(func.count(InventoryMovement.id)).where(
+                    InventoryMovement.company_id == company_id,
+                    InventoryMovement.item_id == linked.id,
+                )
+            )
+            nonzero_balance_count = db.scalar(
+                select(func.count(InventoryBalance.id)).where(
+                    InventoryBalance.company_id == company_id,
+                    InventoryBalance.item_id == linked.id,
+                    InventoryBalance.quantity != 0,
+                )
+            )
+            if movement_count or nonzero_balance_count:
+                raise HTTPException(
+                    409,
+                    "Material code or unit cannot change after inventory movements exist. Create a new catalog item instead.",
+                )
+
+            sku_conflict = db.scalar(
+                select(InventoryItem.id).where(
+                    InventoryItem.company_id == company_id,
+                    InventoryItem.sku == payload.item_no.strip().upper(),
+                    InventoryItem.id != linked.id,
+                )
+            )
+            if sku_conflict:
+                raise HTTPException(
+                    409,
+                    "The new material number conflicts with an existing inventory SKU.",
+                )
+
+            linked.sku = payload.item_no.strip().upper()
+            linked.unit = payload.unit.strip()
+
+    for linked in linked_items:
+        linked.name = payload.description.strip()[:250]
+        linked.description = payload.description.strip()
+        linked.category = payload.material_category
+
     item.item_no = payload.item_no
     item.description = payload.description
     item.unit = payload.unit
