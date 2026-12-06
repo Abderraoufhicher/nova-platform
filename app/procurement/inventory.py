@@ -156,6 +156,7 @@ class WarehouseOut(BaseModel):
 
 class InventoryItemCreate(BaseModel):
     sku: str = Field(min_length=1, max_length=80)
+    tracking_mode: str = Field(default="none", pattern="^(none|lot|serial)$")
     material_catalog_item_id: str | None = Field(default=None, max_length=36)
     name: str = Field(min_length=2, max_length=250)
     description: str | None = None
@@ -182,6 +183,7 @@ class InventoryItemOut(BaseModel):
     category: str | None
     unit: str
     minimum_stock: Decimal
+    tracking_mode: str
     is_active: bool
     created_at: datetime
 
@@ -333,6 +335,7 @@ def create_inventory_item(
         category=data.category,
         unit=data.unit.strip(),
         minimum_stock=data.minimum_stock,
+        tracking_mode=data.tracking_mode,
         created_by=user.id,
     )
 
@@ -400,6 +403,19 @@ def update_inventory_item(
     if duplicate:
         raise HTTPException(409, "SKU already exists in this company")
 
+    if data.tracking_mode != item.tracking_mode:
+        history_exists = db.scalar(select(func.count(InventoryMovement.id)).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.item_id == item_id,
+        ))
+        stocked_for_tracking = db.scalar(select(func.count(InventoryBalance.id)).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.item_id == item_id,
+            InventoryBalance.quantity > 0,
+        ))
+        if history_exists or stocked_for_tracking:
+            raise HTTPException(409, "Tracking mode cannot be changed after stock or movement history exists")
+
     if not data.is_active:
         stocked = db.scalar(select(func.count(InventoryBalance.id)).where(
             InventoryBalance.company_id == company_id,
@@ -429,6 +445,7 @@ def update_inventory_item(
     item.category = data.category
     item.unit = data.unit.strip()
     item.minimum_stock = data.minimum_stock
+    item.tracking_mode = data.tracking_mode
     item.is_active = data.is_active
 
     try:
