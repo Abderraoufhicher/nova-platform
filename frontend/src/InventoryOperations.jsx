@@ -249,7 +249,7 @@ export default function InventoryOperations({
     resetMessages();
 
     if (mode === "release") {
-      if (!selectedReservationId || (form.quantity && Number(form.quantity) <= 0)) {
+      if (!selectedReservationId) {
         setError(t.required);
         return;
       }
@@ -324,9 +324,7 @@ export default function InventoryOperations({
         });
         setNotice(t.successReserve);
       } else {
-        const payload = form.quantity
-          ? { quantity: Number(form.quantity), notes: form.notes.trim() || null }
-          : { notes: form.notes.trim() || null };
+        const payload = { notes: form.notes.trim() || null };
         await releaseInventoryReservation(company.id, selectedReservationId, payload);
         setNotice(t.successRelease);
       }
@@ -523,10 +521,10 @@ export default function InventoryOperations({
               </select>
             </div>}
 
-            <div className="operation-field">
+            {mode !== "release" && <div className="operation-field">
               <label>{t.quantity}</label>
               <input
-                required={mode !== "release"}
+                required
                 type="number"
                 min="0.0001"
                 step="0.0001"
@@ -535,7 +533,7 @@ export default function InventoryOperations({
                   update("quantity", e.target.value)
                 }
               />
-            </div>
+            </div>}
 
             {mode !== "release" && <div className="operation-field">
               <label>{t.reference}</label>
