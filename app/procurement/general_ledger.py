@@ -310,6 +310,9 @@ def list_pending_inventory_journals(
         InventoryWarehouse, InventoryWarehouse.id == InventoryCostTransaction.warehouse_id
     ).where(
         InventoryCostTransaction.company_id == company_id,
+        InventoryMovement.company_id == company_id,
+        InventoryItem.company_id == company_id,
+        InventoryWarehouse.company_id == company_id,
         InventoryCostTransaction.journal_entry_id.is_(None),
         InventoryCostTransaction.accounting_status == "pending_period",
         InventoryCostTransaction.total_cost > 0,
