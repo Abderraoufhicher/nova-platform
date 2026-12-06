@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import CompanyWorkspace from "./CompanyWorkspace";
+import PlatformAdministration from "./PlatformAdministration";
 import { NOVA_LANGUAGES, normalizeNovaLanguage, novaLanguageLabel } from "./i18n/languages";
 import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common";
 
@@ -1149,6 +1150,8 @@ function App() {
               <p>{t.dashboardSubtitle}</p>
             </div>
           </section>
+
+          {user.is_platform_owner && <PlatformAdministration language={language} />}
 
           <CompanyWorkspace language={language} openCreateOnMount={openCreateCompanyAfterLogin} onCreateFormOpened={() => { safeStorageRemove("sessionStorage", "nova_open_create_company_after_login"); setOpenCreateCompanyAfterLogin(false); }} />
         </main>
