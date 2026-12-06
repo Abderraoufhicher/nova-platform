@@ -471,6 +471,33 @@ def list_inventory_balances(
             InventoryMovement.item_id, InventoryMovement.bin_id,
         )
     ).subquery("inventory_reserved_totals")
+    warehouse_reservations = (
+        select(
+            reservations.c.company_id,
+            reservations.c.warehouse_id,
+            reservations.c.item_id,
+            func.sum(reservations.c.reserved_quantity).label("reserved_quantity"),
+        )
+        .group_by(
+            reservations.c.company_id,
+            reservations.c.warehouse_id,
+            reservations.c.item_id,
+        )
+    ).subquery("inventory_warehouse_reserved_totals")
+    warehouse_stock = (
+        select(
+            InventoryBalance.company_id.label("company_id"),
+            InventoryBalance.warehouse_id.label("warehouse_id"),
+            InventoryBalance.item_id.label("item_id"),
+            func.sum(InventoryBalance.quantity).label("total_quantity"),
+        )
+        .where(InventoryBalance.company_id == company_id)
+        .group_by(
+            InventoryBalance.company_id,
+            InventoryBalance.warehouse_id,
+            InventoryBalance.item_id,
+        )
+    ).subquery("inventory_warehouse_stock_totals")
     stmt = (
         select(
             InventoryItem.id.label("item_id"), InventoryItem.sku,
@@ -479,8 +506,11 @@ def list_inventory_balances(
             InventoryWarehouse.name.label("warehouse_name"),
             InventoryBin.id.label("bin_id"), InventoryBin.bin_code,
             InventoryBin.name.label("bin_name"),
+            InventoryBin.is_default.label("is_default_bin"),
             func.coalesce(InventoryBalance.quantity, 0).label("quantity"),
             func.coalesce(reservations.c.reserved_quantity, 0).label("reserved_quantity"),
+            func.coalesce(warehouse_stock.c.total_quantity, 0).label("warehouse_quantity"),
+            func.coalesce(warehouse_reservations.c.reserved_quantity, 0).label("warehouse_reserved_quantity"),
             InventoryItem.minimum_stock,
         )
         .select_from(InventoryItem)
@@ -495,6 +525,16 @@ def list_inventory_balances(
             reservations.c.warehouse_id == InventoryWarehouse.id,
             reservations.c.item_id == InventoryItem.id,
             reservations.c.bin_id == InventoryBin.id,
+        ))
+        .outerjoin(warehouse_stock, and_(
+            warehouse_stock.c.company_id == company_id,
+            warehouse_stock.c.warehouse_id == InventoryWarehouse.id,
+            warehouse_stock.c.item_id == InventoryItem.id,
+        ))
+        .outerjoin(warehouse_reservations, and_(
+            warehouse_reservations.c.company_id == company_id,
+            warehouse_reservations.c.warehouse_id == InventoryWarehouse.id,
+            warehouse_reservations.c.item_id == InventoryItem.id,
         ))
         .outerjoin(InventoryBalance, and_(
             InventoryBalance.company_id == company_id,
@@ -515,27 +555,28 @@ def list_inventory_balances(
     rows = db.execute(stmt.order_by(
         InventoryItem.name, InventoryWarehouse.name, InventoryBin.bin_code
     )).all()
-    return [
-        BalanceOut(
+    result = []
+    for row in rows:
+        quantity = Decimal(str(row.quantity))
+        reserved = Decimal(str(row.reserved_quantity))
+        warehouse_quantity = Decimal(str(row.warehouse_quantity))
+        warehouse_reserved = Decimal(str(row.warehouse_reserved_quantity))
+        warehouse_available = warehouse_quantity - warehouse_reserved
+        result.append(BalanceOut(
             item_id=row.item_id, sku=row.sku, item_name=row.item_name,
             unit=row.unit, warehouse_id=row.warehouse_id,
             warehouse_name=row.warehouse_name, bin_id=row.bin_id,
             bin_code=row.bin_code, bin_name=row.bin_name,
-            quantity=row.quantity, reserved_quantity=row.reserved_quantity,
-            available_quantity=max(
-                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity)), Decimal("0")
-            ),
+            quantity=quantity, reserved_quantity=reserved,
+            available_quantity=max(quantity - reserved, Decimal("0")),
             minimum_stock=row.minimum_stock,
-            below_minimum=(
-                Decimal(str(row.quantity)) - Decimal(str(row.reserved_quantity))
-            ) < Decimal(str(row.minimum_stock)),
-            suggested_replenishment=max(
-                Decimal(str(row.minimum_stock)) - Decimal(str(row.quantity))
-                + Decimal(str(row.reserved_quantity)), Decimal("0")
+            below_minimum=warehouse_available < Decimal(str(row.minimum_stock)),
+            suggested_replenishment=(
+                max(Decimal(str(row.minimum_stock)) - warehouse_available, Decimal("0"))
+                if row.is_default_bin else Decimal("0")
             ),
-        )
-        for row in rows
-    ]
+        ))
+    return result
 
 
 @router.get(
