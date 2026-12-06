@@ -1221,8 +1221,12 @@ def prepare_invoice_ledger_posting(
     grni_account = _ensure_inventory_account(db, company_id, "accruals") if inventory_line_costs else None
     variance_account = _ensure_inventory_account(db, company_id, "purchase_price_variance") if inventory_line_costs else None
     debit_lines = []
+    processed_inventory_lines = set()
     for account_id, amount, line_id in prepared_allocations:
         if line_id in inventory_line_costs:
+            if line_id in processed_inventory_lines:
+                continue
+            processed_inventory_lines.add(line_id)
             settlement = inventory_line_costs[line_id]
             grni_base = settlement["grni_base"]
             invoice_line_amount = Decimal(str(invoice_lines_by_id[line_id].line_subtotal)).quantize(Decimal("0.0001"))
