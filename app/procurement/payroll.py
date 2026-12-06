@@ -179,7 +179,7 @@ class ExpenseClaimInput(BaseModel):
 
 
 class ExpenseApproval(BaseModel):
-    expense_account_id:str
+    expense_account_id:str|None=None
     decision:str=Field(pattern=r"^(approve|reject)$")
     note:str|None=Field(default=None,max_length=1000)
 
@@ -360,6 +360,8 @@ def decide_expense_claim(company_id:str,claim_id:str,payload:ExpenseApproval,use
     if payload.decision=="reject":
         row.status="rejected";row.approved_by=user.id;row.approved_at=datetime.now(timezone.utc)
     else:
+        if not payload.expense_account_id:
+            raise HTTPException(422,"Choose an expense account before approving this claim")
         account=db.scalar(select(LedgerAccount).where(
             LedgerAccount.company_id==company_id,LedgerAccount.id==payload.expense_account_id,
             LedgerAccount.is_active.is_(True),LedgerAccount.account_type=="expense",
@@ -385,11 +387,10 @@ def prepare_expense_journal(company_id:str,claim_id:str,payload:PrepareJournal,u
     ))
     if expense is None: raise HTTPException(409,"The approved expense account is no longer active")
     payable=_system_account(db,company_id,"employee_reimbursements_payable")
-    amount=Decimal(str(row.amount));tax=Decimal(str(row.tax_amount));total=Decimal(str(row.total_amount))
-    lines=[(expense,amount,Decimal("0"))]
-    if tax>0:
-        vat=_system_account(db,company_id,"vat_input");lines.append((vat,tax,Decimal("0")))
-    lines.append((payable,Decimal("0"),total))
+    total=Decimal(str(row.total_amount))
+    # Until company tax treatment is configured, book the gross claim to its
+    # approved expense category rather than assuming input-tax recoverability.
+    lines=[(expense,total,Decimal("0")),(payable,Decimal("0"),total)]
     journal=_journal(db,company_id,user,period,row.expense_date,
         f"Employee expense {row.claim_number} — {row.category}","expense_claim",row.id,lines)
     row.status="pending_post";row.journal_entry_id=journal.id
