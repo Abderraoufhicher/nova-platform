@@ -332,8 +332,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
               </div>)}
               <div className="nova-gl-actions">
                 <button type="button" onClick={()=>setLines(current=>[...current,blankLine()])}>{t.addLine}</button>
-                <span className="nova-gl-tag">{t.totalDebit}: {money(totalDebit,currency)} · {t.totalCredit}: {money(totalCredit,currency)} · {balanced ? "✓" : "—"}</span>
-                <button className="primary" type="submit" disabled={busy || !periodId || !balanced || lines.some(x=>!x.account_id)}>{t.saveDraft}</button>
+                <span className="nova-gl-tag">{t.totalDebit}: {money(totalDebit,entryCurrency)} · {t.totalCredit}: {money(totalCredit,entryCurrency)} · {balanced ? "✓" : "—"}</span>
+                <button className="primary" type="submit" disabled={busy || !periodId || !balanced || lines.some(x=>!x.account_id) || (entryCurrency.toUpperCase()===currency && Number(entryExchangeRate)!==1)}>{t.saveDraft}</button>
               </div>
             </form>
           </section>
