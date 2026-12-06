@@ -108,7 +108,8 @@ def _ensure_gl_account(db: Session, company_id: str, key: str):
 
 
 def _create_inventory_draft_journal(db: Session, tx: InventoryCostTransaction,
-                                    movement: InventoryMovement, user_id: int):
+                                    movement: InventoryMovement, user_id: int,
+                                    period_override: FiscalPeriod | None = None):
     # Warehouse-to-warehouse transfers only move the valuation pool; they do not
     # change the company's total inventory asset or profit.
     account_pairs = {
@@ -129,12 +130,23 @@ def _create_inventory_draft_journal(db: Session, tx: InventoryCostTransaction,
         tx.accounting_status = "zero_value"
         return
     entry_date = (movement.created_at.date() if movement.created_at else date.today())
-    period = db.scalar(select(FiscalPeriod).where(
-        FiscalPeriod.company_id == tx.company_id,
-        FiscalPeriod.status == "open",
-        FiscalPeriod.start_date <= entry_date,
-        FiscalPeriod.end_date >= entry_date,
-    ).order_by(FiscalPeriod.start_date.desc()).with_for_update())
+    if period_override is not None:
+        period = db.scalar(select(FiscalPeriod).where(
+            FiscalPeriod.company_id == tx.company_id,
+            FiscalPeriod.id == period_override.id,
+            FiscalPeriod.status == "open",
+            FiscalPeriod.start_date <= entry_date,
+            FiscalPeriod.end_date >= entry_date,
+        ).with_for_update())
+        if period is None:
+            raise HTTPException(409, "The selected open fiscal period does not contain this inventory movement date")
+    else:
+        period = db.scalar(select(FiscalPeriod).where(
+            FiscalPeriod.company_id == tx.company_id,
+            FiscalPeriod.status == "open",
+            FiscalPeriod.start_date <= entry_date,
+            FiscalPeriod.end_date >= entry_date,
+        ).order_by(FiscalPeriod.start_date.desc()).with_for_update())
     if period is None:
         tx.accounting_status = "pending_period"
         return
