@@ -96,7 +96,6 @@ class StockReservationCreate(BaseModel):
 
 
 class StockReservationRelease(BaseModel):
-    quantity: Decimal | None = Field(default=None, gt=0)
     notes: str | None = None
 
 
@@ -222,10 +221,32 @@ def reserve_inventory_stock(
             409,
             f"Insufficient available stock. On hand: {on_hand}, reserved: {reserved}, available: {available} {item.unit}",
         )
-    reservation_id = make_id()
     reference = data.reference.strip()
     if not reference:
         raise HTTPException(422, "Reservation reference is required")
+    reservation_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-stock-reservation:{company_id}:{warehouse.id}:{item.id}:{reference.casefold()}",
+    ))
+    existing_reservation = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == reservation_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation",
+    ))
+    if existing_reservation is not None:
+        if Decimal(str(existing_reservation.quantity)) != quantity:
+            raise HTTPException(409, "This reservation reference was already used with a different quantity")
+        return {
+            "message": "Stock reservation was already recorded",
+            "reservation_id": reservation_id,
+            "warehouse_id": warehouse.id,
+            "item_id": item.id,
+            "quantity": str(quantity),
+            "reserved_after": str(reserved),
+            "available_after": str(available),
+            "unit": item.unit,
+            "idempotent_replay": True,
+        }
     movement = InventoryMovement(
         id=reservation_id,
         company_id=company_id,
@@ -294,6 +315,30 @@ def release_inventory_reservation(
         InventoryBalance.warehouse_id == warehouse.id,
         InventoryBalance.item_id == reservation.item_id,
     ).with_for_update())
+    release_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-stock-reservation-release:{reservation.id}",
+    ))
+    existing_release = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == release_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation_release",
+    ))
+    if existing_release is not None:
+        on_hand = Decimal(str(balance.quantity)) if balance else Decimal("0")
+        reserved_after = get_reserved_quantity(
+            db, company_id, warehouse.id, reservation.item_id
+        )
+        return {
+            "message": "Stock reservation was already released",
+            "reservation_id": reservation.id,
+            "released_quantity": str(existing_release.quantity),
+            "reserved_after": str(reserved_after),
+            "available_after": str(on_hand - reserved_after),
+            "movement_id": existing_release.id,
+            "idempotent_replay": True,
+        }
+
     active_rows = get_active_reservations(
         db, company_id, warehouse.id, reservation.item_id
     )
@@ -304,14 +349,9 @@ def release_inventory_reservation(
     remaining = active["remaining"] if active else Decimal("0")
     if remaining <= 0:
         raise HTTPException(409, "This reservation has already been fully released")
-    release_quantity = (
-        remaining if data.quantity is None else Decimal(str(data.quantity))
-    )
-    if release_quantity > remaining:
-        raise HTTPException(
-            409, f"Release quantity exceeds the outstanding reservation: {remaining}"
-        )
+    release_quantity = remaining
     release = InventoryMovement(
+        id=release_id,
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=reservation.item_id,
@@ -340,6 +380,7 @@ def release_inventory_reservation(
         "reserved_after": str(reserved_after),
         "available_after": str(on_hand - reserved_after),
         "movement_id": release.id,
+        "idempotent_replay": False,
     }
 
 
