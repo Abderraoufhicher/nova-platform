@@ -44,8 +44,10 @@ The following inventory enhancements have been added to the `nova-repair` branch
 - Reservation creation and release use deterministic identifiers so safe retries do not double-reserve or double-release. Partial release is intentionally not exposed yet; a reservation is released in full.
 - Stock issue, inter-warehouse transfer, and physical-count adjustments now respect active reservations. On-hand, reserved, and available quantities are returned separately.
 - Replenishment alerts are based on available (on-hand less reserved) stock, and the inventory workspace exposes reserve/release actions in Arabic, French, and English.
+- Stock returns are linked directly to the original issue movement. The API calculates the unreturned quantity across all return destinations, prevents over-return, updates the receiving warehouse balance and writes an auditable return movement.
+- Reservation and return creation use deterministic reference-based movement IDs for retry safety; full reservation release is also idempotent. Returns may be received into any active warehouse belonging to the same company.
 
-Still outstanding before Inventory can be called complete: returns tied to original issues, bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. No automated tests or live acceptance tests were run for this reservation slice, by request.
+Still outstanding before Inventory can be called complete: bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. No automated tests or live acceptance tests were run for these development changes, by request.
 
 ## Module scope and acceptance criteria
 
