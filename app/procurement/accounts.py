@@ -1211,7 +1211,13 @@ def prepare_invoice_ledger_posting(
         if line_id in inventory_line_costs:
             settlement = inventory_line_costs[line_id]
             grni_base = settlement["grni_base"]
+            invoice_line_amount = Decimal(str(invoice_lines_by_id[line_id].line_subtotal)).quantize(Decimal("0.0001"))
+            variance_base = settlement["variance_base"]
             grni_transaction = (grni_base / rate).quantize(Decimal("0.0001"))
+            if variance_base == 0:
+                # Preserve exact invoice-currency balance when only base-currency
+                # rounding leaves no accounting variance.
+                grni_transaction = invoice_line_amount
             if grni_base > 0 and grni_transaction <= 0:
                 raise HTTPException(422, "GRNI amount is below the invoice-currency precision")
             if grni_base > 0:
@@ -1221,10 +1227,7 @@ def prepare_invoice_ledger_posting(
                     "debit": grni_transaction,
                     "base_debit": grni_base,
                 })
-            variance_base = settlement["variance_base"]
-            variance_transaction = (
-                Decimal(str(invoice_lines_by_id[line_id].line_subtotal)) - grni_transaction
-            ).quantize(Decimal("0.0001"))
+            variance_transaction = (invoice_line_amount - grni_transaction).quantize(Decimal("0.0001"))
             if variance_base != 0:
                 if variance_transaction == 0 or (variance_transaction > 0) != (variance_base > 0):
                     raise HTTPException(422, "Inventory price variance cannot be represented safely at the selected currency precision")
@@ -1324,7 +1327,15 @@ def prepare_invoice_ledger_posting(
         raise HTTPException(409, "Ledger journal could not be created for this invoice")
     return {"id": journal.id, "entry_number": journal.entry_number,
             "status": journal.status,
-            "message": "Draft journal created; review and post it from General Ledger"}
+            "inventory_grni_lines_settled": len(inventory_line_costs),
+            "inventory_price_variance_base": str(sum(
+                (value["variance_base"] for value in inventory_line_costs.values()), Decimal("0")
+            )),
+            "message": (
+                "Draft journal created; received inventory GRNI was cleared and any purchase-price variance was recorded. Review and post it from General Ledger."
+                if inventory_line_costs else
+                "Draft journal created; review and post it from General Ledger."
+            )}
 
 
 # CHEQUE REQUEST WORKFLOW
