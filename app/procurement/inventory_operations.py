@@ -27,6 +27,10 @@ from app.procurement.inventory_models import (
     InventoryBalance,
     InventoryMovement,
     InventoryWarehouse,
+    InventoryLot,
+    InventoryLotBalance,
+    InventorySerial,
+    InventoryMovementTracking,
 )
 from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 from app.procurement.inventory_tracking import (
@@ -119,6 +123,11 @@ class StockReservationCreate(BaseModel):
 
 
 class StockReservationRelease(BaseModel):
+    notes: str | None = None
+
+
+class StockReservationFulfill(BaseModel):
+    reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
 
 
@@ -443,6 +452,214 @@ def release_inventory_reservation(
         "reserved_after": str(reserved_after),
         "available_after": str(on_hand - reserved_after),
         "movement_id": release.id,
+        "idempotent_replay": False,
+    }
+
+
+@router.post(
+    "/companies/{company_id}/inventory/reservations/{reservation_id}/fulfill",
+    status_code=201,
+)
+def fulfill_inventory_reservation(
+    company_id: str,
+    reservation_id: str,
+    data: StockReservationFulfill,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Convert one active reservation into an issue without releasing stock availability in between."""
+    check_membership(db, company_id, user, WRITE_ROLES)
+    reservation = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == reservation_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation",
+    ).with_for_update())
+    if reservation is None:
+        raise HTTPException(404, "Stock reservation not found")
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == reservation.item_id,
+        InventoryItem.company_id == company_id,
+    ))
+    if item is None:
+        raise HTTPException(409, "Reservation item is not valid for this company")
+    warehouse = get_warehouse(db, company_id, reservation.warehouse_id, lock=True)
+    balance = db.scalar(select(InventoryBalance).where(
+        InventoryBalance.company_id == company_id,
+        InventoryBalance.warehouse_id == warehouse.id,
+        InventoryBalance.item_id == item.id,
+        InventoryBalance.bin_id == reservation.bin_id,
+    ).with_for_update())
+    issue_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-stock-reservation-fulfillment:{reservation.id}",
+    ))
+    existing_issue = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == issue_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "issue",
+    ))
+    if existing_issue is not None:
+        return {
+            "message": "Reservation was already fulfilled",
+            "reservation_id": reservation.id,
+            "movement_id": existing_issue.id,
+            "quantity": str(existing_issue.quantity),
+            "warehouse_id": warehouse.id,
+            "item_id": item.id,
+            "idempotent_replay": True,
+        }
+    release_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-stock-reservation-release:{reservation.id}",
+    ))
+    existing_release = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == release_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_reservation_release",
+    ))
+    if existing_release is not None:
+        raise HTTPException(409, "This reservation has already been released and cannot be fulfilled")
+    active_rows = get_active_reservations(
+        db, company_id, warehouse.id, item.id, reservation.bin_id
+    )
+    active = next((row for row in active_rows if row["movement"].id == reservation.id), None)
+    quantity = active["remaining"] if active else Decimal("0")
+    if quantity <= 0:
+        raise HTTPException(409, "This reservation has no remaining quantity to fulfill")
+    on_hand = Decimal(str(balance.quantity)) if balance else Decimal("0")
+    if on_hand < quantity:
+        raise HTTPException(409, "On-hand stock is lower than the reserved quantity; reconcile stock before fulfillment")
+    reference = data.reference.strip()
+    if not reference:
+        raise HTTPException(422, "An issue reference is required")
+    allocations = list(db.scalars(select(InventoryMovementTracking).where(
+        InventoryMovementTracking.company_id == company_id,
+        InventoryMovementTracking.movement_id == reservation.id,
+    ).with_for_update()).all())
+    lot_allocations = [row for row in allocations if row.lot_id]
+    serial_allocations = [row for row in allocations if row.serial_id]
+    if item.tracking_mode == "none" and allocations:
+        raise HTTPException(409, "Untracked reservation unexpectedly contains tracking allocations")
+    if item.tracking_mode == "lot":
+        if serial_allocations or not lot_allocations or sum(
+            (Decimal(str(row.quantity)) for row in lot_allocations), Decimal("0")
+        ) != quantity:
+            raise HTTPException(409, "Reservation lot allocations do not reconcile to its remaining quantity")
+        for allocation in lot_allocations:
+            lot = db.scalar(select(InventoryLot).where(
+                InventoryLot.id == allocation.lot_id,
+                InventoryLot.company_id == company_id,
+                InventoryLot.item_id == item.id,
+            ).with_for_update())
+            if lot is None:
+                raise HTTPException(409, "A reserved lot is no longer valid for this item")
+            if lot.expiry_date and lot.expiry_date.date() < __import__("datetime").date.today():
+                raise HTTPException(409, f"Expired lot '{lot.lot_number}' cannot be issued")
+            lot_balance = db.scalar(select(InventoryLotBalance).where(
+                InventoryLotBalance.company_id == company_id,
+                InventoryLotBalance.warehouse_id == warehouse.id,
+                InventoryLotBalance.item_id == item.id,
+                InventoryLotBalance.bin_id == reservation.bin_id,
+                InventoryLotBalance.lot_id == lot.id,
+            ).with_for_update())
+            amount = Decimal(str(allocation.quantity))
+            if lot_balance is None or Decimal(str(lot_balance.quantity)) < amount:
+                raise HTTPException(409, f"Lot '{lot.lot_number}' has insufficient physical balance")
+            lot_balance.quantity = Decimal(str(lot_balance.quantity)) - amount
+    elif item.tracking_mode == "serial":
+        if lot_allocations or quantity != quantity.to_integral_value() or len(serial_allocations) != int(quantity):
+            raise HTTPException(409, "Reservation serial allocations do not reconcile to its remaining quantity")
+        serial_ids = [row.serial_id for row in serial_allocations]
+        serial_rows = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id,
+            InventorySerial.item_id == item.id,
+            InventorySerial.id.in_(serial_ids),
+        ).with_for_update()).all())
+        if len(serial_rows) != len(serial_ids):
+            raise HTTPException(409, "A reserved serial number no longer exists")
+        for serial in serial_rows:
+            if (
+                serial.status != "reserved"
+                or serial.current_warehouse_id != warehouse.id
+                or serial.current_bin_id != reservation.bin_id
+            ):
+                raise HTTPException(409, f"Serial '{serial.serial_number}' is no longer reserved at the original bin")
+    elif item.tracking_mode not in ("none", "lot", "serial"):
+        raise HTTPException(409, "Unsupported inventory tracking mode")
+
+    issue = InventoryMovement(
+        id=issue_id,
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=item.id,
+        bin_id=reservation.bin_id,
+        movement_type="issue",
+        quantity=quantity,
+        reference_type="stock_issue",
+        reference_id=issue_id,
+        notes=f"Reference: {reference} | Fulfilled reservation: {reservation.id}" + (
+            f" | {data.notes.strip()}" if data.notes and data.notes.strip() else ""
+        ),
+        created_by=user.id,
+    )
+    release = InventoryMovement(
+        id=release_id,
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=item.id,
+        bin_id=reservation.bin_id,
+        movement_type="stock_reservation_release",
+        quantity=quantity,
+        reference_type="stock_reservation",
+        reference_id=reservation.id,
+        notes=f"Fulfilled by issue {issue_id}",
+        created_by=user.id,
+    )
+    db.add_all([issue, release])
+    db.flush()
+    if balance is not None:
+        balance.quantity = on_hand - quantity
+    for allocation in allocations:
+        db.add(InventoryMovementTracking(
+            company_id=company_id,
+            movement_id=release.id,
+            lot_id=allocation.lot_id,
+            serial_id=allocation.serial_id,
+            quantity=allocation.quantity,
+        ))
+        db.add(InventoryMovementTracking(
+            company_id=company_id,
+            movement_id=issue.id,
+            lot_id=allocation.lot_id,
+            serial_id=allocation.serial_id,
+            quantity=allocation.quantity,
+        ))
+    if item.tracking_mode == "serial":
+        for serial in serial_rows:
+            serial.status = "issued"
+            serial.current_warehouse_id = None
+            serial.current_bin_id = None
+            serial.last_movement_id = issue.id
+    try:
+        db.commit()
+        db.refresh(issue)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Reservation fulfillment could not be posted")
+    reserved_after = get_reserved_quantity(
+        db, company_id, warehouse.id, item.id, reservation.bin_id
+    )
+    return {
+        "message": "Reserved stock issued successfully",
+        "reservation_id": reservation.id,
+        "movement_id": issue.id,
+        "release_movement_id": release.id,
+        "warehouse_id": warehouse.id,
+        "item_id": item.id,
+        "quantity": str(quantity),
+        "unit": item.unit,
+        "balance_after": str(balance.quantity if balance else 0),
+        "reserved_after": str(reserved_after),
         "idempotent_replay": False,
     }
 
