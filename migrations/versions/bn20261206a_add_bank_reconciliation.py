@@ -9,6 +9,8 @@ depends_on = None
 
 
 def upgrade():
+    with op.batch_alter_table("ledger_journal_lines") as batch_op:
+        batch_op.create_unique_constraint("uq_ledger_line_company_id", ["company_id", "id"])
     op.create_table(
         "bank_accounts",
         sa.Column("id", sa.String(36), primary_key=True),
@@ -79,3 +81,5 @@ def downgrade():
     op.drop_table("bank_statement_lines")
     op.drop_table("bank_statements")
     op.drop_table("bank_accounts")
+    with op.batch_alter_table("ledger_journal_lines") as batch_op:
+        batch_op.drop_constraint("uq_ledger_line_company_id", type_="unique")
