@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getLedgerAccounts, getLedgerPeriods, createLedgerPeriod,
   getLedgerEntries, createLedgerEntry, postLedgerEntry,
-  getLedgerTrialBalance,
+  getLedgerTrialBalance, getLedgerProfitAndLoss, getLedgerBalanceSheet,
 } from "./services/api";
 
 const text = {
   ar: {
     title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
     refresh: "تحديث", accounts: "دليل الحسابات", periods: "الفترات المالية",
-    trial: "ميزان المراجعة", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
+    trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان",
     account: "الحساب", debit: "مدين", credit: "دائن", addLine: "إضافة سطر",
     remove: "حذف", saveDraft: "حفظ كمسودة", post: "ترحيل القيد",
@@ -24,7 +24,7 @@ const text = {
   en: {
     title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
     refresh: "Refresh", accounts: "Chart of accounts", periods: "Fiscal periods",
-    trial: "Trial balance", journals: "Journal entries", newEntry: "New journal entry",
+    trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description",
     account: "Account", debit: "Debit", credit: "Credit", addLine: "Add line",
     remove: "Remove", saveDraft: "Save draft", post: "Post entry",
@@ -39,7 +39,7 @@ const text = {
   fr: {
     title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
     refresh: "Actualiser", accounts: "Plan comptable", periods: "Périodes fiscales",
-    trial: "Balance générale", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
+    trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé",
     account: "Compte", debit: "Débit", credit: "Crédit", addLine: "Ajouter une ligne",
     remove: "Supprimer", saveDraft: "Enregistrer le brouillon", post: "Comptabiliser",
@@ -64,6 +64,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
   const [periods, setPeriods] = useState([]);
   const [entries, setEntries] = useState([]);
   const [trial, setTrial] = useState(null);
+  const [profitLoss, setProfitLoss] = useState(null);
+  const [balanceSheet, setBalanceSheet] = useState(null);
   const [entryDate, setEntryDate] = useState(today());
   const [periodId, setPeriodId] = useState("");
   const [description, setDescription] = useState("");
@@ -82,14 +84,19 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
     if (!company?.id) return;
     setLoading(true); setError("");
     try {
-      const [a, p, e, tb] = await Promise.all([
+      const yearStart = `${today().slice(0, 4)}-01-01`;
+      const [a, p, e, tb, pl, bs] = await Promise.all([
         getLedgerAccounts(company.id), getLedgerPeriods(company.id),
         getLedgerEntries(company.id), getLedgerTrialBalance(company.id),
+        getLedgerProfitAndLoss(company.id, yearStart, today()),
+        getLedgerBalanceSheet(company.id, today()),
       ]);
       setAccounts(Array.isArray(a) ? a : []);
       setPeriods(Array.isArray(p) ? p : []);
       setEntries(Array.isArray(e) ? e : []);
       setTrial(tb);
+      setProfitLoss(pl);
+      setBalanceSheet(bs);
       setPeriodId(current => {
         if (current && (p || []).some(x => x.id === current && x.status === "open")) return current;
         return (p || []).find(x => x.status === "open" && x.start_date <= today() && x.end_date >= today())?.id || "";
@@ -208,6 +215,27 @@ export default function GeneralLedgerWorkspace({ company, language = "ar" }) {
             <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.name}</th><th>{t.date}</th><th>{t.period}</th></tr></thead>
               <tbody>{periods.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.start_date} — {p.end_date}</td><td><span className="nova-gl-tag">{p.status}</span></td></tr>)}</tbody>
             </table></div>
+          </section>
+        </div>
+
+        <div className="nova-gl-grid">
+          <section className="nova-gl-card">
+            <strong>{t.profitLoss}</strong>
+            <div className="nova-gl-kpis" style={{marginTop:12}}>
+              <div className="nova-gl-kpi"><span>{t.types.revenue}</span><strong>{money(profitLoss?.revenue,currency)}</strong></div>
+              <div className="nova-gl-kpi"><span>{t.types.expense}</span><strong>{money(profitLoss?.expenses,currency)}</strong></div>
+              <div className="nova-gl-kpi"><span>{t.balance}</span><strong>{money(profitLoss?.net_profit,currency)}</strong></div>
+            </div>
+          </section>
+          <section className="nova-gl-card">
+            <strong>{t.balanceSheet}</strong>
+            <div className="nova-gl-kpis" style={{marginTop:12}}>
+              <div className="nova-gl-kpi"><span>{t.types.asset}</span><strong>{money(balanceSheet?.assets,currency)}</strong></div>
+              <div className="nova-gl-kpi"><span>{t.types.liability}</span><strong>{money(balanceSheet?.liabilities,currency)}</strong></div>
+              <div className="nova-gl-kpi"><span>{t.types.equity}</span><strong>{money(balanceSheet?.equity,currency)}</strong></div>
+            </div>
+            {balanceSheet && Math.abs(Number(balanceSheet.balance_difference || 0)) > 0.0001 &&
+              <div className="nova-gl-error" style={{marginTop:10}}>{t.balance}: {money(balanceSheet.balance_difference,currency)}</div>}
           </section>
         </div>
 
