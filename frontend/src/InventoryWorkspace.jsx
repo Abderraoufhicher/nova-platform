@@ -76,6 +76,8 @@ const words = {
     allItems: "جميع الأصناف",
     quantity: "الكمية",
     available: "الرصيد الحالي",
+    reserved: "الكمية المحجوزة",
+    availableQuantity: "المتاح للصرف",
     suggestedReplenishment: "الكمية المقترحة لإعادة الطلب",
     below: "أقل من الحد الأدنى",
     normal: "طبيعي",
@@ -168,6 +170,8 @@ const words = {
     allItems: "Tous les articles",
     quantity: "Quantité",
     available: "Stock actuel",
+    reserved: "Quantité réservée",
+    availableQuantity: "Disponible",
     suggestedReplenishment: "Quantité suggérée à réapprovisionner",
     below: "Sous le minimum",
     normal: "Normal",
@@ -259,7 +263,9 @@ const words = {
     allWarehouses: "All warehouses",
     allItems: "All items",
     quantity: "Quantity",
-    available: "Current balance",
+    available: "On-hand quantity",
+    reserved: "Reserved quantity",
+    availableQuantity: "Available quantity",
     below: "Below minimum",
     normal: "Normal",
     noWarehouses: "No warehouses. Create one first.",
@@ -1283,6 +1289,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             <th>{t.record}</th>
                             <th>{t.warehouse}</th>
                             <th>{t.available}</th>
+                            <th>{t.reserved}</th>
+                            <th>{t.availableQuantity}</th>
                             <th>{t.suggestedReplenishment}</th>
                             <th>{t.stockStatus}</th>
                             <th>{t.preview}</th>
@@ -1299,6 +1307,12 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                               <td>
                                 {Number(row.quantity).toLocaleString()} {row.unit}
                               </td>
+                              <td>
+                                {Number(row.reserved_quantity || 0).toLocaleString()} {row.unit}
+                              </td>
+                              <td>
+                                {Number(row.available_quantity ?? row.quantity).toLocaleString()} {row.unit}
+                              </td>
                               <td className={row.suggested_replenishment > 0 ? "inv-low" : "inv-ok"}>
                                 {Number(row.suggested_replenishment || 0).toLocaleString()} {row.unit}
                               </td>
@@ -1312,6 +1326,8 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     { label: t.itemName, value: row.item_name },
                                     { label: t.warehouse, value: row.warehouse_name },
                                     { label: t.available, value: `${Number(row.quantity).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.reserved, value: `${Number(row.reserved_quantity || 0).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.availableQuantity, value: `${Number(row.available_quantity ?? row.quantity).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.minimum, value: `${Number(row.minimum_stock).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.suggestedReplenishment, value: `${Number(row.suggested_replenishment || 0).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.stockStatus, value: row.below_minimum ? t.below : t.normal },
