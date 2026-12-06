@@ -8,6 +8,8 @@ import {
 import {
   createInventoryAdjustment,
   getInventoryBalances,
+  getInventoryLots,
+  getInventoryLotBalances,
 } from "./services/inventory";
 
 const copy = {
@@ -27,7 +29,9 @@ const copy = {
     noData: "أنشئ مستودعاً وصنفاً أولاً.",
     balanceLoading: "جارٍ تحميل الرصيد...",
     balanceError: "تعذر تحميل رصيد المستودع. يرجى إعادة اختيار المستودع.",
-    trackedBlocked: "الجرد المباشر للأصناف المتتبعة بالدُفعات أو الأرقام التسلسلية غير متاح بعد. استخدم حركات التتبع حتى يكتمل مسار التسوية.",
+    trackedBlocked: "تسوية الأرقام التسلسلية غير متاحة بعد. لا يمكن تعديل رصيد صنف متتبع تسلسلياً بالجرد الإجمالي.",
+    lotCounts: "الكمية الفعلية لكل دفعة (رقم الدفعة | الكمية)",
+    lotHelp: "أدخل كل دفعة في سطر مستقل. يجب أن يتطابق مجموع كميات الدفعات مع إجمالي الكمية الفعلية.",
   },
   fr: {
     title: "Inventaire physique et ajustement",
@@ -45,7 +49,9 @@ const copy = {
     noData: "Créez d'abord un entrepôt et un article.",
     balanceLoading: "Chargement du stock...",
     balanceError: "Impossible de charger le stock. Veuillez sélectionner à nouveau l'entrepôt.",
-    trackedBlocked: "Le comptage des articles suivis par lot ou numéro de série n'est pas encore disponible. Utilisez les mouvements de traçabilité jusqu'à l'activation du rapprochement.",
+    trackedBlocked: "Le rapprochement des numéros de série n'est pas encore disponible. Le comptage global des articles sérialisés est bloqué.",
+    lotCounts: "Quantité physique par lot (numéro | quantité)",
+    lotHelp: "Saisissez un lot par ligne. La somme doit correspondre à la quantité physique totale.",
   },
   en: {
     title: "Physical stock count and adjustment",
@@ -63,7 +69,9 @@ const copy = {
     noData: "Create a warehouse and an item first.",
     balanceLoading: "Loading warehouse balance...",
     balanceError: "Unable to load the warehouse balance. Please select the warehouse again.",
-    trackedBlocked: "Physical counts for lot- or serial-tracked items are not available yet. Use tracked stock movements until reconciliation is implemented.",
+    trackedBlocked: "Serial-number reconciliation is not available yet. Aggregate counts for serial-tracked items are blocked.",
+    lotCounts: "Physical quantity per lot (lot number | quantity)",
+    lotHelp: "Enter one lot per line. The sum must equal the total physical count.",
   },
 };
 
@@ -162,6 +170,8 @@ export default function InventoryAdjustment({
   const [warehouseBalances, setWarehouseBalances] = useState([]);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [balanceError, setBalanceError] = useState("");
+  const [trackedLots, setTrackedLots] = useState([]);
+  const [lotCountsText, setLotCountsText] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -225,6 +235,26 @@ export default function InventoryAdjustment({
     (item) => String(item.id) === String(itemId)
   );
 
+  useEffect(() => {
+    let active = true;
+    setTrackedLots([]);
+    if (!selectedItem || selectedItem.tracking_mode !== "lot" || !warehouseId) return () => { active = false; };
+    const effectiveBin = binId || bins.find((bin) => bin.warehouse_id === warehouseId && bin.is_default)?.id || "";
+    Promise.all([
+      getInventoryLots(company.id, itemId),
+      getInventoryLotBalances(company.id, { warehouse_id: warehouseId, item_id: itemId }),
+    ]).then(([masters, balances]) => {
+      if (!active) return;
+      const rows = Array.isArray(masters) ? masters : [];
+      const balanceRows = Array.isArray(balances) ? balances : [];
+      setTrackedLots(rows.map((lot) => {
+        const matching = balanceRows.filter((row) => row.lot_id === lot.id && (!effectiveBin || row.bin_id === effectiveBin));
+        return { lot_id: lot.id, lot_number: lot.lot_number, quantity: matching.reduce((sum, row) => sum + Number(row.quantity || 0), 0) };
+      }));
+    }).catch(() => { if (active) setTrackedLots([]); });
+    return () => { active = false; };
+  }, [company.id, warehouseId, binId, itemId, selectedItem?.tracking_mode, bins]);
+
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -242,9 +272,25 @@ export default function InventoryAdjustment({
       return;
     }
 
-    if (selectedItem?.tracking_mode && selectedItem.tracking_mode !== "none") {
+    if (selectedItem?.tracking_mode === "serial") {
       setError(t.trackedBlocked);
       return;
+    }
+
+    let trackingPayload = {};
+    if (selectedItem?.tracking_mode === "lot") {
+      const rows = String(lotCountsText || "").split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+      const parsed = rows.map((line) => {
+        const parts = line.split("|").map((part) => part.trim());
+        if (parts.length !== 2 || !parts[0] || !Number.isFinite(Number(parts[1])) || Number(parts[1]) < 0) return null;
+        const lot = trackedLots.find((entry) => entry.lot_number.toLowerCase() === parts[0].toLowerCase());
+        return lot ? { lot_id: lot.lot_id, counted_quantity: Number(parts[1]) } : null;
+      });
+      if (!parsed.length || parsed.some((row) => !row)) {
+        setError(t.lotHelp);
+        return;
+      }
+      trackingPayload.lot_counts = parsed;
     }
 
     if (balanceLoading || balanceError) {
@@ -260,6 +306,7 @@ export default function InventoryAdjustment({
         bin_id: binId || null,
         item_id: itemId,
         counted_quantity: Number(counted),
+        ...trackingPayload,
         reason: reason.trim(),
         reference: reference.trim() || null,
       });
@@ -385,6 +432,22 @@ export default function InventoryAdjustment({
               <div className="inv-alert" style={{ gridColumn: "1 / -1" }}>{t.trackedBlocked}</div>
             )}
 
+            {selectedItem?.tracking_mode === "serial" && (
+              <div className="inv-alert" style={{ gridColumn: "1 / -1" }}>{t.trackedBlocked}</div>
+            )}
+            {selectedItem?.tracking_mode === "lot" && (
+              <div className="inv-field full">
+                <label>{t.lotCounts}</label>
+                <textarea
+                  rows={4}
+                  value={lotCountsText}
+                  placeholder="LOT-001 | 4"
+                  onChange={(e) => setLotCountsText(e.target.value)}
+                />
+                <span className="inv-balance-status">{t.lotHelp} {trackedLots.map((lot) => \`\${lot.lot_number}: \${lot.quantity}\`).join(" · ")}</span>
+              </div>
+            )}
+
             <div className="inv-field">
               <label>{t.system}</label>
               <input
@@ -449,7 +512,8 @@ export default function InventoryAdjustment({
                 balanceLoading ||
                 Boolean(balanceError) ||
                 !warehouseId ||
-                !itemId
+                !itemId ||
+                selectedItem?.tracking_mode === "serial"
               }
             >
               {saving ? t.saving : t.submit}
