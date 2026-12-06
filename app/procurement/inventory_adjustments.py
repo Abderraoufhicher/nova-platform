@@ -28,6 +28,7 @@ from app.procurement.inventory_models import (
     InventoryLot,
     InventoryLotBalance,
     InventoryMovementTracking,
+    InventorySerial,
 )
 
 from app.procurement.inventory_operations import get_reserved_quantity
@@ -45,6 +46,7 @@ class StockAdjustmentCreate(BaseModel):
     counted_quantity: Decimal = Field(ge=0)
     lot_counts: list[LotCountInput] = Field(default_factory=list)
     serial_ids: list[str] = Field(default_factory=list)
+    serial_numbers: list[str] = Field(default_factory=list)
     reason: str = Field(min_length=3, max_length=1000)
     reference: str | None = Field(default=None, max_length=120)
 
@@ -85,10 +87,12 @@ def create_stock_adjustment(
             status_code=404,
             detail="Inventory item not found or inactive",
         )
-    if item.tracking_mode == "serial":
-        raise HTTPException(409, "Serial-tracked stock counts require serial reconciliation; aggregate-only adjustment is blocked")
-    if item.tracking_mode == "lot" and data.serial_ids:
+    if item.tracking_mode == "lot" and (data.serial_ids or data.serial_numbers):
         raise HTTPException(422, "Lot-tracked adjustments cannot contain serial selections")
+    if item.tracking_mode == "serial" and data.lot_counts:
+        raise HTTPException(422, "Serial-tracked adjustments cannot contain lot counts")
+    if item.tracking_mode == "none" and (data.lot_counts or data.serial_ids or data.serial_numbers):
+        raise HTTPException(422, "Untracked items cannot contain lot or serial count selections")
 
     balance = db.scalar(
         select(InventoryBalance)
@@ -109,6 +113,18 @@ def create_stock_adjustment(
 
     counted_quantity = Decimal(str(data.counted_quantity))
     lot_signature = None
+    serial_numbers = []
+    serial_signature = None
+    if item.tracking_mode == "serial":
+        serial_numbers = [str(value).strip().upper() for value in data.serial_numbers]
+        if (
+            counted_quantity != counted_quantity.to_integral_value()
+            or len(serial_numbers) != int(counted_quantity)
+            or any(not value or len(value) > 120 for value in serial_numbers)
+            or len(set(serial_numbers)) != len(serial_numbers)
+        ):
+            raise HTTPException(422, "Enter one unique serial number per counted unit; quantity must be a whole number")
+        serial_signature = ";".join(sorted(serial_numbers))
     if item.tracking_mode == "lot":
         if not data.lot_counts or len({row.lot_id for row in data.lot_counts}) != len(data.lot_counts):
             raise HTTPException(422, "Enter one physical count for each lot, without duplicates")
@@ -163,6 +179,14 @@ def create_stock_adjustment(
             )
             if recorded_signature != lot_signature:
                 raise HTTPException(409, detail="This stock-count reference was already used with different lot counts")
+        if item.tracking_mode == "serial":
+            recorded_signature = next(
+                (part.split(": ", 1)[1] for part in (existing_adjustment.notes or "").split(" | ")
+                 if part.startswith("Serial count signature: ")),
+                None,
+            )
+            if recorded_signature != serial_signature:
+                raise HTTPException(409, detail="This stock-count reference was already used with different serial numbers")
         if recorded_count != counted_quantity or (data.bin_id is not None and existing_adjustment.bin_id != data.bin_id):
             raise HTTPException(
                 status_code=409,
@@ -188,6 +212,147 @@ def create_stock_adjustment(
             "counted_quantity": str(recorded_count),
             "balance_after": str(current_balance.quantity if current_balance else 0),
             "idempotent_replay": True,
+        }
+
+    if item.tracking_mode == "serial":
+        current_serials = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id,
+            InventorySerial.item_id == item.id,
+            InventorySerial.current_warehouse_id == warehouse.id,
+            InventorySerial.current_bin_id == bin_record.id,
+            InventorySerial.status.in_(("in_stock", "returned", "reserved")),
+        ).with_for_update()).all())
+        requested_records = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id,
+            InventorySerial.item_id == item.id,
+            func.upper(InventorySerial.serial_number).in_(serial_numbers),
+        ).with_for_update()).all()) if serial_numbers else []
+        by_number = {row.serial_number.upper(): row for row in requested_records}
+        if len(by_number) != len(requested_records):
+            raise HTTPException(409, "Duplicate registered serial numbers differ only by case")
+        for number, serial in by_number.items():
+            if serial.status != "missing" and (
+                serial.current_warehouse_id != warehouse.id
+                or serial.current_bin_id != bin_record.id
+                or serial.status not in ("in_stock", "returned", "reserved")
+            ):
+                raise HTTPException(409, f"Serial '{number}' is registered at another location or is currently issued")
+        submitted = set(serial_numbers)
+        missing_records = [row for row in current_serials if row.serial_number.upper() not in submitted]
+        if any(row.status == "reserved" for row in missing_records):
+            raise HTTPException(409, "A reserved serial number cannot be marked missing by a physical count")
+        present_records = [by_number[number] for number in serial_numbers if number in by_number]
+        new_numbers = [number for number in serial_numbers if number not in by_number]
+        changed_in = []
+        changed_out = []
+        for serial in missing_records:
+            serial.status = "missing"
+            serial.current_warehouse_id = None
+            serial.current_bin_id = None
+            changed_out.append(serial)
+        for serial in present_records:
+            if serial.status == "missing":
+                serial.status = "in_stock"
+                serial.current_warehouse_id = warehouse.id
+                serial.current_bin_id = bin_record.id
+                changed_in.append(serial)
+        for number in new_numbers:
+            serial = InventorySerial(
+                company_id=company_id,
+                item_id=item.id,
+                serial_number=number,
+                current_warehouse_id=warehouse.id,
+                current_bin_id=bin_record.id,
+                status="in_stock",
+                created_by=user.id,
+            )
+            db.add(serial)
+            db.flush()
+            changed_in.append(serial)
+        if not changed_in and not changed_out:
+            return {
+                "message": "Serial physical count matches registered stock",
+                "adjusted": False,
+                "warehouse_id": warehouse.id,
+                "item_id": item.id,
+                "system_quantity": str(system_quantity),
+                "counted_quantity": str(counted_quantity),
+                "difference": "0",
+            }
+        if balance is None and counted_quantity > 0:
+            balance = InventoryBalance(
+                company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+                bin_id=bin_record.id, quantity=Decimal("0"),
+            )
+            db.add(balance)
+            db.flush()
+        if balance is not None:
+            balance.quantity = counted_quantity
+        movement_ids = []
+        movement_specs = (
+            ("adjustment_out", changed_out, "Missing serials"),
+            ("adjustment_in", changed_in, "Found serials"),
+        )
+        next_movement_id = adjustment_id
+        for movement_type, serial_rows, label in movement_specs:
+            if not serial_rows:
+                continue
+            movement = InventoryMovement(
+                id=next_movement_id,
+                company_id=company_id,
+                warehouse_id=warehouse.id,
+                item_id=item.id,
+                bin_id=bin_record.id,
+                movement_type=movement_type,
+                quantity=Decimal(len(serial_rows)),
+                reference_type="inventory_count",
+                reference_id=adjustment_id,
+                notes=(
+                    f"Serial stock count | Counted quantity: {counted_quantity}"
+                    + f" | Serial count signature: {serial_signature}"
+                    + f" | {label}: {', '.join(row.serial_number for row in serial_rows)}"
+                    + f" | Reason: {data.reason.strip()}"
+                    + (f" | Reference: {reference}" if reference else "")
+                ),
+                created_by=user.id,
+            )
+            db.add(movement)
+            db.flush()
+            for serial in serial_rows:
+                serial.last_movement_id = movement.id
+                db.add(InventoryMovementTracking(
+                    company_id=company_id,
+                    movement_id=movement.id,
+                    serial_id=serial.id,
+                    quantity=Decimal("1"),
+                ))
+            movement_ids.append(movement.id)
+            next_movement_id = make_id()
+        try:
+            db.commit()
+            if balance is not None:
+                db.refresh(balance)
+        except Exception:
+            db.rollback()
+            raise HTTPException(409, "Serial stock count adjustment could not be saved")
+        return {
+            "message": "Serial physical count reconciliation posted successfully",
+            "adjusted": True,
+            "adjustment_id": adjustment_id,
+            "movement_id": movement_ids[0],
+            "movement_ids": movement_ids,
+            "warehouse_id": warehouse.id,
+            "warehouse_name": warehouse.name,
+            "item_id": item.id,
+            "item_name": item.name,
+            "unit": item.unit,
+            "system_quantity_before": str(system_quantity),
+            "counted_quantity": str(counted_quantity),
+            "difference": str(counted_quantity - system_quantity),
+            "balance_after": str(balance.quantity if balance else 0),
+            "reason": data.reason,
+            "created_by": user.id,
+            "idempotent_replay": False,
         }
 
     if item.tracking_mode == "lot":
