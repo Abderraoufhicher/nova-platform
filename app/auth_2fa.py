@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import User, UserSecurity
-from app.security import JWT_ALGORITHM, check_login_rate_limit, create_access_token, get_current_user
+from app.security import (JWT_ALGORITHM, check_login_attempts, clear_login_failures,
+                          create_access_token, get_current_user, record_login_failure)
 
 router = APIRouter(prefix="/auth/2fa", tags=["Two-factor authentication"])
 
@@ -121,10 +122,13 @@ def setup(authorization: str | None = Header(default=None), db: Session = Depend
 @router.post("/setup/verify")
 def verify_setup(data: CodeInput, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     user, row = _challenge_user(authorization, db, {"mfa_enroll"})
-    check_login_rate_limit([f"mfa-setup:{user.id}"])
+    rate_key = f"mfa-setup:{user.id}"
+    check_login_attempts([rate_key])
     secret = _decrypt(row.pending_secret_enc)
     if not secret or not pyotp.TOTP(secret).verify(data.code.strip(), valid_window=1):
+        record_login_failure([rate_key])
         raise HTTPException(400, "Invalid authenticator code")
+    clear_login_failures(rate_key)
     codes = [secrets.token_hex(5).upper() for _ in range(10)]
     row.totp_secret_enc = _encrypt(secret)
     row.pending_secret_enc = None
@@ -140,7 +144,8 @@ def verify_setup(data: CodeInput, authorization: str | None = Header(default=Non
 @router.post("/verify-login")
 def verify_login(data: CodeInput, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     user, row = _challenge_user(authorization, db, {"mfa_challenge"})
-    check_login_rate_limit([f"mfa-login:{user.id}"])
+    rate_key = f"mfa-login:{user.id}"
+    check_login_attempts([rate_key])
     secret = _decrypt(row.totp_secret_enc)
     code = data.code.strip().replace(" ", "")
     backup_hash = hashlib.sha256(code.upper().encode()).hexdigest()
@@ -148,14 +153,17 @@ def verify_login(data: CodeInput, authorization: str | None = Header(default=Non
         row.backup_code_hashes = [x for x in row.backup_code_hashes if x != backup_hash]
     else:
         if not secret or not code.isdigit():
+            record_login_failure([rate_key])
             raise HTTPException(401, "Invalid authenticator or recovery code")
         totp = pyotp.TOTP(secret)
         now_step = int(datetime.now(timezone.utc).timestamp() // 30)
         matched = next((step for step in range(now_step - 1, now_step + 2)
                         if step > row.last_totp_counter and totp.verify(code, for_time=step * 30)), None)
         if matched is None:
+            record_login_failure([rate_key])
             raise HTTPException(401, "Invalid or already-used authenticator code")
         row.last_totp_counter = matched
+    clear_login_failures(rate_key)
     row.last_challenge_jti = None
     db.commit()
     return {"access_token": create_access_token(str(user.id), mfa_verified=True), "token_type": "bearer"}
