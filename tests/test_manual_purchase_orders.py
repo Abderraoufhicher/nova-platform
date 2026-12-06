@@ -18,6 +18,8 @@ from app.procurement.models import (
     ProcurementSupplier,
 )
 from app.procurement.materials import MaterialCatalogItem
+from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.accounts import _refresh_match
 from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderItem,
@@ -658,6 +660,29 @@ def test_catalog_linked_manual_po_receiving_reuses_one_inventory_item(
         db=db,
     )
     po_line = issued["items"][0]
+    invoice = AccountsInvoice(
+        company_id=context["company"].id,
+        purchase_order_id=None,
+        manual_purchase_order_id=issued["id"],
+        supplier_id=context["supplier"].id,
+        invoice_number="INV-CATALOG-001",
+        currency="AED",
+        subtotal=Decimal("120"),
+        tax_amount=Decimal("0"),
+        total_amount=Decimal("120"),
+        status="pending_review",
+        match_status="not_matched",
+        original_filename="invoice.pdf",
+        content_type="application/pdf",
+        file_size=5,
+        file_data=b"%PDF-",
+        uploaded_by=context["manager"].id,
+    )
+    db.add(invoice)
+    db.commit()
+    _refresh_match(db, invoice)
+    assert invoice.match_status == "awaiting_receipt"
+
     warehouse = InventoryWarehouse(
         company_id=context["company"].id,
         warehouse_code="CATALOG",
@@ -707,6 +732,8 @@ def test_catalog_linked_manual_po_receiving_reuses_one_inventory_item(
     assert len(stock_items) == 1
     assert stock_items[0].sku == "RB-050"
     assert stock_items[0].unit == "TON"
+    _refresh_match(db, invoice)
+    assert invoice.match_status == "matched"
 
 
 def test_manual_po_rejects_catalog_material_from_another_company(
