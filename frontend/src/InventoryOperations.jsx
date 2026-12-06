@@ -5,16 +5,21 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   AlertCircle,
+  PackagePlus,
 } from "lucide-react";
 
 import {
   issueInventoryStock,
   transferInventoryStock,
+  createInventoryOpeningBalance,
 } from "./services/inventory";
 
 const labels = {
   ar: {
     issue: "صرف مواد",
+    opening: "الرصيد الافتتاحي",
+    submitOpening: "تسجيل الرصيد الافتتاحي",
+    openingHelp: "يسجل مرة واحدة فقط قبل أول حركة للصنف في المستودع. يتطلب صلاحية مدير الشركة أو مدير المشتريات.",
     transfer: "تحويل بين المستودعات",
     warehouse: "المستودع",
     source: "المستودع المصدر",
@@ -27,6 +32,7 @@ const labels = {
     submitTransfer: "تأكيد التحويل",
     select: "اختر",
     successIssue: "تم صرف المواد وتحديث الرصيد.",
+    successOpening: "تم تسجيل الرصيد الافتتاحي في سجل المخزون.",
     successTransfer: "تم التحويل وتحديث أرصدة المستودعين.",
     required: "يرجى إكمال الحقول المطلوبة.",
     different: "يجب اختيار مستودعين مختلفين.",
@@ -34,6 +40,9 @@ const labels = {
   },
   fr: {
     issue: "Sortie de stock",
+    opening: "Stock initial",
+    submitOpening: "Enregistrer le stock initial",
+    openingHelp: "À enregistrer une seule fois avant le premier mouvement de l’article dans l’entrepôt. Réservé à l’administrateur ou au responsable des achats.",
     transfer: "Transfert entre entrepôts",
     warehouse: "Entrepôt",
     source: "Entrepôt source",
@@ -46,6 +55,7 @@ const labels = {
     submitTransfer: "Confirmer le transfert",
     select: "Sélectionner",
     successIssue: "Sortie enregistrée et stock mis à jour.",
+    successOpening: "Le stock initial a été enregistré dans le registre.",
     successTransfer: "Transfert enregistré et stocks mis à jour.",
     required: "Veuillez remplir les champs obligatoires.",
     different: "Les deux entrepôts doivent être différents.",
@@ -53,6 +63,9 @@ const labels = {
   },
   en: {
     issue: "Stock issue",
+    opening: "Opening balance",
+    submitOpening: "Post opening balance",
+    openingHelp: "Recorded once, before the first stock movement for this item in this warehouse. Requires company administrator or procurement manager permission.",
     transfer: "Warehouse transfer",
     warehouse: "Warehouse",
     source: "Source warehouse",
@@ -65,6 +78,7 @@ const labels = {
     submitTransfer: "Confirm transfer",
     select: "Select",
     successIssue: "Stock issue posted and balance updated.",
+    successOpening: "Opening balance posted to the stock ledger.",
     successTransfer: "Transfer posted and both balances updated.",
     required: "Please complete the required fields.",
     different: "Select two different warehouses.",
@@ -254,7 +268,7 @@ export default function InventoryOperations({
         });
 
         setNotice(t.successIssue);
-      } else {
+      } else if (mode === "transfer") {
         await transferInventoryStock(company.id, {
           ...common,
           source_warehouse_id: form.source_warehouse_id,
@@ -262,6 +276,14 @@ export default function InventoryOperations({
         });
 
         setNotice(t.successTransfer);
+      } else {
+        await createInventoryOpeningBalance(company.id, {
+          ...common,
+          warehouse_id: form.warehouse_id,
+          reference: form.reference.trim(),
+        });
+
+        setNotice(t.successOpening);
       }
 
       setForm(initialForm);
@@ -289,7 +311,7 @@ export default function InventoryOperations({
 
       <div className="inv-panel">
         <div className="inv-head">
-          <h2>{mode === "issue" ? t.issue : t.transfer}</h2>
+          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : t.opening}</h2>
         </div>
 
         <div className="operation-switch">
@@ -316,6 +338,18 @@ export default function InventoryOperations({
             <ArrowLeftRight size={14} />
             {t.transfer}
           </button>
+
+          <button
+            type="button"
+            className={mode === "opening" ? "active" : ""}
+            onClick={() => {
+              setMode("opening");
+              resetMessages();
+            }}
+          >
+            <PackagePlus size={14} />
+            {t.opening}
+          </button>
         </div>
 
         {error && (
@@ -329,6 +363,12 @@ export default function InventoryOperations({
           <div className="inv-alert inv-success">
             <CheckCircle2 size={14} />
             {notice}
+          </div>
+        )}
+
+        {mode === "opening" && (
+          <div className="inv-alert" style={{ background: "rgba(103,82,213,.10)", color: "inherit" }}>
+            {t.openingHelp}
           </div>
         )}
 
