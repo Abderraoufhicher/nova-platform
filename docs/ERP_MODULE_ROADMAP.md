@@ -56,14 +56,16 @@ The following inventory enhancements have been added to the `nova-repair` branch
 
 The Bin / Location implementation and database migration are deployed. Render's successful API build executes `alembic upgrade head`; the API deployment reached `live` on 6 Dec 2026. Frontend deployment is also `live`. Live acceptance verification remains deferred; no acceptance tests or inventory transactions were run, by request.
 
-Lot/batch/serial tracking has now been added to the implementation branch:
+Lot/batch/serial tracking has been added to `nova-repair` and deployed to the existing Render Free API and frontend services:
 - Items support tracking modes `none` (default), `lot`, and `serial`; changing a mode is blocked once stock or movement history exists.
 - Lot masters, per-bin lot balances, serialized-unit records, and movement-to-lot/serial trace links are persisted with company-scoped constraints.
-- Purchase receipts and opening balances accept lot allocations or one serial number per unit. Issues, transfers, and returns accept lot/serial selections; expired lots are rejected for issue/transfer.
+- Purchase receipts and opening balances accept lot allocations or one serial number per unit. Issues, transfers, reservations/releases, and returns accept lot/serial selections. Lot allocations must reconcile exactly to movement quantities; serial-tracked quantities must be whole units with one unique serial per unit.
+- Expired lots are rejected for issue, transfer, and reservation. Lot and serial identifiers are normalized to uppercase and checked case-insensitively before persistence.
+- Reservations retain their lot/serial allocations; releasing a reservation restores reserved serials to the available state and writes release trace records.
 - The UI exposes tracking mode on item records, lot/serial input on receiving and stock operations, lot/serial registers, expiry visibility, and tracking history in Arabic, French, and English.
-- Case-insensitive uniqueness is enforced for lot and serial identifiers. Allocation quantities are validated as positive and must reconcile exactly to the movement quantity.
+- Aggregate-only physical adjustments for tracked items are deliberately blocked to prevent the aggregate balance from diverging from lot/serial records. Tracked cycle counts and reconciliation are still outstanding.
 
-Still outstanding before Inventory can be called complete: tracked reservations/releases, tracked cycle counts and adjustments, full bin-aware lot/serial operation coverage, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage. Acceptance tests and live inventory transactions remain deferred by user request; this implementation branch has not been deployed or acceptance-verified.
+Still outstanding before Inventory can be called complete: lot-level and serial-level cycle counts/adjustments, full reservation-to-issue fulfillment workflow, inventory valuation policy and finance posting, and authorization/concurrency/rollback acceptance coverage. Acceptance tests and live inventory transactions remain deferred by user request; deployment/build success is not acceptance-test sign-off.
 
 ## Module scope and acceptance criteria
 
