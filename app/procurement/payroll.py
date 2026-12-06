@@ -256,7 +256,7 @@ def create_payroll_run(company_id:str,payload:PayrollRunInput,user:User=Depends(
         (CompanyMembership.company_id==PayrollCompensation.company_id)&(CompanyMembership.id==PayrollCompensation.membership_id)
     ).where(
         PayrollCompensation.company_id==company_id,CompanyMembership.is_active.is_(True),
-        PayrollCompensation.currency==currency,PayrollCompensation.effective_from<=payload.period_end,
+        PayrollCompensation.currency==currency,PayrollCompensation.effective_from<=payload.period_start,
     ).order_by(PayrollCompensation.membership_id).with_for_update()).all()
     if not compensations: raise HTTPException(422,"No active employee compensation is configured for this payroll period")
     run=PayrollRun(company_id=company_id,run_number=payload.run_number.strip(),
