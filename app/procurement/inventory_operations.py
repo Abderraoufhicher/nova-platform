@@ -788,6 +788,32 @@ def issue_inventory_stock(
     available = on_hand - reserved
 
     quantity = Decimal(str(data.quantity))
+    reference = data.reference.strip() if data.reference and data.reference.strip() else None
+    issue_id = (
+        str(uuid5(NAMESPACE_URL, f"nova-stock-issue:{company_id}:{warehouse.id}:{item.id}:{reference.casefold()}"))
+        if reference else make_id()
+    )
+    existing_issue = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == issue_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "issue",
+    )) if reference else None
+    if existing_issue is not None:
+        if Decimal(str(existing_issue.quantity)) != quantity:
+            raise HTTPException(409, "This issue reference was already used with a different quantity")
+        return {
+            "message": "Stock issue was already posted",
+            "movement_id": existing_issue.id,
+            "reference_id": existing_issue.reference_id,
+            "warehouse_id": warehouse.id,
+            "warehouse_name": warehouse.name,
+            "item_id": item.id,
+            "item_name": item.name,
+            "quantity": str(quantity),
+            "unit": item.unit,
+            "balance_after": str(balance.quantity if balance else 0),
+            "idempotent_replay": True,
+        }
 
     if quantity > available:
         raise HTTPException(
@@ -800,9 +826,10 @@ def issue_inventory_stock(
 
     balance.quantity = available - quantity
 
-    reference_id = make_id()
+    reference_id = issue_id
 
     movement = InventoryMovement(
+        id=issue_id,
         company_id=company_id,
         warehouse_id=warehouse.id,
         item_id=item.id,
@@ -834,6 +861,7 @@ def issue_inventory_stock(
         "quantity": str(quantity),
         "unit": item.unit,
         "balance_after": str(balance.quantity),
+        "idempotent_replay": False,
     }
 
 
@@ -901,6 +929,48 @@ def transfer_inventory_stock(
 
     source_balance = balances[source.id]
     destination_balance = balances[destination.id]
+    quantity = Decimal(str(data.quantity))
+    reference = data.reference.strip() if data.reference and data.reference.strip() else None
+    transfer_id = (
+        str(uuid5(NAMESPACE_URL, f"nova-stock-transfer:{company_id}:{source.id}:{destination.id}:{item.id}:{reference.casefold()}"))
+        if reference else make_id()
+    )
+    existing_outgoing = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "transfer_out",
+        InventoryMovement.reference_type == "stock_transfer",
+        InventoryMovement.reference_id == transfer_id,
+    )) if reference else None
+    if existing_outgoing is not None:
+        existing_incoming = db.scalar(select(InventoryMovement).where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.movement_type == "transfer_in",
+            InventoryMovement.reference_type == "stock_transfer",
+            InventoryMovement.reference_id == transfer_id,
+        ))
+        if (
+            Decimal(str(existing_outgoing.quantity)) != quantity
+            or existing_incoming is None
+            or Decimal(str(existing_incoming.quantity)) != quantity
+        ):
+            raise HTTPException(409, "This transfer reference conflicts with an existing transfer")
+        return {
+            "message": "Stock transfer was already posted",
+            "transfer_id": transfer_id,
+            "item_id": item.id,
+            "item_name": item.name,
+            "quantity": str(quantity),
+            "unit": item.unit,
+            "source_warehouse_id": source.id,
+            "source_warehouse_name": source.name,
+            "source_balance_after": str(source_balance.quantity if source_balance else 0),
+            "destination_warehouse_id": destination.id,
+            "destination_warehouse_name": destination.name,
+            "destination_balance_after": str(destination_balance.quantity if destination_balance else 0),
+            "outgoing_movement_id": existing_outgoing.id,
+            "incoming_movement_id": existing_incoming.id,
+            "idempotent_replay": True,
+        }
 
     if source_balance is None:
         raise HTTPException(
@@ -913,7 +983,6 @@ def transfer_inventory_stock(
         db, company_id, source.id, item.id
     )
     available_quantity = source_quantity - reserved_quantity
-    quantity = Decimal(str(data.quantity))
 
     if quantity > available_quantity:
         raise HTTPException(
@@ -939,7 +1008,6 @@ def transfer_inventory_stock(
         Decimal(str(destination_balance.quantity)) + quantity
     )
 
-    transfer_id = make_id()
     movement_notes = data.notes or data.reference
 
     # One linked outgoing movement.
@@ -996,4 +1064,5 @@ def transfer_inventory_stock(
         "destination_balance_after": str(destination_balance.quantity),
         "outgoing_movement_id": outgoing.id,
         "incoming_movement_id": incoming.id,
+        "idempotent_replay": False,
     }
