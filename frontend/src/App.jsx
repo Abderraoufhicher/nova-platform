@@ -649,7 +649,7 @@ function App() {
   async function handleCompanyRequest(event) {
     event.preventDefault();
     clearMessages();
-    if (!companyName.trim() || !fullName.trim() || !email.trim() || !password || !confirm) {
+    if (!companyName.trim() || !fullName.trim() || !email.trim() || !password) {
       setError(t.required);
       return;
     }
@@ -660,9 +660,11 @@ function App() {
     setLoading(true);
     try {
       await requestCompanyRegistration({
-        company_name: companyName, legal_name: legalName,
-        country: countryCode, currency: currencyCode,
-        full_name: fullName, email, phone, password,
+        company_name: companyName.trim(),
+        full_name: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim() || null,
+        password,
       });
       setNotice(t.companyRequestSubmitted);
       setMode("login");
@@ -1388,49 +1390,7 @@ function App() {
                             maxLength={200} required />
                         </div>
                       </div>
-                      <div className="field-group">
-                        <label htmlFor="legalName">{t.legalName}</label>
-                        <div className="input-wrap">
-                          <Building2 size={18} />
-                          <input id="legalName" type="text" value={legalName}
-                            onChange={(event) => setLegalName(event.target.value)}
-                            maxLength={250} />
-                        </div>
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor="countryCode">{t.countryCode}</label>
-                        <div className="input-wrap">
-                          <input id="countryCode" type="text" value={countryCode}
-                            onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
-                            minLength={2} maxLength={2} required />
-                        </div>
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor="currencyCode">{t.currencyCode}</label>
-                        <div className="input-wrap">
-                          <input id="currencyCode" type="text" value={currencyCode}
-                            onChange={(event) => setCurrencyCode(event.target.value.toUpperCase())}
-                            minLength={3} maxLength={3} required />
-                        </div>
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor="fullName">{t.name}</label>
-                        <div className="input-wrap">
-                          <UserRound size={18} />
-                          <input id="fullName" type="text" value={fullName}
-                            onChange={(event) => setFullName(event.target.value)}
-                            autoComplete="name" maxLength={120} required />
-                        </div>
-                      </div>
-                      <div className="field-group">
-                        <label htmlFor="phone">{t.phone}</label>
-                        <div className="input-wrap">
-                          <UserRound size={18} />
-                          <input id="phone" type="tel" value={phone}
-                            onChange={(event) => setPhone(event.target.value)}
-                            autoComplete="tel" maxLength={20} />
-                        </div>
-                      </div>
+
                     </>
                   )}
 
@@ -1545,7 +1505,7 @@ function App() {
                     </div>
                   )}
 
-                  {(mode === "company-request" || mode === "reset") && (
+                  {mode === "reset" && (
                     <div className="field-group">
                       <label htmlFor="confirm">{t.confirmPassword}</label>
 
