@@ -207,13 +207,15 @@ export default function InventoryAdjustment({
   }, [company.id, warehouseId, t.balanceError]);
 
   const selectedBalance = useMemo(
-    () =>
-      warehouseBalances.find(
-        (row) =>
-          String(row.warehouse_id) === String(warehouseId) &&
-          String(row.item_id) === String(itemId)
-      ),
-    [warehouseBalances, warehouseId, itemId]
+    () => {
+      const selectedBin = binId || bins.find((bin) => bin.warehouse_id === warehouseId && bin.is_default)?.id;
+      return warehouseBalances.find((row) =>
+        String(row.warehouse_id) === String(warehouseId) &&
+        String(row.item_id) === String(itemId) &&
+        (!selectedBin || String(row.bin_id) === String(selectedBin))
+      );
+    },
+    [warehouseBalances, warehouseId, itemId, binId, bins]
   );
 
   const selectedItem = items.find(
@@ -324,6 +326,7 @@ export default function InventoryAdjustment({
                 value={warehouseId}
                 onChange={(e) => {
                   setWarehouseId(e.target.value);
+                  setBinId("");
                   setItemId("");
                   setCounted("");
                   setError("");

@@ -1370,6 +1370,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           <tr>
                             <th>{t.record}</th>
                             <th>{t.warehouse}</th>
+                            <th>{bt.bin}</th>
                             <th>{t.available}</th>
                             <th>{t.reserved}</th>
                             <th>{t.availableQuantity}</th>
@@ -1380,12 +1381,13 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         </thead>
                         <tbody>
                           {balances.map((row) => (
-                            <tr key={`${row.warehouse_id}-${row.item_id}`}>
+                            <tr key={`${row.warehouse_id}-${row.item_id}-${row.bin_id}`}>
                               <td>
                                 <strong>{row.sku}</strong>
                                 <div className="inv-muted">{row.item_name}</div>
                               </td>
                               <td>{row.warehouse_name}</td>
+                              <td>{row.bin_code} — {row.bin_name}</td>
                               <td>
                                 {Number(row.quantity).toLocaleString()} {row.unit}
                               </td>
@@ -1407,6 +1409,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     { label: t.sku, value: row.sku },
                                     { label: t.itemName, value: row.item_name },
                                     { label: t.warehouse, value: row.warehouse_name },
+                                    { label: bt.bin, value: `${row.bin_code} — ${row.bin_name}` },
                                     { label: t.available, value: `${Number(row.quantity).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.reserved, value: `${Number(row.reserved_quantity || 0).toLocaleString()} ${row.unit || ""}` },
                                     { label: t.availableQuantity, value: `${Number(row.available_quantity ?? row.quantity).toLocaleString()} ${row.unit || ""}` },
@@ -2076,6 +2079,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                         <tr>
                           <th>{t.record}</th>
                           <th>{t.warehouse}</th>
+                          <th>{bt.bin}</th>
                           <th>{t.movementType}</th>
                           <th>{t.movementQuantity}</th>
                           <th>{t.reference}</th>
@@ -2101,6 +2105,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                 </div>
                               </td>
                               <td>{warehouse?.name || movement.warehouse_id}</td>
+                              <td>{bins.find((bin) => bin.id === movement.bin_id)?.bin_code || "—"} — {bins.find((bin) => bin.id === movement.bin_id)?.name || ""}</td>
                               <td>{movementTypeName(movement.movement_type, language)}</td>
                               <td>{Number(movement.quantity).toLocaleString()}</td>
                               <td>
@@ -2115,6 +2120,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                                     { label: t.itemName, value: item?.name || movement.item_id },
                                     { label: t.sku, value: item?.sku },
                                     { label: t.warehouse, value: warehouse?.name || movement.warehouse_id },
+                                    { label: bt.bin, value: bins.find((bin) => bin.id === movement.bin_id)?.bin_code || movement.bin_id },
                                     { label: t.movementType, value: movementTypeName(movement.movement_type, language) },
                                     { label: t.movementQuantity, value: movement.quantity },
                                     { label: t.unit, value: item?.unit },

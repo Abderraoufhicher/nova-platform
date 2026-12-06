@@ -180,3 +180,10 @@ export function getInventoryBins(companyId, warehouseId = "") {
 export function createInventoryBin(companyId, payload) {
   return post(`${base(companyId)}/bins`, payload);
 }
+export function updateInventoryBin(companyId, binId, payload) {
+  return inventoryRequest(`${base(companyId)}/bins/${encodeURIComponent(binId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}

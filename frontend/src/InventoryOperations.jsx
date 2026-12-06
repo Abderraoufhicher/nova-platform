@@ -234,6 +234,9 @@ export default function InventoryOperations({
     setForm((current) => ({
       ...current,
       [field]: value,
+      ...(field === "warehouse_id" ? { bin_id: "" } : {}),
+      ...(field === "source_warehouse_id" ? { source_bin_id: "" } : {}),
+      ...(field === "destination_warehouse_id" ? { destination_bin_id: "" } : {}),
     }));
   }
 
