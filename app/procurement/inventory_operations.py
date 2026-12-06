@@ -79,6 +79,8 @@ def create_inventory_opening_balance(
         raise HTTPException(404, "Inventory item not found or inactive")
 
     reference = data.reference.strip()
+    if not reference:
+        raise HTTPException(422, "Opening-balance reference is required")
     idempotency_id = str(uuid5(
         NAMESPACE_URL,
         f"nova-inventory-opening:{company_id}:{warehouse.id}:{item.id}:{reference.casefold()}",
