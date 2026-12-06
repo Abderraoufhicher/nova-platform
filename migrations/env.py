@@ -19,6 +19,7 @@ from app.procurement import inventory_models  # noqa: F401
 from app.procurement import manual_purchase_orders as manual_purchase_order_models  # noqa: F401
 from app.procurement import accounts_models  # noqa: F401
 from app.procurement import general_ledger_models  # noqa: F401
+from app.procurement import ar_models  # noqa: F401
 from app.procurement import developer_models  # noqa: F401
 from app.procurement import infrastructure as infrastructure_models  # noqa: F401
 from app.procurement import developer_extensions  # noqa: F401
