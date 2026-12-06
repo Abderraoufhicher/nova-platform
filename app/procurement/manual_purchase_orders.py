@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import (
-    DateTime, ForeignKey, JSON, Numeric, String, Text, select,
+    DateTime, ForeignKey, ForeignKeyConstraint, JSON, Numeric, String, Text, UniqueConstraint, select,
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -44,6 +44,9 @@ def money(value) -> Decimal:
 
 class ManualPurchaseOrder(Base):
     __tablename__ = "procurement_manual_purchase_orders"
+    __table_args__ = (
+        UniqueConstraint("company_id", "id", name="uq_manual_po_company_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     company_id: Mapped[str] = mapped_column(
@@ -93,13 +96,24 @@ class ManualPurchaseOrder(Base):
 
 class ManualPurchaseOrderItem(Base):
     __tablename__ = "procurement_manual_purchase_order_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["company_id", "purchase_order_id"],
+            ["procurement_manual_purchase_orders.company_id", "procurement_manual_purchase_orders.id"],
+            name="fk_manual_po_item_company_order",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["company_id", "catalog_item_id"],
+            ["material_catalog_items.company_id", "material_catalog_items.id"],
+            name="fk_manual_po_item_company_catalog_material",
+            ondelete="RESTRICT",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    purchase_order_id: Mapped[str] = mapped_column(
-        ForeignKey("procurement_manual_purchase_orders.id"),
-        nullable=False,
-        index=True,
-    )
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    purchase_order_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     item_description: Mapped[str] = mapped_column(Text, nullable=False)
     catalog_item_id: Mapped[str | None] = mapped_column(String(36))
     item_no: Mapped[str | None] = mapped_column(String(80))
@@ -437,6 +451,7 @@ def create_manual_purchase_order(
     for item in payload.items:
         db.add(
             ManualPurchaseOrderItem(
+                company_id=company_id,
                 purchase_order_id=order.id,
                 item_description=item.item_description,
                 catalog_item_id=item.catalog_item_id,
