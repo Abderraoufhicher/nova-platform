@@ -7,9 +7,9 @@ import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 import DocumentActionBar from "./DocumentActionBar";
 
 const copy = {
-  ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", supplierSearch:"ابحث عن المورد بالاسم...", noSuppliers:"لا توجد نتائج مطابقة", po:"أمر الشراء", poSearch:"ابحث برقم أمر الشراء...", noPOs:"لا توجد أوامر شراء مطابقة", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات.", awaiting_receipt:"بانتظار سند الاستلام", po_only:"مطابقة أمر شراء فقط - تتطلب ملاحظة المدير", schedule:"جدولة الدفعات", dueDate:"تاريخ الاستحقاق", amount:"المبلغ", addInstallment:"إضافة دفعة", saveSchedule:"حفظ الجدول", installments:"الدفعات", planned:"مجدولة", paid:"مدفوعة", paymentReference:"مرجع التحويل الخارجي", recordPayment:"تسجيل السداد", scheduleSaved:"تم حفظ جدول الدفعات" },
-  fr: { title:"Comptabilité et factures", subtitle:"Téléverser les factures fournisseurs, les lier aux bons et les contrôler", upload:"Téléverser une facture", invoiceNo:"N° de facture", supplier:"Fournisseur", supplierSearch:"Rechercher un fournisseur par nom...", noSuppliers:"Aucun fournisseur correspondant", po:"Bon de commande", poSearch:"Rechercher par numéro de bon...", noPOs:"Aucun bon de commande correspondant", poType:"Type de bon", manual:"Manuel", award:"Issu d'une RFQ", currency:"Devise", subtotal:"Sous-total", tax:"Taxe", total:"Total", file:"PDF ou image", submit:"Envoyer pour vérification", refresh:"Actualiser", loading:"Chargement...", empty:"Aucune facture", status:"Statut", pending:"À vérifier", approved:"Approuvée", rejected:"Rejetée", match:"Rapprochement", matched:"Conforme", exception:"À contrôler", approve:"Approuver", reject:"Rejeter", download:"Ouvrir le fichier", note:"Note de vérification", error:"Opération impossible", success:"Facture téléversée", required:"Veuillez remplir les champs et choisir un fichier", clerk:"Le comptable peut déposer les factures ; seul le responsable comptable peut les approuver.", awaiting_receipt:"En attente du bon de réception", po_only:"Bon uniquement - note du responsable requise", schedule:"Planifier les échéances", dueDate:"Date d’échéance", amount:"Montant", addInstallment:"Ajouter une échéance", saveSchedule:"Enregistrer l’échéancier", installments:"Échéances", planned:"Planifiée", paid:"Payée", paymentReference:"Référence de paiement externe", recordPayment:"Enregistrer le paiement", scheduleSaved:"Échéancier enregistré" },
-  en: { title:"Accounts & Invoices", subtitle:"Upload supplier invoices, link them to purchase orders and review them", upload:"Upload invoice", invoiceNo:"Invoice number", supplier:"Supplier", supplierSearch:"Search suppliers by name...", noSuppliers:"No matching suppliers", po:"Purchase order", poSearch:"Search by purchase order number...", noPOs:"No matching purchase orders", poType:"PO type", manual:"Manual", award:"From RFQ", currency:"Currency", subtotal:"Subtotal", tax:"Tax", total:"Total", file:"PDF or image", submit:"Save for review", refresh:"Refresh", loading:"Loading...", empty:"No invoices yet", status:"Status", pending:"Pending review", approved:"Approved", rejected:"Rejected", match:"Matching", matched:"Matched", exception:"Needs review", approve:"Approve", reject:"Reject", download:"Open file", note:"Review note", error:"Could not complete the operation", success:"Invoice uploaded", required:"Complete all fields and select a file", clerk:"Accounts clerks can upload invoices; only accounts managers can approve them.", awaiting_receipt:"Awaiting goods receipt", po_only:"PO-only match - manager note required", schedule:"Schedule installments", dueDate:"Due date", amount:"Amount", addInstallment:"Add installment", saveSchedule:"Save schedule", installments:"Installments", planned:"Planned", paid:"Paid", paymentReference:"External payment reference", recordPayment:"Record payment", scheduleSaved:"Payment schedule saved" },
+  ar: { title:"الحسابات والفواتير", subtitle:"رفع فواتير الموردين وربطها بأوامر الشراء ومراجعتها", upload:"رفع فاتورة", invoiceNo:"رقم الفاتورة", supplier:"المورد", supplierSearch:"ابحث عن المورد بالاسم...", noSuppliers:"لا توجد نتائج مطابقة", po:"أمر الشراء", poSearch:"ابحث برقم أمر الشراء...", noPOs:"لا توجد أوامر شراء مطابقة", poType:"نوع الأمر", manual:"يدوي", award:"ناتج عن RFQ", currency:"العملة", subtotal:"قبل الضريبة", tax:"الضريبة", total:"الإجمالي", file:"ملف PDF أو صورة", submit:"حفظ وإرسال للمراجعة", refresh:"تحديث", loading:"جارٍ التحميل...", empty:"لا توجد فواتير بعد", status:"الحالة", pending:"بانتظار المراجعة", approved:"معتمدة", rejected:"مرفوضة", match:"المطابقة", matched:"مطابقة", exception:"تحتاج مراجعة", approve:"اعتماد", reject:"رفض", download:"فتح الملف", note:"ملاحظة المراجعة", error:"تعذر تنفيذ العملية", success:"تم رفع الفاتورة", required:"يرجى استكمال جميع البيانات واختيار الملف", clerk:"يمكن لموظف الحسابات رفع الفواتير، ويقتصر الاعتماد على مدير الحسابات.", awaiting_receipt:"بانتظار سند الاستلام", po_only:"مطابقة أمر شراء فقط - تتطلب ملاحظة المدير", invoiceLines:"بنود الفاتورة ومطابقتها مع أمر الشراء", description:"وصف البند", qty:"الكمية المفوترة", unitPrice:"سعر الوحدة", lineTax:"ضريبة البند", removeLine:"حذف البند", schedule:"جدولة الدفعات", dueDate:"تاريخ الاستحقاق", amount:"المبلغ", addInstallment:"إضافة دفعة", saveSchedule:"حفظ الجدول", installments:"الدفعات", planned:"مجدولة", paid:"مدفوعة", paymentReference:"مرجع التحويل الخارجي", recordPayment:"تسجيل السداد", scheduleSaved:"تم حفظ جدول الدفعات" },
+  fr: { title:"Comptabilité et factures", subtitle:"Téléverser les factures fournisseurs, les lier aux bons et les contrôler", upload:"Téléverser une facture", invoiceNo:"N° de facture", supplier:"Fournisseur", supplierSearch:"Rechercher un fournisseur par nom...", noSuppliers:"Aucun fournisseur correspondant", po:"Bon de commande", poSearch:"Rechercher par numéro de bon...", noPOs:"Aucun bon de commande correspondant", poType:"Type de bon", manual:"Manuel", award:"Issu d'une RFQ", currency:"Devise", subtotal:"Sous-total", tax:"Taxe", total:"Total", file:"PDF ou image", submit:"Envoyer pour vérification", refresh:"Actualiser", loading:"Chargement...", empty:"Aucune facture", status:"Statut", pending:"À vérifier", approved:"Approuvée", rejected:"Rejetée", match:"Rapprochement", matched:"Conforme", exception:"À contrôler", approve:"Approuver", reject:"Rejeter", download:"Ouvrir le fichier", note:"Note de vérification", error:"Opération impossible", success:"Facture téléversée", required:"Veuillez remplir les champs et choisir un fichier", clerk:"Le comptable peut déposer les factures ; seul le responsable comptable peut les approuver.", awaiting_receipt:"En attente du bon de réception", po_only:"Bon uniquement - note du responsable requise", invoiceLines:"Lignes de facture à rapprocher du bon", description:"Désignation", qty:"Quantité facturée", unitPrice:"Prix unitaire", lineTax:"Taxe de ligne", removeLine:"Supprimer", schedule:"Planifier les échéances", dueDate:"Date d’échéance", amount:"Montant", addInstallment:"Ajouter une échéance", saveSchedule:"Enregistrer l’échéancier", installments:"Échéances", planned:"Planifiée", paid:"Payée", paymentReference:"Référence de paiement externe", recordPayment:"Enregistrer le paiement", scheduleSaved:"Échéancier enregistré" },
+  en: { title:"Accounts & Invoices", subtitle:"Upload supplier invoices, link them to purchase orders and review them", upload:"Upload invoice", invoiceNo:"Invoice number", supplier:"Supplier", supplierSearch:"Search suppliers by name...", noSuppliers:"No matching suppliers", po:"Purchase order", poSearch:"Search by purchase order number...", noPOs:"No matching purchase orders", poType:"PO type", manual:"Manual", award:"From RFQ", currency:"Currency", subtotal:"Subtotal", tax:"Tax", total:"Total", file:"PDF or image", submit:"Save for review", refresh:"Refresh", loading:"Loading...", empty:"No invoices yet", status:"Status", pending:"Pending review", approved:"Approved", rejected:"Rejected", match:"Matching", matched:"Matched", exception:"Needs review", approve:"Approve", reject:"Reject", download:"Open file", note:"Review note", error:"Could not complete the operation", success:"Invoice uploaded", required:"Complete all fields and select a file", clerk:"Accounts clerks can upload invoices; only accounts managers can approve them.", awaiting_receipt:"Awaiting goods receipt", po_only:"PO-only match - manager note required", invoiceLines:"Invoice lines matched to purchase order", description:"PO line", qty:"Invoiced quantity", unitPrice:"Unit price", lineTax:"Line tax", removeLine:"Remove line", schedule:"Schedule installments", dueDate:"Due date", amount:"Amount", addInstallment:"Add installment", saveSchedule:"Save schedule", installments:"Installments", planned:"Planned", paid:"Paid", paymentReference:"External payment reference", recordPayment:"Record payment", scheduleSaved:"Payment schedule saved" },
 };
 
 export default function AccountsWorkspace({ company, language = "ar" }) {
@@ -24,6 +24,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const [manualOrders, setManualOrders] = useState([]);
   const [form, setForm] = useState({ invoice_number:"", supplier_id:"", purchase_order_id:"", currency:company?.currency || "AED", subtotal:"", tax_amount:"0", total_amount:"", invoice_date:"" });
   const [file, setFile] = useState(null);
+  const [invoiceLines, setInvoiceLines] = useState([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -70,16 +71,67 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
   const selectedPO = allOrdersForType.find(o => String(o.id) === String(form.purchase_order_id));
   const update = (key, value) => setForm(v => ({...v, [key]:value}));
 
+  function calculateInvoiceLines(lines) {
+    const subtotal = lines.reduce((sum, line) => sum + (Number(line.quantity || 0) * Number(line.unit_price || 0)), 0);
+    const tax = lines.reduce((sum, line) => sum + Number(line.tax_amount || 0), 0);
+    setForm(v => ({
+      ...v,
+      subtotal: subtotal.toFixed(4),
+      tax_amount: tax.toFixed(4),
+      total_amount: (subtotal + tax).toFixed(4),
+    }));
+  }
+
+  function selectPurchaseOrder(order) {
+    const source = order.source;
+    const mapped = (Array.isArray(order.items) ? order.items : []).map(item => ({
+      purchase_order_item_id: source === "award" ? item.id : null,
+      manual_purchase_order_item_id: source === "manual" ? item.id : null,
+      description: item.item_description || item.description || item.name || "",
+      quantity: String(item.quantity ?? ""),
+      unit: item.unit || "",
+      unit_price: String(item.unit_price ?? ""),
+      tax_amount: "0",
+    }));
+    setInvoiceLines(mapped);
+    calculateInvoiceLines(mapped);
+    setForm(v => ({...v, purchase_order_id:String(order.id), currency:order.currency || v.currency}));
+    setPoSearch(order.po_number || "");
+    setShowPOOptions(false);
+  }
+
+  function updateInvoiceLine(index, key, value) {
+    setInvoiceLines(current => {
+      const next = current.map((line, i) => i === index ? {...line, [key]:value} : line);
+      calculateInvoiceLines(next);
+      return next;
+    });
+  }
+
+  function removeInvoiceLine(index) {
+    setInvoiceLines(current => {
+      const next = current.filter((_, i) => i !== index);
+      calculateInvoiceLines(next);
+      return next;
+    });
+  }
+
   async function submit(event) {
     event.preventDefault(); setError(""); setNotice("");
-    if (!form.invoice_number || !form.supplier_id || !form.purchase_order_id || !form.subtotal || !form.total_amount || !file) {
+    if (!form.invoice_number || !form.supplier_id || !form.purchase_order_id || !form.subtotal || !form.total_amount || !file || !invoiceLines.length) {
       setError(t.required); return;
     }
     setBusy(true);
     try {
       if (!selectedPO) { setError(t.required); return; }
-      await uploadAccountsInvoice(company.id, {...form, purchase_order_type:selectedPO.source, file});
+      await uploadAccountsInvoice(company.id, {
+        ...form,
+        purchase_order_type:selectedPO.source,
+        file,
+        lines_json: JSON.stringify(invoiceLines.map(({description, ...line}) => line)),
+      });
       setForm(v => ({...v, invoice_number:"", purchase_order_id:"", subtotal:"", tax_amount:"0", total_amount:""}));
+      setInvoiceLines([]);
       setFile(null); event.target.reset(); setNotice(t.success); await load();
     } catch(e) { setError(e.message || t.error); }
     finally { setBusy(false); }
@@ -161,6 +213,11 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       .nova-accounts-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
       .nova-accounts-field{display:grid;gap:6px;font-size:12px}.nova-accounts-field input,.nova-accounts-field select{width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface-2,transparent);color:inherit;font:inherit;box-sizing:border-box}
       .nova-accounts-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+      .nova-invoice-lines{display:grid;gap:9px;margin-top:14px;padding:12px;border:1px solid var(--border,rgba(130,130,150,.2));border-radius:10px}
+      .nova-invoice-line{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(3,minmax(90px,1fr)) auto;gap:8px;align-items:end}
+      .nova-invoice-line label{display:grid;gap:4px;font-size:11px}
+      .nova-invoice-line input{width:100%;min-width:0;min-height:35px;padding:6px 8px;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:7px;background:var(--surface-2,transparent);color:inherit;box-sizing:border-box}
+      .nova-invoice-line-name{font-size:12px;align-self:center}
       .nova-search-picker{position:relative;display:grid;gap:6px}
       .nova-search-results{position:relative;z-index:5;display:grid;gap:2px;max-height:220px;overflow:auto;border:1px solid var(--border,rgba(130,130,150,.25));border-radius:8px;background:var(--surface,var(--surface-2,#fff));padding:4px}
       .nova-search-results button{display:block;width:100%;text-align:start;border:0;border-radius:6px;padding:9px;background:transparent}
@@ -171,7 +228,7 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
       .nova-accounts-table{width:100%;border-collapse:collapse;font-size:12px}.nova-accounts-table th,.nova-accounts-table td{padding:11px 8px;border-bottom:1px solid var(--border,rgba(130,130,150,.18));text-align:start;vertical-align:top}
       .nova-accounts-table th{color:var(--muted,#888);font-weight:700}.nova-accounts-tag{display:inline-block;border-radius:20px;padding:4px 8px;background:var(--surface-2,rgba(120,120,140,.1));font-size:11px}
       .nova-accounts-alert{padding:10px 12px;border-radius:8px;background:rgba(210,60,60,.09);color:var(--danger,#c44);font-size:12px}
-      @media(max-width:760px){.nova-accounts-form{grid-template-columns:1fr 1fr}.nova-accounts-table{min-width:720px}.nova-accounts-list{overflow-x:auto}}
+      @media(max-width:760px){.nova-accounts-form{grid-template-columns:1fr 1fr}.nova-accounts-table{min-width:720px}.nova-accounts-list{overflow-x:auto}.nova-invoice-line{grid-template-columns:1fr 1fr}.nova-invoice-line-name{grid-column:1/-1}}
       @media(max-width:480px){.nova-accounts-form{grid-template-columns:1fr}}
     `}</style>
     <div className="nova-accounts-head"><div><h2>{(NOVA_MODULE_TITLES[language]?.accounts || t.title)}</h2><p>{t.subtitle}</p></div><button onClick={load} disabled={loading}><RefreshCw size={14}/> {t.refresh}</button></div>
@@ -188,15 +245,15 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
             <div className="nova-search-picker">
               <input type="search" value={supplierSearch} onFocus={()=>setShowSupplierOptions(true)} onChange={e=>{setSupplierSearch(e.target.value);setForm(v=>({...v,supplier_id:"",purchase_order_id:""}));setPoSearch("");setShowSupplierOptions(true);}} placeholder={t.supplierSearch} aria-label={t.supplierSearch} autoComplete="off"/>
               {showSupplierOptions && <div className="nova-search-results" role="listbox">
-                {filteredSuppliers.length ? filteredSuppliers.map(s=><button type="button" role="option" aria-selected={String(form.supplier_id)===String(s.id)} key={s.id} onClick={()=>{setForm(v=>({...v,supplier_id:String(s.id),purchase_order_id:""}));setSupplierSearch(s.name || "");setPoSearch("");setShowSupplierOptions(false);}}>{s.name}{s.supplier_code ? " · "+s.supplier_code : ""}</button>) : <div className="nova-search-empty">{t.noSuppliers}</div>}
+                {filteredSuppliers.length ? filteredSuppliers.map(s=><button type="button" role="option" aria-selected={String(form.supplier_id)===String(s.id)} key={s.id} onClick={()=>{setForm(v=>({...v,supplier_id:String(s.id),purchase_order_id:""}));setInvoiceLines([]);setSupplierSearch(s.name || "");setPoSearch("");setShowSupplierOptions(false);}}>{s.name}{s.supplier_code ? " · "+s.supplier_code : ""}</button>) : <div className="nova-search-empty">{t.noSuppliers}</div>}
               </div>}
             </div>
           </label>
           <label className="nova-accounts-field">{t.po}
             <div className="nova-search-picker">
-              <input type="search" value={poSearch} onFocus={()=>setShowPOOptions(true)} onChange={e=>{setPoSearch(e.target.value);setForm(v=>({...v,purchase_order_id:""}));setShowPOOptions(true);}} placeholder={t.poSearch} aria-label={t.poSearch} autoComplete="off"/>
+              <input type="search" value={poSearch} onFocus={()=>setShowPOOptions(true)} onChange={e=>{setPoSearch(e.target.value);setForm(v=>({...v,purchase_order_id:""}));setInvoiceLines([]);setShowPOOptions(true);}} placeholder={t.poSearch} aria-label={t.poSearch} autoComplete="off"/>
               {showPOOptions && <div className="nova-search-results" role="listbox">
-                {availableOrders.length ? availableOrders.map(o=><button type="button" role="option" aria-selected={String(form.purchase_order_id)===String(o.id)} key={o.id} onClick={()=>{setForm(v=>({...v,purchase_order_id:String(o.id),currency:o.currency || v.currency}));setPoSearch(o.po_number || "");setShowPOOptions(false);}}>{o.po_number} · {o.supplier_name_snapshot || o.supplier_name || ""} · {o.total_amount} {o.currency}</button>) : <div className="nova-search-empty">{t.noPOs}</div>}
+                {availableOrders.length ? availableOrders.map(o=><button type="button" role="option" aria-selected={String(form.purchase_order_id)===String(o.id)} key={o.id} onClick={()=>selectPurchaseOrder(o)}>{o.po_number} · {o.supplier_name_snapshot || o.supplier_name || ""} · {o.total_amount} {o.currency}</button>) : <div className="nova-search-empty">{t.noPOs}</div>}
               </div>}
             </div>
           </label>
@@ -207,6 +264,16 @@ export default function AccountsWorkspace({ company, language = "ar" }) {
           <label className="nova-accounts-field">{t.file}<input type="file" capture="environment" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] || null)} required/></label>
         </div>
         {selectedPO && <p style={{marginTop:10}}>{t.po}: {selectedPO.po_number} · {selectedPO.total_amount} {selectedPO.currency}</p>}
+        {selectedPO && <div className="nova-invoice-lines">
+          <strong>{t.invoiceLines}</strong>
+          {invoiceLines.length === 0 ? <p>{t.noPOs}</p> : invoiceLines.map((line,index)=><div className="nova-invoice-line" key={line.purchase_order_item_id || line.manual_purchase_order_item_id}>
+            <span className="nova-invoice-line-name">{line.description} · {line.unit}</span>
+            <label>{t.qty}<input type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={e=>updateInvoiceLine(index,"quantity",e.target.value)}/></label>
+            <label>{t.unitPrice}<input type="number" min="0" step="0.0001" value={line.unit_price} onChange={e=>updateInvoiceLine(index,"unit_price",e.target.value)}/></label>
+            <label>{t.lineTax}<input type="number" min="0" step="0.0001" value={line.tax_amount} onChange={e=>updateInvoiceLine(index,"tax_amount",e.target.value)}/></label>
+            <button type="button" onClick={()=>removeInvoiceLine(index)}>{t.removeLine}</button>
+          </div>)}
+        </div>}
         <div className="nova-accounts-actions"><button className="primary" type="submit" disabled={busy}><FileUp size={14}/> {busy ? t.loading : t.submit}</button></div>
       </form>
     </div>
