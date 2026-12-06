@@ -279,7 +279,7 @@ export default function InventoryAdjustment({
 
     let trackingPayload = {};
     if (selectedItem?.tracking_mode === "lot") {
-      const rows = String(lotCountsText || "").split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+      const rows = String(lotCountsText || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const parsed = rows.map((line) => {
         const parts = line.split("|").map((part) => part.trim());
         if (parts.length !== 2 || !parts[0] || !Number.isFinite(Number(parts[1])) || Number(parts[1]) < 0) return null;
