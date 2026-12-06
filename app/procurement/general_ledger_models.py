@@ -16,8 +16,14 @@ class LedgerAccount(Base):
     __table_args__ = (
         UniqueConstraint("company_id", "code", name="uq_ledger_account_company_code"),
         UniqueConstraint("company_id", "id", name="uq_ledger_account_company_id"),
+        UniqueConstraint("company_id", "system_key", name="uq_ledger_account_company_system_key"),
         CheckConstraint("account_type IN ('asset','liability','equity','revenue','expense')", name="ck_ledger_account_type"),
         CheckConstraint("normal_balance IN ('debit','credit')", name="ck_ledger_account_normal_balance"),
+        CheckConstraint(
+            "((account_type IN ('asset','expense') AND normal_balance='debit') OR "
+            "(account_type IN ('liability','equity','revenue') AND normal_balance='credit'))",
+            name="ck_ledger_account_normal_side",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
