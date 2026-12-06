@@ -81,11 +81,23 @@ def _ensure_gl_account(db: Session, company_id: str, key: str):
         if not account.is_active:
             raise HTTPException(409, f"The {key} general-ledger account is inactive")
         return account
-    code_in_use = db.scalar(select(LedgerAccount.id).where(
+    # Serialize first-time system-account creation across different warehouses.
+    db.scalar(select(Company).where(Company.id == company_id).with_for_update())
+    account = db.scalar(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.system_key == key,
+    ).with_for_update())
+    if account is not None:
+        if not account.is_active:
+            raise HTTPException(409, f"The {key} general-ledger account is inactive")
+        return account
+    base_code = code
+    suffix = 0
+    while db.scalar(select(LedgerAccount.id).where(
         LedgerAccount.company_id == company_id, LedgerAccount.code == code,
-    ))
-    if code_in_use:
-        code = f"SYS-{code}-{key[:8].upper()}"
+    )) is not None:
+        suffix += 1
+        code = f"SYS-{base_code}-{key[:8].upper()}" if suffix == 1 else f"SYS-{base_code}-{key[:5].upper()}-{suffix}"
     account = LedgerAccount(
         company_id=company_id, code=code, name=name,
         account_type=account_type, normal_balance=normal, system_key=key,
