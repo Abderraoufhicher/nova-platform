@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  getLedgerAccounts, getLedgerPeriods, createLedgerPeriod,
+  getLedgerAccounts, getLedgerPeriods, createLedgerPeriod, createLedgerAccount,
   getLedgerEntries, createLedgerEntry, postLedgerEntry,
   getLedgerTrialBalance, getLedgerProfitAndLoss, getLedgerBalanceSheet,
   closeLedgerPeriod, deleteLedgerDraftEntry, reverseLedgerEntry,
@@ -9,7 +9,7 @@ import {
 const text = {
   ar: {
     title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
-    refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", accounts: "دليل الحسابات", periods: "الفترات المالية",
+    refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", addAccount: "إضافة حساب", accountCode: "رمز الحساب", accountName: "اسم الحساب", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
     date: "تاريخ القيد", period: "الفترة المالية", description: "البيان",
     account: "الحساب", debit: "مدين", credit: "دائن", addLine: "إضافة سطر",
@@ -24,7 +24,7 @@ const text = {
   },
   en: {
     title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
-    refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", accounts: "Chart of accounts", periods: "Fiscal periods",
+    refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", addAccount: "Add account", accountCode: "Account code", accountName: "Account name", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
     date: "Entry date", period: "Fiscal period", description: "Description",
     account: "Account", debit: "Debit", credit: "Credit", addLine: "Add line",
@@ -39,7 +39,7 @@ const text = {
   },
   fr: {
     title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
-    refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", accounts: "Plan comptable", periods: "Périodes fiscales",
+    refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", addAccount: "Ajouter un compte", accountCode: "Code du compte", accountName: "Nom du compte", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
     date: "Date", period: "Période fiscale", description: "Libellé",
     account: "Compte", debit: "Débit", credit: "Crédit", addLine: "Ajouter une ligne",
@@ -71,6 +71,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
   const [entryDate, setEntryDate] = useState(today());
   const [periodId, setPeriodId] = useState("");
   const [description, setDescription] = useState("");
+  const [newAccount, setNewAccount] = useState({ code:"", name:"", account_type:"expense" });
   const [lines, setLines] = useState([blankLine(), blankLine()]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -115,6 +116,21 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
       ...(key === "debit" && Number(value) > 0 ? { credit: "0" } : {}),
       ...(key === "credit" && Number(value) > 0 ? { debit: "0" } : {}),
     } : line));
+  }
+
+  async function addAccount(event) {
+    event.preventDefault();
+    if (!company?.id || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await createLedgerAccount(company.id, {
+        ...newAccount,
+        normal_balance: ["asset", "expense"].includes(newAccount.account_type) ? "debit" : "credit",
+      });
+      setNewAccount({ code:"", name:"", account_type:"expense" });
+      await load();
+    } catch (e) { setError(e.message || t.error); }
+    finally { setBusy(false); }
   }
 
   async function createAnnualPeriod() {
@@ -240,6 +256,14 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
         <div className="nova-gl-grid">
           <section className="nova-gl-card">
             <div className="nova-gl-row"><strong>{t.accounts}</strong><span className="nova-gl-tag">{accounts.length}</span></div>
+            {canManageLedger && <form onSubmit={addAccount} className="nova-gl-actions" style={{margin:"12px 0"}}>
+              <input style={{maxWidth:120}} placeholder={t.accountCode} value={newAccount.code} onChange={e=>setNewAccount(v=>({...v,code:e.target.value}))} maxLength={32} required />
+              <input style={{maxWidth:220}} placeholder={t.accountName} value={newAccount.name} onChange={e=>setNewAccount(v=>({...v,name:e.target.value}))} maxLength={160} required />
+              <select style={{maxWidth:160}} value={newAccount.account_type} onChange={e=>setNewAccount(v=>({...v,account_type:e.target.value}))}>
+                <option value="asset">{t.types.asset}</option><option value="liability">{t.types.liability}</option><option value="equity">{t.types.equity}</option><option value="revenue">{t.types.revenue}</option><option value="expense">{t.types.expense}</option>
+              </select>
+              <button type="submit" disabled={busy}>{t.addAccount}</button>
+            </form>}
             <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.code}</th><th>{t.name}</th><th>{t.type}</th></tr></thead>
               <tbody>{accounts.map(a=><tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{t.types[a.account_type] || a.account_type}</td></tr>)}</tbody>
             </table></div>
