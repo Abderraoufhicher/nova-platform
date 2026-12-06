@@ -1008,7 +1008,7 @@ def prepare_invoice_ledger_posting(
             if account.account_type not in ("asset", "expense"):
                 raise HTTPException(422, "Invoice cost allocations must use asset or expense accounts")
             prepared_allocations.append((item.account_id, item.amount, item.invoice_line_id))
-        expected_ids = {line.id for line in invoice_lines}
+        expected_ids = {line.id for line in invoice_lines if Decimal(str(line.line_subtotal)) > 0}
         if set(allocated_by_line) != expected_ids:
             raise HTTPException(422, "Every invoice line must be allocated exactly once or split across allocations")
         for line in invoice_lines:
