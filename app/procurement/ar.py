@@ -491,5 +491,23 @@ def customer_statement(company_id: str, customer_id: str, from_date: date | None
         ARInvoice.invoice_date >= (from_date or date.min),
         ARInvoice.invoice_date <= (to_date or date.max),
     ).order_by(ARInvoice.invoice_date, ARInvoice.invoice_number)).all()
+    payments = db.scalars(select(ARPayment).where(
+        ARPayment.company_id == company_id, ARPayment.customer_id == customer_id,
+        ARPayment.status == "posted",
+        ARPayment.payment_date >= (from_date or date.min),
+        ARPayment.payment_date <= (to_date or date.max),
+    ).order_by(ARPayment.payment_date, ARPayment.payment_reference)).all()
+    payment_rows = []
+    for payment in payments:
+        allocations = db.scalars(select(ARPaymentAllocation).where(
+            ARPaymentAllocation.company_id == company_id,
+            ARPaymentAllocation.payment_id == payment.id,
+        )).all()
+        payment_rows.append({
+            "id": payment.id, "payment_reference": payment.payment_reference,
+            "payment_date": payment.payment_date, "currency": payment.currency,
+            "amount": str(payment.amount),
+            "allocations": [{"invoice_id": x.invoice_id, "amount": str(x.amount)} for x in allocations],
+        })
     return {"customer": {"id": customer.id, "code": customer.customer_code, "name": customer.name},
-        "invoices": [_invoice_out(db, x) for x in invoices]}
+        "invoices": [_invoice_out(db, x) for x in invoices], "payments": payment_rows}
