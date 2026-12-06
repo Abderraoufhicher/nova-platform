@@ -1121,6 +1121,7 @@ def prepare_invoice_ledger_posting(
         prior_settlements = db.scalars(select(InventoryInvoiceCostSettlement).where(
             InventoryInvoiceCostSettlement.company_id == company_id,
             InventoryInvoiceCostSettlement.po_line_id == po_line_id,
+            InventoryInvoiceCostSettlement.is_reversed.is_(False),
         ).order_by(InventoryInvoiceCostSettlement.created_at, InventoryInvoiceCostSettlement.id)).all()
         allocated_by_receipt = {}
         for prior in prior_settlements:
