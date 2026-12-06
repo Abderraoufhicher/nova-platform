@@ -812,6 +812,8 @@ def prepare_installment_ledger_payment(
 
     amount = Decimal(str(installment.amount)).quantize(Decimal("0.0001"))
     base_amount = (amount * rate).quantize(Decimal("0.0001"))
+    if base_amount <= 0:
+        raise HTTPException(422, "Payment is too small to represent in company base currency")
     entry_id = str(uuid4())
     entry_number = f"JE-{paid_date:%Y%m%d}-{entry_id[:8].upper()}"
     request_hash = sha256(
@@ -1044,19 +1046,25 @@ def prepare_invoice_ledger_posting(
     debit_lines = []
     for account_id, amount, line_id in prepared_allocations:
         debit = amount.quantize(Decimal("0.0001"))
+        base_debit = (debit * rate).quantize(Decimal("0.0001"))
+        if base_debit <= 0:
+            raise HTTPException(422, "Invoice allocation is too small to represent in company base currency")
         debit_lines.append({
             "account_id": account_id,
             "description": f"Invoice cost allocation {line_id or ''}".strip(),
             "debit": debit,
-            "base_debit": (debit * rate).quantize(Decimal("0.0001")),
+            "base_debit": base_debit,
         })
     tax_amount = Decimal(str(invoice.tax_amount)).quantize(Decimal("0.0001"))
     if tax_amount > 0:
+        base_tax = (tax_amount * rate).quantize(Decimal("0.0001"))
+        if base_tax <= 0:
+            raise HTTPException(422, "Input tax is too small to represent in company base currency")
         debit_lines.append({
             "account_id": payload.tax_account_id,
             "description": "Recoverable input tax",
             "debit": tax_amount,
-            "base_debit": (tax_amount * rate).quantize(Decimal("0.0001")),
+            "base_debit": base_tax,
         })
     total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
     base_debit_total = sum((line["base_debit"] for line in debit_lines), Decimal("0"))
