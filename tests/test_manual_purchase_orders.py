@@ -20,6 +20,7 @@ from app.procurement.models import (
 from app.procurement.materials import MaterialCatalogItem
 from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
+    ManualPurchaseOrderItem,
     ManualPurchaseOrderAudit,
     ManualPurchaseOrderCreate,
     IssueManualPurchaseOrderRequest,
