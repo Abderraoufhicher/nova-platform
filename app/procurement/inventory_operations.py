@@ -156,7 +156,14 @@ def list_inventory_reservations(
         remaining = entry["quantity"] - entry["released"]
         if remaining <= 0:
             continue
-        item = db.get(InventoryItem, reservation.item_id)
+        item = db.scalar(select(InventoryItem).where(
+            InventoryItem.id == reservation.item_id,
+            InventoryItem.company_id == company_id,
+        ))
+        warehouse = db.scalar(select(InventoryWarehouse).where(
+            InventoryWarehouse.id == reservation.warehouse_id,
+            InventoryWarehouse.company_id == company_id,
+        ))
         raw_reference = reservation.notes or ""
         reference = raw_reference.split(" | ", 1)[0]
         notes = raw_reference.split(" | ", 1)[1] if " | " in raw_reference else ""
@@ -167,6 +174,7 @@ def list_inventory_reservations(
             "item_name": item.name if item else reservation.item_id,
             "sku": item.sku if item else "",
             "unit": item.unit if item else "",
+            "warehouse_name": warehouse.name if warehouse else reservation.warehouse_id,
             "quantity": str(entry["quantity"]),
             "released_quantity": str(entry["released"]),
             "remaining_quantity": str(remaining),
@@ -267,6 +275,12 @@ def release_inventory_reservation(
     ).with_for_update())
     if reservation is None:
         raise HTTPException(404, "Stock reservation not found")
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == reservation.item_id,
+        InventoryItem.company_id == company_id,
+    ))
+    if item is None:
+        raise HTTPException(409, "Reservation item is not valid for this company")
     # Releasing a reservation must remain possible even if the warehouse
     # was subsequently deactivated; it does not create a stock movement.
     warehouse = db.scalar(select(InventoryWarehouse).where(
