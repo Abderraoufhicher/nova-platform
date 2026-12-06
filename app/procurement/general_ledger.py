@@ -301,7 +301,8 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
     currency = payload.currency.upper()
     if not currency.isalpha():
         raise HTTPException(422, "Currency must be a three-letter ISO code")
-    if payload.reference_type in ("supplier_invoice", "supplier_payment", "reversal"):
+    reference_type = (payload.reference_type or "").strip().lower()
+    if reference_type in ("supplier_invoice", "supplier_payment", "reversal"):
         raise HTTPException(422, "This journal reference type is reserved for controlled source workflows")
     rate = Decimal(payload.exchange_rate).quantize(Q8, rounding=ROUND_HALF_UP)
     if currency == base_currency and rate != Decimal("1"):
@@ -351,7 +352,7 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
         entry_number=f"JE-{payload.entry_date:%Y%m%d}-{entry_id[:8].upper()}",
         entry_date=payload.entry_date, description=payload.description,
         currency=currency, base_currency=base_currency, exchange_rate=rate,
-        status="draft", reference_type=payload.reference_type,
+        status="draft", reference_type=reference_type or None,
         reference_id=payload.reference_id, idempotency_key=payload.idempotency_key,
         request_hash=request_hash, created_by=user.id,
     )
