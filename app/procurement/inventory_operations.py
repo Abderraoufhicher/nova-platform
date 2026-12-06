@@ -490,6 +490,9 @@ def fulfill_inventory_reservation(
         InventoryBalance.item_id == item.id,
         InventoryBalance.bin_id == reservation.bin_id,
     ).with_for_update())
+    reference = data.reference.strip()
+    if not reference:
+        raise HTTPException(422, "An issue reference is required")
     issue_id = str(uuid5(
         NAMESPACE_URL,
         f"nova-stock-reservation-fulfillment:{reservation.id}",
@@ -500,6 +503,9 @@ def fulfill_inventory_reservation(
         InventoryMovement.movement_type == "issue",
     ))
     if existing_issue is not None:
+        stored_reference = (existing_issue.notes or "").split(" | ", 1)[0].removeprefix("Reference: ")
+        if stored_reference.casefold() != reference.casefold():
+            raise HTTPException(409, "This reservation was already fulfilled with a different issue reference")
         return {
             "message": "Reservation was already fulfilled",
             "reservation_id": reservation.id,
@@ -530,9 +536,6 @@ def fulfill_inventory_reservation(
     on_hand = Decimal(str(balance.quantity)) if balance else Decimal("0")
     if on_hand < quantity:
         raise HTTPException(409, "On-hand stock is lower than the reserved quantity; reconcile stock before fulfillment")
-    reference = data.reference.strip()
-    if not reference:
-        raise HTTPException(422, "An issue reference is required")
     allocations = list(db.scalars(select(InventoryMovementTracking).where(
         InventoryMovementTracking.company_id == company_id,
         InventoryMovementTracking.movement_id == reservation.id,
