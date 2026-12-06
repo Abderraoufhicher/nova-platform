@@ -121,10 +121,11 @@ def delegated_registrations(user: User = Depends(require_scope("registrations_re
     rows = db.execute(select(Company, CompanyMembership, User)
         .join(CompanyMembership, CompanyMembership.company_id == Company.id)
         .join(User, User.id == CompanyMembership.user_id)
-        .where(Company.is_active.is_(False))
-        .order_by(Company.name)).all()
-    return [{"company_id": company.id, "company_name": company.name, "applicant": account.full_name,
-             "email": account.email, "submitted_at": membership.created_at.isoformat() if membership.created_at else None}
+        .where(Company.is_active.is_(False), CompanyMembership.is_active.is_(False))
+        .order_by(Company.created_at.desc())).all()
+    return [{"company_id": company.id, "company_name": company.name, "country": company.country,
+             "currency": company.currency, "applicant": account.full_name, "email": account.email,
+             "submitted_at": company.created_at.isoformat() if company.created_at else None}
             for company, membership, account in rows]
 
 @router.get("/users")
