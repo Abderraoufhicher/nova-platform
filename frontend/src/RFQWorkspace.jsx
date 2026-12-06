@@ -334,8 +334,7 @@ export default function RFQWorkspace({
     });
   }
 
-  async function handleAddSupplier(event) {
-    event.preventDefault();
+  async function handleAddSupplier() {
     if (!company?.id || !supplierDraft.name.trim() || !supplierDraft.email.trim() || addingSupplier) return;
     setAddingSupplier(true);
     setError("");
@@ -921,7 +920,7 @@ export default function RFQWorkspace({
                 {t.selectSuppliers} *
               </h3>
 
-              <form className="nova-rfq-grid" onSubmit={handleAddSupplier} style={{ marginBottom: 14 }}>
+              <div className="nova-rfq-grid" style={{ marginBottom: 14 }}>
                 <div className="nova-rfq-field">
                   <label>{t.supplierName} *</label>
                   <input value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} required maxLength={200} />
@@ -935,11 +934,11 @@ export default function RFQWorkspace({
                   <input value={supplierDraft.phone} onChange={(event) => setSupplierDraft((current) => ({ ...current, phone: event.target.value }))} maxLength={40} />
                 </div>
                 <div className="nova-rfq-field" style={{ justifyContent: "end" }}>
-                  <button type="submit" className="nova-rfq-btn" disabled={addingSupplier || !supplierDraft.name.trim() || !supplierDraft.email.trim()}>
+                  <button type="button" onClick={handleAddSupplier} className="nova-rfq-btn" disabled={addingSupplier || !supplierDraft.name.trim() || !supplierDraft.email.trim()}>
                     <Plus size={14} /> {addingSupplier ? t.saving : t.saveSupplier}
                   </button>
                 </div>
-              </form>
+              </div>
 
               <div className="nova-rfq-suppliers">
                 {suppliers.map((supplier) => (
