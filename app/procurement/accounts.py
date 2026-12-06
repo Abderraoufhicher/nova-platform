@@ -1033,6 +1033,20 @@ def prepare_invoice_ledger_posting(
     if invoice.status != "approved":
         raise HTTPException(409, "Only approved supplier invoices can be prepared for ledger posting")
 
+    # Serialize GRNI quantity consumption for all invoices linked to the same PO.
+    if invoice.purchase_order_id:
+        locked_po = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.id == invoice.purchase_order_id,
+            PurchaseOrder.company_id == company_id,
+        ).with_for_update())
+    else:
+        locked_po = db.scalar(select(ManualPurchaseOrder).where(
+            ManualPurchaseOrder.id == invoice.manual_purchase_order_id,
+            ManualPurchaseOrder.company_id == company_id,
+        ).with_for_update())
+    if locked_po is None:
+        raise HTTPException(409, "The linked purchase order is no longer available in this company")
+
     existing = db.scalar(select(JournalEntry).where(
         JournalEntry.company_id == company_id,
         JournalEntry.reference_type == "supplier_invoice",
