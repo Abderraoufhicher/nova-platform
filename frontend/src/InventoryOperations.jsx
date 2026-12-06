@@ -390,7 +390,7 @@ export default function InventoryOperations({
 
         <form onSubmit={submit}>
           <div className="operation-form">
-            {mode === "issue" ? (
+            {mode !== "transfer" ? (
               <div className="operation-field">
                 <label>{t.warehouse}</label>
                 <select
