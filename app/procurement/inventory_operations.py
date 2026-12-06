@@ -32,8 +32,8 @@ from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 
 def resolve_inventory_bin(db: Session, company_id: str, warehouse_id: str, bin_id: str | None = None):
     if bin_id:
-        return get_inventory_bin(db, company_id, warehouse_id, bin_id)
-    return get_default_bin(db, company_id, warehouse_id)
+        return get_inventory_bin(db, company_id, warehouse_id, bin_id, lock=True)
+    return get_default_bin(db, company_id, warehouse_id, lock=True)
 
 
 def get_active_reservations(db: Session, company_id: str, warehouse_id: str, item_id: str, bin_id: str | None = None):

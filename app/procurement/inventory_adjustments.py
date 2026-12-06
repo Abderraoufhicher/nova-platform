@@ -59,8 +59,8 @@ def create_stock_adjustment(
     )
 
     bin_record = (
-        get_inventory_bin(db, company_id, warehouse.id, data.bin_id)
-        if data.bin_id else get_default_bin(db, company_id, warehouse.id)
+        get_inventory_bin(db, company_id, warehouse.id, data.bin_id, lock=True)
+        if data.bin_id else get_default_bin(db, company_id, warehouse.id, lock=True)
     )
     item = db.scalar(
         select(InventoryItem).where(

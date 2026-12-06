@@ -754,8 +754,8 @@ def receive_purchase_order(
     response_lines = []
     for line in data.lines:
         line_bin = (
-            get_inventory_bin(db, company_id, warehouse.id, line.bin_id)
-            if line.bin_id else get_default_bin(db, company_id, warehouse.id)
+            get_inventory_bin(db, company_id, warehouse.id, line.bin_id, lock=True)
+            if line.bin_id else get_default_bin(db, company_id, warehouse.id, lock=True)
         )
         po_item = db.scalar(
             select(item_model)
