@@ -1,0 +1,1110 @@
+"""Accounts invoice workflow integrated with NOVA company memberships and POs."""
+
+from datetime import date, datetime, timezone
+import json
+from decimal import Decimal
+from io import BytesIO
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
+from app.procurement.inventory_models import (
+    InventoryReceipt, InventoryReceiptLine,
+    ManualInventoryReceipt, ManualInventoryReceiptLine,
+)
+from app.procurement.purchase_orders import PurchaseOrderItem
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import User
+from app.procurement.accounts_models import (
+    AccountsInvoice, AccountsInvoiceLine, AccountsInstallment,
+    ChequeRequest, ChequeRequestAttachment,
+)
+from app.procurement.manual_purchase_orders import ManualPurchaseOrder, ManualPurchaseOrderItem
+from app.procurement.models import ProcurementSupplier
+from app.procurement.purchase_orders import PurchaseOrder
+from app.procurement.quotations import require_company_access
+from app.security import get_current_user
+
+router = APIRouter(prefix="/procurement/companies/{company_id}/accounts", tags=["Accounts"])
+MAX_FILE_SIZE = 10 * 1024 * 1024
+CLERK_ROLES = ("company_admin", "accounts_manager", "accounts_clerk")
+MANAGER_ROLES = ("company_admin", "accounts_manager")
+
+
+def _member(db: Session, company_id: str, user: User, roles=CLERK_ROLES):
+    member = require_company_access(db, company_id, user, write=False)
+    if member.role not in roles:
+        raise HTTPException(403, "You do not have permission to access accounts")
+    return member
+
+
+def _po(db: Session, company_id: str, po_id: str, po_type: str):
+    if po_type == "manual":
+        po = db.scalar(select(ManualPurchaseOrder).where(
+            ManualPurchaseOrder.id == po_id,
+            ManualPurchaseOrder.company_id == company_id,
+        ))
+    elif po_type == "award":
+        po = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.id == po_id,
+            PurchaseOrder.company_id == company_id,
+        ))
+    else:
+        raise HTTPException(422, "Purchase order type must be manual or award")
+    if po is None:
+        raise HTTPException(404, "Purchase order not found in this company")
+    if po.status != "issued":
+        raise HTTPException(409, "Only issued purchase orders can be linked to supplier invoices")
+    return po
+
+
+def _out(row: AccountsInvoice):
+    return {
+        "id": row.id, "company_id": row.company_id,
+        "purchase_order_id": row.purchase_order_id,
+        "manual_purchase_order_id": row.manual_purchase_order_id,
+        "supplier_id": row.supplier_id, "invoice_number": row.invoice_number,
+        "invoice_date": row.invoice_date, "currency": row.currency,
+        "subtotal": row.subtotal, "tax_amount": row.tax_amount,
+        "total_amount": row.total_amount, "status": row.status,
+        "match_status": row.match_status, "match_notes": row.match_notes,
+        "original_filename": row.original_filename, "content_type": row.content_type,
+        "file_size": row.file_size, "uploaded_by": row.uploaded_by,
+        "reviewed_by": row.reviewed_by, "reviewed_at": row.reviewed_at,
+        "review_note": row.review_note, "created_at": row.created_at,
+    }
+
+
+def _refresh_invoice_line_match(
+    db: Session,
+    row: AccountsInvoice,
+    po,
+    invoice_lines: list[AccountsInvoiceLine],
+) -> None:
+    tolerance = Decimal("0.01")
+    subtotal = sum((Decimal(str(line.line_subtotal)) for line in invoice_lines), Decimal("0"))
+    tax = sum((Decimal(str(line.tax_amount)) for line in invoice_lines), Decimal("0"))
+    total = sum((Decimal(str(line.line_total)) for line in invoice_lines), Decimal("0"))
+    if (
+        abs(subtotal - Decimal(str(row.subtotal))) > tolerance
+        or abs(tax - Decimal(str(row.tax_amount))) > tolerance
+        or abs(total - Decimal(str(row.total_amount))) > tolerance
+    ):
+        row.match_status = "exception"
+        row.match_notes = "Invoice line subtotal, tax or total does not reconcile with the invoice header"
+        return
+
+    awaiting = []
+    for line in invoice_lines:
+        expected_subtotal = Decimal(str(line.quantity)) * Decimal(str(line.unit_price))
+        if abs(expected_subtotal - Decimal(str(line.line_subtotal))) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice line calculation is inconsistent for {line.description}"
+            return
+        if abs(
+            Decimal(str(line.line_subtotal)) + Decimal(str(line.tax_amount))
+            - Decimal(str(line.line_total))
+        ) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = f"Invoice line total is inconsistent for {line.description}"
+            return
+
+        if row.purchase_order_id:
+            if not line.purchase_order_item_id or line.manual_purchase_order_item_id:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references the wrong purchase order type"
+                return
+            po_line = db.scalar(select(PurchaseOrderItem).where(
+                PurchaseOrderItem.id == line.purchase_order_item_id,
+                PurchaseOrderItem.purchase_order_id == row.purchase_order_id,
+            ))
+            if po_line is None:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references a PO line outside the linked purchase order"
+                return
+            billed_qty = db.scalar(
+                select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+                .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+                .where(
+                    AccountsInvoiceLine.company_id == row.company_id,
+                    AccountsInvoiceLine.purchase_order_item_id == po_line.id,
+                    AccountsInvoice.status != "rejected",
+                    AccountsInvoice.purchase_order_id == row.purchase_order_id,
+                )
+            )
+            received_qty = db.scalar(
+                select(func.coalesce(func.sum(InventoryReceiptLine.quantity), 0))
+                .join(InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id)
+                .where(
+                    InventoryReceipt.company_id == row.company_id,
+                    InventoryReceipt.purchase_order_id == row.purchase_order_id,
+                    InventoryReceipt.status == "posted",
+                    InventoryReceiptLine.purchase_order_item_id == po_line.id,
+                )
+            )
+        else:
+            if not line.manual_purchase_order_item_id or line.purchase_order_item_id:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references the wrong purchase order type"
+                return
+            po_line = db.scalar(select(ManualPurchaseOrderItem).where(
+                ManualPurchaseOrderItem.id == line.manual_purchase_order_item_id,
+                ManualPurchaseOrderItem.purchase_order_id == row.manual_purchase_order_id,
+                ManualPurchaseOrderItem.company_id == row.company_id,
+            ))
+            if po_line is None:
+                row.match_status = "exception"
+                row.match_notes = "Invoice line references a manual PO line outside the linked purchase order"
+                return
+            billed_qty = db.scalar(
+                select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+                .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+                .where(
+                    AccountsInvoiceLine.company_id == row.company_id,
+                    AccountsInvoiceLine.manual_purchase_order_item_id == po_line.id,
+                    AccountsInvoice.status != "rejected",
+                    AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id,
+                )
+            )
+            received_qty = db.scalar(
+                select(func.coalesce(func.sum(ManualInventoryReceiptLine.quantity), 0))
+                .join(
+                    ManualInventoryReceipt,
+                    ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id,
+                )
+                .where(
+                    ManualInventoryReceipt.company_id == row.company_id,
+                    ManualInventoryReceipt.purchase_order_id == row.manual_purchase_order_id,
+                    ManualInventoryReceipt.status == "posted",
+                    ManualInventoryReceiptLine.purchase_order_item_id == po_line.id,
+                )
+            )
+
+        if line.unit.strip().casefold() != po_line.unit.strip().casefold():
+            row.match_status = "exception"
+            row.match_notes = f"Invoice unit differs from PO unit for {line.description}"
+            return
+        po_subtotal = Decimal(str(getattr(po, "subtotal", 0) or 0))
+        po_discount = Decimal(str(getattr(po, "discount_amount", 0) or 0))
+        net_po_subtotal = po_subtotal - po_discount
+        if po_subtotal <= 0 or net_po_subtotal <= 0:
+            row.match_status = "exception"
+            row.match_notes = "Purchase order has an invalid taxable subtotal or discount"
+            return
+        discount_factor = net_po_subtotal / po_subtotal
+        expected_unit_price = Decimal(str(po_line.unit_price)) * discount_factor
+        if abs(Decimal(str(line.unit_price)) - expected_unit_price) > tolerance:
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Invoice net unit price differs from the discounted PO price for {line.description}"
+            )
+            return
+        expected_tax = (
+            Decimal(str(row.subtotal))
+            * Decimal(str(getattr(po, "tax_amount", 0) or 0))
+            / net_po_subtotal
+        )
+        if abs(expected_tax - Decimal(str(row.tax_amount))) > Decimal("0.02"):
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Invoice tax variance exceeds 0.02 against the PO tax rate "
+                f"(expected {expected_tax.quantize(Decimal('0.0001'))}, "
+                f"received {row.tax_amount})"
+            )
+            return
+        billed_qty = Decimal(str(billed_qty or 0))
+        received_qty = Decimal(str(received_qty or 0))
+        ordered_qty = Decimal(str(po_line.quantity))
+        if billed_qty > ordered_qty:
+            row.match_status = "exception"
+            row.match_notes = f"Cumulative invoiced quantity exceeds ordered quantity for {line.description}"
+            return
+        if billed_qty > received_qty:
+            awaiting.append(
+                f"{line.description}: invoiced {billed_qty} {po_line.unit}, received {received_qty} {po_line.unit}"
+            )
+
+    if awaiting:
+        row.match_status = "awaiting_receipt"
+        row.match_notes = "Waiting for sufficient posted receipts: " + "; ".join(awaiting[:5])
+    else:
+        row.match_status = "matched"
+        row.match_notes = (
+            f"Three-way match passed for {len(invoice_lines)} invoice lines: "
+            "PO quantity and unit price, posted receipt quantities, invoice subtotal and tax"
+        )
+
+
+def _refresh_match(db: Session, row: AccountsInvoice) -> None:
+    """Reconcile supplier, PO, cumulative billing and (for award POs) posted GRNs."""
+    if row.purchase_order_id:
+        po = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.id == row.purchase_order_id,
+            PurchaseOrder.company_id == row.company_id,
+        ))
+    elif row.manual_purchase_order_id:
+        po = db.scalar(select(ManualPurchaseOrder).where(
+            ManualPurchaseOrder.id == row.manual_purchase_order_id,
+            ManualPurchaseOrder.company_id == row.company_id,
+        ))
+    else:
+        row.match_status = "exception"
+        row.match_notes = "Invoice is not linked to a purchase order"
+        return
+
+    if po is None or po.supplier_id != row.supplier_id:
+        row.match_status = "exception"
+        row.match_notes = "Purchase order or supplier relationship is invalid"
+        return
+    if po.currency != row.currency:
+        row.match_status = "exception"
+        row.match_notes = "Invoice currency differs from purchase order currency"
+        return
+    if Decimal(str(row.subtotal)) + Decimal(str(row.tax_amount)) != Decimal(str(row.total_amount)):
+        row.match_status = "exception"
+        row.match_notes = "Invoice subtotal plus tax does not equal invoice total"
+        return
+
+    po_filter = (
+        AccountsInvoice.purchase_order_id == row.purchase_order_id
+        if row.purchase_order_id
+        else AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id
+    )
+    billed_total = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.total_amount), 0)).where(
+        AccountsInvoice.company_id == row.company_id,
+        po_filter,
+        AccountsInvoice.status != "rejected",
+    ))
+    if Decimal(str(billed_total or 0)) > Decimal(str(po.total_amount)):
+        row.match_status = "exception"
+        row.match_notes = "Cumulative supplier invoices exceed the purchase order total"
+        return
+
+    invoice_lines = db.scalars(select(AccountsInvoiceLine).where(
+        AccountsInvoiceLine.company_id == row.company_id,
+        AccountsInvoiceLine.invoice_id == row.id,
+    )).all()
+    if invoice_lines:
+        _refresh_invoice_line_match(db, row, po, invoice_lines)
+        return
+
+    if row.purchase_order_id:
+        received_value = db.scalar(
+            select(func.coalesce(func.sum(
+                InventoryReceiptLine.quantity * PurchaseOrderItem.unit_price
+            ), 0))
+            .join(InventoryReceipt, InventoryReceipt.id == InventoryReceiptLine.receipt_id)
+            .join(PurchaseOrderItem, PurchaseOrderItem.id == InventoryReceiptLine.purchase_order_item_id)
+            .where(
+                InventoryReceipt.company_id == row.company_id,
+                InventoryReceipt.purchase_order_id == row.purchase_order_id,
+                InventoryReceipt.status == "posted",
+            )
+        )
+        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
+            AccountsInvoice.company_id == row.company_id,
+            AccountsInvoice.purchase_order_id == row.purchase_order_id,
+            AccountsInvoice.status != "rejected",
+        ))
+        received_value = Decimal(str(received_value or 0))
+        billed_subtotal = Decimal(str(billed_subtotal or 0))
+        if received_value <= 0:
+            row.match_status = "awaiting_receipt"
+            row.match_notes = "Purchase order checked; waiting for a posted goods receipt (GRN)"
+        elif billed_subtotal > received_value:
+            row.match_status = "exception"
+            row.match_notes = f"Cumulative invoice subtotals exceed value of goods received: {received_value} {row.currency}"
+        else:
+            row.match_status = "matched"
+            row.match_notes = f"Supplier, PO, currency, cumulative invoice value and posted GRN reconciled ({received_value} {row.currency})"
+    else:
+        received_value = db.scalar(
+            select(func.coalesce(func.sum(
+                ManualInventoryReceiptLine.quantity * ManualPurchaseOrderItem.unit_price
+            ), 0))
+            .join(
+                ManualInventoryReceipt,
+                ManualInventoryReceipt.id == ManualInventoryReceiptLine.receipt_id,
+            )
+            .join(
+                ManualPurchaseOrderItem,
+                ManualPurchaseOrderItem.id == ManualInventoryReceiptLine.purchase_order_item_id,
+            )
+            .where(
+                ManualInventoryReceipt.company_id == row.company_id,
+                ManualInventoryReceipt.purchase_order_id == row.manual_purchase_order_id,
+                ManualInventoryReceipt.status == "posted",
+            )
+        )
+        billed_subtotal = db.scalar(select(func.coalesce(func.sum(AccountsInvoice.subtotal), 0)).where(
+            AccountsInvoice.company_id == row.company_id,
+            AccountsInvoice.manual_purchase_order_id == row.manual_purchase_order_id,
+            AccountsInvoice.status != "rejected",
+        ))
+        received_value = Decimal(str(received_value or 0))
+        billed_subtotal = Decimal(str(billed_subtotal or 0))
+        if received_value <= 0:
+            row.match_status = "awaiting_receipt"
+            row.match_notes = "Manual purchase order checked; waiting for a posted manual goods receipt"
+        elif billed_subtotal > received_value:
+            row.match_status = "exception"
+            row.match_notes = (
+                f"Cumulative invoice subtotals exceed value of manually received goods: "
+                f"{received_value} {row.currency}"
+            )
+        else:
+            row.match_status = "matched"
+            row.match_notes = (
+                f"Supplier, manual PO, currency, cumulative invoice value and posted "
+                f"manual GRN reconciled ({received_value} {row.currency})"
+            )
+
+
+class InvoiceReview(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class InvoiceLineInput(BaseModel):
+    purchase_order_item_id: str | None = Field(default=None, max_length=36)
+    manual_purchase_order_item_id: str | None = Field(default=None, max_length=36)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    unit: str = Field(min_length=1, max_length=30)
+    unit_price: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+    tax_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=4)
+
+
+class InvoiceLinesCreate(BaseModel):
+    lines: list[InvoiceLineInput] = Field(min_length=1, max_length=200)
+
+
+def _invoice_line_out(row: AccountsInvoiceLine):
+    return {
+        "id": row.id,
+        "invoice_id": row.invoice_id,
+        "purchase_order_item_id": row.purchase_order_item_id,
+        "manual_purchase_order_item_id": row.manual_purchase_order_item_id,
+        "description": row.description,
+        "quantity": str(row.quantity),
+        "unit": row.unit,
+        "unit_price": str(row.unit_price),
+        "line_subtotal": str(row.line_subtotal),
+        "tax_amount": str(row.tax_amount),
+        "line_total": str(row.line_total),
+    }
+
+
+class InstallmentCreate(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    due_date: date
+
+
+class InstallmentSchedule(BaseModel):
+    installments: list[InstallmentCreate] = Field(min_length=1, max_length=60)
+
+
+class PaymentRecord(BaseModel):
+    external_payment_reference: str = Field(min_length=1, max_length=150)
+
+
+@router.get("")
+def list_invoices(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    rows = db.scalars(select(AccountsInvoice).where(
+        AccountsInvoice.company_id == company_id
+    ).order_by(AccountsInvoice.created_at.desc())).all()
+    changed = False
+    for row in rows:
+        if row.status == "pending_review":
+            previous = (row.match_status, row.match_notes)
+            _refresh_match(db, row)
+            changed = changed or previous != (row.match_status, row.match_notes)
+    if changed:
+        db.commit()
+    return [_out(row) for row in rows]
+
+
+@router.post("", status_code=201)
+async def upload_invoice(
+    company_id: str,
+    invoice_number: str = Form(min_length=1, max_length=100),
+    supplier_id: str = Form(min_length=1, max_length=36),
+    currency: str = Form(min_length=3, max_length=3),
+    subtotal: Decimal = Form(gt=0),
+    tax_amount: Decimal = Form(ge=0),
+    total_amount: Decimal = Form(gt=0),
+    purchase_order_id: str = Form(min_length=1, max_length=36),
+    purchase_order_type: str = Form(pattern="^(manual|award)$"),
+    invoice_date: datetime | None = Form(default=None),
+    lines_json: str | None = Form(default=None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    name = (file.filename or "invoice").replace("\\", "/").split("/")[-1].replace(chr(34), "").replace("\r", "").replace("\n", "")[:255]
+    content_type = (file.content_type or "").lower()
+    if content_type not in ("application/pdf", "image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP invoice")
+    payload = await file.read(MAX_FILE_SIZE + 1)
+    if not payload or len(payload) > MAX_FILE_SIZE:
+        raise HTTPException(413, "Invoice file must be between 1 byte and 10 MB")
+    valid = (
+        content_type == "application/pdf" and payload.startswith(b"%PDF-")
+        or content_type == "image/jpeg" and payload.startswith(b"\xff\xd8\xff")
+        or content_type == "image/png" and payload.startswith(b"\x89PNG\r\n\x1a\n")
+        or content_type == "image/webp" and payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"
+    )
+    if not valid:
+        raise HTTPException(415, "File content does not match its declared format")
+
+    supplier = db.scalar(select(ProcurementSupplier).where(
+        ProcurementSupplier.id == supplier_id,
+        ProcurementSupplier.company_id == company_id,
+    ))
+    if supplier is None:
+        raise HTTPException(404, "Supplier not found in this company")
+    po = _po(db, company_id, purchase_order_id, purchase_order_type)
+    if po.supplier_id != supplier_id:
+        raise HTTPException(422, "Invoice supplier does not match the purchase order supplier")
+    currency = currency.strip().upper()
+    if po.currency != currency:
+        match_status, match_notes = "exception", "Invoice currency differs from purchase order currency"
+    elif Decimal(str(total_amount)) > Decimal(str(po.total_amount)):
+        match_status, match_notes = "exception", "Invoice total exceeds purchase order total"
+    else:
+        match_status, match_notes = "matched", "Supplier, currency and invoice total checked against purchase order"
+    if Decimal(str(subtotal)) + Decimal(str(tax_amount)) != Decimal(str(total_amount)):
+        match_status, match_notes = "exception", "Invoice subtotal plus tax does not equal invoice total"
+
+    duplicate = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.company_id == company_id,
+        AccountsInvoice.supplier_id == supplier_id,
+        AccountsInvoice.invoice_number == invoice_number.strip(),
+    ))
+    if duplicate is not None:
+        raise HTTPException(409, "This supplier invoice number already exists in this company")
+
+    row = AccountsInvoice(
+        id=str(uuid4()), company_id=company_id,
+        purchase_order_id=purchase_order_id if purchase_order_type == "award" else None,
+        manual_purchase_order_id=purchase_order_id if purchase_order_type == "manual" else None,
+        supplier_id=supplier_id, invoice_number=invoice_number.strip(),
+        invoice_date=invoice_date, currency=currency,
+        subtotal=subtotal, tax_amount=tax_amount, total_amount=total_amount,
+        status="pending_review", match_status=match_status, match_notes=match_notes,
+        original_filename=name, content_type=content_type, file_size=len(payload),
+        file_data=payload, uploaded_by=user.id,
+    )
+    db.add(row)
+    try:
+        db.flush()
+        if lines_json:
+            try:
+                parsed_lines = InvoiceLinesCreate.model_validate(
+                    {"lines": json.loads(lines_json)}
+                )
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                raise HTTPException(422, "Invoice line details are not valid JSON") from exc
+            _persist_invoice_lines(db, company_id, row, parsed_lines)
+            _refresh_match(db, row)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return _out(row)
+
+
+@router.get("/{invoice_id}/lines")
+def list_invoice_lines(
+    company_id: str,
+    invoice_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    rows = db.scalars(
+        select(AccountsInvoiceLine)
+        .where(
+            AccountsInvoiceLine.company_id == company_id,
+            AccountsInvoiceLine.invoice_id == invoice_id,
+        )
+        .order_by(AccountsInvoiceLine.id)
+    ).all()
+    return [_invoice_line_out(row) for row in rows]
+
+
+def _persist_invoice_lines(
+    db: Session,
+    company_id: str,
+    invoice: AccountsInvoice,
+    payload: InvoiceLinesCreate,
+):
+    existing_lines = db.scalar(select(func.count(AccountsInvoiceLine.id)).where(
+        AccountsInvoiceLine.company_id == company_id,
+        AccountsInvoiceLine.invoice_id == invoice.id,
+    ))
+    if existing_lines:
+        raise HTTPException(409, "Invoice lines have already been recorded")
+
+    po_type = "award" if invoice.purchase_order_id else "manual"
+    po_id = invoice.purchase_order_id or invoice.manual_purchase_order_id
+    if not po_id:
+        raise HTTPException(409, "Invoice must be linked to a purchase order")
+    po = _po(db, company_id, po_id, po_type)
+
+    seen = set()
+    prepared = []
+    subtotal_sum = Decimal("0")
+    tax_sum = Decimal("0")
+    total_sum = Decimal("0")
+
+    for line in payload.lines:
+        if po_type == "award":
+            if not line.purchase_order_item_id or line.manual_purchase_order_item_id:
+                raise HTTPException(422, "Award PO invoice lines must reference an award PO line")
+            line_key = line.purchase_order_item_id
+            po_line = db.scalar(select(PurchaseOrderItem).where(
+                PurchaseOrderItem.id == line_key,
+                PurchaseOrderItem.purchase_order_id == po.id,
+            ))
+        else:
+            if not line.manual_purchase_order_item_id or line.purchase_order_item_id:
+                raise HTTPException(422, "Manual PO invoice lines must reference a manual PO line")
+            line_key = line.manual_purchase_order_item_id
+            po_line = db.scalar(select(ManualPurchaseOrderItem).where(
+                ManualPurchaseOrderItem.id == line_key,
+                ManualPurchaseOrderItem.purchase_order_id == po.id,
+                ManualPurchaseOrderItem.company_id == company_id,
+            ))
+
+        if line_key in seen:
+            raise HTTPException(422, "Do not repeat a purchase order line in one invoice")
+        seen.add(line_key)
+        if po_line is None:
+            raise HTTPException(404, "Invoice line references a PO line outside this purchase order")
+        if line.unit.strip().casefold() != po_line.unit.strip().casefold():
+            raise HTTPException(422, f"Invoice unit does not match PO line {po_line.item_description}")
+        if line.quantity <= 0:
+            raise HTTPException(422, "Invoice line quantity must be positive")
+
+        already_billed = db.scalar(
+            select(func.coalesce(func.sum(AccountsInvoiceLine.quantity), 0))
+            .join(AccountsInvoice, AccountsInvoice.id == AccountsInvoiceLine.invoice_id)
+            .where(
+                AccountsInvoiceLine.company_id == company_id,
+                AccountsInvoice.status != "rejected",
+                AccountsInvoice.id != invoice.id,
+                (
+                    AccountsInvoiceLine.purchase_order_item_id == line_key
+                    if po_type == "award"
+                    else AccountsInvoiceLine.manual_purchase_order_item_id == line_key
+                ),
+            )
+        )
+        if Decimal(str(already_billed or 0)) + line.quantity > Decimal(str(po_line.quantity)):
+            raise HTTPException(422, f"Cumulative invoiced quantity exceeds ordered quantity for {po_line.item_description}")
+
+        line_subtotal = (line.quantity * line.unit_price).quantize(Decimal("0.0001"))
+        line_tax = line.tax_amount.quantize(Decimal("0.0001"))
+        line_total = line_subtotal + line_tax
+        subtotal_sum += line_subtotal
+        tax_sum += line_tax
+        total_sum += line_total
+        prepared.append(AccountsInvoiceLine(
+            company_id=company_id,
+            invoice_id=invoice.id,
+            purchase_order_item_id=line.purchase_order_item_id,
+            manual_purchase_order_item_id=line.manual_purchase_order_item_id,
+            description=po_line.item_description,
+            quantity=line.quantity,
+            unit=line.unit.strip(),
+            unit_price=line.unit_price,
+            line_subtotal=line_subtotal,
+            tax_amount=line_tax,
+            line_total=line_total,
+        ))
+
+    tolerance = Decimal("0.01")
+    if abs(subtotal_sum - Decimal(str(invoice.subtotal))) > tolerance:
+        raise HTTPException(422, "Invoice line subtotals do not equal the invoice subtotal")
+    if abs(tax_sum - Decimal(str(invoice.tax_amount))) > tolerance:
+        raise HTTPException(422, "Invoice line taxes do not equal the invoice tax amount")
+    if abs(total_sum - Decimal(str(invoice.total_amount))) > tolerance:
+        raise HTTPException(422, "Invoice line totals do not equal the invoice total")
+
+    db.add_all(prepared)
+    db.flush()
+    return prepared
+
+
+@router.post("/{invoice_id}/lines", status_code=201)
+def create_invoice_lines(
+    company_id: str,
+    invoice_id: str,
+    payload: InvoiceLinesCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "pending_review":
+        raise HTTPException(409, "Invoice lines can only be added while the invoice is pending review")
+    try:
+        prepared = _persist_invoice_lines(db, company_id, invoice, payload)
+        _refresh_match(db, invoice)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    for row in prepared:
+        db.refresh(row)
+    return {
+        "lines": [_invoice_line_out(row) for row in prepared],
+        "match_status": invoice.match_status,
+        "match_notes": invoice.match_notes,
+    }
+
+
+@router.get("/{invoice_id}/installments")
+def list_installments(company_id: str, invoice_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    rows = db.scalars(select(AccountsInstallment).where(
+        AccountsInstallment.invoice_id == invoice_id
+    ).order_by(AccountsInstallment.due_date, AccountsInstallment.created_at)).all()
+    return [_installment_out(row) for row in rows]
+
+
+def _installment_out(row: AccountsInstallment):
+    return {
+        "id": row.id, "invoice_id": row.invoice_id,
+        "amount": row.amount, "due_date": row.due_date,
+        "status": row.status,
+        "external_payment_reference": row.external_payment_reference,
+        "paid_at": row.paid_at, "recorded_by": row.recorded_by,
+        "created_at": row.created_at,
+    }
+
+
+@router.post("/{invoice_id}/installments", status_code=201)
+def schedule_installments(company_id: str, invoice_id: str, payload: InstallmentSchedule, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved invoices can be scheduled for payment")
+    existing = db.scalars(select(AccountsInstallment).where(
+        AccountsInstallment.invoice_id == invoice_id
+    )).all()
+    if existing:
+        raise HTTPException(409, "A payment schedule already exists; existing installments cannot be overwritten")
+    total = sum((item.amount for item in payload.installments), Decimal("0"))
+    if total != Decimal(str(invoice.total_amount)):
+        raise HTTPException(422, "Installment amounts must add up exactly to the approved invoice total")
+    rows = []
+    for item in payload.installments:
+        row = AccountsInstallment(
+            id=str(uuid4()), invoice_id=invoice_id, amount=item.amount,
+            due_date=item.due_date, status="planned",
+        )
+        db.add(row)
+        rows.append(row)
+    db.commit()
+    for row in rows:
+        db.refresh(row)
+    return [_installment_out(row) for row in rows]
+
+
+@router.post("/{invoice_id}/installments/{installment_id}/record-payment")
+def record_installment_payment(company_id: str, invoice_id: str, installment_id: str, payload: PaymentRecord, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved invoices can have payments recorded")
+    row = db.scalar(select(AccountsInstallment).where(
+        AccountsInstallment.id == installment_id,
+        AccountsInstallment.invoice_id == invoice_id,
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Installment not found")
+    if row.status == "paid":
+        raise HTTPException(409, "This installment is already marked as paid")
+    row.status = "paid"
+    row.external_payment_reference = payload.external_payment_reference.strip()
+    row.paid_at = datetime.now(timezone.utc)
+    row.recorded_by = user.id
+    db.commit()
+    db.refresh(row)
+    return _installment_out(row)
+
+
+@router.get("/{invoice_id}/file")
+def download_invoice(company_id: str, invoice_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _member(db, company_id, user)
+    row = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ))
+    if row is None:
+        raise HTTPException(404, "Invoice not found")
+    return StreamingResponse(BytesIO(row.file_data), media_type=row.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{row.original_filename}"'})
+
+
+def _review(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session, user: User, decision: str):
+    _member(db, company_id, user, MANAGER_ROLES)
+    row = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id, AccountsInvoice.company_id == company_id
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Invoice not found")
+    if row.status != "pending_review":
+        raise HTTPException(409, "Only pending invoices can be reviewed")
+    if decision == "approved":
+        _refresh_match(db, row)
+    if decision == "approved" and row.match_status not in ("matched", "po_only"):
+        raise HTTPException(409, "Resolve purchase order matching exceptions and wait for GRN before approval")
+    if decision == "approved" and row.match_status == "po_only" and not (payload.note and payload.note.strip()):
+        raise HTTPException(422, "A manager review note is required when approving an invoice without GRN matching")
+    row.status = decision
+    row.reviewed_by = user.id
+    row.reviewed_at = datetime.now(timezone.utc)
+    row.review_note = payload.note.strip() if payload.note else None
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.post("/{invoice_id}/approve")
+def approve_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review(company_id, invoice_id, payload, db, user, "approved")
+
+
+@router.post("/{invoice_id}/reject")
+def reject_invoice(company_id: str, invoice_id: str, payload: InvoiceReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review(company_id, invoice_id, payload, db, user, "rejected")
+
+
+# CHEQUE REQUEST WORKFLOW
+CHEQUE_CREATE_ROLES = ("company_admin", "procurement_manager", "procurement_user")
+CHEQUE_READ_ROLES = ("company_admin", "procurement_manager", "procurement_user", "accounts_manager", "accounts_clerk")
+CHEQUE_APPROVE_ROLES = ("company_admin", "procurement_manager")
+CHEQUE_EXECUTE_ROLES = ("company_admin", "accounts_manager", "accounts_clerk")
+
+
+class ChequeRequestCreate(BaseModel):
+    invoice_id: str = Field(min_length=1, max_length=36)
+    installment_id: str | None = Field(default=None, max_length=36)
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class ChequeRequestReview(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ChequeRequestExecution(BaseModel):
+    cheque_number: str = Field(min_length=1, max_length=100)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def _cheque_member(db: Session, company_id: str, user: User, roles):
+    member = require_company_access(db, company_id, user, write=False)
+    if member.role not in roles:
+        raise HTTPException(403, "You do not have permission to perform this cheque request action")
+    return member
+
+
+
+def _cheque_attachment_out(db: Session, request_id: str):
+    attachment = db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == request_id))
+    if attachment is None:
+        return None
+    return {"filename": attachment.original_filename, "content_type": attachment.content_type, "file_size": attachment.file_size}
+
+
+def _cheque_out(db: Session, row: ChequeRequest):
+    return {
+        "id": row.id,
+        "company_id": row.company_id,
+        "request_number": row.request_number,
+        "invoice_id": row.invoice_id,
+        "installment_id": row.installment_id,
+        "invoice_number": row.invoice_number_snapshot,
+        "purchase_order_number": row.purchase_order_number_snapshot,
+        "supplier_name": row.supplier_name_snapshot,
+        "amount": row.amount,
+        "currency": row.currency,
+        "reason": row.reason,
+        "status": row.status,
+        "created_by": row.created_by,
+        "reviewed_by": row.reviewed_by,
+        "reviewed_at": row.reviewed_at,
+        "review_note": row.review_note,
+        "executed_by": row.executed_by,
+        "executed_at": row.executed_at,
+        "cheque_number": row.cheque_number,
+        "execution_note": row.execution_note,
+        "attachment": _cheque_attachment_out(db, row.id),
+        "created_at": row.created_at,
+    }
+
+
+
+
+@router.post("/cheque-requests/{request_id}/attachment", status_code=201)
+async def upload_cheque_request_attachment(company_id: str, request_id: str, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    row = db.scalar(select(ChequeRequest).where(ChequeRequest.id == request_id, ChequeRequest.company_id == company_id))
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.created_by != user.id or row.status != "pending_procurement_approval":
+        raise HTTPException(403, "Only the request creator can attach a file before review")
+    if db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == row.id)) is not None:
+        raise HTTPException(409, "A file is already attached to this cheque request")
+    filename = (file.filename or "attachment").replace(chr(92), "/").split("/")[-1].replace(chr(34), "")[:255]
+    content_type = (file.content_type or "").lower()
+    if content_type not in ("application/pdf", "image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(415, "Upload a PDF, JPG, PNG or WEBP file")
+    payload = await file.read(MAX_FILE_SIZE + 1)
+    if not payload or len(payload) > MAX_FILE_SIZE:
+        raise HTTPException(413, "File must be between 1 byte and 10 MB")
+    valid = ((content_type == "application/pdf" and payload.startswith(b"%PDF-")) or (content_type == "image/jpeg" and payload.startswith(bytes([255,216,255]))) or (content_type == "image/png" and payload.startswith(bytes([137,80,78,71,13,10,26,10]))) or (content_type == "image/webp" and payload[:4] == b"RIFF" and payload[8:12] == b"WEBP"))
+    if not valid:
+        raise HTTPException(415, "File content does not match its declared format")
+    attachment = ChequeRequestAttachment(id=str(uuid4()), cheque_request_id=row.id, original_filename=filename, content_type=content_type, file_size=len(payload), file_data=payload, uploaded_by=user.id)
+    db.add(attachment)
+    db.commit()
+    return {"filename": filename, "content_type": content_type, "file_size": len(payload)}
+
+
+@router.get("/cheque-requests/{request_id}/attachment")
+def download_cheque_request_attachment(company_id: str, request_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_READ_ROLES)
+    row = db.scalar(select(ChequeRequest).where(ChequeRequest.id == request_id, ChequeRequest.company_id == company_id))
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    attachment = db.scalar(select(ChequeRequestAttachment).where(ChequeRequestAttachment.cheque_request_id == row.id))
+    if attachment is None:
+        raise HTTPException(404, "No file is attached to this cheque request")
+    safe_name = attachment.original_filename.replace(chr(34), "")
+    return StreamingResponse(BytesIO(attachment.file_data), media_type=attachment.content_type, headers={"Content-Disposition": "attachment; filename=" + chr(34) + safe_name + chr(34)})
+
+
+@router.get("/cheque-requests/eligible-invoices")
+def list_cheque_eligible_invoices(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    invoices = db.scalars(
+        select(AccountsInvoice)
+        .where(AccountsInvoice.company_id == company_id, AccountsInvoice.status == "approved")
+        .order_by(AccountsInvoice.created_at.desc())
+    ).all()
+    result = []
+    for invoice in invoices:
+        supplier = db.get(ProcurementSupplier, invoice.supplier_id)
+        po_number = None
+        if invoice.purchase_order_id:
+            po = db.get(PurchaseOrder, invoice.purchase_order_id)
+            po_number = po.po_number if po else None
+        elif invoice.manual_purchase_order_id:
+            po = db.get(ManualPurchaseOrder, invoice.manual_purchase_order_id)
+            po_number = po.po_number if po else None
+        installments = db.scalars(
+            select(AccountsInstallment)
+            .where(AccountsInstallment.invoice_id == invoice.id, AccountsInstallment.status == "planned")
+            .order_by(AccountsInstallment.due_date)
+        ).all()
+        result.append({
+            "id": invoice.id,
+            "invoice_number": invoice.invoice_number,
+            "supplier_id": invoice.supplier_id,
+            "supplier_name": supplier.name if supplier else "—",
+            "purchase_order_number": po_number,
+            "total_amount": invoice.total_amount,
+            "currency": invoice.currency,
+            "installments": [{
+                "id": item.id,
+                "amount": item.amount,
+                "due_date": item.due_date,
+                "status": item.status,
+            } for item in installments],
+        })
+    return result
+
+
+@router.get("/cheque-requests")
+def list_cheque_requests(company_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_READ_ROLES)
+    rows = db.scalars(
+        select(ChequeRequest)
+        .where(ChequeRequest.company_id == company_id)
+        .order_by(ChequeRequest.created_at.desc())
+    ).all()
+    return [_cheque_out(db, row) for row in rows]
+
+
+@router.post("/cheque-requests", status_code=201)
+def create_cheque_request(company_id: str, payload: ChequeRequestCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_CREATE_ROLES)
+    invoice = db.scalar(
+        select(AccountsInvoice).where(
+            AccountsInvoice.id == payload.invoice_id,
+            AccountsInvoice.company_id == company_id,
+        )
+    )
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found in this company")
+    if invoice.status != "approved":
+        raise HTTPException(409, "A cheque request can only be created for an approved supplier invoice")
+
+    installment = None
+    if payload.installment_id:
+        installment = db.scalar(
+            select(AccountsInstallment).where(
+                AccountsInstallment.id == payload.installment_id,
+                AccountsInstallment.invoice_id == invoice.id,
+            )
+        )
+        if installment is None:
+            raise HTTPException(404, "Invoice installment not found")
+        if installment.status != "planned":
+            raise HTTPException(409, "Only planned invoice installments can be requested by cheque")
+        if payload.amount > Decimal(str(installment.amount)):
+            raise HTTPException(422, "Cheque request amount cannot exceed the selected installment amount")
+        duplicate = db.scalar(
+            select(ChequeRequest).where(
+                ChequeRequest.company_id == company_id,
+                ChequeRequest.installment_id == installment.id,
+                ChequeRequest.status != "rejected",
+            )
+        )
+        if duplicate:
+            raise HTTPException(409, "An active cheque request already exists for this installment")
+    else:
+        active_statuses = ("pending_procurement_approval", "approved", "executed")
+        existing = db.scalars(
+            select(ChequeRequest).where(
+                ChequeRequest.company_id == company_id,
+                ChequeRequest.invoice_id == invoice.id,
+                ChequeRequest.status.in_(active_statuses),
+            )
+        ).all()
+        already_requested = sum((Decimal(str(item.amount)) for item in existing), Decimal("0"))
+        if already_requested + payload.amount > Decimal(str(invoice.total_amount)):
+            raise HTTPException(422, "Cheque requests cannot exceed the approved invoice total")
+
+    supplier = db.get(ProcurementSupplier, invoice.supplier_id)
+    if supplier is None or supplier.company_id != company_id:
+        raise HTTPException(404, "Invoice supplier not found")
+    po_number = None
+    if invoice.purchase_order_id:
+        po = db.get(PurchaseOrder, invoice.purchase_order_id)
+        po_number = po.po_number if po else None
+    elif invoice.manual_purchase_order_id:
+        po = db.get(ManualPurchaseOrder, invoice.manual_purchase_order_id)
+        po_number = po.po_number if po else None
+
+    row = ChequeRequest(
+        id=str(uuid4()),
+        company_id=company_id,
+        invoice_id=invoice.id,
+        installment_id=installment.id if installment else None,
+        request_number=f"CHQ-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid4().hex[:6].upper()}",
+        supplier_name_snapshot=supplier.name,
+        invoice_number_snapshot=invoice.invoice_number,
+        purchase_order_number_snapshot=po_number,
+        amount=payload.amount,
+        currency=invoice.currency,
+        reason=payload.reason.strip(),
+        status="pending_procurement_approval",
+        created_by=user.id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)
+
+
+def _review_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session, user: User, decision: str):
+    _cheque_member(db, company_id, user, CHEQUE_APPROVE_ROLES)
+    row = db.scalar(
+        select(ChequeRequest).where(
+            ChequeRequest.id == request_id,
+            ChequeRequest.company_id == company_id,
+        ).with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.status != "pending_procurement_approval":
+        raise HTTPException(409, "Only cheque requests awaiting procurement approval can be reviewed")
+    if row.created_by == user.id:
+        raise HTTPException(403, "The request creator cannot approve or reject their own cheque request")
+    if decision == "rejected" and not (payload.note and payload.note.strip()):
+        raise HTTPException(422, "A reason is required when rejecting a cheque request")
+    row.status = decision
+    row.reviewed_by = user.id
+    row.reviewed_at = datetime.now(timezone.utc)
+    row.review_note = payload.note.strip() if payload.note else None
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)
+
+
+@router.post("/cheque-requests/{request_id}/approve")
+def approve_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review_cheque_request(company_id, request_id, payload, db, user, "approved")
+
+
+@router.post("/cheque-requests/{request_id}/reject")
+def reject_cheque_request(company_id: str, request_id: str, payload: ChequeRequestReview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _review_cheque_request(company_id, request_id, payload, db, user, "rejected")
+
+
+@router.post("/cheque-requests/{request_id}/execute")
+def execute_cheque_request(company_id: str, request_id: str, payload: ChequeRequestExecution, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _cheque_member(db, company_id, user, CHEQUE_EXECUTE_ROLES)
+    row = db.scalar(
+        select(ChequeRequest).where(
+            ChequeRequest.id == request_id,
+            ChequeRequest.company_id == company_id,
+        ).with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Cheque request not found")
+    if row.status != "approved":
+        raise HTTPException(409, "Only procurement-approved cheque requests can be executed by accounts")
+    row.status = "executed"
+    row.cheque_number = payload.cheque_number.strip()
+    row.execution_note = payload.note.strip() if payload.note else None
+    row.executed_by = user.id
+    row.executed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(row)
+    return _cheque_out(db, row)

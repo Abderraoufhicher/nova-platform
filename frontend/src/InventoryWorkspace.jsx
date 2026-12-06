@@ -1,0 +1,2231 @@
+import { NOVA_COMMON_TRANSLATIONS, NOVA_MODULE_TITLES } from "./i18n/common.js";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Boxes,
+  Warehouse,
+  RefreshCw,
+  Plus,
+  AlertCircle,
+  CheckCircle2,
+  ArrowDownToLine,
+  History,
+  Package,
+  ArrowLeftRight,
+  ClipboardCheck,
+  Eye,
+  Pencil,
+  X,
+} from "lucide-react";
+
+import {
+  getInventoryBins,
+  createInventoryBin,
+  updateInventoryBin,
+  getWarehouses,
+  createWarehouse,
+  getInventoryItems,
+  createInventoryItem,
+  updateInventoryItem,
+  getInventoryBalances,
+  getInventoryMovements,
+  receivePurchaseOrder,
+  getPurchaseOrderReceivedQuantities,
+  getInventoryReceipts,
+} from "./services/inventory";
+import DocumentActionBar from "./DocumentActionBar";
+import { loadSharedMaterialCatalog } from "./services/materialCatalog";
+import { openDocumentWindow } from "./documentPrint";
+
+import InventoryOperations from "./InventoryOperations";
+import InventoryAdjustment from "./InventoryAdjustment";
+import { getPurchaseOrders } from "./services/awards";
+import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
+
+const binWords = {"ar":{"tab":"المواقع الداخلية","title":"إدارة المواقع الداخلية","add":"إضافة موقع","warehouse":"المستودع","code":"رمز الموقع","name":"اسم الموقع","zone":"المنطقة","aisle":"الممر","rack":"الرف","shelf":"الطبقة","def":"الموقع الافتراضي","actions":"الإجراءات","setDefault":"تعيين كافتراضي","edit":"تعديل","deactivate":"تعطيل","update":"حفظ التعديلات","updated":"تم تحديث الموقع.","deactivated":"تم تعطيل الموقع.","save":"حفظ الموقع","success":"تم إنشاء الموقع بنجاح.","empty":"لا توجد مواقع داخلية."},"fr":{"tab":"Emplacements","title":"Gestion des emplacements","add":"Ajouter un emplacement","warehouse":"Entrepôt","code":"Code","name":"Nom","zone":"Zone","aisle":"Allée","rack":"Rack","shelf":"Étagère","def":"Emplacement par défaut","actions":"Actions","setDefault":"Définir par défaut","edit":"Modifier","deactivate":"Désactiver","update":"Enregistrer les modifications","updated":"Emplacement mis à jour.","deactivated":"Emplacement désactivé.","save":"Enregistrer","success":"Emplacement créé.","empty":"Aucun emplacement."},"en":{"tab":"Bins","title":"Bin / Location Management","add":"Add bin","warehouse":"Warehouse","code":"Bin code","name":"Bin name","zone":"Zone","aisle":"Aisle","rack":"Rack","shelf":"Shelf","def":"Default bin","actions":"Actions","setDefault":"Set as default","edit":"Edit","deactivate":"Deactivate","update":"Save changes","updated":"Bin updated.","deactivated":"Bin deactivated.","save":"Save bin","success":"Bin created successfully.","empty":"No active bins."}};
+
+const movementTypeLabels = {
+  ar: {
+    opening_balance: "رصيد افتتاحي",
+    receipt: "استلام",
+    issue: "صرف",
+    transfer_out: "تحويل صادر",
+    transfer_in: "تحويل وارد",
+    adjustment_in: "تسوية بالزيادة",
+    adjustment_out: "تسوية بالنقص",
+    stock_reservation: "حجز مخزون",
+    stock_reservation_release: "تحرير حجز",
+    stock_return: "مرتجع صرف",
+  },
+  fr: {
+    opening_balance: "Stock initial",
+    receipt: "Réception",
+    issue: "Sortie",
+    transfer_out: "Transfert sortant",
+    transfer_in: "Transfert entrant",
+    adjustment_in: "Ajustement positif",
+    adjustment_out: "Ajustement négatif",
+    stock_reservation: "Réservation",
+    stock_reservation_release: "Libération de réservation",
+    stock_return: "Retour de sortie",
+  },
+  en: {
+    opening_balance: "Opening balance",
+    receipt: "Receipt",
+    issue: "Issue",
+    transfer_out: "Transfer out",
+    transfer_in: "Transfer in",
+    adjustment_in: "Positive adjustment",
+    adjustment_out: "Negative adjustment",
+    stock_reservation: "Stock reservation",
+    stock_reservation_release: "Reservation release",
+    stock_return: "Stock return",
+  },
+};
+
+function movementTypeName(type, language) {
+  return movementTypeLabels[language]?.[type] || type;
+}
+
+const words = {
+  ar: {
+    title: "إدارة المخزون",
+    subtitle: "المستودعات والأصناف والاستلام وحركة المخزون",
+    overview: "الأرصدة",
+    warehouses: "المستودعات",
+    items: "الأصناف",
+    supplier: "المورد",
+    movements: "حركة المخزون",
+    receiving: "استلام المشتريات",
+    receiptHistory: "سجل سندات الاستلام",
+    noReceipts: "لا توجد سندات استلام مسجلة بعد.",
+    operations: "الصرف والتحويل",
+    adjustments: "الجرد والتسويات",
+    addWarehouse: "إضافة مستودع",
+    addItem: "إضافة صنف",
+    importCatalog: "استيراد من دليل المواد",
+    catalogImportDone: "تمت مزامنة أصناف دليل المواد مع المخزون.",
+    editItem: "تعديل الصنف",
+    updateItem: "حفظ التعديلات",
+    successItemUpdated: "تم تحديث الصنف بنجاح.",
+    actions: "الإجراءات",
+    warehouseCode: "رمز المستودع",
+    warehouseName: "اسم المستودع",
+    location: "الموقع",
+    description: "الوصف",
+    sku: "رمز الصنف SKU",
+    itemName: "اسم الصنف",
+    specification: "المواصفات",
+    category: "الفئة",
+    unit: "الوحدة",
+    minimum: "الحد الأدنى",
+    warehouse: "المستودع",
+    allWarehouses: "جميع المستودعات",
+    allItems: "جميع الأصناف",
+    quantity: "الكمية",
+    available: "الرصيد الحالي",
+    reserved: "الكمية المحجوزة",
+    availableQuantity: "المتاح للصرف",
+    suggestedReplenishment: "الكمية المقترحة لإعادة الطلب",
+    below: "أقل من الحد الأدنى",
+    normal: "طبيعي",
+    noWarehouses: "لا توجد مستودعات. أضف مستودعاً أولاً.",
+    noItems: "لا توجد أصناف مسجلة.",
+    noBalances: "لا توجد أرصدة مخزون حالياً.",
+    noMovements: "لا توجد حركات مسجلة.",
+    refresh: "تحديث",
+    save: "حفظ",
+    cancel: "إلغاء",
+    loading: "جارٍ تحميل البيانات...",
+    saving: "جارٍ الحفظ...",
+    successWarehouse: "تم إنشاء المستودع بنجاح.",
+    successItem: "تم إنشاء الصنف بنجاح.",
+    successReceipt: "تم تسجيل استلام المواد وتحديث المخزون.",
+    error: "تعذر تنفيذ العملية.",
+    required: "يرجى إكمال الحقول المطلوبة.",
+    receipt: "تسجيل استلام",
+    purchaseOrder: "أمر الشراء",
+    selectOrder: "اختر أمر شراء صادر",
+    receiptNumber: "رقم سند الاستلام",
+    deliveryNote: "رقم إشعار تسليم المورد",
+    notes: "ملاحظات",
+    inventoryItem: "الصنف في المخزون",
+    ordered: "الكمية المطلوبة",
+    receivedPreviously: "المستلم سابقاً",
+    remaining: "الكمية المتبقية",
+    fullyReceived: "اكتمل الاستلام",
+    receiveNow: "الكمية المستلمة الآن",
+    submitReceipt: "تأكيد الاستلام",
+    noOrders: "لا توجد أوامر شراء صادرة.",
+    chooseWarehouse: "اختر المستودع",
+    movementType: "نوع الحركة",
+    movementQuantity: "الكمية",
+    movementDate: "التاريخ",
+    stockStatus: "حالة المخزون",
+    totalItems: "عدد الأصناف",
+    totalWarehouses: "عدد المستودعات",
+    receiptHelp: "يمكن تسجيل استلام جزئي. لا يمكن تجاوز الكمية المتبقية في أمر الشراء.",
+    selectItem: "اختر الصنف",
+    selectWarehouse: "اختر مستودعاً",
+    preview: "معاينة",
+    details: "التفاصيل",
+    close: "إغلاق",
+    record: "السجل",
+    status: "الحالة",
+    resultCount: "عدد السجلات",
+    itemDetails: "تفاصيل الصنف",
+    warehouseDetails: "تفاصيل المستودع",
+    balanceDetails: "تفاصيل الرصيد",
+    movementDetails: "تفاصيل الحركة",
+    reference: "المرجع",
+    date: "التاريخ",
+    unknown: "غير محدد",
+  },
+
+  fr: {
+    title: "Gestion des stocks",
+    subtitle: "Entrepôts, articles, réceptions et mouvements",
+    overview: "Stocks",
+    warehouses: "Entrepôts",
+    items: "Articles",
+    supplier: "Fournisseur",
+    movements: "Mouvements",
+    receiving: "Réception",
+    receiptHistory: "Historique des réceptions",
+    noReceipts: "Aucun bon de réception enregistré.",
+    operations: "Sorties et transferts",
+    adjustments: "Inventaire et ajustements",
+    addWarehouse: "Ajouter un entrepôt",
+    addItem: "Ajouter un article",
+    importCatalog: "Importer depuis le catalogue",
+    catalogImportDone: "Les articles du catalogue ont été synchronisés avec le stock.",
+    editItem: "Modifier l’article",
+    updateItem: "Enregistrer les modifications",
+    successItemUpdated: "Article mis à jour.",
+    actions: "Actions",
+    warehouseCode: "Code entrepôt",
+    warehouseName: "Nom de l'entrepôt",
+    location: "Emplacement",
+    description: "Description",
+    sku: "Code SKU",
+    itemName: "Nom de l'article",
+    specification: "Spécification",
+    category: "Catégorie",
+    unit: "Unité",
+    minimum: "Stock minimum",
+    warehouse: "Entrepôt",
+    allWarehouses: "Tous les entrepôts",
+    allItems: "Tous les articles",
+    quantity: "Quantité",
+    available: "Stock actuel",
+    reserved: "Quantité réservée",
+    availableQuantity: "Disponible",
+    suggestedReplenishment: "Quantité suggérée à réapprovisionner",
+    below: "Sous le minimum",
+    normal: "Normal",
+    noWarehouses: "Aucun entrepôt. Ajoutez-en un d'abord.",
+    noItems: "Aucun article enregistré.",
+    noBalances: "Aucun stock disponible.",
+    noMovements: "Aucun mouvement enregistré.",
+    refresh: "Actualiser",
+    save: "Enregistrer",
+    cancel: "Annuler",
+    loading: "Chargement...",
+    saving: "Enregistrement...",
+    successWarehouse: "Entrepôt créé.",
+    successItem: "Article créé.",
+    successReceipt: "Réception enregistrée et stock mis à jour.",
+    error: "Impossible d'effectuer l'opération.",
+    required: "Veuillez remplir les champs obligatoires.",
+    receipt: "Enregistrer une réception",
+    purchaseOrder: "Bon de commande",
+    selectOrder: "Choisir un bon émis",
+    receiptNumber: "Numéro de réception",
+    deliveryNote: "Bon de livraison fournisseur",
+    notes: "Notes",
+    inventoryItem: "Article en stock",
+    ordered: "Quantité commandée",
+    receivedPreviously: "Déjà reçue",
+    remaining: "Quantité restante",
+    fullyReceived: "Réception complète",
+    receiveNow: "Quantité reçue",
+    submitReceipt: "Confirmer la réception",
+    noOrders: "Aucun bon de commande émis.",
+    chooseWarehouse: "Choisir un entrepôt",
+    movementType: "Type de mouvement",
+    movementQuantity: "Quantité",
+    movementDate: "Date",
+    stockStatus: "État du stock",
+    totalItems: "Articles",
+    totalWarehouses: "Entrepôts",
+    receiptHelp: "La réception partielle est autorisée, sans dépasser le reste du bon.",
+    selectItem: "Choisir un article",
+    selectWarehouse: "Choisir un entrepôt",
+    preview: "Aperçu",
+    details: "Détails",
+    close: "Fermer",
+    record: "Enregistrement",
+    status: "Statut",
+    resultCount: "Nombre d'enregistrements",
+    itemDetails: "Détails de l'article",
+    warehouseDetails: "Détails de l'entrepôt",
+    balanceDetails: "Détails du stock",
+    movementDetails: "Détails du mouvement",
+    reference: "Référence",
+    date: "Date",
+    unknown: "Non défini",
+  },
+
+  en: {
+    title: "Inventory management",
+    subtitle: "Warehouses, items, receipts and stock movements",
+    overview: "Balances",
+    warehouses: "Warehouses",
+    items: "Items",
+    supplier: "Supplier",
+    movements: "Movements",
+    receiving: "Receiving",
+    receiptHistory: "Goods receipt history",
+    noReceipts: "No goods receipts have been recorded yet.",
+    operations: "Issues and transfers",
+    adjustments: "Stock count and adjustments",
+    addWarehouse: "Add warehouse",
+    addItem: "Add item",
+    importCatalog: "Import from material catalog",
+    catalogImportDone: "Material catalog items have been synchronized with inventory.",
+    editItem: "Edit item",
+    updateItem: "Save changes",
+    successItemUpdated: "Inventory item updated successfully.",
+    actions: "Actions",
+    warehouseCode: "Warehouse code",
+    warehouseName: "Warehouse name",
+    location: "Location",
+    description: "Description",
+    sku: "Item SKU",
+    itemName: "Item name",
+    specification: "Specification",
+    category: "Category",
+    unit: "Unit",
+    minimum: "Minimum stock",
+    warehouse: "Warehouse",
+    allWarehouses: "All warehouses",
+    allItems: "All items",
+    quantity: "Quantity",
+    available: "On-hand quantity",
+    reserved: "Reserved quantity",
+    availableQuantity: "Available quantity",
+    below: "Below minimum",
+    normal: "Normal",
+    noWarehouses: "No warehouses. Create one first.",
+    noItems: "No inventory items registered.",
+    noBalances: "No stock balances available.",
+    noMovements: "No movements recorded.",
+    refresh: "Refresh",
+    save: "Save",
+    cancel: "Cancel",
+    loading: "Loading data...",
+    saving: "Saving...",
+    successWarehouse: "Warehouse created successfully.",
+    successItem: "Inventory item created successfully.",
+    successReceipt: "Receipt posted and stock updated.",
+    error: "The operation could not be completed.",
+    required: "Please complete the required fields.",
+    receipt: "Record receipt",
+    purchaseOrder: "Purchase order",
+    selectOrder: "Select an issued purchase order",
+    receiptNumber: "Receipt number",
+    deliveryNote: "Supplier delivery note",
+    notes: "Notes",
+    inventoryItem: "Inventory item",
+    ordered: "Ordered quantity",
+    receivedPreviously: "Previously received",
+    remaining: "Remaining quantity",
+    fullyReceived: "Fully received",
+    receiveNow: "Quantity received now",
+    submitReceipt: "Confirm the receipt",
+    noOrders: "No issued purchase orders.",
+    chooseWarehouse: "Choose warehouse",
+    movementType: "Movement type",
+    movementQuantity: "Quantity",
+    movementDate: "Date",
+    stockStatus: "Stock status",
+    totalItems: "Items",
+    totalWarehouses: "Warehouses",
+    receiptHelp: "Partial receipts are supported. The remaining PO quantity cannot be exceeded.",
+    selectItem: "Select item",
+    selectWarehouse: "Choose warehouse",
+    preview: "Preview",
+    details: "Details",
+    close: "Close",
+    record: "Record",
+    status: "Status",
+    resultCount: "Records",
+    itemDetails: "Item details",
+    warehouseDetails: "Warehouse details",
+    balanceDetails: "Balance details",
+    movementDetails: "Movement details",
+    reference: "Reference",
+    date: "Date",
+    unknown: "Not specified",
+  },
+};
+
+const emptyWarehouse = {
+  warehouse_code: "",
+  name: "",
+  location: "",
+  description: "",
+};
+
+const emptyItem = {
+  sku: "",
+  name: "",
+  description: "",
+  specification: "",
+  category: "",
+  unit: "",
+  minimum_stock: "0",
+};
+
+const css = `
+.nova-inventory {
+  color: var(--text-primary, inherit);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nova-inventory * { box-sizing: border-box; }
+.nova-inventory .inv-panel {
+  border: 1px solid var(--border-color, rgba(130,130,150,.2));
+  background: var(--card-bg, rgba(120,120,140,.04));
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.nova-inventory .inv-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+.nova-inventory h2 {
+  font-size:15px;
+  font-weight:700;
+  margin:0 0 4px;
+}
+.nova-inventory p {
+  line-height:1.55;
+  opacity:.75;
+  margin:0;
+  font-size:12px;
+}
+.nova-inventory .inv-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  padding:6px;
+  border:1px solid var(--border-color, rgba(130,130,150,.2));
+  border-radius:11px;
+  margin:12px 0;
+  background:var(--card-bg, rgba(120,120,140,.04));
+}
+.nova-inventory button,
+.nova-inventory input,
+.nova-inventory select,
+.nova-inventory textarea { font:inherit; }
+.nova-inventory .inv-tab,
+.nova-inventory .inv-btn {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  border:1px solid var(--border-color, rgba(130,130,150,.25));
+  border-radius:8px;
+  padding:7px 10px;
+  cursor:pointer;
+  background:var(--card-bg, rgba(120,120,140,.08));
+  color:inherit;
+  font-size:11px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.nova-inventory .inv-tab.active,
+.nova-inventory .inv-primary {
+  background:#6752d5;
+  color:white;
+  border-color:#6752d5;
+}
+.nova-inventory button:disabled {
+  opacity:.55;
+  cursor:not-allowed;
+}
+.nova-inventory .inv-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.nova-inventory .inv-field {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
+.nova-inventory .inv-field.full { grid-column:1/-1; }
+.nova-inventory label {
+  font-size:11px;
+  font-weight:700;
+}
+.nova-inventory input,
+.nova-inventory select,
+.nova-inventory textarea {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
+  border:1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius:7px;
+  background:var(--input-bg, transparent);
+  color:inherit;
+  font-size:11px;
+}
+.nova-inventory textarea {
+  min-height:65px;
+  resize:vertical;
+}
+.nova-inventory .inv-actions {
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.nova-inventory .inv-table-wrap { overflow-x:auto; }
+.nova-inventory table {
+  width:100%;
+  border-collapse:collapse;
+  min-width:540px;
+}
+.nova-inventory th,
+.nova-inventory td {
+  padding:8px 9px;
+  text-align:start;
+  border-bottom:1px solid var(--border-color, rgba(130,130,150,.15));
+  font-size:11px;
+  vertical-align:middle;
+}
+.nova-inventory th {
+  opacity:.7;
+  font-weight:700;
+  white-space:nowrap;
+}
+.nova-inventory td { max-width:230px; }
+.nova-inventory .inv-stats {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  margin-bottom:12px;
+}
+.nova-inventory .inv-stat {
+  padding:12px;
+  border:1px solid var(--border-color, rgba(130,130,150,.2));
+  border-radius:10px;
+  background:var(--card-bg, rgba(120,120,140,.05));
+  font-size:11px;
+}
+.nova-inventory .inv-stat strong {
+  display:block;
+  font-size:19px;
+  margin-top:5px;
+}
+.nova-inventory .inv-muted {
+  opacity:.65;
+  font-size:10px;
+}
+.nova-inventory .inv-alert {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:9px 11px;
+  border-radius:8px;
+  margin:9px 0;
+  background:rgba(220,65,65,.1);
+  color:#df7373;
+  font-size:11px;
+}
+.nova-inventory .inv-success {
+  background:rgba(35,165,110,.1);
+  color:#32ad7b;
+}
+.nova-inventory .inv-low {
+  color:#e19a38;
+  font-weight:700;
+}
+.nova-inventory .inv-ok {
+  color:#2cad83;
+  font-weight:700;
+}
+.nova-inventory .inv-empty {
+  text-align:center;
+  padding:22px 10px;
+  opacity:.7;
+  font-size:12px;
+}
+.nova-inventory .inv-line {
+  border:1px solid var(--border-color, rgba(130,130,150,.2));
+  border-radius:9px;
+  padding:11px;
+  margin:10px 0;
+}
+.nova-inventory .inv-line > strong {
+  display:block;
+  font-size:12px;
+  margin-bottom:5px;
+}
+.nova-inventory .inv-preview-btn {
+  padding:5px 8px;
+  min-height:27px;
+}
+.nova-inventory .inv-modal-backdrop {
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  background:rgba(10,12,20,.68);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+}
+.nova-inventory .inv-modal {
+  width:min(680px,100%);
+  max-height:88vh;
+  overflow:auto;
+  background:var(--card-bg, #171923);
+  color:var(--text-primary, inherit);
+  border:1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius:13px;
+  box-shadow:0 18px 60px rgba(0,0,0,.3);
+}
+.nova-inventory .inv-modal-head {
+  position:sticky;
+  top:0;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:13px 15px;
+  border-bottom:1px solid var(--border-color, rgba(140,140,160,.2));
+  background:var(--card-bg, #171923);
+}
+.nova-inventory .inv-modal-head h3 {
+  margin:0;
+  font-size:14px;
+}
+.nova-inventory .inv-modal-close {
+  width:29px;
+  height:29px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--border-color, rgba(140,140,160,.25));
+  border-radius:7px;
+  background:transparent;
+  color:inherit;
+  cursor:pointer;
+}
+.nova-inventory .inv-modal-body { padding:14px; }
+.nova-inventory .inv-preview-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+}
+.nova-inventory .inv-preview-field {
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--border-color, rgba(140,140,160,.16));
+  border-radius:8px;
+  background:rgba(130,130,150,.035);
+}
+.nova-inventory .inv-preview-field.full { grid-column:1/-1; }
+.nova-inventory .inv-preview-label {
+  display:block;
+  margin-bottom:4px;
+  font-size:10px;
+  opacity:.65;
+}
+.nova-inventory .inv-preview-value {
+  display:block;
+  font-size:12px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}
+.nova-inventory .inv-modal-footer {
+  display:flex;
+  justify-content:flex-end;
+  padding:0 14px 14px;
+}
+@media(max-width:700px) {
+  .nova-inventory .inv-form,
+  .nova-inventory .inv-stats,
+  .nova-inventory .inv-preview-grid {
+    grid-template-columns:1fr;
+  }
+  .nova-inventory .inv-panel { padding:11px; }
+  .nova-inventory .inv-tab { flex:1 1 42%; }
+  .nova-inventory .inv-preview-field.full { grid-column:auto; }
+}
+`;
+
+function displayValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) {
+    return value.map((entry) => displayValue(entry)).join(", ");
+  }
+  if (typeof value === "object") {
+    return JSON.stringify(value, null, 2);
+  }
+  return String(value);
+}
+
+export default function InventoryWorkspace({ company, language = "ar" }) {
+  const bt = binWords[language] || binWords.en;
+  const t = { ...words.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(words[language] || {}) };
+  const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
+
+  const [section, setSection] = useState("overview");
+  const [warehouses, setWarehouses] = useState([]);
+  const [bins, setBins] = useState([]);
+  const [binForm, setBinForm] = useState({ warehouse_id: "", bin_code: "", name: "", zone: "", aisle: "", rack: "", shelf: "", is_default: false });
+  const [showBinForm, setShowBinForm] = useState(false);
+  const [editingBinId, setEditingBinId] = useState("");
+  const [items, setItems] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [selectedReceiptId, setSelectedReceiptId] = useState("");
+  const [orders, setOrders] = useState([]);
+  const [warehouseFilter, setWarehouseFilter] = useState("");
+  const [movementItemFilter, setMovementItemFilter] = useState("");
+  const [selectedOrder, setSelectedOrder] = useState("");
+  const [receiptWarehouse, setReceiptWarehouse] = useState("");
+  const [receiptNumber, setReceiptNumber] = useState("");
+  const [deliveryNote, setDeliveryNote] = useState("");
+  const [receiptNotes, setReceiptNotes] = useState("");
+  const [receiptLines, setReceiptLines] = useState({});
+  const [receiptProgress, setReceiptProgress] = useState({});
+  const [receiptProgressLoading, setReceiptProgressLoading] = useState(false);
+  const [warehouseForm, setWarehouseForm] = useState(emptyWarehouse);
+  const [itemForm, setItemForm] = useState(emptyItem);
+  const [editingItemId, setEditingItemId] = useState("");
+  const [showWarehouseForm, setShowWarehouseForm] = useState(false);
+  const [showItemForm, setShowItemForm] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [importingCatalog, setImportingCatalog] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [previewRecord, setPreviewRecord] = useState(null);
+
+  const issuedOrders = useMemo(
+    () => orders.filter((order) => order.status === "issued"),
+    [orders]
+  );
+
+  const selectedReceipt = receipts.find((receipt) => String(receipt.id) === String(selectedReceiptId));
+
+  const currentOrder = issuedOrders.find(
+    (order) => String(order.id) === String(selectedOrder)
+  );
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [
+        warehouseData,
+        binData,
+        itemData,
+        balanceData,
+        movementData,
+        orderData,
+        manualOrderData,
+        receiptData,
+      ] = await Promise.all([
+        getWarehouses(company.id),
+        getInventoryBins(company.id),
+        getInventoryItems(company.id),
+        getInventoryBalances(company.id, warehouseFilter),
+        getInventoryMovements(company.id, warehouseFilter, movementItemFilter),
+        getPurchaseOrders(company.id),
+        getManualPurchaseOrders(company.id),
+        getInventoryReceipts(company.id),
+      ]);
+
+      setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
+      setBins(Array.isArray(binData) ? binData : []);
+      setItems(Array.isArray(itemData) ? itemData : []);
+      setBalances(Array.isArray(balanceData) ? balanceData : []);
+      setMovements(Array.isArray(movementData) ? movementData : []);
+      setReceipts(Array.isArray(receiptData) ? receiptData : []);
+      const rfqOrders = (Array.isArray(orderData) ? orderData : []).map(
+        (order) => ({ ...order, source: "rfq" })
+      );
+      const manualOrders = (Array.isArray(manualOrderData) ? manualOrderData : []).map(
+        (order) => ({ ...order, source: "manual" })
+      );
+      setOrders([...rfqOrders, ...manualOrders]);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [company.id, warehouseFilter, movementItemFilter]);
+
+  useEffect(() => {
+    if (!receiptWarehouse && warehouses.length) {
+      setReceiptWarehouse(String(warehouses[0].id));
+    }
+  }, [warehouses, receiptWarehouse]);
+
+  useEffect(() => {
+    if (!selectedOrder && issuedOrders.length) {
+      setSelectedOrder(String(issuedOrders[0].id));
+    }
+  }, [issuedOrders, selectedOrder]);
+
+  useEffect(() => {
+    if (!currentOrder) {
+      setReceiptLines({});
+      return;
+    }
+
+    const next = {};
+
+    (currentOrder.items || []).forEach((line) => {
+      // Only preselect by the stable material code. Similar descriptions
+      // are not proof that two purchasing and stock records are identical.
+      const materialCode = String(line.item_no || "").trim().toLocaleLowerCase();
+      const match = materialCode
+        ? items.find((item) =>
+            String(item.sku || "").trim().toLocaleLowerCase() === materialCode
+          )
+        : null;
+
+      next[line.id] = {
+        purchase_order_item_id: line.id,
+        item_id: match?.id || "",
+        quantity: "",
+        bin_id: "",
+        notes: "",
+      };
+    });
+
+    setReceiptLines(next);
+  }, [selectedOrder, items, orders]);
+
+  async function loadReceiptProgress(orderId = selectedOrder) {
+    if (!orderId) {
+      setReceiptProgress({});
+      return;
+    }
+
+    setReceiptProgressLoading(true);
+
+    try {
+      const result = await getPurchaseOrderReceivedQuantities(
+        company.id,
+        orderId,
+        currentOrder?.source || "rfq"
+      );
+
+      const next = {};
+
+      (result?.lines || []).forEach((line) => {
+        next[String(line.purchase_order_item_id)] = {
+          ordered_quantity: Number(line.ordered_quantity || 0),
+          received_quantity: Number(line.received_quantity || 0),
+          remaining_quantity: Number(line.remaining_quantity || 0),
+        };
+      });
+
+      setReceiptProgress(next);
+    } catch (err) {
+      setError(err.message || t.error);
+      setReceiptProgress({});
+    } finally {
+      setReceiptProgressLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setReceiptProgress({});
+    if (selectedOrder) loadReceiptProgress(selectedOrder);
+  }, [company.id, selectedOrder]);
+
+  async function handleCreateWarehouse(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (
+      !warehouseForm.warehouse_code.trim() ||
+      warehouseForm.name.trim().length < 2
+    ) {
+      setError(t.required);
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await createWarehouse(company.id, {
+        ...warehouseForm,
+        warehouse_code: warehouseForm.warehouse_code.trim(),
+        name: warehouseForm.name.trim(),
+      });
+
+      setWarehouseForm(emptyWarehouse);
+      setShowWarehouseForm(false);
+      setNotice(t.successWarehouse);
+      await loadData();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateBin(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (!binForm.warehouse_id || !binForm.bin_code.trim() || !binForm.name.trim()) {
+      setError(t.required);
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editingBinId) {
+        await updateInventoryBin(company.id, editingBinId, {
+          name: binForm.name.trim(),
+          zone: binForm.zone || null,
+          aisle: binForm.aisle || null,
+          rack: binForm.rack || null,
+          shelf: binForm.shelf || null,
+          is_active: true,
+          is_default: Boolean(binForm.is_default),
+        });
+        setNotice(bt.updated);
+      } else {
+        await createInventoryBin(company.id, {
+          ...binForm,
+          bin_code: binForm.bin_code.trim(),
+          name: binForm.name.trim(),
+        });
+        setNotice(bt.success);
+      }
+      setEditingBinId("");
+      setBinForm({ warehouse_id: binForm.warehouse_id, bin_code: "", name: "", zone: "", aisle: "", rack: "", shelf: "", is_default: false });
+      setShowBinForm(false);
+      await loadData();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openBinEdit(bin) {
+    setEditingBinId(bin.id);
+    setBinForm({
+      warehouse_id: bin.warehouse_id,
+      bin_code: bin.bin_code,
+      name: bin.name || "",
+      zone: bin.zone || "",
+      aisle: bin.aisle || "",
+      rack: bin.rack || "",
+      shelf: bin.shelf || "",
+      is_default: Boolean(bin.is_default),
+    });
+    setShowBinForm(true);
+    setError("");
+    setNotice("");
+  }
+
+  async function handleDeactivateBin(bin) {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await updateInventoryBin(company.id, bin.id, {
+        name: bin.name,
+        zone: bin.zone || null,
+        aisle: bin.aisle || null,
+        rack: bin.rack || null,
+        shelf: bin.shelf || null,
+        is_active: false,
+        is_default: false,
+      });
+      await loadData();
+      setNotice(bt.deactivated);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSetDefaultBin(bin) {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await updateInventoryBin(company.id, bin.id, {
+        name: bin.name,
+        zone: bin.zone || null,
+        aisle: bin.aisle || null,
+        rack: bin.rack || null,
+        shelf: bin.shelf || null,
+        is_active: true,
+        is_default: true,
+      });
+      await loadData();
+      setNotice(language === "ar" ? "تم تعيين الموقع الافتراضي." : language === "fr" ? "Emplacement par défaut défini." : "Default bin updated.");
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateItem(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (
+      !itemForm.sku.trim() ||
+      itemForm.name.trim().length < 2 ||
+      !itemForm.unit.trim()
+    ) {
+      setError(t.required);
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const payload = {
+        ...itemForm,
+        sku: itemForm.sku.trim(),
+        name: itemForm.name.trim(),
+        unit: itemForm.unit.trim(),
+        minimum_stock: Number(itemForm.minimum_stock || 0),
+      };
+      if (editingItemId) {
+        await updateInventoryItem(company.id, editingItemId, { ...payload, is_active: true });
+      } else {
+        await createInventoryItem(company.id, payload);
+      }
+
+      setItemForm(emptyItem);
+      setEditingItemId("");
+      setShowItemForm(false);
+      setNotice(editingItemId ? t.successItemUpdated : t.successItem);
+      await loadData();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openInventoryItemEdit(item) {
+    setEditingItemId(String(item.id));
+    setItemForm({
+      sku: item.sku || "",
+      name: item.name || "",
+      description: item.description || "",
+      specification: item.specification || "",
+      category: item.category || "",
+      unit: item.unit || "",
+      minimum_stock: String(item.minimum_stock ?? "0"),
+    });
+    setShowItemForm(true);
+    setError("");
+    setNotice("");
+  }
+
+  async function importCatalogItemsToInventory() {
+    setError("");
+    setNotice("");
+    setImportingCatalog(true);
+    try {
+      const catalog = await loadSharedMaterialCatalog(company.id);
+      let created = 0;
+      let linked = 0;
+      let skipped = 0;
+
+      for (const catalogItem of (catalog.items || [])) {
+        if (
+          catalogItem.is_active === false ||
+          !catalogItem.id ||
+          !catalogItem.item_no ||
+          !catalogItem.description ||
+          !catalogItem.unit
+        ) {
+          skipped += 1;
+          continue;
+        }
+
+        const itemNo = String(catalogItem.item_no).trim();
+        const unit = String(catalogItem.unit).trim();
+        const existingItem = items.find(
+          (entry) =>
+            String(entry.sku || "").trim().toLocaleLowerCase() ===
+            itemNo.toLocaleLowerCase()
+        );
+
+        try {
+          if (existingItem) {
+            if (existingItem.material_catalog_item_id === catalogItem.id) {
+              skipped += 1;
+              continue;
+            }
+            if (
+              existingItem.material_catalog_item_id ||
+              String(existingItem.unit || "").trim().toLocaleLowerCase() !==
+                unit.toLocaleLowerCase()
+            ) {
+              skipped += 1;
+              continue;
+            }
+
+            await updateInventoryItem(company.id, existingItem.id, {
+              sku: existingItem.sku,
+              name: existingItem.name,
+              description: existingItem.description || null,
+              specification: existingItem.specification || null,
+              category: existingItem.category || catalogItem.material_category || null,
+              unit: existingItem.unit,
+              minimum_stock: Number(existingItem.minimum_stock || 0),
+              is_active: existingItem.is_active !== false,
+              material_catalog_item_id: catalogItem.id,
+            });
+            linked += 1;
+          } else {
+            await createInventoryItem(company.id, {
+              sku: itemNo,
+              material_catalog_item_id: catalogItem.id,
+              name: String(catalogItem.description).trim().slice(0, 250),
+              description: String(catalogItem.description).trim(),
+              category: catalogItem.material_category || catalogItem.category || null,
+              unit,
+              minimum_stock: "0",
+            });
+            created += 1;
+          }
+        } catch (err) {
+          if (String(err?.message || "").includes("409")) skipped += 1;
+          else throw err;
+        }
+      }
+
+      await loadData();
+      const summary = language === "ar"
+        ? `أُنشئ ${created} · رُبط ${linked} · تم تجاوز ${skipped}`
+        : language === "fr"
+          ? `${created} créés · ${linked} liés · ${skipped} ignorés`
+          : `${created} created · ${linked} linked · ${skipped} skipped`;
+      setNotice(`${t.catalogImportDone} ${summary}`);
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setImportingCatalog(false);
+    }
+  }
+
+  function updateReceiptLine(lineId, field, value) {
+    setReceiptLines((current) => ({
+      ...current,
+      [lineId]: {
+        ...current[lineId],
+        [field]: value,
+      },
+    }));
+  }
+
+  async function handleReceipt(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (!receiptWarehouse || !selectedOrder || !receiptNumber.trim()) {
+      setError(t.required);
+      return;
+    }
+
+    const lines = Object.values(receiptLines)
+      .filter((line) => Number(line.quantity) > 0)
+      .map((line) => ({
+        purchase_order_item_id: line.purchase_order_item_id,
+        item_id: line.item_id || null,
+        bin_id: line.bin_id || null,
+        quantity: Number(line.quantity),
+        notes: line.notes || null,
+      }));
+
+    if (!lines.length) {
+      setError(t.required);
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await receivePurchaseOrder(company.id, {
+        warehouse_id: receiptWarehouse,
+        purchase_order_id: selectedOrder,
+        purchase_order_type: currentOrder?.source || "rfq",
+        receipt_number: receiptNumber.trim(),
+        supplier_delivery_note: deliveryNote.trim() || null,
+        notes: receiptNotes.trim() || null,
+        lines,
+      });
+
+      await loadReceiptProgress(selectedOrder);
+
+      setReceiptNumber("");
+      setDeliveryNote("");
+      setReceiptNotes("");
+      setReceiptLines({});
+      setNotice(t.successReceipt);
+      await loadData();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function printSelectedReceipt(autoPrint) {
+    if (!selectedReceipt) return;
+    openDocumentWindow({
+      title: selectedReceipt.receipt_number || t.receipt,
+      language,
+      autoPrint,
+      fields: [[t.receiptNumber, selectedReceipt.receipt_number], [t.purchaseOrder, selectedReceipt.purchase_order_number], [t.supplier, selectedReceipt.supplier_name], [t.warehouse, selectedReceipt.warehouse_name], [t.deliveryNote, selectedReceipt.supplier_delivery_note], [t.date, selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—"], [t.status, selectedReceipt.status], [t.notes, selectedReceipt.notes]],
+      columns: [t.itemName, t.sku, t.quantity, t.unit, t.notes],
+      rows: (selectedReceipt.lines || []).map((line) => [line.item_name, line.sku, line.quantity, line.unit, line.notes]),
+    });
+  }
+
+  function openPreview(title, fields) {
+    setPreviewRecord({ title, fields });
+  }
+
+  function renderPreview() {
+    if (!previewRecord) return null;
+
+    return (
+      <div
+        className="inv-modal-backdrop"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            setPreviewRecord(null);
+          }
+        }}
+      >
+        <div
+          className="inv-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewRecord.title}
+          dir={rtl ? "rtl" : "ltr"}
+        >
+          <div className="inv-modal-head">
+            <h3>{previewRecord.title}</h3>
+            <button
+              type="button"
+              className="inv-modal-close"
+              onClick={() => setPreviewRecord(null)}
+              aria-label={t.close}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="inv-modal-body">
+            <div className="inv-preview-grid">
+              {previewRecord.fields.map((field, index) => (
+                <div
+                  className={`inv-preview-field ${field.full ? "full" : ""}`}
+                  key={`${field.label}-${index}`}
+                >
+                  <span className="inv-preview-label">{field.label}</span>
+                  <span className="inv-preview-value">
+                    {displayValue(field.value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="inv-modal-footer">
+            <button
+              type="button"
+              className="inv-btn"
+              onClick={() => setPreviewRecord(null)}
+            >
+              {t.close}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const previewButton = (onClick) => (
+    <button
+      type="button"
+      className="inv-btn inv-preview-btn"
+      onClick={onClick}
+    >
+      <Eye size={13} />
+      {t.preview}
+    </button>
+  );
+
+  return (
+    <>
+      <style>{css}</style>
+
+      <section className="nova-inventory" dir={rtl ? "rtl" : "ltr"}>
+        <header className="inv-head">
+          <div>
+            <h2>{(NOVA_MODULE_TITLES[language]?.inventory || t.title)}</h2>
+            <p>{t.subtitle}</p>
+          </div>
+
+          <button
+            className="inv-btn"
+            onClick={loadData}
+            disabled={loading}
+          >
+            <RefreshCw size={14} />
+            {t.refresh}
+          </button>
+        </header>
+
+        {error && (
+          <div className="inv-alert">
+            <AlertCircle size={14} />
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="inv-alert inv-success">
+            <CheckCircle2 size={14} />
+            {notice}
+          </div>
+        )}
+
+        <nav className="inv-tabs">
+          <button
+            className={`inv-tab ${section === "overview" ? "active" : ""}`}
+            onClick={() => setSection("overview")}
+          >
+            <Boxes size={14} />
+            {t.overview}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "warehouses" ? "active" : ""}`}
+            onClick={() => setSection("warehouses")}
+          >
+            <Warehouse size={14} />
+            {t.warehouses}
+          </button>
+
+          <button className={`inv-tab ${section === "bins" ? "active" : ""}`} onClick={() => setSection("bins")}>
+            <Warehouse size={14} /> {bt.tab}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "items" ? "active" : ""}`}
+            onClick={() => setSection("items")}
+          >
+            <Package size={14} />
+            {t.items}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "receiving" ? "active" : ""}`}
+            onClick={() => setSection("receiving")}
+          >
+            <ArrowDownToLine size={14} />
+            {t.receiving}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "movements" ? "active" : ""}`}
+            onClick={() => setSection("movements")}
+          >
+            <History size={14} />
+            {t.movements}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "operations" ? "active" : ""}`}
+            onClick={() => setSection("operations")}
+          >
+            <ArrowLeftRight size={14} />
+            {t.operations}
+          </button>
+
+          <button
+            className={`inv-tab ${section === "adjustments" ? "active" : ""}`}
+            onClick={() => setSection("adjustments")}
+          >
+            <ClipboardCheck size={14} />
+            {t.adjustments}
+          </button>
+        </nav>
+
+        {section === "receiving" && <DocumentActionBar language={language} selectedLabel={selectedReceipt ? (t.receiptNumber + ": " + selectedReceipt.receipt_number) : ""} onView={selectedReceipt ? () => openPreview(t.receipt, [{ label: t.receiptNumber, value: selectedReceipt.receipt_number }, { label: t.purchaseOrder, value: selectedReceipt.purchase_order_number }, { label: t.supplier, value: selectedReceipt.supplier_name }, { label: t.warehouse, value: selectedReceipt.warehouse_name }, { label: t.deliveryNote, value: selectedReceipt.supplier_delivery_note }, { label: t.date, value: selectedReceipt.received_at ? new Date(selectedReceipt.received_at).toLocaleString() : "—" }, { label: t.status, value: selectedReceipt.status }, { label: t.notes, value: selectedReceipt.notes }]) : undefined} onDownload={selectedReceipt ? () => printSelectedReceipt(true) : undefined} onPrint={selectedReceipt ? () => printSelectedReceipt(true) : undefined} />}
+
+        {loading ? (
+          <div className="inv-panel inv-empty">{t.loading}</div>
+        ) : (
+          <>
+            {section === "overview" && (
+              <>
+                <div className="inv-stats">
+                  <div className="inv-stat">
+                    <span>{t.totalItems}</span>
+                    <strong>{items.length}</strong>
+                  </div>
+
+                  <div className="inv-stat">
+                    <span>{t.totalWarehouses}</span>
+                    <strong>{warehouses.length}</strong>
+                  </div>
+
+                  <div className="inv-stat">
+                    <span>{t.stockStatus}</span>
+                    <strong>
+                      {balances.filter((row) => row.below_minimum).length}
+                    </strong>
+                    <span className="inv-muted">{t.below}</span>
+                  </div>
+                </div>
+
+                <div className="inv-panel">
+                  <div className="inv-head">
+                    <h2>{t.overview}</h2>
+
+                    <select
+                      value={warehouseFilter}
+                      onChange={(e) => setWarehouseFilter(e.target.value)}
+                    >
+                      <option value="">{t.allWarehouses}</option>
+                      {warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {balances.length === 0 ? (
+                    <div className="inv-empty">{t.noBalances}</div>
+                  ) : (
+                    <div className="inv-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>{t.record}</th>
+                            <th>{t.warehouse}</th>
+                            <th>{bt.bin}</th>
+                            <th>{t.available}</th>
+                            <th>{t.reserved}</th>
+                            <th>{t.availableQuantity}</th>
+                            <th>{t.suggestedReplenishment}</th>
+                            <th>{t.stockStatus}</th>
+                            <th>{t.preview}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {balances.map((row) => (
+                            <tr key={`${row.warehouse_id}-${row.item_id}-${row.bin_id}`}>
+                              <td>
+                                <strong>{row.sku}</strong>
+                                <div className="inv-muted">{row.item_name}</div>
+                              </td>
+                              <td>{row.warehouse_name}</td>
+                              <td>{row.bin_code} — {row.bin_name}</td>
+                              <td>
+                                {Number(row.quantity).toLocaleString()} {row.unit}
+                              </td>
+                              <td>
+                                {Number(row.reserved_quantity || 0).toLocaleString()} {row.unit}
+                              </td>
+                              <td>
+                                {Number(row.available_quantity ?? row.quantity).toLocaleString()} {row.unit}
+                              </td>
+                              <td className={row.suggested_replenishment > 0 ? "inv-low" : "inv-ok"}>
+                                {Number(row.suggested_replenishment || 0).toLocaleString()} {row.unit}
+                              </td>
+                              <td className={row.below_minimum ? "inv-low" : "inv-ok"}>
+                                {row.below_minimum ? t.below : t.normal}
+                              </td>
+                              <td>
+                                {previewButton(() =>
+                                  openPreview(t.balanceDetails, [
+                                    { label: t.sku, value: row.sku },
+                                    { label: t.itemName, value: row.item_name },
+                                    { label: t.warehouse, value: row.warehouse_name },
+                                    { label: bt.bin, value: `${row.bin_code} — ${row.bin_name}` },
+                                    { label: t.available, value: `${Number(row.quantity).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.reserved, value: `${Number(row.reserved_quantity || 0).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.availableQuantity, value: `${Number(row.available_quantity ?? row.quantity).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.minimum, value: `${Number(row.minimum_stock).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.suggestedReplenishment, value: `${Number(row.suggested_replenishment || 0).toLocaleString()} ${row.unit || ""}` },
+                                    { label: t.stockStatus, value: row.below_minimum ? t.below : t.normal },
+                                    { label: t.reference, value: row.item_id },
+                                    { label: t.reference + " — " + t.warehouse, value: row.warehouse_id },
+                                  ])
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {section === "warehouses" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div>
+                    <h2>{t.warehouses}</h2>
+                    <span className="inv-muted">
+                      {warehouses.length} · {t.resultCount}
+                    </span>
+                  </div>
+
+                  <button
+                    className="inv-btn inv-primary"
+                    onClick={() => setShowWarehouseForm((value) => !value)}
+                  >
+                    <Plus size={14} />
+                    {t.addWarehouse}
+                  </button>
+                </div>
+
+                {showWarehouseForm && (
+                  <form onSubmit={handleCreateWarehouse}>
+                    <div className="inv-form">
+                      <div className="inv-field">
+                        <label>{t.warehouseCode}</label>
+                        <input
+                          required
+                          maxLength={60}
+                          value={warehouseForm.warehouse_code}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              warehouse_code: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.warehouseName}</label>
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={200}
+                          value={warehouseForm.name}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              name: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.location}</label>
+                        <input
+                          value={warehouseForm.location}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              location: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.description}</label>
+                        <input
+                          value={warehouseForm.description}
+                          onChange={(e) =>
+                            setWarehouseForm({
+                              ...warehouseForm,
+                              description: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="inv-actions">
+                      <button className="inv-btn inv-primary" disabled={saving}>
+                        {saving ? t.saving : (editingItemId ? t.updateItem : t.save)}
+                      </button>
+                      <button
+                        type="button"
+                        className="inv-btn"
+                        onClick={() => setShowWarehouseForm(false)}
+                      >
+                        {t.cancel}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {warehouses.length === 0 ? (
+                  <div className="inv-empty">{t.noWarehouses}</div>
+                ) : (
+                  <div className="inv-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{t.record}</th>
+                          <th>{t.location}</th>
+                          <th>{t.preview}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {warehouses.map((warehouse) => (
+                          <tr key={warehouse.id}>
+                            <td>
+                              <strong>{warehouse.name}</strong>
+                              <div className="inv-muted">{warehouse.warehouse_code}</div>
+                            </td>
+                            <td>{warehouse.location || "—"}</td>
+                            <td>
+                              {previewButton(() =>
+                                openPreview(t.warehouseDetails, [
+                                  { label: t.warehouseCode, value: warehouse.warehouse_code },
+                                  { label: t.warehouseName, value: warehouse.name },
+                                  { label: t.location, value: warehouse.location },
+                                  { label: t.description, value: warehouse.description, full: true },
+                                  { label: t.reference, value: warehouse.id },
+                                  { label: t.date, value: warehouse.created_at ? new Date(warehouse.created_at).toLocaleString() : "—" },
+                                ])
+                              )}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="inv-btn"
+                                onClick={() => openInventoryItemEdit(item)}
+                                disabled={saving}
+                                title={t.editItem}
+                              >
+                                <Pencil size={13} />
+                                {t.editItem}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {section === "bins" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div><h2>{bt.title}</h2><span className="inv-muted">{bins.length} · {t.resultCount}</span></div>
+                  <button className="inv-btn inv-primary" onClick={() => { setEditingBinId(""); setBinForm({ warehouse_id: warehouses[0]?.id || "", bin_code: "", name: "", zone: "", aisle: "", rack: "", shelf: "", is_default: false }); setShowBinForm(v => !v); }}><Plus size={14} /> {bt.add}</button>
+                </div>
+                {showBinForm && <form onSubmit={handleCreateBin}>
+                  <div className="inv-form">
+                    <div className="inv-field"><label>{bt.warehouse}</label><select required disabled={Boolean(editingBinId)} value={binForm.warehouse_id} onChange={e=>setBinForm({...binForm,warehouse_id:e.target.value})}><option value="">{t.selectWarehouse}</option>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></div>
+                    <div className="inv-field"><label>{bt.code}</label><input required maxLength={60} disabled={Boolean(editingBinId)} value={binForm.bin_code} onChange={e=>setBinForm({...binForm,bin_code:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.name}</label><input required maxLength={160} value={binForm.name} onChange={e=>setBinForm({...binForm,name:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.zone}</label><input value={binForm.zone} onChange={e=>setBinForm({...binForm,zone:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.aisle}</label><input value={binForm.aisle} onChange={e=>setBinForm({...binForm,aisle:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.rack}</label><input value={binForm.rack} onChange={e=>setBinForm({...binForm,rack:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.shelf}</label><input value={binForm.shelf} onChange={e=>setBinForm({...binForm,shelf:e.target.value})}/></div>
+                    <div className="inv-field"><label><input type="checkbox" disabled={Boolean(editingBinId && bins.find(bin => bin.id === editingBinId)?.is_default)} checked={binForm.is_default} onChange={e=>setBinForm({...binForm,is_default:e.target.checked})}/> {bt.def}</label></div>
+                  </div>
+                  <div className="inv-actions"><button className="inv-btn inv-primary" disabled={saving}>{saving ? t.saving : editingBinId ? bt.update : bt.save}</button><button type="button" className="inv-btn" onClick={()=>{setEditingBinId("");setShowBinForm(false);}}>{t.cancel}</button></div>
+                </form>}
+                {bins.length === 0 ? <div className="inv-empty">{bt.empty}</div> : <div className="inv-table-wrap"><table>
+                  <thead><tr><th>{bt.warehouse}</th><th>{bt.code}</th><th>{bt.name}</th><th>{bt.zone}</th><th>{bt.aisle}</th><th>{bt.rack}</th><th>{bt.shelf}</th><th>{bt.def}</th><th>{bt.actions}</th></tr></thead>
+                  <tbody>{bins.map(bin=><tr key={bin.id}><td>{warehouses.find(w=>w.id===bin.warehouse_id)?.name || bin.warehouse_id}</td><td>{bin.bin_code}</td><td>{bin.name}</td><td>{bin.zone || "—"}</td><td>{bin.aisle || "—"}</td><td>{bin.rack || "—"}</td><td>{bin.shelf || "—"}</td><td>{bin.is_default ? "✓" : "—"}</td><td><div className="inv-actions"><button type="button" className="inv-btn" disabled={saving} onClick={() => openBinEdit(bin)}>{bt.edit}</button>{!bin.is_default && <><button type="button" className="inv-btn" disabled={saving} onClick={() => handleSetDefaultBin(bin)}>{bt.setDefault}</button><button type="button" className="inv-btn" disabled={saving} onClick={() => handleDeactivateBin(bin)}>{bt.deactivate}</button></>}</div></td></tr>)}</tbody>
+                </table></div>}
+              </div>
+            )}
+
+            {section === "items" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div>
+                    <h2>{t.items}</h2>
+                    <span className="inv-muted">
+                      {items.length} · {t.resultCount}
+                    </span>
+                  </div>
+
+                  <div className="inv-actions" style={{ marginTop: 0 }}>
+                    <button
+                      type="button"
+                      className="inv-btn"
+                      onClick={importCatalogItemsToInventory}
+                      disabled={importingCatalog || saving}
+                    >
+                      <RefreshCw size={14} />
+                      {importingCatalog ? t.loading : t.importCatalog}
+                    </button>
+                    <button
+                      type="button"
+                      className="inv-btn inv-primary"
+                      onClick={() => {
+                        setEditingItemId("");
+                        setItemForm(emptyItem);
+                        setShowItemForm((value) => !value);
+                      }}
+                    >
+                      <Plus size={14} />
+                      {t.addItem}
+                    </button>
+                  </div>
+                </div>
+
+                {showItemForm && (
+                  <form onSubmit={handleCreateItem}>
+                    <div className="inv-form">
+                      <div className="inv-field">
+                        <label>{t.sku}</label>
+                        <input
+                          required
+                          maxLength={80}
+                          value={itemForm.sku}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, sku: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.itemName}</label>
+                        <input
+                          required
+                          minLength={2}
+                          maxLength={250}
+                          value={itemForm.name}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, name: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.category}</label>
+                        <input
+                          value={itemForm.category}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, category: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.unit}</label>
+                        <input
+                          required
+                          maxLength={30}
+                          placeholder="pcs, kg, m, ton..."
+                          value={itemForm.unit}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, unit: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.minimum}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.0001"
+                          value={itemForm.minimum_stock}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, minimum_stock: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.specification}</label>
+                        <input
+                          value={itemForm.specification}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, specification: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="inv-field full">
+                        <label>{t.description}</label>
+                        <textarea
+                          value={itemForm.description}
+                          onChange={(e) =>
+                            setItemForm({ ...itemForm, description: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="inv-actions">
+                      <button className="inv-btn inv-primary" disabled={saving}>
+                        {saving ? t.saving : t.save}
+                      </button>
+                      <button
+                        type="button"
+                        className="inv-btn"
+                        onClick={() => { setShowItemForm(false); setEditingItemId(""); setItemForm(emptyItem); }}
+                      >
+                        {t.cancel}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {items.length === 0 ? (
+                  <div className="inv-empty">{t.noItems}</div>
+                ) : (
+                  <div className="inv-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{t.record}</th>
+                          <th>{t.category}</th>
+                          <th>{t.unit}</th>
+                          <th>{t.preview}</th>
+                          <th>{t.actions}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <tr key={item.id}>
+                            <td>
+                              <strong>{item.name}</strong>
+                              <div className="inv-muted">{item.sku}</div>
+                            </td>
+                            <td>{item.category || "—"}</td>
+                            <td>{item.unit}</td>
+                            <td>
+                              {previewButton(() =>
+                                openPreview(t.itemDetails, [
+                                  { label: t.sku, value: item.sku },
+                                  { label: t.itemName, value: item.name },
+                                  { label: t.category, value: item.category },
+                                  { label: t.unit, value: item.unit },
+                                  { label: t.minimum, value: item.minimum_stock },
+                                  { label: t.specification, value: item.specification, full: true },
+                                  { label: t.description, value: item.description, full: true },
+                                  { label: t.reference, value: item.id },
+                                  { label: t.date, value: item.created_at ? new Date(item.created_at).toLocaleString() : "—" },
+                                ])
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {section === "receiving" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <h2>{t.receipt}</h2>
+                </div>
+                <div className="inv-panel" style={{ marginBottom: 14 }}>
+                  <div className="inv-head"><h3>{t.receiptHistory}</h3><span className="inv-muted">{receipts.length} · {t.resultCount}</span></div>
+                  {receipts.length === 0 ? <div className="inv-empty">{t.noReceipts}</div> : <div className="inv-table-wrap"><table>
+                    <thead><tr><th></th><th>{t.receiptNumber}</th><th>{t.purchaseOrder}</th><th>{t.supplier}</th><th>{t.warehouse}</th><th>{t.date}</th><th>{t.status}</th></tr></thead>
+                    <tbody>{receipts.map((receipt) => <tr key={receipt.id}>
+                      <td><input type="checkbox" aria-label={receipt.receipt_number} checked={String(selectedReceiptId) === String(receipt.id)} onChange={(event) => setSelectedReceiptId(event.target.checked ? receipt.id : "")}/></td>
+                      <td><strong>{receipt.receipt_number}</strong></td><td>{receipt.purchase_order_number || "—"}</td><td>{receipt.supplier_name || "—"}</td><td>{receipt.warehouse_name || "—"}</td><td>{receipt.received_at ? new Date(receipt.received_at).toLocaleString() : "—"}</td><td>{receipt.status}</td>
+                    </tr>)}</tbody>
+                  </table></div>}
+                </div>
+
+                {warehouses.length === 0 ? (
+                  <div className="inv-empty">{t.noWarehouses}</div>
+                ) : issuedOrders.length === 0 ? (
+                  <div className="inv-empty">{t.noOrders}</div>
+                ) : (
+                  <form onSubmit={handleReceipt}>
+                    <p>{t.receiptHelp}</p>
+
+                    <div className="inv-form" style={{ marginTop: 12 }}>
+                      <div className="inv-field">
+                        <label>{t.purchaseOrder}</label>
+                        <select
+                          value={selectedOrder}
+                          onChange={(e) => setSelectedOrder(e.target.value)}
+                        >
+                          <option value="">{t.selectOrder}</option>
+                          {issuedOrders.map((order) => (
+                            <option key={order.id} value={order.id}>
+                              {order.po_number} — {order.supplier_name_snapshot}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.warehouse}</label>
+                        <select
+                          value={receiptWarehouse}
+                          onChange={(e) => setReceiptWarehouse(e.target.value)}
+                        >
+                          <option value="">{t.selectWarehouse}</option>
+                          {warehouses.map((warehouse) => (
+                            <option key={warehouse.id} value={warehouse.id}>
+                              {warehouse.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.receiptNumber}</label>
+                        <input
+                          required
+                          value={receiptNumber}
+                          onChange={(e) => setReceiptNumber(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.deliveryNote}</label>
+                        <input
+                          value={deliveryNote}
+                          onChange={(e) => setDeliveryNote(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="inv-field full">
+                        <label>{t.notes}</label>
+                        <textarea
+                          value={receiptNotes}
+                          onChange={(e) => setReceiptNotes(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {currentOrder?.items?.map((line) => {
+                      const state = receiptLines[line.id] || {};
+                      const progress = receiptProgress[String(line.id)];
+
+                      const orderedQuantity = Number(
+                        progress?.ordered_quantity ?? line.quantity ?? 0
+                      );
+                      const receivedQuantity = Number(
+                        progress?.received_quantity ?? 0
+                      );
+                      const remainingQuantity = Math.max(
+                        0,
+                        Number(
+                          progress?.remaining_quantity ??
+                          orderedQuantity - receivedQuantity
+                        )
+                      );
+                      const isFullyReceived = remainingQuantity <= 0;
+
+                      return (
+                        <div className="inv-line" key={line.id}>
+                          <strong>{line.item_description}</strong>
+
+                          <p>
+                            {t.ordered}: {orderedQuantity.toLocaleString()} {line.unit}
+                          </p>
+                          <p>
+                            {t.receivedPreviously}: {receivedQuantity.toLocaleString()} {line.unit}
+                          </p>
+                          <p>
+                            {t.remaining}: {remainingQuantity.toLocaleString()} {line.unit}
+                          </p>
+
+                          {isFullyReceived && (
+                            <p className="inv-ok">{t.fullyReceived}</p>
+                          )}
+
+                          <div className="inv-form" style={{ marginTop: 9 }}>
+                            <div className="inv-field">
+                              <label>{t.inventoryItem}</label>
+                              <select
+                                value={state.item_id || ""}
+                                disabled={isFullyReceived}
+                                onChange={(e) =>
+                                  updateReceiptLine(line.id, "item_id", e.target.value)
+                                }
+                              >
+                                <option value="">{t.selectItem}</option>
+                                {items
+                                  .filter(
+                                    (item) =>
+                                      item.unit.trim().toLowerCase() ===
+                                      line.unit.trim().toLowerCase()
+                                  )
+                                  .map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                      {item.sku} — {item.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+
+                            <div className="inv-field">
+                              <label>{bt.bin}</label>
+                              <select
+                                value={state.bin_id || ""}
+                                disabled={isFullyReceived}
+                                onChange={(e) => updateReceiptLine(line.id, "bin_id", e.target.value)}
+                              >
+                                <option value="">{t.selectWarehouse}</option>
+                                {bins.filter((bin) => bin.warehouse_id === receiptWarehouse).map((bin) => (
+                                  <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="inv-field">
+                              <label>{t.receiveNow}</label>
+                              <input
+                                type="number"
+                                min="0"
+                                max={remainingQuantity}
+                                step="0.0001"
+                                value={state.quantity || ""}
+                                disabled={
+                                  saving ||
+                                  receiptProgressLoading ||
+                                  isFullyReceived
+                                }
+                                onChange={(e) => {
+                                  const entered = e.target.value;
+
+                                  if (entered === "") {
+                                    updateReceiptLine(line.id, "quantity", "");
+                                    return;
+                                  }
+
+                                  const numericValue = Number(entered);
+
+                                  if (
+                                    Number.isFinite(numericValue) &&
+                                    numericValue >= 0 &&
+                                    numericValue <= remainingQuantity
+                                  ) {
+                                    updateReceiptLine(line.id, "quantity", entered);
+                                  }
+                                }}
+                              />
+                            </div>
+
+                            <div className="inv-field full">
+                              <label>{t.notes}</label>
+                              <input
+                                value={state.notes || ""}
+                                onChange={(e) =>
+                                  updateReceiptLine(line.id, "notes", e.target.value)
+                                }
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <div className="inv-actions">
+                      <button
+                        className="inv-btn inv-primary"
+                        disabled={
+                          saving ||
+                          receiptProgressLoading ||
+                          !currentOrder ||
+                          !Object.values(receiptLines).some(
+                            (line) => Number(line.quantity) > 0
+                          )
+                        }
+                      >
+                        {saving ? t.saving : t.submitReceipt}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {section === "operations" && (
+              <InventoryOperations
+                company={company}
+                warehouses={warehouses}
+                bins={bins}
+                items={items}
+                language={language}
+                onSuccess={loadData}
+              />
+            )}
+
+            {section === "adjustments" && (
+              <InventoryAdjustment
+                company={company}
+                warehouses={warehouses}
+                bins={bins}
+                items={items}
+                balances={balances}
+                language={language}
+                onSuccess={loadData}
+              />
+            )}
+
+            {section === "movements" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div>
+                    <h2>{t.movements}</h2>
+                    <span className="inv-muted">
+                      {movements.length} · {t.resultCount}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <select
+                      value={warehouseFilter}
+                      onChange={(e) => setWarehouseFilter(e.target.value)}
+                    >
+                      <option value="">{t.allWarehouses}</option>
+                      {warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={movementItemFilter}
+                      onChange={(e) => setMovementItemFilter(e.target.value)}
+                    >
+                      <option value="">{t.allItems}</option>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.sku} — {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {movements.length === 0 ? (
+                  <div className="inv-empty">{t.noMovements}</div>
+                ) : (
+                  <div className="inv-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{t.record}</th>
+                          <th>{t.warehouse}</th>
+                          <th>{bt.bin}</th>
+                          <th>{t.movementType}</th>
+                          <th>{t.movementQuantity}</th>
+                          <th>{t.reference}</th>
+                          <th>{t.movementDate}</th>
+                          <th>{t.preview}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {movements.map((movement) => {
+                          const item = items.find(
+                            (entry) => entry.id === movement.item_id
+                          );
+                          const warehouse = warehouses.find(
+                            (entry) => entry.id === movement.warehouse_id
+                          );
+
+                          return (
+                            <tr key={movement.id}>
+                              <td>
+                                <strong>{item?.name || movement.item_id}</strong>
+                                <div className="inv-muted">
+                                  {movementTypeName(movement.movement_type, language)}
+                                </div>
+                              </td>
+                              <td>{warehouse?.name || movement.warehouse_id}</td>
+                              <td>{bins.find((bin) => bin.id === movement.bin_id)?.bin_code || "—"} — {bins.find((bin) => bin.id === movement.bin_id)?.name || ""}</td>
+                              <td>{movementTypeName(movement.movement_type, language)}</td>
+                              <td>{Number(movement.quantity).toLocaleString()}</td>
+                              <td>
+                                <div>{movement.reference_type || "—"}</div>
+                                <div className="inv-muted">{movement.reference_id || "—"}</div>
+                              </td>
+                              <td>{movement.created_at ? new Date(movement.created_at).toLocaleString() : "—"}</td>
+                              <td>
+                                {previewButton(() =>
+                                  openPreview(t.movementDetails, [
+                                    { label: t.reference, value: movement.id },
+                                    { label: t.itemName, value: item?.name || movement.item_id },
+                                    { label: t.sku, value: item?.sku },
+                                    { label: t.warehouse, value: warehouse?.name || movement.warehouse_id },
+                                    { label: bt.bin, value: bins.find((bin) => bin.id === movement.bin_id)?.bin_code || movement.bin_id },
+                                    { label: t.movementType, value: movementTypeName(movement.movement_type, language) },
+                                    { label: t.movementQuantity, value: movement.quantity },
+                                    { label: t.unit, value: item?.unit },
+                                    { label: t.date, value: movement.created_at ? new Date(movement.created_at).toLocaleString() : "—" },
+                                    { label: t.notes, value: movement.notes, full: true },
+                                  ])
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {renderPreview()}
+      </section>
+    </>
+  );
+}

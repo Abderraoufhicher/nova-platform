@@ -1,0 +1,335 @@
+# NOVA ERP — Product and Delivery Roadmap
+
+**Status:** Approved product blueprint  
+**Scope:** Existing multi-company NOVA platform on `nova-repair`  
+**Rule:** This roadmap describes target capabilities and current implementation evidence separately. A menu item, prototype, AI plan, or database table is not proof that a production workflow is complete.
+
+## Product principles
+
+1. Preserve existing company data, routes, workflows, visual identity, and user permissions while extending the product.
+2. Company isolation is enforced server-side on every read, write, background job, AI task, file, and integration.
+3. Every business transaction has an auditable lifecycle: draft, submitted, reviewed/approved, executed, and closed where applicable.
+4. Use one source of truth for master data (companies, employees, suppliers, customers, items, warehouses, accounts, projects).
+5. Link transactions across modules; do not duplicate business records to simulate integration.
+6. AI may explain, analyze, draft, and propose. It may execute only typed, allowlisted actions within the user's permissions. Financial release, supplier award, payroll finalization, production release, infrastructure changes, and production deployment require human approval.
+7. Each module must support Arabic, English, and French, with additional existing NOVA locales retained.
+8. Build on the current API, PostgreSQL/Alembic migrations, React frontend, and existing Render Free services where feasible. Do not introduce paid infrastructure as a prerequisite.
+9. Do not mark a module complete until backend persistence, authorization, validation, auditability, tests, and UI workflows are all present.
+
+## Current implementation baseline (repository inspection)
+
+The following are repository-level findings, not a claim that every flow has passed a live production acceptance test:
+
+- Procurement has supplier, RFQ, quotation comparison, purchase order, award, payment terms, supplier quotation, and agent workflow foundations.
+- Inventory has company-scoped item/warehouse/balance/receipt/movement and adjustment foundations. Validate the full lifecycle and ensure all item records use the API/database rather than browser-only storage.
+- Accounts has supplier invoice upload/review, PO/receipt matching, installments, and payment-reference foundations. This is not yet a complete general ledger or statutory accounting package.
+- HR has employee and employee-request screens and an initial workflow; payroll, attendance integrations, leave balances, and statutory calculations require separate validation.
+- NOVA AI includes Copilot, procurement agents, company-scoped events and a developer planning/sandbox foundation.
+- NOVA Developer currently creates and validates declarative company modules. It is not an unrestricted code IDE and must not execute arbitrary generated code.
+- Infrastructure preferences and planning are company-scoped metadata/plans. They do not yet prove a customer-hosted environment has been installed, recovered, or remotely administered.
+- Sales/CRM and Manufacturing do not yet have complete end-to-end operational modules.
+- Project functionality and consolidated cross-module analytics require implementation/validation.
+
+## Implementation progress notes — 6 December 2026
+
+The following inventory enhancements have been added to the `nova-repair` branch as the next Release 1 development slice. They are implementation changes, not acceptance-test sign-off:
+
+- Company-scoped, durable material-catalog to inventory-item links are enforced by the existing composite database relationship and API validation. Catalog imports now create or repair exact SKU/unit links; edits preserve link integrity.
+- Inventory opening balances can be posted once per item/warehouse before any other stock movement. The operation is manager-restricted, reference-keyed for safe retries, and recorded in the stock movement ledger.
+- The stock balance view includes zero-quantity item/warehouse pairs, making missing stock visible against each item's minimum level.
+- The overview exposes the replenishment quantity required to return to the configured minimum stock level.
+- The movement ledger supports filtering by warehouse and item and displays source reference and timestamp.
+- A duplicate purchase-order receipt-progress route was removed so the unified endpoint remains responsible for both RFQ and manual purchase orders.
+- Stock reservations and full releases now use append-only, company-scoped inventory movement records; they require no new table or Alembic migration.
+- Reservation creation and release use deterministic identifiers so safe retries do not double-reserve or double-release. Partial release is intentionally not exposed yet; a reservation is released in full.
+- Stock issue, inter-warehouse transfer, and physical-count adjustments now respect active reservations. On-hand, reserved, and available quantities are returned separately.
+- Replenishment alerts are based on available (on-hand less reserved) stock, and the inventory workspace exposes reserve/release actions in Arabic, French, and English.
+- Stock returns are linked directly to the original issue movement. The API calculates the unreturned quantity across all return destinations, prevents over-return, updates the receiving warehouse balance and writes an auditable return movement.
+- The inventory operations workspace supports issue-linked returns in Arabic, French, and English; users select the original issue, destination warehouse, quantity, and return reference.
+- Return references are unique per original issue, independent of destination warehouse. Reusing a reference with a different quantity or destination is rejected instead of creating a second return.
+- Physical stock-count adjustments now use deterministic company/warehouse/item/reference identifiers. Replaying the same reference and counted quantity returns the existing adjustment; reusing it with a different count is rejected.
+- The return selector displays the original business reference (when supplied), rather than exposing only the internal movement identifier.
+- Reservation, return, issue, and referenced transfer creation use deterministic movement identifiers for safe retries; full reservation release is also idempotent. Issue and transfer idempotency activates when a business reference is supplied. Returns may be received into any active warehouse belonging to the same company.
+- Warehouse bin/location management is implemented with company/warehouse-scoped CRUD, one active default bin per warehouse, default-bin creation for new warehouses, and safe backfill of existing inventory balances and movements.
+- Opening balances, receipts (line-level destination), issues, reservations/releases, returns, transfers (source and destination bins), and physical-count adjustments now resolve and persist a bin. Stock balances and reservation totals are calculated per bin; movement and balance responses expose bin identity.
+- Bin-aware operations retain idempotent replay semantics, including the original bin for existing movements. The database migration now handles both pre-existing schemas and schemas where application metadata created the bin table first.
+
+The Bin / Location implementation and database migration are deployed. Render's successful API build executes `alembic upgrade head`; the API deployment reached `live` on 6 Dec 2026. Frontend deployment is also `live`. Live acceptance verification remains deferred; no acceptance tests or inventory transactions were run, by request.
+
+Still outstanding before Inventory can be called complete: lot/batch/serial traceability where required, valuation policy and finance posting, and full authorization/concurrency/rollback acceptance coverage.
+
+## Module scope and acceptance criteria
+
+### 1. Finance & Accounting
+
+**Capabilities**
+- Company chart of accounts and account groups
+- General ledger with journal entries, posting rules, reversals, and period locks
+- Accounts payable and receivable
+- Supplier/customer invoices, credit notes, debit notes, and payment allocation
+- Cash and bank accounts, bank transactions, reconciliation, and payment runs
+- Multi-currency balances and realized/unrealized exchange differences
+- Budgets, cost centers, departments, projects, and cost allocation
+- Fixed assets, depreciation schedules, disposals, and asset register
+- Tax codes, tax reports, and jurisdiction-specific e-invoicing adapters
+- Trial balance, profit and loss, balance sheet, cash flow, aging, and period close
+
+**Integrations**
+- Approved supplier invoice + PO + posted goods receipt -> AP liability
+- Customer invoice + delivery/sales order -> AR balance
+- Inventory valuation and approved stock adjustments -> accounting journals
+- Payroll posting -> salary expense and liabilities
+- Project and production costs -> cost centers/WIP where enabled
+
+**Acceptance**
+- Double-entry journal balance is enforced transactionally.
+- Posted entries are immutable; corrections use reversals.
+- Period closing, currency conversion, permissions, audit trail, and reconciliation are tested.
+- Tax rules are configurable by country and are not presented as legal compliance until validated for that jurisdiction.
+
+### 2. Procurement
+
+**Capabilities**
+- Purchase requisitions and multi-level approval rules
+- Supplier master, registration, documents, categories, and qualification
+- RFQ creation, supplier distribution, deadlines, and response tracking
+- Supplier quotations, line-level comparison, landed-cost comparison, and quote history
+- Negotiation rounds and documented negotiation outcomes
+- Purchase orders, revisions, change history, contracts, and blanket orders
+- Delivery schedules, supplier performance, goods receipts, and returns
+- Invoice matching and procurement spend analytics
+
+**Integrations**
+- Approved PR -> RFQ -> quotations -> award recommendation -> human award approval -> PO
+- PO -> goods receipt -> inventory balance
+- Supplier invoice -> PO/receipt matching -> AP
+- AI agents use historical company data only when authorized and always identify source records.
+
+**Acceptance**
+- No supplier award or PO release occurs without configured human approval.
+- Supplier and quotation data are company-scoped.
+- Partial delivery, over-delivery, price variance, duplicate quotes, cancellation, and audit history are tested.
+
+### 3. Inventory & Warehouse
+
+**Capabilities**
+- Item master, categories, specifications, units of measure, and alternate units
+- Multiple warehouses, bins/locations, and warehouse permissions
+- Opening balances, receipts, issues, transfers, reservations, and returns
+- Real-time stock ledger and available/on-hand/reserved quantities
+- Reorder points, min/max levels, replenishment suggestions, and alerts
+- Lot/batch, expiry, and serial-number tracking where required
+- Cycle counts, physical inventory, adjustments, and approvals
+- FIFO/weighted-average valuation policies, stock aging, and traceability
+
+**Integrations**
+- Purchase receipts increase stock; issues/consumption reduce stock.
+- Sales deliveries reserve and issue stock.
+- Production consumes raw materials and receives finished goods.
+- Inventory valuation posts to Finance through controlled accounting rules.
+
+**Acceptance**
+- Every movement has a company, item, warehouse, quantity, unit, timestamp, source reference, and actor.
+- No negative stock unless an explicit company policy permits it.
+- Concurrent movements, partial receipts, transfers, adjustments, and rollback are tested.
+
+### 4. Manufacturing & Production
+
+**Capabilities**
+- Product structures and versioned Bills of Materials (BOM)
+- Routings, work centers, machines, shifts, and calendars
+- Demand planning and Material Requirements Planning (MRP)
+- Planned, released, in-progress, completed, and cancelled production orders
+- Material reservation, issue, return, and consumption variance
+- Work-in-progress tracking and finished-goods receipt
+- Scrap, rework, by-products, and yield reporting
+- Quality inspection plans, non-conformance, and corrective actions
+- Production costing, capacity planning, maintenance schedules, and OEE
+
+**Integrations**
+- Sales/project demand -> MRP -> purchase requisitions and production orders.
+- Inventory issues feed production consumption; completed production receives finished goods.
+- Actual material/labor/overhead cost feeds Finance and project costing.
+
+**Acceptance**
+- BOM version and component availability are validated before release.
+- Material consumption and finished-goods receipt reconcile to production orders.
+- Quality holds prevent release when configured.
+
+### 5. Human Resources
+
+**Capabilities**
+- Employee master, contracts, job history, departments, positions, and reporting lines
+- Employee documents, expiry alerts, and onboarding/offboarding checklists
+- Attendance, shifts, timesheets, overtime, and approved device integrations
+- Leave types, accruals, balances, requests, approvals, and calendars
+- Payroll periods, salary components, allowances, deductions, loans, advances, and payslips
+- Recruitment, candidates, offers, and onboarding
+- Performance reviews, goals, training, and certifications
+- Employee self-service and confidential HR case management
+
+**Integrations**
+- Approved attendance/overtime/leave -> payroll calculation.
+- Approved payroll -> Finance journal and payment batch.
+- Project timesheets -> project labor costing.
+
+**Acceptance**
+- Confidential HR and payroll data are permission-restricted.
+- Payroll calculations are reproducible, versioned, reviewed, and jurisdiction-configurable.
+- Employee request workflow follows the approved chain: employee -> direct manager -> HR manager where applicable.
+- No payroll is finalized or paid by AI without human approval.
+
+### 6. Sales & CRM
+
+**Capabilities**
+- Customer master, contacts, addresses, credit limits, and segmentation
+- Leads, opportunities, pipeline stages, activities, and follow-up reminders
+- Sales quotations, price lists, discounts, approvals, and revisions
+- Sales orders, delivery planning, fulfillment, returns, and cancellations
+- Customer invoices, receipts, allocations, credit notes, and aging
+- Customer service cases, complaints, and satisfaction history
+- Sales targets, commissions, margin analysis, and forecasts
+
+**Integrations**
+- Accepted quotation -> sales order -> stock reservation/delivery -> AR invoice.
+- CRM opportunity forecasts feed demand planning and management analytics.
+- Customer receipts reconcile against AR.
+
+**Acceptance**
+- Customer-specific pricing and credit rules are enforced server-side.
+- Order status, stock allocation, delivery, invoice, and payment references remain traceable.
+
+### 7. Projects Management
+
+**Capabilities**
+- Project register, client, contract, scope, milestones, and project hierarchy
+- Work breakdown structure, tasks, dependencies, and Gantt timeline
+- Budgets, estimates, commitments, actual costs, and forecasts
+- Resource allocation, timesheets, equipment, and subcontractors
+- Material requests, reservations, issues, and returns by project
+- Progress claims, variations, risks, issues, and change orders
+- Project documents, approvals, dashboards, and closeout
+
+**Integrations**
+- Project material demand -> PR/procurement -> inventory issue.
+- Project labor and supplier costs -> project cost ledger and Finance.
+- Sales contracts and customer invoices link to project milestones.
+
+**Acceptance**
+- Project budgets reconcile to committed and actual cost.
+- Project access is restricted to assigned company members and authorized project roles.
+- Variations and budget overruns require configured approval.
+
+### 8. Analytics & Reports
+
+**Capabilities**
+- Role-based executive dashboard and operational KPI definitions
+- Finance, procurement, inventory, HR, sales, manufacturing, and project reports
+- Cross-module drill-down to source transactions
+- Saved filters, custom reports, scheduled delivery, and export
+- Data freshness indicators, reconciliation status, and exception reporting
+- Forecasts and scenario analysis clearly separated from actuals
+
+**Acceptance**
+- Every KPI has a documented definition, source, currency, and time basis.
+- Reports use authorized company-scoped data and match underlying ledgers.
+- AI-generated summaries distinguish facts, estimates, and recommendations.
+
+### 9. NOVA AI
+
+**Capabilities**
+- Company Copilot with role-aware, department-aware retrieval
+- Procurement agents already present, with expanded finance, HR, sales, inventory, project, and manufacturing agents only as their source data becomes operational
+- Agent task queue, typed actions, run history, evidence citations, and concise reports
+- Workflow suggestions, anomaly detection, demand forecasting, and exception triage
+- Approval inbox for actions requiring human decisions
+- Prompt/version tracking, model provenance, cost/usage controls, and fallback behavior
+
+**Acceptance**
+- AI answers cite company records or state that evidence is unavailable.
+- No cross-tenant retrieval, implicit permission elevation, or hidden write action.
+- Proposed action, approver, execution identity, result, and rollback/evidence are audited.
+- Agents never fabricate a completed action or report.
+
+### 10. Integrations & Customization
+
+**Capabilities**
+- Versioned API keys, OAuth connections, webhooks, and integration health
+- Email, Microsoft 365, WhatsApp Business, accounting/banking, and approved external systems
+- Import/export with mapping, validation, duplicate handling, and error reports
+- Custom fields, forms, approval workflows, document templates, and reports
+- Declarative custom modules and company-specific extensions
+- Integration event logs, retries, idempotency, and revocation
+
+**Acceptance**
+- Credentials are encrypted/secret-managed and never exposed to browser code or AI prompts.
+- Webhooks are signed, replay-protected, and idempotent.
+- Every integration is explicitly enabled per company and permission-scoped.
+
+### 11. NOVA Developer & Infrastructure
+
+**Capabilities**
+- Company-isolated developer workspace and declarative module builder
+- AI planning with strict typed schemas, provenance, and deterministic fallback
+- Sandbox build/test/preview, validation, audit log, and staged publication
+- Company hosting profile, infrastructure inventory, and read-only readiness checks
+- Outbound-only customer connector, signed jobs, allowlisted operations, and health checks
+- Versioned deployment artifacts, migrations, backups, restore drills, export, and rollback
+- Source-code automation only after isolated runners, artifact signing, static analysis, and reviewed promotion exist
+
+**Acceptance**
+- A tenant developer cannot access another company or NOVA Core.
+- No arbitrary model-authored shell, SQL, or production code execution.
+- Staging and production approvals are separate.
+- Customer-hosted support is not advertised as production-ready until clean install, upgrade, backup, restore, and export tests pass.
+
+## Delivery sequence
+
+### Release 0 — Stabilize the existing platform
+- Preserve existing routes and tenant data.
+- Group the company navigation by Workspace, Business Operations, People, Intelligence & Analytics, and Platform & Administration.
+- Verify frontend build, API tests, migrations, and current Render deployment.
+- Create a module capability registry and a clear status inventory so unfinished modules are not misrepresented.
+
+### Release 1 — Operational core
+- Finish Procurement lifecycle and supplier quotations.
+- Complete Inventory persistence and end-to-end stock ledger.
+- Complete Accounts Payable and PO/receipt/invoice matching.
+- Validate HR employee requests, attendance, leave, and payroll boundaries.
+
+### Release 2 — Financial and commercial core
+- General ledger, chart of accounts, bank/cash, AR/AP, financial statements.
+- Sales & CRM end-to-end workflow.
+- Customer and supplier master data normalization.
+
+### Release 3 — Project and manufacturing operations
+- Projects, budgets, resources, subcontractors, and material cost tracking.
+- BOM, MRP, production orders, quality, and production costing.
+
+### Release 4 — Intelligence and extensibility
+- Unified analytics with source drill-down.
+- Departmental AI agents connected to approved operational data.
+- Integrations, declarative customization, and NOVA Developer staged enhancements.
+- Customer-controlled infrastructure connector and verified self-hosting release.
+
+## Definition of done for every module
+
+A module is complete only when all of the following are true:
+
+- UI workflows exist in Arabic, English, and French.
+- Backend endpoints and persistent database models exist.
+- Company and role authorization is enforced on the server.
+- Validation, state transitions, and business rules are implemented.
+- Audit history and source-document references are present.
+- Cross-module integrations are transactional or use reliable, idempotent events.
+- Automated tests cover normal, invalid, unauthorized, cross-tenant, and concurrency cases.
+- Migrations are reversible or have a documented recovery path.
+- Deployment succeeds and health checks pass.
+- A live smoke test uses a test company and synthetic records, never real financial/employee data.
+
+## Explicit non-goals for this delivery
+
+- Do not replace the existing NOVA UI or erase existing sections.
+- Do not migrate or modify production data without a reviewed migration and backup.
+- Do not add paid Render services or paid infrastructure without separate approval.
+- Do not claim SAP equivalence, statutory compliance, customer-hosted availability, or autonomous code deployment without the corresponding acceptance evidence.

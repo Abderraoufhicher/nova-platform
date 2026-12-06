@@ -1,0 +1,455 @@
+
+"""Inventory models for NOVA ERP."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import uuid4
+
+from sqlalchemy import (
+    event,
+    select,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, Session
+
+from app.db import Base
+
+
+def inventory_id() -> str:
+    return str(uuid4())
+
+
+def inventory_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class InventoryWarehouse(Base):
+    __tablename__ = "inventory_warehouses"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "warehouse_code",
+            name="uq_inventory_warehouse_company_code",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_code: Mapped[str] = mapped_column(
+        String(60), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    location: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now, nullable=False
+    )
+
+
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "sku",
+            name="uq_inventory_item_company_sku",
+        ),
+        UniqueConstraint(
+            "company_id", "material_catalog_item_id",
+            name="uq_inventory_item_company_catalog_material",
+        ),
+        UniqueConstraint("company_id", "id", name="uq_inventory_item_company_id"),
+        CheckConstraint(
+            "tracking_mode IN ('none', 'lot', 'serial')",
+            name="ck_inventory_item_tracking_mode",
+        ),
+        ForeignKeyConstraint(
+            ["company_id", "material_catalog_item_id"],
+            ["material_catalog_items.company_id", "material_catalog_items.id"],
+            name="fk_inventory_item_company_catalog_material",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "minimum_stock >= 0",
+            name="ck_inventory_item_minimum_stock_nonnegative",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    sku: Mapped[str] = mapped_column(String(80), nullable=False)
+    material_catalog_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(250), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    specification: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(120))
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    minimum_stock: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), default=Decimal("0"), nullable=False
+    )
+    tracking_mode: Mapped[str] = mapped_column(
+        String(12), default="none", server_default="none", nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now, nullable=False
+    )
+
+
+class InventoryBin(Base):
+    __tablename__ = "inventory_bins"
+    __table_args__ = (
+        UniqueConstraint("warehouse_id", "bin_code", name="uq_inventory_bin_warehouse_code"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=False, index=True)
+    bin_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    zone: Mapped[str | None] = mapped_column(String(80))
+    aisle: Mapped[str | None] = mapped_column(String(80))
+    rack: Mapped[str | None] = mapped_column(String(80))
+    shelf: Mapped[str | None] = mapped_column(String(80))
+    is_default: Mapped[bool] = mapped_column(default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
+
+
+class InventoryBalance(Base):
+    __tablename__ = "inventory_balances"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "warehouse_id", "item_id", "bin_id",
+            name="uq_inventory_balance_warehouse_item_bin",
+        ),
+        CheckConstraint(
+            "quantity >= 0",
+            name="ck_inventory_balance_quantity_nonnegative",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_warehouses.id"), nullable=False, index=True
+    )
+    item_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_items.id"), nullable=False, index=True
+    )
+    bin_id: Mapped[str] = mapped_column(ForeignKey("inventory_bins.id"), nullable=False, index=True)
+    quantity: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), default=Decimal("0"), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now,
+        onupdate=inventory_now, nullable=False
+    )
+
+
+class InventoryReceipt(Base):
+    __tablename__ = "inventory_receipts"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "receipt_number",
+            name="uq_inventory_receipt_company_number",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_warehouses.id"), nullable=False, index=True
+    )
+    purchase_order_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_purchase_orders.id"),
+        nullable=False, index=True
+    )
+    receipt_number: Mapped[str] = mapped_column(
+        String(80), nullable=False
+    )
+    supplier_delivery_note: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        String(20), default="posted", nullable=False
+    )
+    received_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now, nullable=False
+    )
+
+
+class InventoryReceiptLine(Base):
+    __tablename__ = "inventory_receipt_lines"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    receipt_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_receipts.id"), nullable=False, index=True
+    )
+    purchase_order_item_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_purchase_order_items.id"),
+        nullable=False, index=True
+    )
+    item_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_items.id"), nullable=False, index=True
+    )
+    quantity: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False
+    )
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryMovement(Base):
+    __tablename__ = "inventory_movements"
+
+    __table_args__ = (
+        CheckConstraint(
+            "quantity > 0",
+            name="ck_inventory_movement_quantity_positive",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_warehouses.id"), nullable=False, index=True
+    )
+    item_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_items.id"), nullable=False, index=True
+    )
+    bin_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_bins.id"), nullable=True, index=True)
+    receipt_line_id: Mapped[str | None] = mapped_column(
+        ForeignKey("inventory_receipt_lines.id"), index=True
+    )
+    movement_type: Mapped[str] = mapped_column(
+        String(30), nullable=False, index=True
+    )
+    quantity: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False
+    )
+    reference_type: Mapped[str | None] = mapped_column(String(40))
+    reference_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now,
+        nullable=False, index=True
+    )
+
+
+class ManualInventoryReceipt(Base):
+    """Posted receipt linked to a manual purchase order."""
+
+    __tablename__ = "manual_inventory_receipts"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "receipt_number",
+            name="uq_manual_inventory_receipt_company_number",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+    warehouse_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_warehouses.id"), nullable=False, index=True
+    )
+    purchase_order_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_manual_purchase_orders.id"),
+        nullable=False, index=True
+    )
+    receipt_number: Mapped[str] = mapped_column(String(80), nullable=False)
+    supplier_delivery_note: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        String(20), default="posted", nullable=False
+    )
+    received_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=inventory_now, nullable=False
+    )
+
+
+class ManualInventoryReceiptLine(Base):
+    """Receipt line linked to a manual purchase-order item."""
+
+    __tablename__ = "manual_inventory_receipt_lines"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=inventory_id
+    )
+    receipt_id: Mapped[str] = mapped_column(
+        ForeignKey("manual_inventory_receipts.id"), nullable=False, index=True
+    )
+    purchase_order_item_id: Mapped[str] = mapped_column(
+        ForeignKey("procurement_manual_purchase_order_items.id"),
+        nullable=False, index=True
+    )
+    item_id: Mapped[str] = mapped_column(
+        ForeignKey("inventory_items.id"), nullable=False, index=True
+    )
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+@event.listens_for(Session, "before_flush")
+def _assign_default_inventory_bins(session, flush_context, instances):
+    """Keep legacy inventory writes attached to a bin until callers select one explicitly."""
+    pending = [
+        obj for obj in session.new
+        if isinstance(obj, (InventoryBalance, InventoryMovement)) and obj.bin_id is None
+    ]
+    resolved = {}
+    connection = session.connection()
+    for obj in pending:
+        key = (obj.company_id, obj.warehouse_id)
+        if key not in resolved:
+            resolved[key] = connection.execute(
+                select(InventoryBin.id).where(
+                    InventoryBin.company_id == obj.company_id,
+                    InventoryBin.warehouse_id == obj.warehouse_id,
+                    InventoryBin.is_default.is_(True),
+                    InventoryBin.is_active.is_(True),
+                ).limit(1)
+            ).scalar_one_or_none()
+        if resolved[key] is None:
+            raise ValueError("Cannot post inventory without an active default warehouse bin")
+        obj.bin_id = resolved[key]
+
+
+class InventoryLot(Base):
+    """Company- and item-scoped batch/lot master record."""
+    __tablename__ = "inventory_lots"
+    __table_args__ = (
+        UniqueConstraint("company_id", "item_id", "lot_number", name="uq_inventory_lot_company_item_number"),
+        UniqueConstraint("company_id", "id", name="uq_inventory_lot_company_id"),
+        CheckConstraint("expiry_date IS NULL OR manufacture_date IS NULL OR expiry_date >= manufacture_date",
+                        name="ck_inventory_lot_dates_order"),
+        ForeignKeyConstraint(["company_id", "item_id"], ["inventory_items.company_id", "inventory_items.id"],
+                             name="fk_inventory_lot_company_item", ondelete="RESTRICT"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    lot_number: Mapped[str] = mapped_column(String(100), nullable=False)
+    manufacture_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
+    expiry_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
+
+
+class InventoryLotBalance(Base):
+    """On-hand quantity for one lot at one warehouse bin."""
+    __tablename__ = "inventory_lot_balances"
+    __table_args__ = (
+        UniqueConstraint("warehouse_id", "item_id", "bin_id", "lot_id", name="uq_inventory_lot_balance_location"),
+        CheckConstraint("quantity >= 0", name="ck_inventory_lot_balance_nonnegative"),
+        ForeignKeyConstraint(["company_id", "lot_id"], ["inventory_lots.company_id", "inventory_lots.id"],
+                             name="fk_inventory_lot_balance_company_lot", ondelete="RESTRICT"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(ForeignKey("inventory_items.id"), nullable=False, index=True)
+    bin_id: Mapped[str] = mapped_column(ForeignKey("inventory_bins.id"), nullable=False, index=True)
+    lot_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, onupdate=inventory_now, nullable=False)
+
+
+class InventorySerial(Base):
+    """Unique serialized unit and its current stock state/location."""
+    __tablename__ = "inventory_serials"
+    __table_args__ = (
+        UniqueConstraint("company_id", "item_id", "serial_number", name="uq_inventory_serial_company_item_number"),
+        UniqueConstraint("company_id", "id", name="uq_inventory_serial_company_id"),
+        CheckConstraint("status IN ('in_stock', 'reserved', 'issued', 'returned')", name="ck_inventory_serial_status"),
+        ForeignKeyConstraint(["company_id", "item_id"], ["inventory_items.company_id", "inventory_items.id"],
+                             name="fk_inventory_serial_company_item", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["company_id", "lot_id"], ["inventory_lots.company_id", "inventory_lots.id"],
+                             name="fk_inventory_serial_company_lot", ondelete="RESTRICT"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    serial_number: Mapped[str] = mapped_column(String(120), nullable=False)
+    lot_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    current_warehouse_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_warehouses.id"), nullable=True, index=True)
+    current_bin_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_bins.id"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="in_stock", nullable=False, index=True)
+    last_movement_id: Mapped[str | None] = mapped_column(ForeignKey("inventory_movements.id"), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
+
+
+class InventoryMovementTracking(Base):
+    """Lot/serial allocations attached to a stock ledger movement."""
+    __tablename__ = "inventory_movement_tracking"
+    __table_args__ = (
+        CheckConstraint("(lot_id IS NOT NULL AND serial_id IS NULL) OR (lot_id IS NULL AND serial_id IS NOT NULL)",
+                        name="ck_inventory_movement_tracking_one_identity"),
+        CheckConstraint("quantity > 0", name="ck_inventory_movement_tracking_quantity_positive"),
+        UniqueConstraint("movement_id", "lot_id", name="uq_inventory_movement_tracking_lot"),
+        UniqueConstraint("movement_id", "serial_id", name="uq_inventory_movement_tracking_serial"),
+        ForeignKeyConstraint(["company_id", "lot_id"], ["inventory_lots.company_id", "inventory_lots.id"],
+                             name="fk_inventory_movement_tracking_company_lot", ondelete="RESTRICT"),
+        ForeignKeyConstraint(["company_id", "serial_id"], ["inventory_serials.company_id", "inventory_serials.id"],
+                             name="fk_inventory_movement_tracking_company_serial", ondelete="RESTRICT"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    movement_id: Mapped[str] = mapped_column(ForeignKey("inventory_movements.id", ondelete="CASCADE"), nullable=False, index=True)
+    lot_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    serial_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)

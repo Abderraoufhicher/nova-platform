@@ -1,0 +1,682 @@
+
+import { useEffect, useState } from "react";
+import {
+  ArrowUpFromLine,
+  ArrowLeftRight,
+  CheckCircle2,
+  AlertCircle,
+  PackagePlus,
+} from "lucide-react";
+
+import {
+  issueInventoryStock,
+  transferInventoryStock,
+  createInventoryOpeningBalance,
+  getInventoryReservations,
+  createInventoryReservation,
+  releaseInventoryReservation,
+  getReturnableInventoryIssues,
+  returnInventoryStock,
+} from "./services/inventory";
+
+const labels = {
+  ar: {
+    issue: "صرف مواد",
+    opening: "الرصيد الافتتاحي",
+    reserve: "حجز مخزون", release: "تحرير حجز", reservation: "الحجز النشط",
+    submitReserve: "تأكيد الحجز", submitRelease: "تحرير الكمية",
+    successReserve: "تم حجز الكمية بنجاح.", successRelease: "تم تحرير الكمية المحجوزة.",
+    returns: "مرتجعات الصرف", selectIssue: "اختر حركة الصرف الأصلية", successReturn: "تم تسجيل المرتجع وربطه بحركة الصرف الأصلية.",
+    submitOpening: "تسجيل الرصيد الافتتاحي",
+    openingHelp: "يسجل مرة واحدة فقط قبل أول حركة للصنف في المستودع. يتطلب صلاحية مدير الشركة أو مدير المشتريات.",
+    transfer: "تحويل بين المستودعات",
+    warehouse: "المستودع", bin: "الموقع الداخلي", sourceBin: "موقع المصدر", destinationBin: "موقع الوجهة",
+    source: "المستودع المصدر",
+    destination: "المستودع المستلم",
+    item: "الصنف",
+    quantity: "الكمية",
+    reference: "المرجع",
+    notes: "ملاحظات",
+    submitIssue: "تأكيد الصرف",
+    submitTransfer: "تأكيد التحويل",
+    select: "اختر",
+    successIssue: "تم صرف المواد وتحديث الرصيد.",
+    successOpening: "تم تسجيل الرصيد الافتتاحي في سجل المخزون.",
+    successTransfer: "تم التحويل وتحديث أرصدة المستودعين.",
+    required: "يرجى إكمال الحقول المطلوبة.",
+    different: "يجب اختيار مستودعين مختلفين.",
+    saving: "جارٍ التنفيذ...",
+  },
+  fr: {
+    issue: "Sortie de stock",
+    opening: "Stock initial",
+    reserve: "Réserver du stock", release: "Libérer une réservation", reservation: "Réservation active",
+    submitReserve: "Confirmer la réservation", submitRelease: "Libérer la quantité",
+    successReserve: "Stock réservé avec succès.", successRelease: "Quantité réservée libérée.",
+    returns: "Retours de sortie", selectIssue: "Choisir le mouvement de sortie d’origine", successReturn: "Retour enregistré et lié au mouvement de sortie d’origine.",
+    submitOpening: "Enregistrer le stock initial",
+    openingHelp: "À enregistrer une seule fois avant le premier mouvement de l’article dans l’entrepôt. Réservé à l’administrateur ou au responsable des achats.",
+    transfer: "Transfert entre entrepôts",
+    warehouse: "Entrepôt", bin: "Emplacement", sourceBin: "Emplacement source", destinationBin: "Emplacement destinataire",
+    source: "Entrepôt source",
+    destination: "Entrepôt destinataire",
+    item: "Article",
+    quantity: "Quantité",
+    reference: "Référence",
+    notes: "Notes",
+    submitIssue: "Confirmer la sortie",
+    submitTransfer: "Confirmer le transfert",
+    select: "Sélectionner",
+    successIssue: "Sortie enregistrée et stock mis à jour.",
+    successOpening: "Le stock initial a été enregistré dans le registre.",
+    successTransfer: "Transfert enregistré et stocks mis à jour.",
+    required: "Veuillez remplir les champs obligatoires.",
+    different: "Les deux entrepôts doivent être différents.",
+    saving: "Traitement...",
+  },
+  en: {
+    issue: "Stock issue",
+    opening: "Opening balance",
+    reserve: "Reserve stock", release: "Release reservation", reservation: "Active reservation",
+    submitReserve: "Confirm reservation", submitRelease: "Release quantity",
+    successReserve: "Stock reserved successfully.", successRelease: "Reserved quantity released.",
+    returns: "Issue returns", selectIssue: "Select the original issue movement", successReturn: "Return recorded and linked to the original issue.",
+    submitOpening: "Post opening balance",
+    openingHelp: "Recorded once, before the first stock movement for this item in this warehouse. Requires company administrator or procurement manager permission.",
+    transfer: "Warehouse transfer",
+    warehouse: "Warehouse", bin: "Bin / location", sourceBin: "Source bin", destinationBin: "Destination bin",
+    source: "Source warehouse",
+    destination: "Destination warehouse",
+    item: "Item",
+    quantity: "Quantity",
+    reference: "Reference",
+    notes: "Notes",
+    submitIssue: "Confirm issue",
+    submitTransfer: "Confirm transfer",
+    select: "Select",
+    successIssue: "Stock issue posted and balance updated.",
+    successOpening: "Opening balance posted to the stock ledger.",
+    successTransfer: "Transfer posted and both balances updated.",
+    required: "Please complete the required fields.",
+    different: "Select two different warehouses.",
+    saving: "Processing...",
+  },
+};
+
+const initialForm = {
+  warehouse_id: "",
+  bin_id: "",
+  source_warehouse_id: "",
+  source_bin_id: "",
+  destination_warehouse_id: "",
+  destination_bin_id: "",
+  item_id: "",
+  quantity: "",
+  reference: "",
+  notes: "",
+};
+
+const operationStyles = `
+.nova-inventory .operation-switch {
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  margin:12px 0;
+}
+.nova-inventory .operation-switch button {
+  min-height:32px;
+  border:1px solid var(--border-color, rgba(130,130,150,.25));
+  border-radius:8px;
+  padding:6px 10px;
+  background:var(--card-bg, rgba(120,120,140,.08));
+  color:inherit;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+}
+.nova-inventory .operation-switch button.active {
+  background:#6752d5;
+  border-color:#6752d5;
+  color:white;
+}
+.nova-inventory .operation-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.nova-inventory .operation-field {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:0;
+}
+.nova-inventory .operation-field.full {
+  grid-column:1/-1;
+}
+.nova-inventory .operation-field label {
+  font-size:11px;
+  font-weight:700;
+}
+.nova-inventory .operation-field input,
+.nova-inventory .operation-field select,
+.nova-inventory .operation-field textarea {
+  width:100%;
+  min-height:34px;
+  padding:7px 9px;
+  border:1px solid var(--border-color, rgba(130,130,150,.3));
+  border-radius:7px;
+  background:var(--input-bg, transparent);
+  color:inherit;
+  font:inherit;
+  font-size:11px;
+}
+.nova-inventory .operation-field textarea {
+  min-height:65px;
+  resize:vertical;
+}
+.nova-inventory .operation-submit {
+  min-height:32px;
+  margin-top:12px;
+  border:1px solid #6752d5;
+  border-radius:8px;
+  padding:6px 12px;
+  background:#6752d5;
+  color:white;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+}
+.nova-inventory .operation-submit:disabled {
+  opacity:.55;
+  cursor:not-allowed;
+}
+@media(max-width:650px) {
+  .nova-inventory .operation-form {
+    grid-template-columns:1fr;
+  }
+  .nova-inventory .operation-field.full {
+    grid-column:auto;
+  }
+  .nova-inventory .operation-switch button {
+    flex:1 1 42%;
+  }
+}
+`;
+
+export default function InventoryOperations({
+  company,
+  warehouses = [],
+  bins = [],
+  items = [],
+  language = "ar",
+  onSuccess,
+}) {
+  const t = labels[language] || labels.ar;
+  const rtl = language === "ar";
+
+  const [mode, setMode] = useState("issue");
+  const [form, setForm] = useState(initialForm);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reservations, setReservations] = useState([]);
+  const [selectedReservationId, setSelectedReservationId] = useState("");
+  const [returnableIssues, setReturnableIssues] = useState([]);
+  const [selectedIssueId, setSelectedIssueId] = useState("");
+
+  function update(field, value) {
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === "warehouse_id" ? { bin_id: "" } : {}),
+      ...(field === "source_warehouse_id" ? { source_bin_id: "" } : {}),
+      ...(field === "destination_warehouse_id" ? { destination_bin_id: "" } : {}),
+    }));
+  }
+
+  async function loadReservations() {
+    try {
+      const rows = await getInventoryReservations(company.id);
+      setReservations(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setError(err.message || "Unable to load reservations");
+    }
+  }
+
+  async function loadReturnableIssues() {
+    try {
+      const rows = await getReturnableInventoryIssues(company.id);
+      setReturnableIssues(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setError(err.message || "Unable to load returnable issues");
+    }
+  }
+
+  useEffect(() => {
+    loadReservations();
+    loadReturnableIssues();
+  }, [company.id]);
+
+  function resetMessages() {
+    setError("");
+    setNotice("");
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    resetMessages();
+
+    if (mode === "release") {
+      if (!selectedReservationId) {
+        setError(t.required);
+        return;
+      }
+    } else if (mode === "return") {
+      if (!selectedIssueId || !form.warehouse_id || !form.quantity ||
+          Number(form.quantity) <= 0 || !form.reference.trim()) {
+        setError(t.required);
+        return;
+      }
+    } else {
+      if (!form.item_id || !form.quantity || Number(form.quantity) <= 0) {
+        setError(t.required);
+        return;
+      }
+      if (mode !== "transfer" && !form.warehouse_id) {
+        setError(t.required);
+        return;
+      }
+      if ((mode === "opening" || mode === "reserve") && !form.reference.trim()) {
+        setError(t.required);
+        return;
+      }
+    }
+
+    if (
+      mode === "transfer" &&
+      (!form.source_warehouse_id || !form.destination_warehouse_id)
+    ) {
+      setError(t.required);
+      return;
+    }
+
+    if (
+      mode === "transfer" &&
+      form.source_warehouse_id === form.destination_warehouse_id
+    ) {
+      setError(t.different);
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const common = {
+        item_id: form.item_id,
+        quantity: Number(form.quantity),
+        reference: form.reference.trim() || null,
+        notes: form.notes.trim() || null,
+      };
+
+      if (mode === "issue") {
+        await issueInventoryStock(company.id, {
+          ...common,
+          warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
+        });
+
+        setNotice(t.successIssue);
+      } else if (mode === "transfer") {
+        await transferInventoryStock(company.id, {
+          ...common,
+          source_warehouse_id: form.source_warehouse_id,
+          source_bin_id: form.source_bin_id || null,
+          destination_warehouse_id: form.destination_warehouse_id,
+          destination_bin_id: form.destination_bin_id || null,
+        });
+
+        setNotice(t.successTransfer);
+      } else if (mode === "opening") {
+        await createInventoryOpeningBalance(company.id, {
+          ...common,
+          warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
+          reference: form.reference.trim(),
+        });
+        setNotice(t.successOpening);
+      } else if (mode === "reserve") {
+        await createInventoryReservation(company.id, {
+          ...common,
+          warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
+          reference: form.reference.trim(),
+        });
+        setNotice(t.successReserve);
+      } else if (mode === "return") {
+        await returnInventoryStock(company.id, {
+          issue_movement_id: selectedIssueId,
+          warehouse_id: form.warehouse_id,
+          bin_id: form.bin_id || null,
+          quantity: Number(form.quantity),
+          reference: form.reference.trim(),
+          notes: form.notes.trim() || null,
+        });
+        setNotice(t.successReturn);
+      } else {
+        const payload = { notes: form.notes.trim() || null };
+        await releaseInventoryReservation(company.id, selectedReservationId, payload);
+        setNotice(t.successRelease);
+      }
+
+      setForm(initialForm);
+      if (mode === "reserve" || mode === "release") {
+        await loadReservations();
+        setSelectedReservationId("");
+      }
+      if (mode === "return" || mode === "issue") {
+        await loadReturnableIssues();
+        setSelectedIssueId("");
+      }
+
+      if (onSuccess) {
+        await onSuccess();
+      }
+    } catch (err) {
+      setError(err.message || "Operation failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const availableItems = items.filter(
+    (item) => item.is_active !== false
+  );
+
+  return (
+    <section
+      className="nova-inventory"
+      dir={rtl ? "rtl" : "ltr"}
+    >
+      <style>{operationStyles}</style>
+
+      <div className="inv-panel">
+        <div className="inv-head">
+          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : mode === "return" ? t.returns : t.release}</h2>
+        </div>
+
+        <div className="operation-switch">
+          <button
+            type="button"
+            className={mode === "issue" ? "active" : ""}
+            onClick={() => {
+              setMode("issue");
+              resetMessages();
+            }}
+          >
+            <ArrowUpFromLine size={14} />
+            {t.issue}
+          </button>
+
+          <button
+            type="button"
+            className={mode === "transfer" ? "active" : ""}
+            onClick={() => {
+              setMode("transfer");
+              resetMessages();
+            }}
+          >
+            <ArrowLeftRight size={14} />
+            {t.transfer}
+          </button>
+          <button
+            type="button"
+            className={mode === "opening" ? "active" : ""}
+            onClick={() => {
+              setMode("opening");
+              resetMessages();
+            }}
+          >
+            <PackagePlus size={14} />
+            {t.opening}
+          </button>
+          <button type="button" className={mode === "reserve" ? "active" : ""} onClick={() => { setMode("reserve"); resetMessages(); }}>
+            {t.reserve}
+          </button>
+          <button type="button" className={mode === "release" ? "active" : ""} onClick={() => { setMode("release"); resetMessages(); }}>
+            {t.release}
+          </button>
+          <button type="button" className={mode === "return" ? "active" : ""} onClick={() => { setMode("return"); resetMessages(); }}>
+            {t.returns}
+          </button>
+
+        </div>
+
+        {error && (
+          <div className="inv-alert">
+            <AlertCircle size={14} />
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div className="inv-alert inv-success">
+            <CheckCircle2 size={14} />
+            {notice}
+          </div>
+        )}
+
+        {mode === "opening" && (
+          <div className="inv-alert" style={{ background: "rgba(103,82,213,.10)", color: "inherit" }}>
+            {t.openingHelp}
+          </div>
+        )}
+
+        <form onSubmit={submit}>
+          <div className="operation-form">
+            {mode === "release" && <div className="operation-field full">
+              <label>{t.reservation}</label>
+              <select required value={selectedReservationId} onChange={(e) => setSelectedReservationId(e.target.value)}>
+                <option value="">{t.select}</option>
+                {reservations.map((reservation) => <option key={reservation.id} value={reservation.id}>
+                  {reservation.sku} — {reservation.item_name} · {reservation.warehouse_name} · {bins.find((bin) => bin.id === reservation.bin_id)?.bin_code || ""} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
+                </option>)}
+              </select>
+            </div>}
+            {mode === "return" && <div className="operation-field full">
+              <label>{t.selectIssue}</label>
+              <select required value={selectedIssueId} onChange={(e) => setSelectedIssueId(e.target.value)}>
+                <option value="">{t.select}</option>
+                {returnableIssues.map((issue) => <option key={issue.issue_movement_id} value={issue.issue_movement_id}>
+                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {bins.find((bin) => bin.id === issue.original_bin_id)?.bin_code || ""} · {issue.remaining_quantity} {issue.unit} · {issue.issue_reference} · {new Date(issue.issued_at).toLocaleDateString()}
+                </option>)}
+              </select>
+            </div>}
+            {mode !== "release" && (mode !== "transfer" ? (
+              <div className="operation-field">
+                <label>{t.warehouse}</label>
+                <select
+                  required
+                  value={form.warehouse_id}
+                  onChange={(e) =>
+                    update("warehouse_id", e.target.value)
+                  }
+                >
+                  <option value="">{t.select}</option>
+                  {warehouses.map((warehouse) => (
+                    <option
+                      key={warehouse.id}
+                      value={warehouse.id}
+                    >
+                      {warehouse.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <div className="operation-field">
+                  <label>{t.source}</label>
+                  <select
+                    required
+                    value={form.source_warehouse_id}
+                    onChange={(e) =>
+                      update("source_warehouse_id", e.target.value)
+                    }
+                  >
+                    <option value="">{t.select}</option>
+                    {warehouses.map((warehouse) => (
+                      <option
+                        key={warehouse.id}
+                        value={warehouse.id}
+                      >
+                        {warehouse.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="operation-field">
+                  <label>{t.destination}</label>
+                  <select
+                    required
+                    value={form.destination_warehouse_id}
+                    onChange={(e) =>
+                      update("destination_warehouse_id", e.target.value)
+                    }
+                  >
+                    <option value="">{t.select}</option>
+                    {warehouses.map((warehouse) => (
+                      <option
+                        key={warehouse.id}
+                        value={warehouse.id}
+                      >
+                        {warehouse.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ))}
+
+            {mode !== "transfer" && mode !== "release" && (
+              <div className="operation-field">
+                <label>{t.bin}</label>
+                <select value={form.bin_id} onChange={(e) => update("bin_id", e.target.value)}>
+                  <option value="">{t.select}</option>
+                  {bins.filter((bin) => bin.warehouse_id === form.warehouse_id).map((bin) => (
+                    <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {mode === "transfer" && (
+              <>
+                <div className="operation-field">
+                  <label>{t.sourceBin}</label>
+                  <select value={form.source_bin_id} onChange={(e) => update("source_bin_id", e.target.value)}>
+                    <option value="">{t.select}</option>
+                    {bins.filter((bin) => bin.warehouse_id === form.source_warehouse_id).map((bin) => (
+                      <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="operation-field">
+                  <label>{t.destinationBin}</label>
+                  <select value={form.destination_bin_id} onChange={(e) => update("destination_bin_id", e.target.value)}>
+                    <option value="">{t.select}</option>
+                    {bins.filter((bin) => bin.warehouse_id === form.destination_warehouse_id).map((bin) => (
+                      <option key={bin.id} value={bin.id}>{bin.bin_code} — {bin.name}{bin.is_default ? " ★" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+            {mode !== "release" && mode !== "return" && <div className="operation-field">
+              <label>{t.item}</label>
+              <select
+                required
+                value={form.item_id}
+                onChange={(e) =>
+                  update("item_id", e.target.value)
+                }
+              >
+                <option value="">{t.select}</option>
+                {availableItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.sku} — {item.name} ({item.unit})
+                  </option>
+                ))}
+              </select>
+            </div>}
+
+            {mode !== "release" && <div className="operation-field">
+              <label>{t.quantity}</label>
+              <input
+                required
+                type="number"
+                min="0.0001"
+                max={mode === "return" ? (returnableIssues.find((issue) => issue.issue_movement_id === selectedIssueId)?.remaining_quantity || undefined) : undefined}
+                step="0.0001"
+                value={form.quantity}
+                onChange={(e) =>
+                  update("quantity", e.target.value)
+                }
+              />
+            </div>}
+
+            {mode !== "release" && <div className="operation-field">
+              <label>{t.reference}</label>
+              <input
+                value={form.reference}
+                onChange={(e) =>
+                  update("reference", e.target.value)
+                }
+              />
+            </div>}
+
+            <div className="operation-field full">
+              <label>{t.notes}</label>
+              <textarea
+                value={form.notes}
+                onChange={(e) =>
+                  update("notes", e.target.value)
+                }
+              />
+            </div>
+          </div>
+
+          <button
+            className="operation-submit"
+            disabled={
+              saving ||
+              (mode !== "release" && warehouses.length === 0) ||
+              ((mode === "issue" || mode === "transfer" || mode === "opening" || mode === "reserve") && availableItems.length === 0) ||
+              (mode === "release" && reservations.length === 0) ||
+              (mode === "return" && returnableIssues.length === 0)
+            }
+          >
+            {saving
+              ? t.saving
+              : mode === "issue"
+                ? t.submitIssue
+                : mode === "transfer"
+                  ? t.submitTransfer
+                  : mode === "opening"
+                    ? t.submitOpening
+                    : mode === "reserve"
+                      ? t.submitReserve
+                      : mode === "return"
+                        ? t.returns
+                        : t.submitRelease}
+          </button>
+        </form>
+      </div>
+    </section>
+  );
+}
