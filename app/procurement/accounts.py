@@ -48,12 +48,12 @@ def _po(db: Session, company_id: str, po_id: str, po_type: str):
         po = db.scalar(select(ManualPurchaseOrder).where(
             ManualPurchaseOrder.id == po_id,
             ManualPurchaseOrder.company_id == company_id,
-        ))
+        ).with_for_update())
     elif po_type == "award":
         po = db.scalar(select(PurchaseOrder).where(
             PurchaseOrder.id == po_id,
             PurchaseOrder.company_id == company_id,
-        ))
+        ).with_for_update())
     else:
         raise HTTPException(422, "Purchase order type must be manual or award")
     if po is None:
@@ -518,7 +518,7 @@ def _persist_invoice_lines(
             po_line = db.scalar(select(PurchaseOrderItem).where(
                 PurchaseOrderItem.id == line_key,
                 PurchaseOrderItem.purchase_order_id == po.id,
-            ))
+            ).with_for_update())
         else:
             if not line.manual_purchase_order_item_id or line.purchase_order_item_id:
                 raise HTTPException(422, "Manual PO invoice lines must reference a manual PO line")
@@ -527,7 +527,7 @@ def _persist_invoice_lines(
                 ManualPurchaseOrderItem.id == line_key,
                 ManualPurchaseOrderItem.purchase_order_id == po.id,
                 ManualPurchaseOrderItem.company_id == company_id,
-            ))
+            ).with_for_update())
 
         if line_key in seen:
             raise HTTPException(422, "Do not repeat a purchase order line in one invoice")
