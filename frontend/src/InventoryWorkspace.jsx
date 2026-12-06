@@ -118,6 +118,10 @@ const words = {
     specification: "المواصفات",
     category: "الفئة",
     unit: "الوحدة",
+    trackingMode: "طريقة تتبع المخزون",
+    trackingNone: "بدون تتبع",
+    trackingLot: "تتبع الدُفعات",
+    trackingSerial: "تتبع الرقم التسلسلي",
     minimum: "الحد الأدنى",
     warehouse: "المستودع",
     allWarehouses: "جميع المستودعات",
@@ -212,6 +216,10 @@ const words = {
     specification: "Spécification",
     category: "Catégorie",
     unit: "Unité",
+    trackingMode: "Mode de traçabilité",
+    trackingNone: "Sans suivi",
+    trackingLot: "Suivi par lot",
+    trackingSerial: "Suivi par numéro de série",
     minimum: "Stock minimum",
     warehouse: "Entrepôt",
     allWarehouses: "Tous les entrepôts",
@@ -306,6 +314,10 @@ const words = {
     specification: "Specification",
     category: "Category",
     unit: "Unit",
+    trackingMode: "Inventory tracking",
+    trackingNone: "No tracking",
+    trackingLot: "Lot / batch tracking",
+    trackingSerial: "Serial number tracking",
     minimum: "Minimum stock",
     warehouse: "Warehouse",
     allWarehouses: "All warehouses",
@@ -385,6 +397,7 @@ const emptyItem = {
   category: "",
   unit: "",
   minimum_stock: "0",
+  tracking_mode: "none",
 };
 
 const css = `
@@ -1056,6 +1069,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       category: item.category || "",
       unit: item.unit || "",
       minimum_stock: String(item.minimum_stock ?? "0"),
+      tracking_mode: item.tracking_mode || "none",
     });
     setShowItemForm(true);
     setError("");
@@ -1115,6 +1129,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               category: existingItem.category || catalogItem.material_category || null,
               unit: existingItem.unit,
               minimum_stock: Number(existingItem.minimum_stock || 0),
+              tracking_mode: existingItem.tracking_mode || "none",
               is_active: existingItem.is_active !== false,
               material_catalog_item_id: catalogItem.id,
             });
@@ -1128,6 +1143,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
               category: catalogItem.material_category || catalogItem.category || null,
               unit,
               minimum_stock: "0",
+              tracking_mode: "none",
             });
             created += 1;
           }
@@ -1785,6 +1801,18 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                             setItemForm({ ...itemForm, minimum_stock: e.target.value })
                           }
                         />
+                      </div>
+
+                      <div className="inv-field">
+                        <label>{t.trackingMode}</label>
+                        <select
+                          value={itemForm.tracking_mode || "none"}
+                          onChange={(e) => setItemForm({ ...itemForm, tracking_mode: e.target.value })}
+                        >
+                          <option value="none">{t.trackingNone}</option>
+                          <option value="lot">{t.trackingLot}</option>
+                          <option value="serial">{t.trackingSerial}</option>
+                        </select>
                       </div>
 
                       <div className="inv-field">
