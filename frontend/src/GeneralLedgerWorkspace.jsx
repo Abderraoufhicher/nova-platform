@@ -11,7 +11,7 @@ const text = {
     title: "دفتر الأستاذ العام", subtitle: "المحاسبة بالقيد المزدوج ومتابعة أرصدة الحسابات",
     refresh: "تحديث", closePeriod: "إقفال الفترة", deleteDraft: "حذف المسودة", reverse: "إنشاء قيد عكسي", addAccount: "إضافة حساب", accountCode: "رمز الحساب", accountName: "اسم الحساب", accounts: "دليل الحسابات", periods: "الفترات المالية",
     trial: "ميزان المراجعة", profitLoss: "الأرباح والخسائر", balanceSheet: "الميزانية العمومية", journals: "القيود اليومية", newEntry: "قيد يومية جديد",
-    date: "تاريخ القيد", period: "الفترة المالية", description: "البيان",
+    date: "تاريخ القيد", period: "الفترة المالية", description: "البيان", entryCurrency:"عملة القيد", exchangeRate:"سعر الصرف (عملة الشركة لكل وحدة)",
     account: "الحساب", debit: "مدين", credit: "دائن", addLine: "إضافة سطر",
     remove: "حذف", saveDraft: "حفظ كمسودة", post: "ترحيل القيد",
     draft: "مسودة", posted: "مُرحّل", noEntries: "لا توجد قيود بعد",
@@ -26,7 +26,7 @@ const text = {
     title: "General Ledger", subtitle: "Double-entry accounting and account balance tracking",
     refresh: "Refresh", closePeriod: "Close period", deleteDraft: "Delete draft", reverse: "Create reversal", addAccount: "Add account", accountCode: "Account code", accountName: "Account name", accounts: "Chart of accounts", periods: "Fiscal periods",
     trial: "Trial balance", profitLoss: "Profit & loss", balanceSheet: "Balance sheet", journals: "Journal entries", newEntry: "New journal entry",
-    date: "Entry date", period: "Fiscal period", description: "Description",
+    date: "Entry date", period: "Fiscal period", description: "Description", entryCurrency:"Entry currency", exchangeRate:"Exchange rate (base currency per 1 transaction-currency unit)",
     account: "Account", debit: "Debit", credit: "Credit", addLine: "Add line",
     remove: "Remove", saveDraft: "Save draft", post: "Post entry",
     draft: "Draft", posted: "Posted", noEntries: "No journal entries yet",
@@ -41,7 +41,7 @@ const text = {
     title: "Grand livre général", subtitle: "Comptabilité en partie double et suivi des soldes",
     refresh: "Actualiser", closePeriod: "Clôturer la période", deleteDraft: "Supprimer le brouillon", reverse: "Créer une contrepassation", addAccount: "Ajouter un compte", accountCode: "Code du compte", accountName: "Nom du compte", accounts: "Plan comptable", periods: "Périodes fiscales",
     trial: "Balance générale", profitLoss: "Compte de résultat", balanceSheet: "Bilan", journals: "Écritures comptables", newEntry: "Nouvelle écriture",
-    date: "Date", period: "Période fiscale", description: "Libellé",
+    date: "Date", period: "Période fiscale", description: "Libellé", entryCurrency:"Devise de l’écriture", exchangeRate:"Taux (devise société par unité de devise de transaction)",
     account: "Compte", debit: "Débit", credit: "Crédit", addLine: "Ajouter une ligne",
     remove: "Supprimer", saveDraft: "Enregistrer le brouillon", post: "Comptabiliser",
     draft: "Brouillon", posted: "Comptabilisée", noEntries: "Aucune écriture",
@@ -69,6 +69,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
   const [profitLoss, setProfitLoss] = useState(null);
   const [balanceSheet, setBalanceSheet] = useState(null);
   const [entryDate, setEntryDate] = useState(today());
+  const [entryCurrency, setEntryCurrency] = useState(String(company?.currency || "AED").toUpperCase());
+  const [entryExchangeRate, setEntryExchangeRate] = useState("1");
   const [periodId, setPeriodId] = useState("");
   const [description, setDescription] = useState("");
   const [newAccount, setNewAccount] = useState({ code:"", name:"", account_type:"expense" });
@@ -109,6 +111,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
   }, [company?.id, t.error]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setEntryCurrency(currency); setEntryExchangeRate("1"); }, [company?.id, currency]);
 
   function updateLine(index, key, value) {
     setLines(current => current.map((line, i) => i === index ? {
@@ -156,7 +159,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
     try {
       await createLedgerEntry(company.id, {
         period_id: periodId, entry_date: entryDate, description,
-        currency, exchange_rate: "1",
+        currency: entryCurrency.toUpperCase(), exchange_rate: entryExchangeRate,
         idempotency_key: `ui-${crypto.randomUUID()}`,
         lines: lines.map(line => ({
           account_id: line.account_id, description: line.description || description,
@@ -314,6 +317,8 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
                 <label>{t.period}<select value={periodId} onChange={e=>setPeriodId(e.target.value)} required>
                   <option value="">—</option>{periods.filter(p=>p.status==="open").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                 </select></label>
+                <label>{t.entryCurrency}<input value={entryCurrency} onChange={e=>setEntryCurrency(e.target.value.toUpperCase())} minLength={3} maxLength={3} required /></label>
+                <label>{t.exchangeRate}<input type="number" min="0.00000001" step="0.00000001" value={entryExchangeRate} onChange={e=>setEntryExchangeRate(e.target.value)} required /></label>
               </div>
               <label style={{marginTop:10}}>{t.description}<input value={description} onChange={e=>setDescription(e.target.value)} minLength={3} maxLength={500} required /></label>
               {lines.map((line,index)=><div className="nova-gl-line" key={index}>
@@ -341,7 +346,7 @@ export default function GeneralLedgerWorkspace({ company, language = "ar", userR
           <div className="nova-gl-scroll"><table className="nova-gl-table"><thead><tr><th>{t.date}</th><th>{t.description}</th><th>{t.totalDebit}</th><th>{t.totalCredit}</th><th>{t.period}</th><th>{t.post}</th></tr></thead>
             <tbody>{entries.length ? entries.map(entry=><tr key={entry.id}>
               <td>{entry.entry_date}</td><td>{entry.entry_number}<br/>{entry.description}</td>
-              <td>{money(entry.total_debit,currency)}</td><td>{money(entry.total_credit,currency)}</td>
+              <td>{money(entry.total_debit,entry.currency)}</td><td>{money(entry.total_credit,entry.currency)}</td>
               <td><span className="nova-gl-tag">{entry.status==="posted"?t.posted:t.draft}</span></td>
               <td>{entry.status==="draft" && canManageLedger ? <div className="nova-gl-actions"><button type="button" className="primary" onClick={()=>postEntry(entry.id)} disabled={busy}>{t.post}</button><button type="button" onClick={()=>deleteDraft(entry.id)} disabled={busy}>{t.deleteDraft}</button></div> : entry.status==="posted" && canManageLedger ? <button type="button" onClick={()=>reverseEntry(entry.id)} disabled={busy}>{t.reverse}</button> : entry.status==="posted" ? "✓" : t.draft}</td>
             </tr>) : <tr><td colSpan="6">{t.noEntries}</td></tr>}</tbody>
