@@ -63,7 +63,8 @@ Lot/batch/serial tracking has been added to `nova-repair` and deployed to the ex
 - Expired lots are rejected for issue, transfer, and reservation. Lot and serial identifiers are normalized to uppercase and checked case-insensitively before persistence.
 - Reservations retain their lot/serial allocations; releasing a reservation restores reserved serials to the available state and writes release trace records.
 - The UI exposes tracking mode on item records, lot/serial input on receiving and stock operations, lot/serial registers, expiry visibility, and tracking history in Arabic, French, and English.
-- Aggregate-only physical adjustments for tracked items are deliberately blocked to prevent the aggregate balance from diverging from lot/serial records. Tracked cycle counts and reconciliation are still outstanding.
+- Aggregate-only physical adjustments for tracked items are deliberately blocked to prevent the aggregate balance from diverging from lot/serial records. Lot cycle counts reconcile every lot at the selected bin and preserve active lot reservations.
+- Serial cycle counts reconcile the full physical serial list against the selected bin, create auditable adjustment-in records for newly discovered units, mark unobserved non-reserved serials as `missing`, and restore previously missing serials when found again. Reserved serials cannot be marked missing; issued serials or serials assigned to another warehouse cannot be moved through a count. The serial status constraint and downgrade guard are updated in a follow-on migration.
 
 Still outstanding before Inventory can be called complete: lot-level and serial-level cycle counts/adjustments, full reservation-to-issue fulfillment workflow, inventory valuation policy and finance posting, and authorization/concurrency/rollback acceptance coverage. Acceptance tests and live inventory transactions remain deferred by user request; deployment/build success is not acceptance-test sign-off.
 
