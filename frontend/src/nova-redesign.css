@@ -2294,3 +2294,37 @@ html body #root .app-shell .site-footer {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Section heading + benefit-led intro typography */
+html body #root .app-shell .nova-company-content :is(h1,.nova-section-title,.page-title,.section-title,.nova-dash-heading h1) {
+  margin: 0 0 8px !important;
+  color: var(--text) !important;
+  font-size: clamp(22px,2vw,28px) !important;
+  line-height: 1.22 !important;
+  font-weight: 700 !important;
+  letter-spacing: -.55px !important;
+}
+html body #root .app-shell .nova-company-content :is(h1,.nova-section-title,.page-title,.section-title,.nova-dash-heading h1) + p,
+html body #root .app-shell .nova-company-content :is(.nova-section-description,.page-description,.section-description,.nova-dash-heading p) {
+  max-width: 760px !important;
+  margin: 0 0 22px !important;
+  color: var(--muted) !important;
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+}
+html body #root .app-shell .nova-company-content :is(h2,.nova-subsection-title) {
+  margin-top: 22px !important;
+  margin-bottom: 10px !important;
+  font-size: 17px !important;
+  line-height: 1.35 !important;
+  font-weight: 650 !important;
+  letter-spacing: -.2px !important;
+}
+html body #root .app-shell .nova-company-content :is(h3,h4) {
+  font-size: 14px !important;
+  line-height: 1.4 !important;
+  font-weight: 650 !important;
+}
