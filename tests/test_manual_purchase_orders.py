@@ -844,7 +844,7 @@ def test_invoice_lines_match_po_price_and_posted_manual_receipts(
         }]),
     )
     _refresh_match(db, invoice)
-    assert invoice.match_status == "awaiting_receipt"
+    assert invoice.match_status == "awaiting_receipt", invoice.match_notes
     db.commit()
 
     receive_purchase_order(
