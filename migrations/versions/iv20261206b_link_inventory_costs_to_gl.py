@@ -25,6 +25,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_column("inventory_cost_transactions", "accounting_status")
-    op.drop_index("ix_inventory_cost_transactions_journal_entry_id", table_name="inventory_cost_transactions")
-    op.drop_column("inventory_cost_transactions", "journal_entry_id")
+    with op.batch_alter_table("inventory_cost_transactions") as batch_op:
+        batch_op.drop_index("ix_inventory_cost_transactions_journal_entry_id")
+        batch_op.drop_column("accounting_status")
+        batch_op.drop_column("journal_entry_id")
