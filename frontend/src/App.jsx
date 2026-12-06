@@ -25,6 +25,7 @@ import {
 
 import CompanyWorkspace from "./CompanyWorkspace";
 import PlatformAdministration from "./PlatformAdministration";
+import TwoFactorSettings from "./TwoFactorSettings";
 import { NOVA_LANGUAGES, normalizeNovaLanguage, novaLanguageLabel } from "./i18n/languages";
 import { NOVA_COMMON_TRANSLATIONS } from "./i18n/common";
 
@@ -1143,6 +1144,8 @@ function App() {
                   </span>
                 </div>
               </details>
+
+              <TwoFactorSettings language={language} />
 
               <label className="nova-menu-action" style={{display:"flex",alignItems:"center",gap:8}}>
                 <Globe size={17} />
