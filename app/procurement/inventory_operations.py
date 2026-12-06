@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -96,6 +96,14 @@ class StockReservationCreate(BaseModel):
 
 
 class StockReservationRelease(BaseModel):
+    notes: str | None = None
+
+
+class StockReturnCreate(BaseModel):
+    issue_movement_id: str
+    warehouse_id: str
+    quantity: Decimal = Field(gt=0)
+    reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
 
 
@@ -380,6 +388,204 @@ def release_inventory_reservation(
         "reserved_after": str(reserved_after),
         "available_after": str(on_hand - reserved_after),
         "movement_id": release.id,
+        "idempotent_replay": False,
+    }
+
+
+@router.get(
+    "/companies/{company_id}/inventory/returnable-issues",
+)
+def list_returnable_stock_issues(
+    company_id: str,
+    item_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    filters = [
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "issue",
+    ]
+    if item_id:
+        filters.append(InventoryMovement.item_id == item_id)
+    issues = list(db.scalars(
+        select(InventoryMovement).where(*filters)
+        .order_by(InventoryMovement.created_at.desc())
+    ).all())
+    returned_rows = db.execute(
+        select(
+            InventoryMovement.reference_id,
+            func.coalesce(func.sum(InventoryMovement.quantity), 0),
+        )
+        .where(
+            InventoryMovement.company_id == company_id,
+            InventoryMovement.movement_type == "stock_return",
+            InventoryMovement.reference_type == "stock_issue",
+        )
+        .group_by(InventoryMovement.reference_id)
+    ).all()
+    returned_by_issue = {
+        issue_id: Decimal(str(quantity or 0))
+        for issue_id, quantity in returned_rows
+        if issue_id
+    }
+    result = []
+    for issue in issues:
+        returned = returned_by_issue.get(issue.id, Decimal("0"))
+        issued = Decimal(str(issue.quantity))
+        remaining = issued - returned
+        if remaining <= 0:
+            continue
+        item = db.scalar(select(InventoryItem).where(
+            InventoryItem.id == issue.item_id,
+            InventoryItem.company_id == company_id,
+        ))
+        warehouse = db.scalar(select(InventoryWarehouse).where(
+            InventoryWarehouse.id == issue.warehouse_id,
+            InventoryWarehouse.company_id == company_id,
+        ))
+        result.append({
+            "issue_movement_id": issue.id,
+            "item_id": issue.item_id,
+            "item_name": item.name if item else issue.item_id,
+            "sku": item.sku if item else "",
+            "unit": item.unit if item else "",
+            "original_warehouse_id": issue.warehouse_id,
+            "original_warehouse_name": warehouse.name if warehouse else issue.warehouse_id,
+            "issued_quantity": str(issued),
+            "returned_quantity": str(returned),
+            "remaining_quantity": str(remaining),
+            "issued_at": issue.created_at,
+            "issue_reference": issue.reference_id,
+            "notes": issue.notes,
+        })
+    return result
+
+
+@router.post(
+    "/companies/{company_id}/inventory/returns",
+    status_code=201,
+)
+def return_issued_inventory_stock(
+    company_id: str,
+    data: StockReturnCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, WRITE_ROLES)
+    issue = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == data.issue_movement_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "issue",
+    ).with_for_update())
+    if issue is None:
+        raise HTTPException(404, "Original stock issue was not found in this company")
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == issue.item_id,
+        InventoryItem.company_id == company_id,
+    ))
+    if item is None:
+        raise HTTPException(409, "Original issue item is not valid for this company")
+    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+
+    reference = data.reference.strip()
+    if not reference:
+        raise HTTPException(422, "Return reference is required")
+    quantity = Decimal(str(data.quantity))
+    return_id = str(uuid5(
+        NAMESPACE_URL,
+        f"nova-stock-return:{company_id}:{issue.id}:{reference.casefold()}",
+    ))
+    existing_return = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.id == return_id,
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_return",
+    ))
+    if existing_return is not None:
+        if Decimal(str(existing_return.quantity)) != quantity:
+            raise HTTPException(409, "This return reference was already used with a different quantity")
+        balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.item_id == issue.item_id,
+        ))
+        return {
+            "message": "Stock return was already recorded",
+            "return_id": return_id,
+            "issue_movement_id": issue.id,
+            "warehouse_id": warehouse.id,
+            "item_id": item.id,
+            "quantity": str(quantity),
+            "balance_after": str(balance.quantity if balance else 0),
+            "idempotent_replay": True,
+        }
+
+    returned_before = db.scalar(select(
+        func.coalesce(func.sum(InventoryMovement.quantity), 0)
+    ).where(
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.movement_type == "stock_return",
+        InventoryMovement.reference_type == "stock_issue",
+        InventoryMovement.reference_id == issue.id,
+    ))
+    returned_before = Decimal(str(returned_before or 0))
+    issued_quantity = Decimal(str(issue.quantity))
+    remaining = issued_quantity - returned_before
+    if quantity > remaining:
+        raise HTTPException(
+            409,
+            f"Return quantity exceeds the unreturned issued quantity: {remaining} {item.unit}",
+        )
+
+    balance = db.scalar(select(InventoryBalance).where(
+        InventoryBalance.company_id == company_id,
+        InventoryBalance.warehouse_id == warehouse.id,
+        InventoryBalance.item_id == item.id,
+    ).with_for_update())
+    if balance is None:
+        balance = InventoryBalance(
+            company_id=company_id,
+            warehouse_id=warehouse.id,
+            item_id=item.id,
+            quantity=Decimal("0"),
+        )
+        db.add(balance)
+        db.flush()
+    balance.quantity = Decimal(str(balance.quantity)) + quantity
+
+    movement = InventoryMovement(
+        id=return_id,
+        company_id=company_id,
+        warehouse_id=warehouse.id,
+        item_id=item.id,
+        movement_type="stock_return",
+        quantity=quantity,
+        reference_type="stock_issue",
+        reference_id=issue.id,
+        notes=reference + ((" | " + data.notes.strip()) if data.notes and data.notes.strip() else ""),
+        created_by=user.id,
+    )
+    db.add(movement)
+    try:
+        db.commit()
+        db.refresh(movement)
+        db.refresh(balance)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Stock return could not be posted")
+    return {
+        "message": "Stock return posted successfully",
+        "return_id": return_id,
+        "movement_id": movement.id,
+        "issue_movement_id": issue.id,
+        "warehouse_id": warehouse.id,
+        "warehouse_name": warehouse.name,
+        "item_id": item.id,
+        "item_name": item.name,
+        "quantity": str(quantity),
+        "unit": item.unit,
+        "remaining_returnable_quantity": str(remaining - quantity),
+        "balance_after": str(balance.quantity),
         "idempotent_replay": False,
     }
 
