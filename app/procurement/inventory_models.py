@@ -6,6 +6,8 @@ from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import (
+    event,
+    select,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -15,7 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, Session
 
 from app.db import Base
 
@@ -330,3 +332,28 @@ class ManualInventoryReceiptLine(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     unit: Mapped[str] = mapped_column(String(30), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+@event.listens_for(Session, "before_flush")
+def _assign_default_inventory_bins(session, flush_context, instances):
+    """Keep legacy inventory writes attached to a bin until callers select one explicitly."""
+    pending = [
+        obj for obj in session.new
+        if isinstance(obj, (InventoryBalance, InventoryMovement)) and obj.bin_id is None
+    ]
+    resolved = {}
+    connection = session.connection()
+    for obj in pending:
+        key = (obj.company_id, obj.warehouse_id)
+        if key not in resolved:
+            resolved[key] = connection.execute(
+                select(InventoryBin.id).where(
+                    InventoryBin.company_id == obj.company_id,
+                    InventoryBin.warehouse_id == obj.warehouse_id,
+                    InventoryBin.is_default.is_(True),
+                    InventoryBin.is_active.is_(True),
+                ).limit(1)
+            ).scalar_one_or_none()
+        if resolved[key] is None:
+            raise ValueError("Cannot post inventory without an active default warehouse bin")
+        obj.bin_id = resolved[key]

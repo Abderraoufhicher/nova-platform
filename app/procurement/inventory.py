@@ -1061,7 +1061,3 @@ def list_inventory_receipts(
                 } for line in lines],
             })
     return sorted(records, key=lambda item: item["received_at"], reverse=True)
-
-
-# Register warehouse-bin endpoints after the router has been defined.
-from app.procurement.inventory_bins import get_default_bin, get_inventory_bin  # noqa: E402

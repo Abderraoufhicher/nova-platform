@@ -26,15 +26,17 @@ def upgrade():
         sa.UniqueConstraint("warehouse_id", "bin_code", name="uq_inventory_bin_warehouse_code"),
     )
     warehouses = bind.execute(sa.text("SELECT id, company_id, created_by FROM inventory_warehouses")).mappings().all()
-    for table in ("inventory_balances", "inventory_movements"):
-        op.add_column(table, sa.Column("bin_id", sa.String(36), nullable=True))
     for w in warehouses:
         bid = str(uuid4())
         bind.execute(sa.text("INSERT INTO inventory_bins (id, company_id, warehouse_id, bin_code, name, is_default, is_active, created_by, created_at) VALUES (:id,:company,:warehouse,'DEFAULT','Default',:yes,:yes,:user,CURRENT_TIMESTAMP)"),
             {"id":bid,"company":w["company_id"],"warehouse":w["id"],"yes":True,"user":w["created_by"]})
-        for table in ("inventory_balances", "inventory_movements"):
-            bind.execute(sa.text(f"UPDATE {table} SET bin_id=:bid WHERE warehouse_id=:wid AND bin_id IS NULL"),
-                {"bid":bid,"wid":w["id"]})
+        for table in ("inventory_balances","inventory_movements"):
+            op.add_column(table, sa.Column("bin_id", sa.String(36), nullable=True))
+            bind.execute(sa.text(f"UPDATE {table} SET bin_id=:bid WHERE warehouse_id=:wid AND bin_id IS NULL"), {"bid":bid,"wid":w["id"]})
+    # Ensure columns exist even when there are no warehouses.
+    for table in ("inventory_balances","inventory_movements"):
+        if "bin_id" not in {c["name"] for c in sa.inspect(bind).get_columns(table)}:
+            op.add_column(table, sa.Column("bin_id", sa.String(36), nullable=True))
     op.create_index("ix_inventory_bins_company_id","inventory_bins",["company_id"])
     op.create_index("ix_inventory_bins_warehouse_id","inventory_bins",["warehouse_id"])
     op.create_index("ix_inventory_balances_bin_id","inventory_balances",["bin_id"])
