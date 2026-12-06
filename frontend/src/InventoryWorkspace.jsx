@@ -39,6 +39,7 @@ import { openDocumentWindow } from "./documentPrint";
 
 import InventoryOperations from "./InventoryOperations";
 import InventoryAdjustment from "./InventoryAdjustment";
+import InventoryTracking from "./InventoryTracking";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
 
@@ -1383,6 +1384,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           </button>
 
           <button
+            className={`inv-tab ${section === "tracking" ? "active" : ""}`}
+            onClick={() => setSection("tracking")}
+          >
+            <History size={14} />
+            {t.trackingTitle}
+          </button>
+
+          <button
             className={`inv-tab ${section === "receiving" ? "active" : ""}`}
             onClick={() => setSection("receiving")}
           >
@@ -2142,6 +2151,16 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                 balances={balances}
                 language={language}
                 onSuccess={loadData}
+              />
+            )}
+
+            {section === "tracking" && (
+              <InventoryTracking
+                company={company}
+                items={items}
+                warehouses={warehouses}
+                bins={bins}
+                language={language}
               />
             )}
 
