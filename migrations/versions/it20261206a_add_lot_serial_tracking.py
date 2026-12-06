@@ -150,7 +150,6 @@ def downgrade():
     op.drop_table("inventory_serials")
     op.drop_table("inventory_lot_balances")
     op.drop_table("inventory_lots")
-    checks = {entry.get("name") for entry in sa.inspect(bind).get_check_constraints("inventory_items")}
-    if "ck_inventory_item_tracking_mode" in checks:
-        op.drop_constraint("ck_inventory_item_tracking_mode", "inventory_items", type_="check")
+    # Dropping the column also drops its check constraint. Do not remove a
+    # pre-existing company/id unique constraint that may have come from metadata.
     op.drop_column("inventory_items", "tracking_mode")
