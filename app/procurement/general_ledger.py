@@ -31,6 +31,7 @@ DEFAULT_ACCOUNTS = (
     ("1100", "Trade receivables", "asset", "debit", "accounts_receivable"),
     ("1200", "Inventory", "asset", "debit", "inventory"),
     ("1300", "Prepayments", "asset", "debit", "prepayments"),
+    ("1400", "Input VAT recoverable", "asset", "debit", "vat_input"),
     ("2000", "Trade payables", "liability", "credit", "accounts_payable"),
     ("2100", "Tax payable", "liability", "credit", "tax_payable"),
     ("2200", "Accrued expenses", "liability", "credit", "accruals"),
@@ -148,8 +149,15 @@ def list_accounts(company_id: str, user: User = Depends(get_current_user), db: S
     rows = db.scalars(select(LedgerAccount).where(
         LedgerAccount.company_id == company_id
     ).order_by(LedgerAccount.code)).all()
-    if not rows:
-        for code, name, kind, normal, key in DEFAULT_ACCOUNTS:
+    existing_codes = {row.code for row in rows}
+    existing_keys = {row.system_key for row in rows if row.system_key}
+    missing = [
+        (code, name, kind, normal, key)
+        for code, name, kind, normal, key in DEFAULT_ACCOUNTS
+        if code not in existing_codes and key not in existing_keys
+    ]
+    if missing:
+        for code, name, kind, normal, key in missing:
             db.add(LedgerAccount(company_id=company_id, code=code, name=name,
                                  account_type=kind, normal_balance=normal, system_key=key))
         try:
@@ -201,6 +209,9 @@ def create_period(company_id: str, payload: PeriodCreate, user: User = Depends(g
     _member(db, company_id, user, write=True)
     if payload.end_date < payload.start_date:
         raise HTTPException(422, "Fiscal period end date must not precede its start date")
+    company = db.scalar(select(Company).where(Company.id == company_id).with_for_update())
+    if company is None:
+        raise HTTPException(404, "Company not found")
     overlap = db.scalar(select(FiscalPeriod).where(
         FiscalPeriod.company_id == company_id,
         FiscalPeriod.start_date <= payload.end_date,
