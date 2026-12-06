@@ -984,3 +984,10 @@ export async function getLedgerBalanceSheet(companyId, asOf) {
   const params = new URLSearchParams({ as_of: asOf });
   return request(ledgerPath(companyId, `/balance-sheet?${params.toString()}`));
 }
+
+export async function getAccountsInvoiceLines(companyId, invoiceId) {
+  return request(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/lines`);
+}
+export async function prepareAccountsInvoiceLedgerPosting(companyId, invoiceId, payload) {
+  return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/prepare-ledger-posting`, payload);
+}
