@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, Plus, RefreshCw, UserX } from "lucide-react";
-import { getPlatformAdminPermissions, getPlatformAdministrators, grantPlatformAdministrator, revokePlatformAdministrator } from "./services/api";
+import { getPlatformAdminPermissions, getPlatformAdministrators, grantPlatformAdministrator, revokePlatformAdministrator, getPlatformCompanyRegistrationRequests, decidePlatformCompanyRegistration } from "./services/api";
 
 export default function PlatformAdministration({ language = "en" }) {
   const ar = language === "ar", fr = language === "fr";
   const tr = (a, f, e) => ar ? a : fr ? f : e;
-  const [permissions, setPermissions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);\n  const [permissions, setPermissions] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [email, setEmail] = useState("");
   const [scopes, setScopes] = useState([]);
@@ -17,7 +17,7 @@ export default function PlatformAdministration({ language = "en" }) {
     setPermissions(p); setAdmins(a);
   };
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
-  const toggle = key => setScopes(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key]);
+  const decideRegistration = async (companyId, decision) => {\n    const reason = decision === "reject" ? (window.prompt(tr("سبب الرفض (اختياري)","Motif du refus (facultatif)","Rejection reason (optional)") ) || "") : "";\n    if (decision === "reject" && !window.confirm(tr("تأكيد رفض طلب الشركة؟","Confirmer le refus de cette demande ?","Confirm rejecting this company request?"))) return;\n    if (decision === "approve" && !window.confirm(tr("تأكيد قبول الشركة وتفعيل حسابها؟","Confirmer l’approbation et l’activation de cette société ?","Approve this company and activate its account?"))) return;\n    setBusy(true); setError(""); setMessage("");\n    try { const result = await decidePlatformCompanyRegistration(companyId, decision, reason); await refresh(); setMessage(result.message || tr("تم تحديث الطلب.","Demande mise à jour.","Request updated.")); }\n    catch(e) { setError(e.message); } finally { setBusy(false); }\n  };\n  const toggle = key => setScopes(old => old.includes(key) ? old.filter(x => x !== key) : [...old, key]);
   const submit = async event => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
@@ -35,6 +35,24 @@ export default function PlatformAdministration({ language = "en" }) {
   return <section className="nova-platform-admin-panel" style={{margin:"18px 0",padding:20,border:"1px solid var(--border)",borderRadius:14,background:"var(--surface)",color:"var(--text)"}}>
     <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><ShieldCheck size={22}/><h2 style={{margin:0,fontSize:18}}>{tr("إدارة مسؤولي المنصة","Administration des administrateurs","Platform Administration")}</h2></div>
     <p style={{color:"var(--muted)",fontSize:13,marginTop:0}}>{tr("امنح صلاحيات محددة لحسابات NOVA الموثقة. لا تمنح هذه الصلاحيات ملكية المنصة أو وصولاً إلى بيانات المشتريات داخل الشركات.","Accordez des droits précis aux comptes NOVA vérifiés. Cela ne donne ni la propriété de la plateforme ni l'accès aux données d'achat des entreprises.","Grant selected permissions to verified NOVA accounts. This does not grant platform ownership or access to company procurement data.")}</p>
+    <div style={{margin:"14px 0 22px",padding:14,border:"1px solid var(--border)",borderRadius:12,background:"var(--surface-2)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+        <h3 style={{margin:0,fontSize:16}}>{tr("طلبات إنشاء الشركات","Demandes de création d’entreprise","Company registration requests")}</h3>
+        <span style={{fontSize:12,color:"var(--muted)"}}>{registrations.length} {tr("طلبات معلقة","en attente","pending")}</span>
+      </div>
+      {!registrations.length ? <p style={{fontSize:13,color:"var(--muted)"}}>{tr("لا توجد طلبات إنشاء شركات معلقة حالياً.","Aucune demande de création en attente.","There are no pending company registration requests.")}</p> :
+        <div style={{display:"grid",gap:10,marginTop:12}}>
+          {registrations.map(r=><article key={r.company_id} style={{padding:13,border:"1px solid var(--border)",borderRadius:10,background:"var(--surface)",display:"grid",gap:7}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong>{r.company_name}</strong><span style={{fontSize:11,color:"var(--muted)"}}>{r.submitted_at ? new Date(r.submitted_at).toLocaleString() : ""}</span></div>
+            <div style={{fontSize:13,color:"var(--muted)"}}>{r.legal_name || "—"} · {r.country} · {r.currency}</div>
+            <div style={{fontSize:13}}>{r.applicant} · {r.email}{r.phone ? " · "+r.phone : ""}</div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:4}}>
+              <button type="button" disabled={busy} className="submit-button" onClick={()=>decideRegistration(r.company_id,"approve")}>{tr("قبول وتفعيل الشركة","Approuver et activer","Approve & activate")}</button>
+              <button type="button" disabled={busy} className="nova-menu-action" onClick={()=>decideRegistration(r.company_id,"reject")}>{tr("رفض الطلب","Refuser","Reject request")}</button>
+            </div>
+          </article>)}
+        </div>}
+    </div>
     <form onSubmit={submit} style={{display:"grid",gap:12}}>
       <label style={{display:"grid",gap:5,fontSize:13}}>{tr("البريد الإلكتروني لحساب NOVA الموجود","E-mail du compte NOVA existant","Existing NOVA account email")}<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@example.com" style={{padding:10,borderRadius:8,border:"1px solid var(--border)",background:"var(--surface-2)",color:"var(--text)"}}/></label>
       <strong style={{fontSize:13}}>{tr("الصلاحيات التي تريد منحها","Autorisations à accorder","Permissions to grant")}</strong>
