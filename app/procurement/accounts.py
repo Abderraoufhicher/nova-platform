@@ -963,8 +963,13 @@ def prepare_invoice_ledger_posting(
         AccountsInvoiceLine.invoice_id == invoice.id,
     ).order_by(AccountsInvoiceLine.id)).all()
     allocation_total = sum((item.amount for item in payload.allocations), Decimal("0"))
-    if allocation_total != Decimal(str(invoice.subtotal)):
+    invoice_subtotal = Decimal(str(invoice.subtotal)).quantize(Decimal("0.0001"))
+    invoice_tax = Decimal(str(invoice.tax_amount)).quantize(Decimal("0.0001"))
+    invoice_total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
+    if allocation_total != invoice_subtotal:
         raise HTTPException(422, "Debit allocations must add up exactly to the invoice subtotal")
+    if invoice_subtotal + invoice_tax != invoice_total:
+        raise HTTPException(422, "Invoice total must equal subtotal plus tax before ledger posting")
 
     account_ids = {payload.payable_account_id}
     if payload.tax_account_id:
