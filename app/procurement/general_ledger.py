@@ -804,6 +804,8 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(409, "Only posted entries can be reversed")
     if original.reference_type in ("ar_invoice", "ar_payment", "payroll_run", "expense_claim"):
         raise HTTPException(409, "Use the source HR/expense correction workflow; direct GL reversal would desynchronize the subledger")
+    if original.reference_type == "year_end_close":
+        raise HTTPException(409, "Year-end close journals cannot be reversed directly; use a controlled fiscal-year reopening and correction workflow")
     if original.reference_type in ("ar_invoice", "ar_payment"):
         raise HTTPException(409, "Accounts Receivable corrections and credit notes must use a dedicated subledger workflow; direct reversal is disabled")
     if original.reference_type == "inventory_cost":
