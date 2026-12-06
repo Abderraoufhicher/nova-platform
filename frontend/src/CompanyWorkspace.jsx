@@ -37,6 +37,7 @@ import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
 import GeneralLedgerWorkspace from "./GeneralLedgerWorkspace";
+import AccountsReceivableWorkspace from "./AccountsReceivableWorkspace";
 import VendorsDirectory from "./VendorsDirectory";
 import EmailSendersWorkspace from "./EmailSendersWorkspace";
 import AgentControlCenter from "./AgentControlCenter";
@@ -78,6 +79,7 @@ const translations = {
     vendors: "الموردون",
     accounts: "الحسابات",
     generalLedger: "دفتر الأستاذ العام",
+    receivables: "العملاء والذمم المدينة",
     chequeRequests: "طلبات الشيكات",
     email: "إعدادات البريد الإلكتروني",
     agents: "مركز التحكم بالوكلاء",
@@ -136,6 +138,7 @@ const translations = {
     vendors: "Fournisseurs",
     accounts: "Comptabilité",
     generalLedger: "Grand livre général",
+    receivables: "Clients et comptes clients",
     chequeRequests: "Demandes de chèques",
     email: "Paramètres e-mail",
     agents: "Centre de contrôle des agents",
@@ -194,6 +197,7 @@ const translations = {
     vendors: "Vendors",
     accounts: "Accounts",
     generalLedger: "General Ledger",
+    receivables: "Customers & Receivables",
     chequeRequests: "Cheque Requests",
     email: "Email Settings",
     agents: "Agent Control Center",
@@ -327,6 +331,12 @@ const sections = [
     mobile: false,
   },
   {
+    id: "receivables",
+    icon: Users,
+    label: "receivables",
+    mobile: false,
+  },
+  {
     id: "chequeRequests",
     icon: Banknote,
     label: "chequeRequests",
@@ -361,7 +371,7 @@ const sections = [
 
 const workspaceGroups = [
   { id: "workspace", label: "workspace", sections: ["dashboard", "copilot"] },
-  { id: "operations", label: "operations", sections: ["vendors", "supplierQuotations", "purchaseOrders", "inventory", "items", "paymentTerms", "accounts", "generalLedger", "chequeRequests"] },
+  { id: "operations", label: "operations", sections: ["vendors", "supplierQuotations", "purchaseOrders", "inventory", "items", "paymentTerms", "accounts", "generalLedger", "receivables", "chequeRequests"] },
   { id: "people", label: "people", sections: ["employees", "humanResources"] },
   { id: "intelligence", label: "intelligence", sections: ["agents", "agentReports", "procurementReports"] },
   { id: "platform", label: "platform", sections: ["email", "developer", "companyAdministration"] },
@@ -463,7 +473,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
   const canViewFinance = ["company_admin", "accounts_manager", "accounts_clerk"].includes(currentMembershipRole);
   const visibleSections = sections.filter((section) =>
     (section.id !== "companyAdministration" || canAdministerCompany) &&
-    (!["accounts", "generalLedger"].includes(section.id) || canViewFinance)
+    (!["accounts", "generalLedger", "receivables"].includes(section.id) || canViewFinance)
   );
 
   async function loadCompanies() {
@@ -572,6 +582,7 @@ export default function CompanyWorkspace({ language = "ar", user = null, openCre
       case "purchaseOrders": return <PurchaseOrdersDirectory company={selectedCompany} language={language} onOpenAccounts={() => setActiveSection("accounts")} onOpenInventory={() => setActiveSection("inventory")} />;
       case "accounts": return <AccountsWorkspace company={selectedCompany} language={language} userRole={currentMembershipRole} />;
       case "generalLedger": return <GeneralLedgerWorkspace company={selectedCompany} language={language} userRole={currentMembershipRole} />;
+      case "receivables": return <AccountsReceivableWorkspace company={selectedCompany} language={language} userRole={currentMembershipRole} />;
       case "chequeRequests": return <ChequeRequestsWorkspace company={selectedCompany} language={language} />;
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
