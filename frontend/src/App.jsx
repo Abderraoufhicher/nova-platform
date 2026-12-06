@@ -630,7 +630,7 @@ function App() {
 
   async function handleMfaChallenge(event) {
     event.preventDefault(); clearMessages();
-    if (!/^\\d{6}$/.test(mfaCode.trim()) && mfaCode.trim().length < 8) { setError(t.required); return; }
+    if (!/^\d{6}$/.test(mfaCode.trim()) && mfaCode.trim().length < 8) { setError(t.required); return; }
     setLoading(true);
     try { await verifyMfaLogin(mfaChallengeToken, mfaCode); setMfaCode(""); await completeAuthenticatedLogin(); }
     catch (err) { setError(err.message || t.errorGeneric); }
@@ -639,7 +639,7 @@ function App() {
 
   async function handleMfaEnrollment(event) {
     event.preventDefault(); clearMessages();
-    if (!/^\\d{6}$/.test(mfaCode.trim())) { setError(t.required); return; }
+    if (!/^\d{6}$/.test(mfaCode.trim())) { setError(t.required); return; }
     setLoading(true);
     try { const result = await verifyMfaSetup(mfaChallengeToken, mfaCode); setMfaCode(""); await completeAuthenticatedLogin(result.backup_codes || []); }
     catch (err) { setError(err.message || t.errorGeneric); }
