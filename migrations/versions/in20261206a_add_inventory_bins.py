@@ -137,9 +137,20 @@ def downgrade():
             op.drop_index(name, table_name=table)
 
     for table in ("inventory_movements", "inventory_balances"):
-        columns = {column["name"] for column in sa.inspect(bind).get_columns(table)}
-        if "bin_id" in columns:
-            op.drop_column(table, "bin_id")
+        inspector = sa.inspect(bind)
+        columns = {column["name"] for column in inspector.get_columns(table)}
+        if "bin_id" not in columns:
+            continue
+        foreign_keys = inspector.get_foreign_keys(table)
+        unique_constraints = inspector.get_unique_constraints(table)
+        with op.batch_alter_table(table) as batch_op:
+            for foreign_key in foreign_keys:
+                if "bin_id" in (foreign_key.get("constrained_columns") or ()) and foreign_key.get("name"):
+                    batch_op.drop_constraint(foreign_key["name"], type_="foreignkey")
+            for unique in unique_constraints:
+                if "bin_id" in (unique.get("column_names") or ()) and unique.get("name"):
+                    batch_op.drop_constraint(unique["name"], type_="unique")
+            batch_op.drop_column("bin_id")
 
     if "inventory_bins" in sa.inspect(bind).get_table_names():
         op.drop_table("inventory_bins")
