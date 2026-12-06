@@ -1,6 +1,7 @@
 
 import pytest
 from decimal import Decimal
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine, inspect, select
@@ -23,6 +24,10 @@ from app.procurement.accounts import (
     InvoiceLinesCreate,
     _persist_invoice_lines,
     _refresh_match,
+    InvoiceLedgerPosting,
+    InvoiceReview,
+    approve_invoice,
+    prepare_invoice_ledger_posting,
 )
 from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
@@ -44,9 +49,14 @@ from app.procurement.inventory import (
     get_purchase_order_received_quantities,
     receive_purchase_order,
 )
+from app.procurement.general_ledger_models import (
+    FiscalPeriod, LedgerAccount, JournalEntry, JournalLine,
+)
 from app.procurement.inventory_models import (
     InventoryItem,
     InventoryWarehouse,
+    InventoryCostTransaction,
+    InventoryInvoiceCostSettlement,
     ManualInventoryReceipt,
     ManualInventoryReceiptLine,
 )
@@ -988,3 +998,180 @@ def test_material_catalog_foreign_keys_are_company_scoped(procurement_db):
         "company_id",
         "purchase_order_id",
     ]
+
+
+def test_supplier_invoice_clears_grni_by_exact_receipt_and_records_price_variance(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+    created = create_manual_purchase_order(
+        company_id=context["company"].id,
+        payload=ManualPurchaseOrderCreate(
+            supplier_id=context["supplier"].id,
+            currency="USD",
+            items=[{
+                "item_description": "Copper cable",
+                "quantity": Decimal("1"),
+                "unit": "M",
+                "unit_price": Decimal("10"),
+            }],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    issued = issue_manual_purchase_order(
+        company_id=context["company"].id,
+        order_id=created["id"],
+        payload=IssueManualPurchaseOrderRequest(comment="Approved for receipt-cost test"),
+        user=context["manager"],
+        db=db,
+    )
+    po_line = issued["items"][0]
+    period = FiscalPeriod(
+        company_id=context["company"].id,
+        name="FY2026",
+        start_date=date(2026, 1, 1),
+        end_date=date(2026, 12, 31),
+        status="open",
+    )
+    warehouse = InventoryWarehouse(
+        company_id=context["company"].id,
+        warehouse_code="GRNI",
+        name="GRNI test warehouse",
+        created_by=context["manager"].id,
+        is_active=True,
+    )
+    db.add_all([period, warehouse])
+    db.commit()
+
+    first_receipt = receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-GRNI-001",
+            exchange_rate=Decimal("3.6"),
+            lines=[{"purchase_order_item_id": po_line["id"], "quantity": "0.5"}],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    second_receipt = receive_purchase_order(
+        company_id=context["company"].id,
+        data=ReceiptCreate(
+            warehouse_id=warehouse.id,
+            purchase_order_id=issued["id"],
+            purchase_order_type="manual",
+            receipt_number="GRN-GRNI-002",
+            exchange_rate=Decimal("3.8"),
+            lines=[{"purchase_order_item_id": po_line["id"], "quantity": "0.5"}],
+        ),
+        user=context["manager"],
+        db=db,
+    )
+    assert first_receipt["lines"][0]["item_id"] == second_receipt["lines"][0]["item_id"]
+
+    payable = LedgerAccount(
+        company_id=context["company"].id,
+        code="2100",
+        name="Accounts Payable",
+        account_type="liability",
+        normal_balance="credit",
+        system_key="ap",
+    )
+    db.add(payable)
+    db.commit()
+
+    membership = db.scalar(select(CompanyMembership).where(
+        CompanyMembership.company_id == context["company"].id,
+        CompanyMembership.user_id == context["manager"].id,
+    ))
+    membership.role = "accounts_manager"
+    db.commit()
+
+    settlements = []
+    for index, invoice_rate in enumerate((Decimal("3.7"), Decimal("3.9")), start=1):
+        invoice = AccountsInvoice(
+            company_id=context["company"].id,
+            purchase_order_id=None,
+            manual_purchase_order_id=issued["id"],
+            supplier_id=context["supplier"].id,
+            invoice_number=f"INV-GRNI-{index:03d}",
+            currency="USD",
+            subtotal=Decimal("5"),
+            tax_amount=Decimal("0"),
+            total_amount=Decimal("5"),
+            status="pending_review",
+            match_status="not_matched",
+            original_filename="invoice.pdf",
+            content_type="application/pdf",
+            file_size=5,
+            file_data=b"%PDF-",
+            uploaded_by=context["manager"].id,
+        )
+        db.add(invoice)
+        db.flush()
+        _persist_invoice_lines(
+            db,
+            context["company"].id,
+            invoice,
+            InvoiceLinesCreate(lines=[{
+                "manual_purchase_order_item_id": po_line["id"],
+                "quantity": "0.5",
+                "unit": po_line["unit"],
+                "unit_price": "10",
+                "tax_amount": "0",
+            }]),
+        )
+        db.commit()
+        _refresh_match(db, invoice)
+        assert invoice.match_status == "matched"
+
+        approve_invoice(
+            company_id=context["company"].id,
+            invoice_id=invoice.id,
+            payload=InvoiceReview(note="Three-way match reviewed"),
+            db=db,
+            user=context["manager"],
+        )
+        result = prepare_invoice_ledger_posting(
+            company_id=context["company"].id,
+            invoice_id=invoice.id,
+            payload=InvoiceLedgerPosting(
+                period_id=period.id,
+                payable_account_id=payable.id,
+                exchange_rate=invoice_rate,
+                allocations=[{
+                    "invoice_line_id": db.scalar(select(AccountsInvoiceLine.id).where(
+                        AccountsInvoiceLine.invoice_id == invoice.id
+                    )),
+                    "account_id": db.scalar(select(LedgerAccount.id).where(
+                        LedgerAccount.company_id == context["company"].id,
+                        LedgerAccount.system_key == "inventory",
+                    )),
+                    "amount": Decimal("5"),
+                }],
+            ),
+            db=db,
+            user=context["manager"],
+        )
+        assert result["inventory_grni_lines_settled"] == 1
+        settlement = db.scalar(select(InventoryInvoiceCostSettlement).where(
+            InventoryInvoiceCostSettlement.invoice_id == invoice.id
+        ))
+        settlements.append(settlement)
+        assert settlement is not None
+        assert len(settlement.receipt_cost_allocations) == 1
+        assert settlement.receipt_cost_allocations[0]["quantity"] == "0.5"
+
+    assert settlements[0].grni_amount_base == Decimal("18.0000")
+    assert settlements[0].price_variance_base == Decimal("0.5000")
+    assert settlements[1].grni_amount_base == Decimal("19.0000")
+    assert settlements[1].price_variance_base == Decimal("0.5000")
+    assert settlements[0].receipt_cost_allocations[0]["cost_transaction_id"] != settlements[1].receipt_cost_allocations[0]["cost_transaction_id"]
+    assert db.scalar(select(func.count(JournalEntry.id)).where(
+        JournalEntry.company_id == context["company"].id,
+        JournalEntry.reference_type == "supplier_invoice",
+    )) == 2
