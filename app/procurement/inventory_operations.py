@@ -256,14 +256,22 @@ def reserve_inventory_stock(
     if existing_reservation is not None:
         if Decimal(str(existing_reservation.quantity)) != quantity or (data.bin_id is not None and existing_reservation.bin_id != data.bin_id):
             raise HTTPException(409, "This reservation reference was already used with a different quantity")
+        replay_balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == existing_reservation.bin_id,
+        ))
+        replay_reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id, existing_reservation.bin_id)
+        replay_on_hand = Decimal(str(replay_balance.quantity)) if replay_balance else Decimal("0")
         return {
             "message": "Stock reservation was already recorded",
             "reservation_id": reservation_id,
             "warehouse_id": warehouse.id,
             "item_id": item.id,
             "quantity": str(quantity),
-            "reserved_after": str(reserved),
-            "available_after": str(available),
+            "reserved_after": str(replay_reserved),
+            "available_after": str(replay_on_hand - replay_reserved),
             "unit": item.unit,
             "idempotent_replay": True,
         }
@@ -686,7 +694,7 @@ def create_inventory_opening_balance(
                 InventoryBalance.company_id == company_id,
                 InventoryBalance.warehouse_id == warehouse.id,
                 InventoryBalance.item_id == item.id,
-                InventoryBalance.bin_id == bin_record.id,
+                InventoryBalance.bin_id == previous_request.bin_id,
             )
         )
         return {
@@ -849,6 +857,12 @@ def issue_inventory_stock(
     if existing_issue is not None:
         if Decimal(str(existing_issue.quantity)) != quantity or (data.bin_id is not None and existing_issue.bin_id != data.bin_id):
             raise HTTPException(409, "This issue reference was already used with a different quantity")
+        replay_balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == existing_issue.bin_id,
+        ))
         return {
             "message": "Stock issue was already posted",
             "movement_id": existing_issue.id,
@@ -859,7 +873,7 @@ def issue_inventory_stock(
             "item_name": item.name,
             "quantity": str(quantity),
             "unit": item.unit,
-            "balance_after": str(balance.quantity if balance else 0),
+            "balance_after": str(replay_balance.quantity if replay_balance else 0),
             "idempotent_replay": True,
         }
 
@@ -1007,12 +1021,24 @@ def transfer_inventory_stock(
         ))
         if (
             Decimal(str(existing_outgoing.quantity)) != quantity
-            or existing_outgoing.bin_id != source_bin.id
+            or (data.source_bin_id is not None and existing_outgoing.bin_id != source_bin.id)
             or existing_incoming is None
-            or existing_incoming.bin_id != destination_bin.id
+            or (data.destination_bin_id is not None and existing_incoming.bin_id != destination_bin.id)
             or Decimal(str(existing_incoming.quantity)) != quantity
         ):
             raise HTTPException(409, "This transfer reference conflicts with an existing transfer")
+        replay_source_balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == source.id,
+            InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == existing_outgoing.bin_id,
+        ))
+        replay_destination_balance = db.scalar(select(InventoryBalance).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == destination.id,
+            InventoryBalance.item_id == item.id,
+            InventoryBalance.bin_id == existing_incoming.bin_id,
+        ))
         return {
             "message": "Stock transfer was already posted",
             "transfer_id": transfer_id,
@@ -1022,10 +1048,10 @@ def transfer_inventory_stock(
             "unit": item.unit,
             "source_warehouse_id": source.id,
             "source_warehouse_name": source.name,
-            "source_balance_after": str(source_balance.quantity if source_balance else 0),
+            "source_balance_after": str(replay_source_balance.quantity if replay_source_balance else 0),
             "destination_warehouse_id": destination.id,
             "destination_warehouse_name": destination.name,
-            "destination_balance_after": str(destination_balance.quantity if destination_balance else 0),
+            "destination_balance_after": str(replay_destination_balance.quantity if replay_destination_balance else 0),
             "outgoing_movement_id": existing_outgoing.id,
             "incoming_movement_id": existing_incoming.id,
             "idempotent_replay": True,
