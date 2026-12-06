@@ -299,7 +299,7 @@ export default function InventoryAdjustment({
 
     let trackingPayload = {};
     if (selectedItem?.tracking_mode === "serial") {
-      const serialNumbers = String(serialCountsText || "").split(/[\\r\\n,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
+      const serialNumbers = String(serialCountsText || "").split(/[\r\n,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
       if (
         Number(counted) !== Math.floor(Number(counted))
         || serialNumbers.length !== Number(counted)
