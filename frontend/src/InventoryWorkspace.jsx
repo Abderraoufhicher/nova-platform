@@ -171,6 +171,7 @@ const words = {
     totalItems: "عدد الأصناف",
     totalWarehouses: "عدد المستودعات",
     receiptHelp: "يمكن تسجيل استلام جزئي. لا يمكن تجاوز الكمية المتبقية في أمر الشراء.",
+    exchangeRate: "سعر الصرف إلى عملة الشركة الأساسية", exchangeRateHelp: "أدخل عدد وحدات عملة الشركة مقابل وحدة واحدة من عملة أمر الشراء.",
     selectItem: "اختر الصنف",
     selectWarehouse: "اختر مستودعاً",
     preview: "معاينة",
@@ -270,6 +271,7 @@ const words = {
     totalItems: "Articles",
     totalWarehouses: "Entrepôts",
     receiptHelp: "La réception partielle est autorisée, sans dépasser le reste du bon.",
+    exchangeRate: "Taux vers la devise de base", exchangeRateHelp: "Nombre d’unités de la devise de base pour une unité de la devise du bon de commande.",
     selectItem: "Choisir un article",
     selectWarehouse: "Choisir un entrepôt",
     preview: "Aperçu",
@@ -368,6 +370,7 @@ const words = {
     totalItems: "Items",
     totalWarehouses: "Warehouses",
     receiptHelp: "Partial receipts are supported. The remaining PO quantity cannot be exceeded.",
+    exchangeRate: "Rate to company base currency", exchangeRateHelp: "Enter base-currency units for one unit of the purchase-order currency.",
     selectItem: "Select item",
     selectWarehouse: "Choose warehouse",
     preview: "Preview",
@@ -729,6 +732,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
   const [receiptNumber, setReceiptNumber] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const [receiptNotes, setReceiptNotes] = useState("");
+  const [receiptExchangeRate, setReceiptExchangeRate] = useState("");
   const [receiptLines, setReceiptLines] = useState({});
   const [receiptProgress, setReceiptProgress] = useState({});
   const [receiptProgressLoading, setReceiptProgressLoading] = useState(false);
@@ -1191,6 +1195,12 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       return;
     }
 
+    const foreignCurrencyReceipt = String(currentOrder?.currency || "").toUpperCase() !== String(company?.currency || "").toUpperCase();
+    if (foreignCurrencyReceipt && !(Number(receiptExchangeRate) > 0)) {
+      setError(t.required);
+      return;
+    }
+
     let trackingInputError = "";
     const lines = Object.values(receiptLines)
       .filter((line) => Number(line.quantity) > 0)
@@ -1246,6 +1256,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         receipt_number: receiptNumber.trim(),
         supplier_delivery_note: deliveryNote.trim() || null,
         notes: receiptNotes.trim() || null,
+        exchange_rate: foreignCurrencyReceipt ? Number(receiptExchangeRate) : 1,
         lines,
       });
 
@@ -1254,6 +1265,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       setReceiptNumber("");
       setDeliveryNote("");
       setReceiptNotes("");
+      setReceiptExchangeRate("");
       setReceiptLines({});
       setNotice(t.successReceipt);
       await loadData();
@@ -2011,6 +2023,21 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                           onChange={(e) => setDeliveryNote(e.target.value)}
                         />
                       </div>
+
+                      {String(currentOrder?.currency || "").toUpperCase() !== String(company?.currency || "").toUpperCase() && (
+                        <div className="inv-field full">
+                          <label>{t.exchangeRate}</label>
+                          <input
+                            required
+                            type="number"
+                            min="0.00000001"
+                            step="0.00000001"
+                            value={receiptExchangeRate}
+                            onChange={(e) => setReceiptExchangeRate(e.target.value)}
+                          />
+                          <small>{t.exchangeRateHelp} ({company?.currency} / {currentOrder?.currency})</small>
+                        </div>
+                      )}
 
                       <div className="inv-field full">
                         <label>{t.notes}</label>
