@@ -824,7 +824,9 @@ def issue_inventory_stock(
     if balance is None:
         raise HTTPException(409, "No stock balance exists for this item")
 
-    balance.quantity = available - quantity
+    # Issue only the requested quantity; keep outstanding reservations
+    # intact so available stock remains on_hand minus reserved.
+    balance.quantity = on_hand - quantity
 
     reference_id = issue_id
 
