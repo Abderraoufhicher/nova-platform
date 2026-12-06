@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    JSON,
     Numeric,
     String,
     Text,
@@ -264,6 +265,7 @@ class InventoryMovement(Base):
     receipt_line_id: Mapped[str | None] = mapped_column(
         ForeignKey("inventory_receipt_lines.id"), index=True
     )
+    source_receipt_line_id: Mapped[str | None] = mapped_column(String(36), index=True)
     movement_type: Mapped[str] = mapped_column(
         String(30), nullable=False, index=True
     )
@@ -518,3 +520,38 @@ class InventoryCostTransaction(Base):
     value_after: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False, index=True)
+
+
+class InventoryInvoiceCostSettlement(Base):
+    """Tracks the portion of received inventory cost cleared by a supplier invoice."""
+    __tablename__ = "inventory_invoice_cost_settlements"
+    __table_args__ = (
+        UniqueConstraint("company_id", "invoice_line_id", name="uq_inventory_invoice_settlement_line"),
+        CheckConstraint("quantity > 0", name="ck_inventory_invoice_settlement_quantity_positive"),
+        CheckConstraint(
+            "grni_amount_base >= 0 AND invoice_amount_base >= 0",
+            name="ck_inventory_invoice_settlement_amounts_nonnegative",
+        ),
+        ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["accounts_invoices.company_id", "accounts_invoices.id"],
+            name="fk_inventory_invoice_settlement_company_invoice",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_inventory_invoice_settlement_po_line", "company_id", "po_line_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=inventory_id)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    invoice_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    invoice_line_id: Mapped[str] = mapped_column(ForeignKey("accounts_invoice_lines.id", ondelete="RESTRICT"), nullable=False)
+    po_line_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    exchange_rate: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    grni_amount_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    invoice_amount_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    price_variance_base: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
+    journal_entry_id: Mapped[str] = mapped_column(ForeignKey("ledger_journal_entries.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=inventory_now, nullable=False)
