@@ -229,3 +229,17 @@ export function getInventoryTrackingHistory(companyId, filters = {}) {
   const query = params.toString();
   return inventoryRequest(`${base(companyId)}/tracking-history${query ? `?${query}` : ""}`);
 }
+
+
+export function getInventoryValuation(companyId) {
+  return inventoryRequest(`${base(companyId)}/valuation`);
+}
+
+export function seedInventoryValuation(companyId, payload) {
+  return post(`${base(companyId)}/valuation/seed`, payload);
+}
+
+export function getInventoryCostTransactions(companyId, itemId, warehouseId = "") {
+  const query = warehouseId ? `?warehouse_id=${encodeURIComponent(warehouseId)}` : "";
+  return inventoryRequest(`${base(companyId)}/valuation/${encodeURIComponent(itemId)}/transactions${query}`);
+}
