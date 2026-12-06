@@ -4,7 +4,7 @@ from decimal import Decimal
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, inspect, select, func
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -19,7 +19,7 @@ from app.procurement.models import (
     ProcurementSupplier,
 )
 from app.procurement.materials import MaterialCatalogItem
-from app.procurement.accounts_models import AccountsInvoice
+from app.procurement.accounts_models import AccountsInvoice, AccountsInvoiceLine
 from app.procurement.accounts import (
     InvoiceLinesCreate,
     _persist_invoice_lines,
