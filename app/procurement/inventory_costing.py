@@ -62,7 +62,7 @@ def _record(db, *, company_id, warehouse_id, item_id, movement, reference_moveme
             movement_type, currency, quantity, unit_cost, total_cost, pool, user_id):
     after_qty = Decimal(str(pool.quantity))
     after_value = Decimal(str(pool.total_cost))
-    if movement_type in ("issue", "transfer_out"):
+    if movement_type in ("issue", "transfer_out", "adjustment_out"):
         before_qty, before_value = after_qty + quantity, after_value + total_cost
     else:
         before_qty, before_value = after_qty - quantity, after_value - total_cost
@@ -131,7 +131,7 @@ def issue_cost(db: Session, *, company_id: str, warehouse_id: str, item_id: str,
     if qty <= 0 or before_qty < qty:
         raise HTTPException(409, "Insufficient valued inventory; receive or initialize stock with a valid cost first")
     avg = _rate(before_value / before_qty) if before_qty else Decimal("0")
-    total = before_value if qty == before_qty else _money(qty * avg)
+    total = before_value if qty == before_qty else min(before_value, _money(qty * avg))
     unit = _rate(total / qty)
     pool.quantity = before_qty - qty
     pool.total_cost = _money(before_value - total)
