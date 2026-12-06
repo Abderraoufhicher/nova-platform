@@ -17,6 +17,7 @@ from app.procurement.models import (
     CompanyMembership,
     ProcurementSupplier,
 )
+from app.procurement.materials import MaterialCatalogItem
 from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderAudit,
@@ -543,3 +544,67 @@ def test_issued_manual_purchase_order_can_be_received_and_tracked(
     assert Decimal(tracked["received_quantity"]) == Decimal("1.25")
     expected_remaining = Decimal(str(po_line["quantity"])) - Decimal("1.25")
     assert Decimal(tracked["remaining_quantity"]) == expected_remaining
+
+
+
+def test_catalog_linked_manual_po_persists_catalog_number_and_requires_matching_unit(
+    procurement_db,
+):
+    context = procurement_db
+    db = context["db"]
+    catalog_item = MaterialCatalogItem(
+        company_id=context["company"].id,
+        item_no="RB-025",
+        description="Steel round bar 25mm",
+        unit="TON",
+        material_category="Structural Steel",
+        is_active=True,
+        created_by=context["manager"].id,
+    )
+    db.add(catalog_item)
+    db.commit()
+
+    payload = ManualPurchaseOrderCreate(
+        supplier_id=context["supplier"].id,
+        currency="AED",
+        items=[{
+            "catalog_item_id": catalog_item.id,
+            "item_description": "Steel round bar 25mm",
+            "quantity": Decimal("2"),
+            "unit": "TON",
+            "unit_price": Decimal("100"),
+        }],
+    )
+    created = create_manual_purchase_order(
+        company_id=context["company"].id,
+        payload=payload,
+        user=context["manager"],
+        db=db,
+    )
+    assert created["items"][0]["item_no"] == "RB-025"
+
+    saved_line = db.query(ManualPurchaseOrderItem).filter_by(
+        purchase_order_id=created["id"]
+    ).one()
+    assert saved_line.catalog_item_id == catalog_item.id
+    assert saved_line.item_no == "RB-025"
+
+    invalid_payload = ManualPurchaseOrderCreate(
+        supplier_id=context["supplier"].id,
+        currency="AED",
+        items=[{
+            "catalog_item_id": catalog_item.id,
+            "item_description": "Steel round bar 25mm",
+            "quantity": Decimal("1"),
+            "unit": "PCS",
+            "unit_price": Decimal("100"),
+        }],
+    )
+    with pytest.raises(HTTPException) as error:
+        create_manual_purchase_order(
+            company_id=context["company"].id,
+            payload=invalid_payload,
+            user=context["manager"],
+            db=db,
+        )
+    assert error.value.status_code == 422
