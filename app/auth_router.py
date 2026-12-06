@@ -204,7 +204,7 @@ def register(
     return user
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login")
 def login(
     request: Request,
     form: OAuth2PasswordRequestForm = Depends(),
@@ -262,9 +262,8 @@ def login(
 
     clear_login_failures(email_key)
 
-    return Token(
-        access_token=create_access_token(str(user.id))
-    )
+    from app.auth_2fa import issue_login_challenge
+    return issue_login_challenge(db, user)
 
 
 @router.post("/service-token", response_model=Token)
