@@ -901,30 +901,44 @@ def prepare_invoice_ledger_posting(
         created_by=user.id,
     )
     db.add(journal)
+    debit_lines = []
     for account_id, amount, line_id in prepared_allocations:
         debit = amount.quantize(Decimal("0.0001"))
-        db.add(JournalLine(
-            company_id=company_id, entry_id=entry_id, account_id=account_id,
-            description=f"Invoice cost allocation {line_id or ''}".strip(),
-            debit=debit, credit=Decimal("0"),
-            base_debit=(debit * rate).quantize(Decimal("0.0001")),
-            base_credit=Decimal("0"),
-        ))
+        debit_lines.append({
+            "account_id": account_id,
+            "description": f"Invoice cost allocation {line_id or ''}".strip(),
+            "debit": debit,
+            "base_debit": (debit * rate).quantize(Decimal("0.0001")),
+        })
     tax_amount = Decimal(str(invoice.tax_amount)).quantize(Decimal("0.0001"))
     if tax_amount > 0:
-        db.add(JournalLine(
-            company_id=company_id, entry_id=entry_id, account_id=payload.tax_account_id,
-            description="Recoverable input tax",
-            debit=tax_amount, credit=Decimal("0"),
-            base_debit=(tax_amount * rate).quantize(Decimal("0.0001")),
-            base_credit=Decimal("0"),
-        ))
+        debit_lines.append({
+            "account_id": payload.tax_account_id,
+            "description": "Recoverable input tax",
+            "debit": tax_amount,
+            "base_debit": (tax_amount * rate).quantize(Decimal("0.0001")),
+        })
     total = Decimal(str(invoice.total_amount)).quantize(Decimal("0.0001"))
+    base_debit_total = sum((line["base_debit"] for line in debit_lines), Decimal("0"))
+    base_credit_total = (total * rate).quantize(Decimal("0.0001"))
+    rounding_delta = base_debit_total - base_credit_total
+    if rounding_delta:
+        if abs(rounding_delta) > Decimal("0.0001") * len(debit_lines):
+            raise HTTPException(422, "Invoice base-currency rounding difference exceeds permitted precision")
+        debit_lines[-1]["base_debit"] -= rounding_delta
+        if debit_lines[-1]["base_debit"] <= 0:
+            raise HTTPException(422, "Invoice base-currency rounding cannot be allocated safely")
+    for line in debit_lines:
+        db.add(JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=line["account_id"],
+            description=line["description"], debit=line["debit"], credit=Decimal("0"),
+            base_debit=line["base_debit"], base_credit=Decimal("0"),
+        ))
     db.add(JournalLine(
         company_id=company_id, entry_id=entry_id, account_id=payload.payable_account_id,
         description=f"Supplier payable {invoice.invoice_number}",
         debit=Decimal("0"), credit=total,
-        base_debit=Decimal("0"), base_credit=(total * rate).quantize(Decimal("0.0001")),
+        base_debit=Decimal("0"), base_credit=base_credit_total,
     ))
     try:
         db.commit()
