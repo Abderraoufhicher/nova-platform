@@ -28,6 +28,7 @@ import {
 
 import { getCompanies, createCompany } from "./services/api";
 import EmployeeManagement from "./EmployeeManagement";
+import CompanyAdministration from "./CompanyAdministration";
 import InventoryWorkspace from "./InventoryWorkspace";
 import PurchaseOrdersDirectory from "./PurchaseOrdersDirectory";
 import AccountsWorkspace from "./AccountsWorkspace";
@@ -76,6 +77,7 @@ const translations = {
     agents: "مركز التحكم بالوكلاء",
     copilot: "مساعد الشركة الذكي",
     developer: "مطور الشركة الذكي",
+    companyAdministration: "إدارة الشركة",
     agentReports: "تقارير الوكلاء",
     dashboard: "لوحة التحكم",
     employees: "الموظفون",
@@ -132,6 +134,7 @@ const translations = {
     agents: "Centre de contrôle des agents",
     copilot: "Copilot de l’entreprise",
     developer: "Développeur IA de l’entreprise",
+    companyAdministration: "Administration de l’entreprise",
     agentReports: "Rapports des agents",
     dashboard: "Tableau de bord",
     employees: "Employés",
@@ -188,6 +191,7 @@ const translations = {
     agents: "Agent Control Center",
     copilot: "Company Copilot",
     developer: "Company AI Developer",
+    companyAdministration: "Company Administration",
     agentReports: "Agent Report",
     dashboard: "Dashboard",
     employees: "Employees",
@@ -332,9 +336,15 @@ const sections = [
     label: "developer",
     mobile: false,
   },
+  {
+    id: "companyAdministration",
+    icon: ShieldCheck,
+    label: "companyAdministration",
+    mobile: false,
+  },
 ];
 
-export default function CompanyWorkspace({ language = "ar", openCreateOnMount = false, onCreateFormOpened }) {
+export default function CompanyWorkspace({ language = "ar", user = null, openCreateOnMount = false, onCreateFormOpened }) {
   const t = { ...translations.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(translations[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
@@ -415,6 +425,13 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
 
   const selectedCompany = companies.find(
     (company) => String(company.id) === String(selectedId)
+  );
+  const currentMembershipRole = (user?.company_memberships || []).find(
+    (membership) => String(membership.company_id) === String(selectedId) && membership.is_active
+  )?.role || "viewer";
+  const canAdministerCompany = ["company_admin", "company_admin_limited"].includes(currentMembershipRole);
+  const visibleSections = sections.filter((section) =>
+    section.id !== "companyAdministration" || canAdministerCompany
   );
 
   async function loadCompanies() {
@@ -526,6 +543,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
       case "email": return <EmailSendersWorkspace company={selectedCompany} language={language} />;
       case "agents": return <AgentControlCenter company={selectedCompany} language={language} onNavigate={selectSection} />;
       case "developer": return <DeveloperWorkspace company={selectedCompany} language={language} />;
+      case "companyAdministration": return <CompanyAdministration company={selectedCompany} language={language} userRole={currentMembershipRole} />;
       case "agentReports": return <AgentReportsWorkspace company={selectedCompany} language={language} />;
       case "employees": return <><EmployeeRequestsPanel company={selectedCompany} language={language} /><EmployeeManagement company={selectedCompany} language={language} /></>;
       case "humanResources": return <DeveloperModulesPanel company={selectedCompany} language={language} titleOverride={t.humanResources} />;
@@ -1446,7 +1464,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
                   {t.modules}
                 </div>
 
-                {sections.map((section) => {
+                {visibleSections.map((section) => {
                   const Icon = section.icon;
 
                   return (
@@ -1560,7 +1578,7 @@ export default function CompanyWorkspace({ language = "ar", openCreateOnMount = 
                   </div>
 
                   <div className="nova-more-grid">
-                    {sections
+                    {visibleSections
                       .filter((section) => !section.mobile)
                       .map((section) => {
                         const Icon = section.icon;
