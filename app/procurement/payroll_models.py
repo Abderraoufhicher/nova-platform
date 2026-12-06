@@ -102,7 +102,7 @@ class ExpenseClaim(Base):
     amount: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
     tax_amount: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     total_amount: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
-    expense_account_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    expense_account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
     journal_entry_id: Mapped[str | None] = mapped_column(String(36), unique=True)
     submitted_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
