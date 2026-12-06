@@ -1020,3 +1020,15 @@ export async function issueARInvoice(companyId, invoiceId) { return postJson(arP
 export async function getARPayments(companyId) { return request(arPath(companyId, "/payments")); }
 export async function createARPayment(companyId, payload) { return postJson(arPath(companyId, "/payments"), payload); }
 export async function getARAging(companyId, asOf) { return request(arPath(companyId, `/aging${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`)); }
+
+
+// BANK ACCOUNTS AND RECONCILIATION
+const bankingPath = (companyId, suffix = "") => `/procurement/companies/${encodeURIComponent(companyId)}/banking${suffix}`;
+export async function getBankAccounts(companyId) { return request(bankingPath(companyId, "/accounts")); }
+export async function createBankAccount(companyId, payload) { return postJson(bankingPath(companyId, "/accounts"), payload); }
+export async function getBankStatements(companyId) { return request(bankingPath(companyId, "/statements")); }
+export async function createBankStatement(companyId, payload) { return postJson(bankingPath(companyId, "/statements"), payload); }
+export async function getBankStatement(companyId, statementId) { return request(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}`)); }
+export async function getBankMatchCandidates(companyId, statementId) { return request(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/candidates`)); }
+export async function matchBankStatementLine(companyId, statementId, lineId, journalLineId) { return postJson(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/lines/${encodeURIComponent(lineId)}/match`), { journal_line_id: journalLineId }); }
+export async function reconcileBankStatement(companyId, statementId) { return postJson(bankingPath(companyId, `/statements/${encodeURIComponent(statementId)}/reconcile`), {}); }
