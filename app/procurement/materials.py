@@ -26,6 +26,7 @@ class MaterialCatalogItem(Base):
     __tablename__ = "material_catalog_items"
     __table_args__ = (
         UniqueConstraint("company_id", "item_no", name="uq_material_item_company_number"),
+        UniqueConstraint("company_id", "id", name="uq_material_item_company_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
