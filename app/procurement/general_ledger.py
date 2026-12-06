@@ -28,6 +28,7 @@ Q8 = Decimal("0.00000001")
 
 DEFAULT_ACCOUNTS = (
     ("1000", "Cash and cash equivalents", "asset", "debit", "cash"),
+    ("1010", "Bank accounts", "asset", "debit", "bank"),
     ("1100", "Trade receivables", "asset", "debit", "accounts_receivable"),
     ("1200", "Inventory", "asset", "debit", "inventory"),
     ("1300", "Prepayments", "asset", "debit", "prepayments"),
@@ -109,6 +110,7 @@ class AccountCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     account_type: str
     normal_balance: str
+    system_key: str | None = Field(default=None, max_length=40)
 
 
 class PeriodCreate(BaseModel):
@@ -183,8 +185,29 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
     expected = "debit" if kind in ("asset", "expense") else "credit"
     if normal != expected:
         raise HTTPException(422, "Normal balance does not match the account type")
+    system_key = payload.system_key.strip().lower() if payload.system_key else None
+    allowed_system_keys = {
+        "cash", "bank", "accounts_receivable", "inventory", "prepayments",
+        "vat_input", "accounts_payable", "tax_payable", "accruals", "equity",
+        "retained_earnings", "sales", "other_income", "cogs",
+        "operating_expenses", "fx_gain", "fx_loss",
+    }
+    if system_key and system_key not in allowed_system_keys:
+        raise HTTPException(422, "Unsupported system account key")
+    if system_key:
+        existing_key = db.scalar(select(LedgerAccount).where(
+            LedgerAccount.company_id == company_id,
+            LedgerAccount.system_key == system_key,
+        ))
+        if existing_key:
+            raise HTTPException(409, "This system account key is already assigned in this company")
+    if system_key in ("cash", "bank", "accounts_receivable", "inventory", "prepayments", "vat_input") and kind != "asset":
+        raise HTTPException(422, "This system account key requires an asset account")
+    if system_key in ("accounts_payable", "tax_payable", "accruals") and kind != "liability":
+        raise HTTPException(422, "This system account key requires a liability account")
     row = LedgerAccount(company_id=company_id, code=payload.code.strip(),
-                        name=payload.name.strip(), account_type=kind, normal_balance=normal)
+                        name=payload.name.strip(), account_type=kind, normal_balance=normal,
+                        system_key=system_key)
     db.add(row)
     try:
         db.commit()
