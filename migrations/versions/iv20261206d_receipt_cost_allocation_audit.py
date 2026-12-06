@@ -16,8 +16,14 @@ def upgrade():
             "inventory_invoice_cost_settlements",
             sa.Column("receipt_cost_allocations", sa.JSON(), nullable=True),
         )
+    if "is_reversed" not in columns:
+        op.add_column(
+            "inventory_invoice_cost_settlements",
+            sa.Column("is_reversed", sa.Boolean(), nullable=False, server_default=sa.false()),
+        )
 
 
 def downgrade():
     with op.batch_alter_table("inventory_invoice_cost_settlements") as batch_op:
+        batch_op.drop_column("is_reversed")
         batch_op.drop_column("receipt_cost_allocations")
