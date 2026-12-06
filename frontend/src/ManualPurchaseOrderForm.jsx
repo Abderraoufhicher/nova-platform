@@ -145,8 +145,31 @@ const blankItem = () => ({
 });
 
 const currencies = [
-  "AED", "DZD", "SAR", "QAR", "OMR", "KWD",
-  "BHD", "EGP", "EUR", "GBP", "USD",
+  { code: "AED", symbol: "د.إ", name: "UAE dirham" },
+  { code: "DZD", symbol: "دج", name: "Algerian dinar" },
+  { code: "SAR", symbol: "﷼", name: "Saudi riyal" },
+  { code: "QAR", symbol: "ر.ق", name: "Qatari riyal" },
+  { code: "OMR", symbol: "ر.ع.", name: "Omani rial" },
+  { code: "KWD", symbol: "د.ك", name: "Kuwaiti dinar" },
+  { code: "BHD", symbol: "د.ب", name: "Bahraini dinar" },
+  { code: "EGP", symbol: "ج.م", name: "Egyptian pound" },
+  { code: "GBP", symbol: "£", name: "British pound sterling" },
+  { code: "USD", symbol: "$", name: "US dollar" },
+  { code: "EUR", symbol: "€", name: "Euro" },
+  { code: "CNY", symbol: "¥", name: "Chinese yuan" },
+  { code: "INR", symbol: "₹", name: "Indian rupee" },
+  { code: "BRL", symbol: "R$", name: "Brazilian real" },
+  { code: "RUB", symbol: "₽", name: "Russian ruble" },
+  { code: "JPY", symbol: "¥", name: "Japanese yen" },
+  { code: "KRW", symbol: "₩", name: "South Korean won" },
+  { code: "TRY", symbol: "₺", name: "Turkish lira" },
+  { code: "IDR", symbol: "Rp", name: "Indonesian rupiah" },
+  { code: "PKR", symbol: "₨", name: "Pakistani rupee" },
+  { code: "PHP", symbol: "₱", name: "Philippine peso" },
+  { code: "IRR", symbol: "﷼", name: "Iranian rial" },
+  { code: "PLN", symbol: "zł", name: "Polish złoty" },
+  { code: "CZK", symbol: "Kč", name: "Czech koruna" },
+  { code: "SEK", symbol: "kr", name: "Swedish krona" },
 ];
 
 function formatMoney(value, currency) {
@@ -699,9 +722,9 @@ export default function ManualPurchaseOrderForm({
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
             >
-              {currencies.map((code) => (
+              {currencies.map(({ code, symbol, name }) => (
                 <option key={code} value={code}>
-                  {code}
+                  {code} — {symbol} — {name}
                 </option>
               ))}
             </select>
