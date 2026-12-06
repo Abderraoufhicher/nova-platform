@@ -69,6 +69,46 @@ def check_membership(
     return member
 
 
+def validate_catalog_inventory_link(
+    db: Session,
+    company_id: str,
+    sku: str,
+    unit: str,
+    catalog_item_id: str | None,
+    exclude_item_id: str | None = None,
+):
+    if not catalog_item_id:
+        return None
+
+    catalog_item = db.scalar(
+        select(MaterialCatalogItem)
+        .where(
+            MaterialCatalogItem.id == catalog_item_id,
+            MaterialCatalogItem.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if catalog_item is None:
+        raise HTTPException(404, "Material catalog item not found in this company")
+    if not catalog_item.is_active:
+        raise HTTPException(409, "Inactive material catalog items cannot be linked")
+    if catalog_item.item_no.strip().casefold() != sku.strip().casefold():
+        raise HTTPException(409, "Inventory SKU must exactly match the material item number")
+    if catalog_item.unit.strip().casefold() != unit.strip().casefold():
+        raise HTTPException(409, "Inventory unit must match the material catalog unit")
+
+    duplicate = db.scalar(
+        select(InventoryItem).where(
+            InventoryItem.company_id == company_id,
+            InventoryItem.material_catalog_item_id == catalog_item.id,
+            InventoryItem.id != (exclude_item_id or ""),
+        )
+    )
+    if duplicate is not None:
+        raise HTTPException(409, "This material is already linked to another inventory item")
+    return catalog_item
+
+
 def get_warehouse(
     db: Session,
     company_id: str,
@@ -114,6 +154,7 @@ class WarehouseOut(BaseModel):
 
 class InventoryItemCreate(BaseModel):
     sku: str = Field(min_length=1, max_length=80)
+    material_catalog_item_id: str | None = Field(default=None, max_length=36)
     name: str = Field(min_length=2, max_length=250)
     description: str | None = None
     specification: str | None = None
@@ -132,6 +173,7 @@ class InventoryItemOut(BaseModel):
     id: str
     company_id: str
     sku: str
+    material_catalog_item_id: str | None
     name: str
     description: str | None
     specification: str | None
@@ -263,6 +305,13 @@ def create_inventory_item(
     item = InventoryItem(
         company_id=company_id,
         sku=data.sku.strip().upper(),
+        material_catalog_item_id=(
+            validate_catalog_inventory_link(
+                db, company_id, data.sku, data.unit,
+                data.material_catalog_item_id,
+            ).id
+            if data.material_catalog_item_id else None
+        ),
         name=data.name.strip(),
         description=data.description,
         specification=data.specification,
@@ -347,6 +396,13 @@ def update_inventory_item(
                 409,
                 "This item has stock on hand. Transfer or issue its stock before deactivation.",
             )
+
+    if data.material_catalog_item_id:
+        catalog_item = validate_catalog_inventory_link(
+            db, company_id, data.sku, data.unit,
+            data.material_catalog_item_id, exclude_item_id=item.id,
+        )
+        item.material_catalog_item_id = catalog_item.id
 
     item.sku = data.sku.strip().upper()
     item.name = data.name.strip()
