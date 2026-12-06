@@ -480,7 +480,7 @@ export default function InventoryOperations({
               <select required value={selectedIssueId} onChange={(e) => setSelectedIssueId(e.target.value)}>
                 <option value="">{t.select}</option>
                 {returnableIssues.map((issue) => <option key={issue.issue_movement_id} value={issue.issue_movement_id}>
-                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {issue.remaining_quantity} {issue.unit} · {new Date(issue.issued_at).toLocaleDateString()}
+                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {issue.remaining_quantity} {issue.unit} · {issue.issue_reference} · {new Date(issue.issued_at).toLocaleDateString()}
                 </option>)}
               </select>
             </div>}
