@@ -740,12 +740,14 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     const next = {};
 
     (currentOrder.items || []).forEach((line) => {
-      const match = items.find((item) =>
-        line.item_description?.toLowerCase().includes(item.name.toLowerCase()) ||
-        item.name.toLowerCase().includes(
-          line.item_description?.toLowerCase() || "###"
-        )
-      );
+      // Only preselect by the stable material code. Similar descriptions
+      // are not proof that two purchasing and stock records are identical.
+      const materialCode = String(line.item_no || "").trim().toLocaleLowerCase();
+      const match = materialCode
+        ? items.find((item) =>
+            String(item.sku || "").trim().toLocaleLowerCase() === materialCode
+          )
+        : null;
 
       next[line.id] = {
         purchase_order_item_id: line.id,
