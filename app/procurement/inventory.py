@@ -652,6 +652,27 @@ def receive_purchase_order(
             raise HTTPException(404, "Purchase order line not found")
 
         item = None
+        catalog_item = None
+        catalog_item_id = getattr(po_item, "catalog_item_id", None)
+        item_no = (getattr(po_item, "item_no", None) or "").strip()
+
+        # Manual purchase-order lines can carry the exact company catalog ID.
+        # Never resolve a catalog reference outside the active company.
+        if catalog_item_id:
+            catalog_item = db.scalar(
+                select(MaterialCatalogItem).where(
+                    MaterialCatalogItem.id == catalog_item_id,
+                    MaterialCatalogItem.company_id == company_id,
+                )
+            )
+            if catalog_item is None:
+                raise HTTPException(
+                    409, "The purchase order references a material outside this company"
+                )
+            if not catalog_item.is_active:
+                raise HTTPException(409, "The referenced catalog material is inactive")
+            item_no = catalog_item.item_no.strip()
+
         if line.item_id:
             item = db.scalar(
                 select(InventoryItem).where(
@@ -662,51 +683,53 @@ def receive_purchase_order(
             )
             if item is None:
                 raise HTTPException(404, "Inventory item not found or inactive")
-            if item.unit.strip().lower() != po_item.unit.strip().lower():
+            if item.unit.strip().casefold() != po_item.unit.strip().casefold():
                 raise HTTPException(
                     409,
                     f"Unit mismatch for item {item.sku}: inventory unit is "
                     f"{item.unit}, purchase order unit is {po_item.unit}",
                 )
-        else:
-            normalized_name = " ".join(
-                (po_item.item_description or "").strip().casefold().split()
-            )
-            normalized_unit = (po_item.unit or "").strip().casefold()
-            if len(normalized_name) < 2:
+            if item_no and item.sku.strip().casefold() != item_no.casefold():
                 raise HTTPException(
-                    422,
-                    "Purchase order item description is required to create an inventory item",
+                    409,
+                    "Selected inventory item does not match the purchase-order material code",
                 )
-            active_items = db.scalars(
+        elif item_no:
+            # Stable material-code match only. Names are descriptive and must
+            # never be used as an identity key.
+            item = db.scalar(
                 select(InventoryItem).where(
                     InventoryItem.company_id == company_id,
+                    InventoryItem.sku == item_no.upper(),
                     InventoryItem.is_active.is_(True),
-                    func.lower(InventoryItem.unit) == normalized_unit,
                 )
-            ).all()
-            item = next(
-                (
-                    candidate for candidate in active_items
-                    if " ".join(
-                        (candidate.name or "").strip().casefold().split()
-                    ) == normalized_name
-                ),
-                None,
             )
             if item is None:
                 item = InventoryItem(
                     company_id=company_id,
-                    sku=f"PO-{po_item.id[:16].upper()}",
-                    name=po_item.item_description.strip()[:250],
-                    description=po_item.item_description.strip(),
-                    specification=po_item.specification,
+                    sku=item_no.upper(),
+                    name=(catalog_item.description if catalog_item else po_item.item_description).strip()[:250],
+                    description=(catalog_item.description if catalog_item else po_item.item_description).strip(),
+                    specification=getattr(po_item, "specification", None),
+                    category=(catalog_item.material_category if catalog_item else getattr(po_item, "category", None)),
                     unit=po_item.unit.strip(),
                     minimum_stock=Decimal("0"),
                     created_by=user.id,
                 )
                 db.add(item)
                 db.flush()
+            if item.unit.strip().casefold() != po_item.unit.strip().casefold():
+                raise HTTPException(
+                    409,
+                    f"Unit mismatch for material code {item_no}: inventory unit is "
+                    f"{item.unit}, purchase order unit is {po_item.unit}",
+                )
+        else:
+            raise HTTPException(
+                422,
+                "This purchase-order line has no material code or catalog reference. "
+                "Select the correct inventory item explicitly before receiving it.",
+            )
 
         received_before = db.scalar(
             select(func.coalesce(func.sum(receipt_line_model.quantity), 0))
