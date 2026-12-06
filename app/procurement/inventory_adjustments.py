@@ -25,6 +25,8 @@ from app.procurement.inventory_models import (
     InventoryMovement,
 )
 
+from app.procurement.inventory_operations import get_reserved_quantity
+
 
 class StockAdjustmentCreate(BaseModel):
     warehouse_id: str
@@ -84,6 +86,17 @@ def create_stock_adjustment(
     )
 
     counted_quantity = Decimal(str(data.counted_quantity))
+    reserved_quantity = get_reserved_quantity(
+        db, company_id, warehouse.id, item.id
+    )
+    if counted_quantity < reserved_quantity:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Physical count cannot be lower than reserved stock. "
+                f"Reserved: {reserved_quantity} {item.unit}"
+            ),
+        )
     difference = counted_quantity - system_quantity
 
     if difference == 0:
