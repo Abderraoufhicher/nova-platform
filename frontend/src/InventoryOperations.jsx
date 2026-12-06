@@ -15,6 +15,8 @@ import {
   getInventoryReservations,
   createInventoryReservation,
   releaseInventoryReservation,
+  getReturnableInventoryIssues,
+  returnInventoryStock,
 } from "./services/inventory";
 
 const labels = {
@@ -24,6 +26,7 @@ const labels = {
     reserve: "حجز مخزون", release: "تحرير حجز", reservation: "الحجز النشط",
     submitReserve: "تأكيد الحجز", submitRelease: "تحرير الكمية",
     successReserve: "تم حجز الكمية بنجاح.", successRelease: "تم تحرير الكمية المحجوزة.",
+    returns: "مرتجعات الصرف", selectIssue: "اختر حركة الصرف الأصلية", successReturn: "تم تسجيل المرتجع وربطه بحركة الصرف الأصلية.",
     submitOpening: "تسجيل الرصيد الافتتاحي",
     openingHelp: "يسجل مرة واحدة فقط قبل أول حركة للصنف في المستودع. يتطلب صلاحية مدير الشركة أو مدير المشتريات.",
     transfer: "تحويل بين المستودعات",
@@ -50,6 +53,7 @@ const labels = {
     reserve: "Réserver du stock", release: "Libérer une réservation", reservation: "Réservation active",
     submitReserve: "Confirmer la réservation", submitRelease: "Libérer la quantité",
     successReserve: "Stock réservé avec succès.", successRelease: "Quantité réservée libérée.",
+    returns: "Retours de sortie", selectIssue: "Choisir le mouvement de sortie d’origine", successReturn: "Retour enregistré et lié au mouvement de sortie d’origine.",
     submitOpening: "Enregistrer le stock initial",
     openingHelp: "À enregistrer une seule fois avant le premier mouvement de l’article dans l’entrepôt. Réservé à l’administrateur ou au responsable des achats.",
     transfer: "Transfert entre entrepôts",
@@ -76,6 +80,7 @@ const labels = {
     reserve: "Reserve stock", release: "Release reservation", reservation: "Active reservation",
     submitReserve: "Confirm reservation", submitRelease: "Release quantity",
     successReserve: "Stock reserved successfully.", successRelease: "Reserved quantity released.",
+    returns: "Issue returns", selectIssue: "Select the original issue movement", successReturn: "Return recorded and linked to the original issue.",
     submitOpening: "Post opening balance",
     openingHelp: "Recorded once, before the first stock movement for this item in this warehouse. Requires company administrator or procurement manager permission.",
     transfer: "Warehouse transfer",
@@ -218,6 +223,8 @@ export default function InventoryOperations({
   const [notice, setNotice] = useState("");
   const [reservations, setReservations] = useState([]);
   const [selectedReservationId, setSelectedReservationId] = useState("");
+  const [returnableIssues, setReturnableIssues] = useState([]);
+  const [selectedIssueId, setSelectedIssueId] = useState("");
 
   function update(field, value) {
     setForm((current) => ({
@@ -235,8 +242,18 @@ export default function InventoryOperations({
     }
   }
 
+  async function loadReturnableIssues() {
+    try {
+      const rows = await getReturnableInventoryIssues(company.id);
+      setReturnableIssues(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setError(err.message || "Unable to load returnable issues");
+    }
+  }
+
   useEffect(() => {
     loadReservations();
+    loadReturnableIssues();
   }, [company.id]);
 
   function resetMessages() {
@@ -250,6 +267,12 @@ export default function InventoryOperations({
 
     if (mode === "release") {
       if (!selectedReservationId) {
+        setError(t.required);
+        return;
+      }
+    } else if (mode === "return") {
+      if (!selectedIssueId || !form.warehouse_id || !form.quantity ||
+          Number(form.quantity) <= 0 || !form.reference.trim()) {
         setError(t.required);
         return;
       }
@@ -323,6 +346,15 @@ export default function InventoryOperations({
           reference: form.reference.trim(),
         });
         setNotice(t.successReserve);
+      } else if (mode === "return") {
+        await returnInventoryStock(company.id, {
+          issue_movement_id: selectedIssueId,
+          warehouse_id: form.warehouse_id,
+          quantity: Number(form.quantity),
+          reference: form.reference.trim(),
+          notes: form.notes.trim() || null,
+        });
+        setNotice(t.successReturn);
       } else {
         const payload = { notes: form.notes.trim() || null };
         await releaseInventoryReservation(company.id, selectedReservationId, payload);
@@ -333,6 +365,10 @@ export default function InventoryOperations({
       if (mode === "reserve" || mode === "release") {
         await loadReservations();
         setSelectedReservationId("");
+      }
+      if (mode === "return") {
+        await loadReturnableIssues();
+        setSelectedIssueId("");
       }
 
       if (onSuccess) {
@@ -358,7 +394,7 @@ export default function InventoryOperations({
 
       <div className="inv-panel">
         <div className="inv-head">
-          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : t.release}</h2>
+          <h2>{mode === "issue" ? t.issue : mode === "transfer" ? t.transfer : mode === "opening" ? t.opening : mode === "reserve" ? t.reserve : mode === "return" ? t.returns : t.release}</h2>
         </div>
 
         <div className="operation-switch">
@@ -402,6 +438,9 @@ export default function InventoryOperations({
           <button type="button" className={mode === "release" ? "active" : ""} onClick={() => { setMode("release"); resetMessages(); }}>
             {t.release}
           </button>
+          <button type="button" className={mode === "return" ? "active" : ""} onClick={() => { setMode("return"); resetMessages(); }}>
+            {t.returns}
+          </button>
 
         </div>
 
@@ -433,6 +472,15 @@ export default function InventoryOperations({
                 <option value="">{t.select}</option>
                 {reservations.map((reservation) => <option key={reservation.id} value={reservation.id}>
                   {reservation.sku} — {reservation.item_name} · {reservation.warehouse_name} · {reservation.remaining_quantity} {reservation.unit} · {reservation.reference}
+                </option>)}
+              </select>
+            </div>}
+            {mode === "return" && <div className="operation-field full">
+              <label>{t.selectIssue}</label>
+              <select required value={selectedIssueId} onChange={(e) => setSelectedIssueId(e.target.value)}>
+                <option value="">{t.select}</option>
+                {returnableIssues.map((issue) => <option key={issue.issue_movement_id} value={issue.issue_movement_id}>
+                  {issue.sku} — {issue.item_name} · {issue.original_warehouse_name} · {issue.remaining_quantity} {issue.unit} · {new Date(issue.issued_at).toLocaleDateString()}
                 </option>)}
               </select>
             </div>}
@@ -503,7 +551,7 @@ export default function InventoryOperations({
               </>
             ))}
 
-            {mode !== "release" && <div className="operation-field">
+            {mode !== "release" && mode !== "return" && <div className="operation-field">
               <label>{t.item}</label>
               <select
                 required
@@ -560,8 +608,10 @@ export default function InventoryOperations({
             className="operation-submit"
             disabled={
               saving ||
-              (mode !== "release" && (warehouses.length === 0 || availableItems.length === 0)) ||
-              (mode === "release" && reservations.length === 0)
+              (mode !== "release" && warehouses.length === 0) ||
+              ((mode === "issue" || mode === "transfer" || mode === "opening" || mode === "reserve") && availableItems.length === 0) ||
+              (mode === "release" && reservations.length === 0) ||
+              (mode === "return" && returnableIssues.length === 0)
             }
           >
             {saving
@@ -574,7 +624,9 @@ export default function InventoryOperations({
                     ? t.submitOpening
                     : mode === "reserve"
                       ? t.submitReserve
-                      : t.submitRelease}
+                      : mode === "return"
+                        ? t.returns
+                        : t.submitRelease}
           </button>
         </form>
       </div>
