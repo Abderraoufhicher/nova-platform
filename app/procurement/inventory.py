@@ -76,6 +76,7 @@ def validate_catalog_inventory_link(
     unit: str,
     catalog_item_id: str | None,
     exclude_item_id: str | None = None,
+    allow_inactive: bool = False,
 ):
     if not catalog_item_id:
         return None
@@ -90,7 +91,7 @@ def validate_catalog_inventory_link(
     )
     if catalog_item is None:
         raise HTTPException(404, "Material catalog item not found in this company")
-    if not catalog_item.is_active:
+    if not catalog_item.is_active and not allow_inactive:
         raise HTTPException(409, "Inactive material catalog items cannot be linked")
     if catalog_item.item_no.strip().casefold() != sku.strip().casefold():
         raise HTTPException(409, "Inventory SKU must exactly match the material item number")
@@ -402,7 +403,9 @@ def update_inventory_item(
     if catalog_link_id:
         catalog_item = validate_catalog_inventory_link(
             db, company_id, data.sku, data.unit,
-            catalog_link_id, exclude_item_id=item.id,
+            catalog_link_id,
+            exclude_item_id=item.id,
+            allow_inactive=(catalog_link_id == item.material_catalog_item_id),
         )
         item.material_catalog_item_id = catalog_item.id
 
