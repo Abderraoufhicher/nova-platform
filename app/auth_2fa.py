@@ -60,7 +60,7 @@ def mfa_required_for_user(db: Session, user: User) -> bool:
     privileged = db.scalar(select(CompanyMembership.id).where(
         CompanyMembership.user_id == user.id,
         CompanyMembership.is_active.is_(True),
-        CompanyMembership.role.in_(["company_owner", "company_admin", "owner", "admin"]),
+        CompanyMembership.role.in_(["company_owner", "company_admin", "company_admin_limited", "owner", "admin"]),
     ).limit(1))
     return privileged is not None
 
