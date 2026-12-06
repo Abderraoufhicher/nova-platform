@@ -31,7 +31,8 @@ from app.procurement.inventory_models import (
 from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
 from app.procurement.inventory_tracking import (
     TrackingLotAllocationInput, apply_issue_tracking, apply_transfer_tracking,
-    apply_return_tracking, apply_receipt_tracking,
+    apply_return_tracking, apply_receipt_tracking, apply_reservation_tracking,
+    apply_reservation_release_tracking,
 )
 
 
@@ -111,6 +112,8 @@ class StockReservationCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list[TrackingLotAllocationInput] = Field(default_factory=list)
+    serial_ids: list[str] = Field(default_factory=list)
     reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
 
@@ -242,8 +245,6 @@ def reserve_inventory_stock(
     ))
     if item is None:
         raise HTTPException(404, "Inventory item not found or inactive")
-    if item.tracking_mode != "none":
-        raise HTTPException(409, "Tracked stock reservations require lot/serial allocation and are not accepted through the aggregate-only reservation endpoint")
     balance = db.scalar(select(InventoryBalance).where(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
@@ -309,6 +310,12 @@ def reserve_inventory_stock(
         created_by=user.id,
     )
     db.add(movement)
+    db.flush()
+    apply_reservation_tracking(
+        db=db, company_id=company_id, item=item, warehouse_id=warehouse.id,
+        bin_id=bin_record.id, quantity=quantity, movement=movement,
+        lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
     try:
         db.commit()
         db.refresh(movement)
@@ -414,6 +421,11 @@ def release_inventory_reservation(
         created_by=user.id,
     )
     db.add(release)
+    db.flush()
+    apply_reservation_release_tracking(
+        db=db, company_id=company_id, item=item,
+        reservation=reservation, release_movement=release,
+    )
     try:
         db.commit()
         db.refresh(release)

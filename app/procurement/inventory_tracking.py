@@ -413,3 +413,116 @@ def apply_return_tracking(*, db, company_id, item, issue_movement_id, warehouse_
             db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, serial_id=serial.id, quantity=Decimal("1")))
         return
     raise HTTPException(409, "Unsupported inventory tracking mode")
+
+
+
+def apply_reservation_tracking(*, db, company_id, item, warehouse_id, bin_id, quantity, movement, lot_allocations, serial_ids):
+    lots, serials = list(lot_allocations or []), list(serial_ids or [])
+    if item.tracking_mode == "none":
+        if lots or serials: raise HTTPException(422, "This item does not use lot or serial tracking")
+        return
+    if item.tracking_mode == "lot":
+        if serials or not lots or any(Decimal(str(x.quantity)) <= 0 for x in lots):
+            raise HTTPException(422, "Positive lot allocations are required for this reservation")
+        if sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
+            raise HTTPException(422, "Lot allocations must equal the reservation quantity")
+        if len({x.lot_id for x in lots}) != len(lots):
+            raise HTTPException(422, "A lot may appear only once in one reservation")
+        for allocation in lots:
+            lot = db.scalar(select(InventoryLot).where(
+                InventoryLot.id == allocation.lot_id, InventoryLot.company_id == company_id,
+                InventoryLot.item_id == item.id,
+            ).with_for_update())
+            if lot is None: raise HTTPException(404, "Lot not found for this item and company")
+            if lot.expiry_date and lot.expiry_date.date() < datetime.now().date():
+                raise HTTPException(409, f"Expired lot '{lot.lot_number}' cannot be reserved")
+            balance = db.scalar(select(InventoryLotBalance).where(
+                InventoryLotBalance.company_id == company_id, InventoryLotBalance.warehouse_id == warehouse_id,
+                InventoryLotBalance.item_id == item.id, InventoryLotBalance.bin_id == bin_id,
+                InventoryLotBalance.lot_id == lot.id,
+            ).with_for_update())
+            if balance is None: raise HTTPException(409, f"No stock balance exists for lot '{lot.lot_number}' at this bin")
+            reserved = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+                InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+            ).where(
+                InventoryMovementTracking.company_id == company_id,
+                InventoryMovementTracking.lot_id == lot.id,
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.warehouse_id == warehouse_id,
+                InventoryMovement.bin_id == bin_id,
+                InventoryMovement.movement_type == "stock_reservation",
+            ))
+            reservation_ids = select(InventoryMovement.id).where(
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.warehouse_id == warehouse_id,
+                InventoryMovement.bin_id == bin_id,
+                InventoryMovement.item_id == item.id,
+                InventoryMovement.movement_type == "stock_reservation",
+            )
+            released = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+                InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+            ).where(
+                InventoryMovementTracking.company_id == company_id,
+                InventoryMovementTracking.lot_id == lot.id,
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.movement_type == "stock_reservation_release",
+                InventoryMovement.reference_id.in_(reservation_ids),
+            ))
+            available = Decimal(str(balance.quantity)) - Decimal(str(reserved or 0)) + Decimal(str(released or 0))
+            amount = Decimal(str(allocation.quantity))
+            if amount > available:
+                raise HTTPException(409, f"Insufficient unreserved quantity in lot '{lot.lot_number}'")
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, lot_id=lot.id, quantity=amount))
+        return
+    if item.tracking_mode == "serial":
+        if lots or quantity != quantity.to_integral_value() or len(serials) != int(quantity) or len(set(serials)) != len(serials):
+            raise HTTPException(422, "Select one unique serial number for each reserved unit")
+        records = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id, InventorySerial.item_id == item.id,
+            InventorySerial.id.in_(serials),
+        ).with_for_update()).all())
+        if len(records) != len(serials): raise HTTPException(404, "One or more serial numbers were not found")
+        for serial in records:
+            if serial.current_warehouse_id != warehouse_id or serial.current_bin_id != bin_id or serial.status not in {"in_stock", "returned"}:
+                raise HTTPException(409, f"Serial '{serial.serial_number}' is not available for reservation at this bin")
+        for serial in records:
+            serial.status = "reserved"
+            serial.last_movement_id = movement.id
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, serial_id=serial.id, quantity=Decimal("1")))
+        return
+    raise HTTPException(409, "Unsupported inventory tracking mode")
+
+
+def apply_reservation_release_tracking(*, db, company_id, item, reservation, release_movement):
+    allocations = list(db.scalars(select(InventoryMovementTracking).where(
+        InventoryMovementTracking.company_id == company_id,
+        InventoryMovementTracking.movement_id == reservation.id,
+    ).with_for_update()).all())
+    if item.tracking_mode == "none":
+        if allocations: raise HTTPException(409, "Untracked reservation unexpectedly contains tracking allocations")
+        return
+    for allocation in allocations:
+        if allocation.lot_id:
+            already_released = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+                InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+            ).where(
+                InventoryMovementTracking.company_id == company_id,
+                InventoryMovementTracking.lot_id == allocation.lot_id,
+                InventoryMovement.company_id == company_id,
+                InventoryMovement.movement_type == "stock_reservation_release",
+                InventoryMovement.reference_id == reservation.id,
+            ))
+            remaining = Decimal(str(allocation.quantity)) - Decimal(str(already_released or 0))
+            if remaining > 0:
+                db.add(InventoryMovementTracking(company_id=company_id, movement_id=release_movement.id, lot_id=allocation.lot_id, quantity=remaining))
+        elif allocation.serial_id:
+            serial = db.scalar(select(InventorySerial).where(
+                InventorySerial.id == allocation.serial_id,
+                InventorySerial.company_id == company_id,
+                InventorySerial.item_id == item.id,
+            ).with_for_update())
+            if serial is None or serial.status != "reserved":
+                raise HTTPException(409, "A reserved serial number is no longer in the reserved state")
+            serial.status = "in_stock"
+            serial.last_movement_id = release_movement.id
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=release_movement.id, serial_id=serial.id, quantity=Decimal("1")))
