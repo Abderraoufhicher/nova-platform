@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -304,6 +304,17 @@ def on_startup():
                 str(Path(__file__).resolve().parent.parent / "alembic.ini")
             )
             command.upgrade(alembic_config, "head")
+            with engine.connect() as connection:
+                database_name = connection.execute(
+                    text("SELECT current_database()")
+                ).scalar_one()
+                current_revision = connection.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).scalar_one_or_none()
+                print(
+                    "NOVA database migration check: "
+                    f"database={database_name}, revision={current_revision}"
+                )
 
     Base.metadata.create_all(bind=engine)
     if os.getenv("AGENTS_SERVICE_AUTO_SEED", "").lower() == "true":
