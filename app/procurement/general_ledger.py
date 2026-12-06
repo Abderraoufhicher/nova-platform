@@ -324,9 +324,30 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
         request_hash=request_hash, created_by=user.id,
     )
     db.add(row)
+    base_lines = []
+    base_debit_total = Decimal("0")
+    base_credit_total = Decimal("0")
     for line, debit, credit in normalized:
         base_debit = (debit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
         base_credit = (credit * rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        base_debit_total += base_debit
+        base_credit_total += base_credit
+        base_lines.append([line, debit, credit, base_debit, base_credit])
+    rounding_delta = base_debit_total - base_credit_total
+    if rounding_delta:
+        if abs(rounding_delta) > Q4 * len(base_lines):
+            raise HTTPException(422, "Base-currency rounding difference exceeds the permitted precision")
+        if rounding_delta < 0:
+            target = next((item for item in reversed(base_lines) if item[1] > 0), None)
+            if target is None:
+                raise HTTPException(422, "Unable to balance base-currency debit rounding")
+            target[3] += abs(rounding_delta)
+        else:
+            target = next((item for item in reversed(base_lines) if item[2] > 0), None)
+            if target is None:
+                raise HTTPException(422, "Unable to balance base-currency credit rounding")
+            target[4] += abs(rounding_delta)
+    for line, debit, credit, base_debit, base_credit in base_lines:
         db.add(JournalLine(
             company_id=company_id, entry_id=entry_id, account_id=line.account_id,
             description=line.description, debit=debit, credit=credit,
