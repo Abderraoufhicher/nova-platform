@@ -1274,7 +1274,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
           </button>
 
           <button
-            className={`inv-tab ${section === "items" ? "active" : ""}`
+            className={`inv-tab ${section === "items" ? "active" : ""}`}
             onClick={() => setSection("items")}
           >
             <Package size={14} />
