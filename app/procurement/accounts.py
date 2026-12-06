@@ -767,6 +767,14 @@ def prepare_installment_ledger_payment(
     ))
     if invoice_journal is None:
         raise HTTPException(409, "Post the supplier invoice journal before preparing its payment journal")
+    invoice_reversal = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "reversal",
+        JournalEntry.reference_id == invoice_journal.id,
+        JournalEntry.status == "posted",
+    ))
+    if invoice_reversal:
+        raise HTTPException(409, "The supplier invoice journal has been reversed; review the invoice before preparing payment")
 
     existing = db.scalar(select(JournalEntry).where(
         JournalEntry.company_id == company_id,
