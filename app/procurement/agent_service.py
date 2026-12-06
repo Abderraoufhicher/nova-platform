@@ -6,11 +6,11 @@ read-only quotation history, and idempotent agent-event ingestion.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from decimal import Decimal
+import hmac
+import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,7 +33,44 @@ router = APIRouter(prefix="/agent-service", tags=["Central Procurement Agent Ser
 SERVICE_EMAIL = "agents-service@nova.local"
 
 
-def require_agent_service(user: User = Depends(get_current_user)) -> User:
+def require_agent_service(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate the private bridge using the already-shared bridge secret.
+
+    API-key/JWT authentication remains as a backward-compatible fallback.
+    The shared secret is accepted only on this narrow router, never on user APIs.
+    """
+    expected = os.getenv("NOVA_AGENT_BRIDGE_TOKEN", "").strip()
+    provided = request.headers.get("X-NOVA-Agent-Bridge-Token", "").strip()
+    user = None
+    if expected and len(expected) >= 32 and provided and hmac.compare_digest(provided, expected):
+        user = db.scalar(
+            select(User).where(
+                User.email == SERVICE_EMAIL,
+                User.role == "service",
+            )
+        )
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Central agent service identity is not provisioned.",
+            )
+    else:
+        authorization = request.headers.get("authorization", "")
+        bearer_token = (
+            authorization[7:].strip()
+            if authorization.lower().startswith("bearer ")
+            else None
+        )
+        api_key = request.headers.get("X-API-Key")
+        user = get_current_user(
+            request=request,
+            token=bearer_token,
+            api_key=api_key,
+            db=db,
+        )
     if user.role != "service" or user.email != SERVICE_EMAIL:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
