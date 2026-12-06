@@ -442,6 +442,43 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
         ))
         if reversed_invoice:
             raise HTTPException(409, "The supplier invoice journal has been reversed")
+    elif row.reference_type == "reversal":
+        original_entry = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.id == row.reference_id,
+            JournalEntry.status == "posted",
+        ).with_for_update())
+        if original_entry is None:
+            raise HTTPException(409, "The original journal must remain posted before its reversal can be posted")
+        another_reversal = db.scalar(select(JournalEntry.id).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "reversal",
+            JournalEntry.reference_id == original_entry.id,
+            JournalEntry.status == "posted",
+            JournalEntry.id != row.id,
+        ))
+        if another_reversal:
+            raise HTTPException(409, "The original journal already has a posted reversal")
+        if original_entry.reference_type == "supplier_invoice":
+            payment_entries = db.scalars(select(JournalEntry).where(
+                JournalEntry.company_id == company_id,
+                JournalEntry.reference_type == "supplier_payment",
+                JournalEntry.reference_id.in_(
+                    select(AccountsInstallment.id).where(
+                        AccountsInstallment.invoice_id == original_entry.reference_id
+                    )
+                ),
+                JournalEntry.status == "posted",
+            )).all()
+            for payment_entry in payment_entries:
+                payment_reversal = db.scalar(select(JournalEntry.id).where(
+                    JournalEntry.company_id == company_id,
+                    JournalEntry.reference_type == "reversal",
+                    JournalEntry.reference_id == payment_entry.id,
+                    JournalEntry.status == "posted",
+                ))
+                if payment_reversal is None:
+                    raise HTTPException(409, "Reverse all posted supplier payment journals before reversing the invoice")
     period = db.scalar(select(FiscalPeriod).where(
         FiscalPeriod.company_id == company_id, FiscalPeriod.id == row.period_id
     ).with_for_update())
