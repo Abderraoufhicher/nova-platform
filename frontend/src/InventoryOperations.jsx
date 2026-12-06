@@ -355,17 +355,6 @@ export default function InventoryOperations({
             {t.opening}
           </button>
 
-          <button
-            type="button"
-            className={mode === "opening" ? "active" : ""}
-            onClick={() => {
-              setMode("opening");
-              resetMessages();
-            }}
-          >
-            <PackagePlus size={14} />
-            {t.opening}
-          </button>
         </div>
 
         {error && (
