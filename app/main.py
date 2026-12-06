@@ -3,7 +3,6 @@ import json
 import os
 import time
 from collections import defaultdict, deque
-from pathlib import Path
 from hashlib import sha256
 from threading import Lock
 
@@ -12,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -290,32 +289,6 @@ def health():
 
 @app.on_event("startup")
 def on_startup():
-    # Existing databases are upgraded before serving requests. The migration
-    # chain is additive and is exercised by the migration-safety workflow.
-    auto_migrate = os.getenv("NOVA_AUTO_MIGRATE", "true").strip().lower()
-    if auto_migrate not in ("0", "false", "no", "off"):
-        with engine.connect() as connection:
-            has_alembic_version = inspect(connection).has_table("alembic_version")
-        if has_alembic_version:
-            from alembic import command
-            from alembic.config import Config
-
-            alembic_config = Config(
-                str(Path(__file__).resolve().parent.parent / "alembic.ini")
-            )
-            command.upgrade(alembic_config, "head")
-            with engine.connect() as connection:
-                database_name = connection.execute(
-                    text("SELECT current_database()")
-                ).scalar_one()
-                current_revision = connection.execute(
-                    text("SELECT version_num FROM alembic_version")
-                ).scalar_one_or_none()
-                print(
-                    "NOVA database migration check: "
-                    f"database={database_name}, revision={current_revision}"
-                )
-
     Base.metadata.create_all(bind=engine)
     if os.getenv("AGENTS_SERVICE_AUTO_SEED", "").lower() == "true":
         from scripts.seed_agent_service import main as seed_agent_service
