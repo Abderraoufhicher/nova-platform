@@ -25,7 +25,8 @@ from app.procurement.manual_purchase_orders import (
     ManualPurchaseOrder,
     ManualPurchaseOrderItem,
 )
-from app.procurement.inventory_costing import receive_cost, valuation_snapshot
+from app.procurement.inventory_costing import receive_cost, valuation_snapshot, _company_currency
+from app.procurement.inventory_models import InventoryValuationBalance, InventoryCostTransaction
 from app.procurement.inventory_models import (
     InventoryWarehouse,
     InventoryBin,
@@ -216,6 +217,13 @@ class ReceiptCreate(BaseModel):
     supplier_delivery_note: str | None = None
     notes: str | None = None
     lines: list[ReceiptLineCreate] = Field(min_length=1)
+
+
+class ValuationSeedCreate(BaseModel):
+    warehouse_id: str
+    item_id: str
+    unit_cost: Decimal = Field(ge=0, max_digits=18, decimal_places=4)
+    reference: str = Field(min_length=3, max_length=120)
 
 
 class BalanceOut(BaseModel):
@@ -1178,3 +1186,120 @@ def get_inventory_valuation(
         "bin_policy": "bins_share_the_warehouse_average",
         "balances": valuation_snapshot(db, company_id),
     }
+
+
+@router.post("/companies/{company_id}/inventory/valuation/seed", status_code=201)
+def seed_existing_inventory_valuation(
+    company_id: str,
+    data: ValuationSeedCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user, MANAGER_ROLES)
+    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.company_id == company_id,
+        InventoryItem.id == data.item_id,
+        InventoryItem.is_active.is_(True),
+    ).with_for_update())
+    if item is None:
+        raise HTTPException(404, "Inventory item not found or inactive")
+    reference = data.reference.strip()
+    currency = _company_currency(db, company_id)
+    existing = db.scalar(select(InventoryMovement).where(
+        InventoryMovement.company_id == company_id,
+        InventoryMovement.warehouse_id == warehouse.id,
+        InventoryMovement.item_id == item.id,
+        InventoryMovement.movement_type == "valuation_seed",
+        InventoryMovement.reference_id == reference,
+    ))
+    if existing is not None:
+        tx = db.scalar(select(InventoryCostTransaction).where(
+            InventoryCostTransaction.company_id == company_id,
+            InventoryCostTransaction.movement_id == existing.id,
+        ))
+        if tx is None or Decimal(str(tx.unit_cost)) != Decimal(str(data.unit_cost)):
+            raise HTTPException(409, "This valuation reference was already used with different cost data")
+        return {
+            "message": "Existing inventory valuation was already initialized",
+            "movement_id": existing.id,
+            "quantity": str(tx.quantity),
+            "unit_cost": str(tx.unit_cost),
+            "total_cost": str(tx.total_cost),
+            "currency": currency,
+            "idempotent_replay": True,
+        }
+    pool = db.scalar(select(InventoryValuationBalance).where(
+        InventoryValuationBalance.company_id == company_id,
+        InventoryValuationBalance.warehouse_id == warehouse.id,
+        InventoryValuationBalance.item_id == item.id,
+    ).with_for_update())
+    if pool is not None:
+        raise HTTPException(409, "This item already has a valuation balance in the selected warehouse")
+    on_hand = Decimal(str(db.scalar(select(func.coalesce(func.sum(InventoryBalance.quantity), 0)).where(
+        InventoryBalance.company_id == company_id,
+        InventoryBalance.warehouse_id == warehouse.id,
+        InventoryBalance.item_id == item.id,
+    )) or 0))
+    if on_hand <= 0:
+        raise HTTPException(409, "There is no existing physical stock to initialize")
+    movement = InventoryMovement(
+        company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement_type="valuation_seed", quantity=on_hand,
+        reference_type="valuation_seed", reference_id=reference,
+        notes="Initial moving weighted-average valuation | " + reference,
+        created_by=user.id,
+    )
+    db.add(movement)
+    db.flush()
+    tx = receive_cost(
+        db, company_id=company_id, warehouse_id=warehouse.id, item_id=item.id,
+        movement=movement, quantity=on_hand, unit_price=data.unit_cost,
+        purchase_currency=currency, exchange_rate=None, user_id=user.id,
+        movement_type="valuation_seed",
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Inventory valuation initialization conflicted with another update")
+    return {
+        "message": "Existing inventory valuation initialized successfully",
+        "movement_id": movement.id,
+        "quantity": str(tx.quantity),
+        "unit_cost": str(tx.unit_cost),
+        "total_cost": str(tx.total_cost),
+        "currency": currency,
+        "idempotent_replay": False,
+    }
+
+
+@router.get("/companies/{company_id}/inventory/valuation/{item_id}/transactions")
+def list_inventory_cost_transactions(
+    company_id: str,
+    item_id: str,
+    warehouse_id: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_membership(db, company_id, user)
+    filters = [
+        InventoryCostTransaction.company_id == company_id,
+        InventoryCostTransaction.item_id == item_id,
+    ]
+    if warehouse_id:
+        filters.append(InventoryCostTransaction.warehouse_id == warehouse_id)
+    rows = db.scalars(select(InventoryCostTransaction).where(*filters).order_by(
+        InventoryCostTransaction.created_at.desc(), InventoryCostTransaction.id.desc()
+    ).limit(500)).all()
+    return [{
+        "id": row.id, "movement_id": row.movement_id,
+        "reference_movement_id": row.reference_movement_id,
+        "warehouse_id": row.warehouse_id, "movement_type": row.movement_type,
+        "currency": row.currency, "quantity": str(row.quantity),
+        "unit_cost": str(row.unit_cost), "total_cost": str(row.total_cost),
+        "quantity_before": str(row.quantity_before),
+        "quantity_after": str(row.quantity_after),
+        "value_before": str(row.value_before), "value_after": str(row.value_after),
+        "created_at": row.created_at,
+    } for row in rows]
