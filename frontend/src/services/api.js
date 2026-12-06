@@ -975,3 +975,12 @@ export async function getLedgerAccountStatement(companyId, accountId, fromDate =
   const query = params.toString() ? `?${params.toString()}` : "";
   return request(ledgerPath(companyId, `/accounts/${encodeURIComponent(accountId)}/ledger${query}`));
 }
+
+export async function getLedgerProfitAndLoss(companyId, fromDate, toDate) {
+  const params = new URLSearchParams({ from_date: fromDate, to_date: toDate });
+  return request(ledgerPath(companyId, `/profit-and-loss?${params.toString()}`));
+}
+export async function getLedgerBalanceSheet(companyId, asOf) {
+  const params = new URLSearchParams({ as_of: asOf });
+  return request(ledgerPath(companyId, `/balance-sheet?${params.toString()}`));
+}
