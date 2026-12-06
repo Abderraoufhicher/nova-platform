@@ -216,11 +216,6 @@ def reserve_inventory_stock(
     reserved = get_reserved_quantity(db, company_id, warehouse.id, item.id)
     available = on_hand - reserved
     quantity = Decimal(str(data.quantity))
-    if quantity > available:
-        raise HTTPException(
-            409,
-            f"Insufficient available stock. On hand: {on_hand}, reserved: {reserved}, available: {available} {item.unit}",
-        )
     reference = data.reference.strip()
     if not reference:
         raise HTTPException(422, "Reservation reference is required")
@@ -247,6 +242,11 @@ def reserve_inventory_stock(
             "unit": item.unit,
             "idempotent_replay": True,
         }
+    if quantity > available:
+        raise HTTPException(
+            409,
+            f"Insufficient available stock. On hand: {on_hand}, reserved: {reserved}, available: {available} {item.unit}",
+        )
     movement = InventoryMovement(
         id=reservation_id,
         company_id=company_id,
