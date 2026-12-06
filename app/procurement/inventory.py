@@ -1298,6 +1298,8 @@ def list_inventory_cost_transactions(
         "warehouse_id": row.warehouse_id, "movement_type": row.movement_type,
         "currency": row.currency, "quantity": str(row.quantity),
         "unit_cost": str(row.unit_cost), "total_cost": str(row.total_cost),
+        "journal_entry_id": row.journal_entry_id,
+        "accounting_status": row.accounting_status,
         "quantity_before": str(row.quantity_before),
         "quantity_after": str(row.quantity_after),
         "value_before": str(row.value_before), "value_after": str(row.value_after),
