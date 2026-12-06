@@ -29,7 +29,7 @@ export default function TwoFactorSettings({ language = "en" }) {
     finally { setLoading(false); }
   }
   async function confirm() {
-    if (!/^\\d{6}$/.test(code.trim())) return;
+    if (!/^\d{6}$/.test(code.trim())) return;
     setLoading(true); setError("");
     try {
       const result = await verifyOptionalMfaSetup(code.trim());
