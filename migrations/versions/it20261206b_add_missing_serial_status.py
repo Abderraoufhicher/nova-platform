@@ -16,16 +16,13 @@ def upgrade():
         for row in sa.inspect(bind).get_check_constraints("inventory_serials")
     }
     if "ck_inventory_serial_status" in checks:
-        op.drop_constraint(
+    with op.batch_alter_table("inventory_serials") as batch_op:
+        if "ck_inventory_serial_status" in checks:
+            batch_op.drop_constraint("ck_inventory_serial_status", type_="check")
+        batch_op.create_check_constraint(
             "ck_inventory_serial_status",
-            "inventory_serials",
-            type_="check",
+            "status IN ('in_stock', 'reserved', 'issued', 'returned', 'missing')",
         )
-    op.create_check_constraint(
-        "ck_inventory_serial_status",
-        "inventory_serials",
-        "status IN ('in_stock', 'reserved', 'issued', 'returned', 'missing')",
-    )
 
 
 def downgrade():
@@ -42,14 +39,10 @@ def downgrade():
         row.get("name")
         for row in sa.inspect(bind).get_check_constraints("inventory_serials")
     }
-    if "ck_inventory_serial_status" in checks:
-        op.drop_constraint(
+    with op.batch_alter_table("inventory_serials") as batch_op:
+        if "ck_inventory_serial_status" in checks:
+            batch_op.drop_constraint("ck_inventory_serial_status", type_="check")
+        batch_op.create_check_constraint(
             "ck_inventory_serial_status",
-            "inventory_serials",
-            type_="check",
+            "status IN ('in_stock', 'reserved', 'issued', 'returned')",
         )
-    op.create_check_constraint(
-        "ck_inventory_serial_status",
-        "inventory_serials",
-        "status IN ('in_stock', 'reserved', 'issued', 'returned')",
-    )
