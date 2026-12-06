@@ -135,6 +135,11 @@ class JournalEntryCreate(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=120)
     lines: list[JournalLineInput] = Field(min_length=2, max_length=200)
 
+class ReverseEntryInput(BaseModel):
+    period_id: str
+    entry_date: date
+    description: str | None = Field(default=None, max_length=500)
+
 
 @router.get("/accounts")
 def list_accounts(company_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -260,7 +265,7 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
         raise HTTPException(422, "Exchange rate must equal 1 for the company base currency")
     period = db.scalar(select(FiscalPeriod).where(
         FiscalPeriod.company_id == company_id, FiscalPeriod.id == payload.period_id
-    ))
+    ).with_for_update())
     if period is None:
         raise HTTPException(404, "Fiscal period not found in this company")
     if period.status != "open" or not (period.start_date <= payload.entry_date <= period.end_date):
@@ -364,6 +369,147 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
     db.commit()
     db.refresh(row)
     return _entry_out(db, row)
+
+
+@router.delete("/entries/{entry_id}", status_code=204)
+def delete_draft_entry(company_id: str, entry_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    row = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id, JournalEntry.id == entry_id
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Journal entry not found")
+    if row.status != "draft":
+        raise HTTPException(409, "Posted journal entries are immutable; create a reversal instead")
+    db.query(JournalLine).filter(
+        JournalLine.company_id == company_id, JournalLine.entry_id == entry_id
+    ).delete(synchronize_session=False)
+    db.delete(row)
+    db.commit()
+    return None
+
+
+@router.post("/entries/{entry_id}/reverse", status_code=201)
+def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user, write=True)
+    original = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id, JournalEntry.id == entry_id
+    ).with_for_update())
+    if original is None:
+        raise HTTPException(404, "Journal entry not found")
+    if original.status != "posted":
+        raise HTTPException(409, "Only posted entries can be reversed")
+    existing = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "reversal",
+        JournalEntry.reference_id == original.id,
+    ))
+    if existing:
+        return _entry_out(db, existing)
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id, FiscalPeriod.id == payload.period_id
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= payload.entry_date <= period.end_date):
+        raise HTTPException(409, "Choose an open fiscal period containing the reversal date")
+    original_lines = db.scalars(select(JournalLine).where(
+        JournalLine.company_id == company_id, JournalLine.entry_id == original.id
+    ).order_by(JournalLine.id)).all()
+    reversal_id = str(uuid4())
+    description = (payload.description or f"Reversal of {original.entry_number}")[:500]
+    request_hash = sha256(f"reversal:{original.id}:{payload.period_id}:{payload.entry_date}".encode()).hexdigest()
+    reversal = JournalEntry(
+        id=reversal_id, company_id=company_id, period_id=period.id,
+        entry_number=f"JE-{payload.entry_date:%Y%m%d}-{reversal_id[:8].upper()}",
+        entry_date=payload.entry_date, description=description,
+        currency=original.currency, base_currency=original.base_currency,
+        exchange_rate=original.exchange_rate, status="draft",
+        reference_type="reversal", reference_id=original.id,
+        idempotency_key=f"reversal:{original.id}", request_hash=request_hash,
+        created_by=user.id,
+    )
+    db.add(reversal)
+    for line in original_lines:
+        db.add(JournalLine(
+            company_id=company_id, entry_id=reversal_id, account_id=line.account_id,
+            description=f"Reversal: {line.description}",
+            debit=line.credit, credit=line.debit,
+            base_debit=line.base_credit, base_credit=line.base_debit,
+        ))
+    try:
+        db.commit()
+        db.refresh(reversal)
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "reversal",
+            JournalEntry.reference_id == original.id,
+        ))
+        if existing:
+            return _entry_out(db, existing)
+        raise HTTPException(409, "Reversal could not be created")
+    return _entry_out(db, reversal)
+
+
+@router.get("/profit-and-loss")
+def profit_and_loss(company_id: str, from_date: date, to_date: date, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    if to_date < from_date:
+        raise HTTPException(422, "End date must not precede start date")
+    rows = db.execute(
+        select(LedgerAccount, func.coalesce(func.sum(JournalLine.base_debit), 0),
+               func.coalesce(func.sum(JournalLine.base_credit), 0))
+        .join(JournalLine, and_(JournalLine.account_id == LedgerAccount.id,
+                                JournalLine.company_id == company_id))
+        .join(JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
+                                 JournalEntry.company_id == company_id,
+                                 JournalEntry.status == "posted"))
+        .where(LedgerAccount.company_id == company_id,
+               LedgerAccount.account_type.in_(("revenue", "expense")),
+               JournalEntry.entry_date >= from_date, JournalEntry.entry_date <= to_date)
+        .group_by(LedgerAccount.id).order_by(LedgerAccount.code)
+    ).all()
+    details = []
+    revenue = Decimal("0")
+    expenses = Decimal("0")
+    for account, debit, credit in rows:
+        amount = Decimal(str(credit)) - Decimal(str(debit)) if account.account_type == "revenue" else Decimal(str(debit)) - Decimal(str(credit))
+        if account.account_type == "revenue": revenue += amount
+        else: expenses += amount
+        details.append({"account_id": account.id, "code": account.code, "name": account.name,
+                        "account_type": account.account_type, "amount": amount})
+    return {"base_currency": _company(db, company_id)[1], "from_date": from_date,
+            "to_date": to_date, "revenue": revenue, "expenses": expenses,
+            "net_profit": revenue - expenses, "rows": details}
+
+
+@router.get("/balance-sheet")
+def balance_sheet(company_id: str, as_of: date, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _member(db, company_id, user)
+    rows = db.execute(
+        select(LedgerAccount, func.coalesce(func.sum(JournalLine.base_debit), 0),
+               func.coalesce(func.sum(JournalLine.base_credit), 0))
+        .join(JournalLine, and_(JournalLine.account_id == LedgerAccount.id,
+                                JournalLine.company_id == company_id))
+        .join(JournalEntry, and_(JournalEntry.id == JournalLine.entry_id,
+                                 JournalEntry.company_id == company_id,
+                                 JournalEntry.status == "posted"))
+        .where(LedgerAccount.company_id == company_id,
+               LedgerAccount.account_type.in_(("asset", "liability", "equity")),
+               JournalEntry.entry_date <= as_of)
+        .group_by(LedgerAccount.id).order_by(LedgerAccount.code)
+    ).all()
+    details = []
+    totals = {"asset": Decimal("0"), "liability": Decimal("0"), "equity": Decimal("0")}
+    for account, debit, credit in rows:
+        debit, credit = Decimal(str(debit)), Decimal(str(credit))
+        amount = debit - credit if account.account_type == "asset" else credit - debit
+        totals[account.account_type] += amount
+        details.append({"account_id": account.id, "code": account.code, "name": account.name,
+                        "account_type": account.account_type, "balance": amount})
+    return {"base_currency": _company(db, company_id)[1], "as_of": as_of,
+            "assets": totals["asset"], "liabilities": totals["liability"],
+            "equity": totals["equity"], "rows": details}
 
 
 @router.get("/trial-balance")
