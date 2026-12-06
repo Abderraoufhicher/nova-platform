@@ -355,6 +355,15 @@ def me(
     owner_email = (settings.nova_platform_owner_email or "").strip().lower()
     is_platform_owner = bool(owner_email) and user.email.strip().lower() == owner_email
 
+    from app.platform_admin_models import PlatformAdminGrant
+    delegated_grant = db.scalar(
+        select(PlatformAdminGrant).where(
+            PlatformAdminGrant.user_id == user.id,
+            PlatformAdminGrant.is_active.is_(True),
+        )
+    )
+    is_platform_admin = delegated_grant is not None and not is_platform_owner
+
     memberships = db.execute(
         select(
             CompanyMembership.company_id,
@@ -375,7 +384,9 @@ def me(
         "full_name": user.full_name,
         "role": user.role,
         "is_platform_owner": is_platform_owner,
-        "platform_role": "platform_owner" if is_platform_owner else "account_user",
+        "is_platform_admin": is_platform_admin,
+        "platform_admin_scopes": delegated_grant.scopes if is_platform_admin else [],
+        "platform_role": "platform_owner" if is_platform_owner else ("platform_admin" if is_platform_admin else "account_user"),
         "company_memberships": [
             {
                 "company_id": company_id,
