@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.procurement.models import Company
 from app.procurement.inventory_models import (
-    InventoryValuationBalance, InventoryCostTransaction, InventoryMovement,
+    InventoryValuationBalance, InventoryCostTransaction, InventoryMovement, InventoryBalance,
 )
 from app.procurement.general_ledger_models import (
     FiscalPeriod, LedgerAccount, JournalEntry, JournalLine,
@@ -214,6 +214,25 @@ def receive_cost(db: Session, *, company_id: str, warehouse_id: str, item_id: st
     if rate <= 0:
         raise HTTPException(422, "Exchange rate must be greater than zero")
     qty = Decimal(str(quantity))
+    existing_pool = db.scalar(select(InventoryValuationBalance).where(
+        InventoryValuationBalance.company_id == company_id,
+        InventoryValuationBalance.warehouse_id == warehouse_id,
+        InventoryValuationBalance.item_id == item_id,
+    ).with_for_update())
+    if existing_pool is None and movement_type != "valuation_seed":
+        physical_on_hand = Decimal(str(db.scalar(select(
+            func.coalesce(func.sum(InventoryBalance.quantity), 0)
+        ).where(
+            InventoryBalance.company_id == company_id,
+            InventoryBalance.warehouse_id == warehouse_id,
+            InventoryBalance.item_id == item_id,
+        )) or 0))
+        unvalued_before = physical_on_hand - qty
+        if unvalued_before > 0:
+            raise HTTPException(
+                409,
+                "This warehouse contains legacy stock without a cost basis. Initialize its existing valuation before receiving or adding more stock.",
+            )
     base_unit_cost = _rate(Decimal(str(unit_price)) * rate)
     if qty <= 0 or base_unit_cost < 0:
         raise HTTPException(422, "Receipt quantity and unit cost are invalid")
@@ -344,12 +363,18 @@ def adjustment_in_cost(db: Session, *, company_id: str, warehouse_id: str, item_
                        movement: InventoryMovement, quantity: Decimal,
                        user_id: int, supplied_unit_cost: Decimal | None = None):
     currency = _company_currency(db, company_id)
-    pool = _pool(db, company_id, warehouse_id, item_id, currency)
-    unit = Decimal(str(supplied_unit_cost)) if supplied_unit_cost is not None else Decimal(str(pool.average_unit_cost))
+    pool = db.scalar(select(InventoryValuationBalance).where(
+        InventoryValuationBalance.company_id == company_id,
+        InventoryValuationBalance.warehouse_id == warehouse_id,
+        InventoryValuationBalance.item_id == item_id,
+    ).with_for_update())
+    unit = Decimal(str(supplied_unit_cost)) if supplied_unit_cost is not None else (
+        Decimal(str(pool.average_unit_cost)) if pool is not None else Decimal("0")
+    )
     if unit < 0:
         raise HTTPException(422, "Adjustment unit cost cannot be negative")
-    if unit == 0 and pool.quantity == 0 and supplied_unit_cost is None:
-        raise HTTPException(422, "A unit cost is required when adding stock to an item with no existing valuation")
+    if pool is None and supplied_unit_cost is None:
+        raise HTTPException(422, "A unit cost is required when adding stock without an existing valuation")
     return receive_cost(
         db, company_id=company_id, warehouse_id=warehouse_id, item_id=item_id,
         movement=movement, quantity=quantity, unit_price=unit,
