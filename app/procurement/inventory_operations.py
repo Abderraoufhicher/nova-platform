@@ -486,15 +486,13 @@ def return_issued_inventory_stock(
     ))
     if item is None:
         raise HTTPException(409, "Original issue item is not valid for this company")
-    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
-
     reference = data.reference.strip()
     if not reference:
         raise HTTPException(422, "Return reference is required")
     quantity = Decimal(str(data.quantity))
     return_id = str(uuid5(
         NAMESPACE_URL,
-        f"nova-stock-return:{company_id}:{issue.id}:{reference.casefold()}",
+        f"nova-stock-return:{company_id}:{issue.id}:{data.warehouse_id}:{reference.casefold()}",
     ))
     existing_return = db.scalar(select(InventoryMovement).where(
         InventoryMovement.id == return_id,
@@ -504,21 +502,28 @@ def return_issued_inventory_stock(
     if existing_return is not None:
         if Decimal(str(existing_return.quantity)) != quantity:
             raise HTTPException(409, "This return reference was already used with a different quantity")
+        previous_warehouse = db.scalar(select(InventoryWarehouse).where(
+            InventoryWarehouse.id == existing_return.warehouse_id,
+            InventoryWarehouse.company_id == company_id,
+        ))
         balance = db.scalar(select(InventoryBalance).where(
             InventoryBalance.company_id == company_id,
-            InventoryBalance.warehouse_id == warehouse.id,
+            InventoryBalance.warehouse_id == existing_return.warehouse_id,
             InventoryBalance.item_id == issue.item_id,
         ))
         return {
             "message": "Stock return was already recorded",
             "return_id": return_id,
             "issue_movement_id": issue.id,
-            "warehouse_id": warehouse.id,
+            "warehouse_id": existing_return.warehouse_id,
+            "warehouse_name": previous_warehouse.name if previous_warehouse else existing_return.warehouse_id,
             "item_id": item.id,
             "quantity": str(quantity),
             "balance_after": str(balance.quantity if balance else 0),
             "idempotent_replay": True,
         }
+
+    warehouse = get_warehouse(db, company_id, data.warehouse_id, lock=True)
 
     returned_before = db.scalar(select(
         func.coalesce(func.sum(InventoryMovement.quantity), 0)
