@@ -1008,3 +1008,15 @@ export async function reverseLedgerEntry(companyId, entryId, payload) {
 export async function prepareAccountsInstallmentLedgerPayment(companyId, invoiceId, installmentId, payload) {
   return postJson(`/procurement/companies/${encodeURIComponent(companyId)}/accounts/${encodeURIComponent(invoiceId)}/installments/${encodeURIComponent(installmentId)}/prepare-ledger-payment`, payload);
 }
+
+
+// ACCOUNTS RECEIVABLE
+const arPath = (companyId, suffix = "") => `/procurement/companies/${encodeURIComponent(companyId)}/receivables${suffix}`;
+export async function getARCustomers(companyId) { return request(arPath(companyId, "/customers")); }
+export async function createARCustomer(companyId, payload) { return postJson(arPath(companyId, "/customers"), payload); }
+export async function getARInvoices(companyId) { return request(arPath(companyId, "/invoices")); }
+export async function createARInvoice(companyId, payload) { return postJson(arPath(companyId, "/invoices"), payload); }
+export async function issueARInvoice(companyId, invoiceId) { return postJson(arPath(companyId, `/invoices/${encodeURIComponent(invoiceId)}/issue`), {}); }
+export async function getARPayments(companyId) { return request(arPath(companyId, "/payments")); }
+export async function createARPayment(companyId, payload) { return postJson(arPath(companyId, "/payments"), payload); }
+export async function getARAging(companyId, asOf) { return request(arPath(companyId, `/aging${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`)); }
