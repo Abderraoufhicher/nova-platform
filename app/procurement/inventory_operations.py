@@ -456,7 +456,11 @@ def list_returnable_stock_issues(
             "returned_quantity": str(returned),
             "remaining_quantity": str(remaining),
             "issued_at": issue.created_at,
-            "issue_reference": issue.reference_id,
+            "issue_reference": (
+                (issue.notes or "").split("Reference: ", 1)[1].split(" | ", 1)[0]
+                if "Reference: " in (issue.notes or "")
+                else issue.reference_id
+            ),
             "notes": issue.notes,
         })
     return result
@@ -492,7 +496,7 @@ def return_issued_inventory_stock(
     quantity = Decimal(str(data.quantity))
     return_id = str(uuid5(
         NAMESPACE_URL,
-        f"nova-stock-return:{company_id}:{issue.id}:{data.warehouse_id}:{reference.casefold()}",
+        f"nova-stock-return:{company_id}:{issue.id}:{reference.casefold()}",
     ))
     existing_return = db.scalar(select(InventoryMovement).where(
         InventoryMovement.id == return_id,
@@ -500,8 +504,14 @@ def return_issued_inventory_stock(
         InventoryMovement.movement_type == "stock_return",
     ))
     if existing_return is not None:
-        if Decimal(str(existing_return.quantity)) != quantity:
-            raise HTTPException(409, "This return reference was already used with a different quantity")
+        if (
+            Decimal(str(existing_return.quantity)) != quantity
+            or existing_return.warehouse_id != data.warehouse_id
+        ):
+            raise HTTPException(
+                409,
+                "This return reference was already used with a different quantity or destination warehouse",
+            )
         previous_warehouse = db.scalar(select(InventoryWarehouse).where(
             InventoryWarehouse.id == existing_return.warehouse_id,
             InventoryWarehouse.company_id == company_id,
