@@ -868,3 +868,10 @@ export async function chatWithCompanyCopilot(companyId, message, conversationId 
     message, conversation_id: conversationId, language,
   });
 }
+
+ 
+// Platform owner: delegated administrator management
+export async function getPlatformAdminPermissions() { return request("/platform-admin/permissions"); }
+export async function getPlatformAdministrators() { return request("/platform-admin/administrators"); }
+export async function grantPlatformAdministrator(email, scopes) { return postJson("/platform-admin/administrators", { email, scopes }); }
+export async function revokePlatformAdministrator(id) { return request(`/platform-admin/administrators/${encodeURIComponent(id)}`, { method: "DELETE" }); }
