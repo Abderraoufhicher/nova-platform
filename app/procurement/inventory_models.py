@@ -348,7 +348,7 @@ class ManualInventoryReceiptLine(Base):
 
 @event.listens_for(Session, "before_flush")
 def _assign_default_inventory_bins(session, flush_context, instances):
-    """Keep legacy inventory writes attached to a bin until callers select one explicitly."""
+    """Attach legacy ORM inventory writes to a safe active default bin."""
     pending = [
         obj for obj in session.new
         if isinstance(obj, (InventoryBalance, InventoryMovement)) and obj.bin_id is None
@@ -358,16 +358,70 @@ def _assign_default_inventory_bins(session, flush_context, instances):
     for obj in pending:
         key = (obj.company_id, obj.warehouse_id)
         if key not in resolved:
-            resolved[key] = connection.execute(
-                select(InventoryBin.id).where(
-                    InventoryBin.company_id == obj.company_id,
-                    InventoryBin.warehouse_id == obj.warehouse_id,
-                    InventoryBin.is_default.is_(True),
-                    InventoryBin.is_active.is_(True),
-                ).limit(1)
-            ).scalar_one_or_none()
-        if resolved[key] is None:
-            raise ValueError("Cannot post inventory without an active default warehouse bin")
+            pending_default = next((
+                bin_row for bin_row in session.new
+                if isinstance(bin_row, InventoryBin)
+                and bin_row.company_id == obj.company_id
+                and bin_row.warehouse_id == obj.warehouse_id
+                and bin_row.is_active and bin_row.is_default
+            ), None)
+            if pending_default is not None:
+                if pending_default.id is None:
+                    pending_default.id = inventory_id()
+                resolved[key] = pending_default.id
+            else:
+                resolved[key] = connection.execute(
+                    select(InventoryBin.id).where(
+                        InventoryBin.company_id == obj.company_id,
+                        InventoryBin.warehouse_id == obj.warehouse_id,
+                        InventoryBin.is_default.is_(True),
+                        InventoryBin.is_active.is_(True),
+                    ).limit(1)
+                ).scalar_one_or_none()
+            if resolved[key] is None:
+                active_bin = connection.execute(
+                    select(InventoryBin.id).where(
+                        InventoryBin.company_id == obj.company_id,
+                        InventoryBin.warehouse_id == obj.warehouse_id,
+                        InventoryBin.is_active.is_(True),
+                    ).order_by(InventoryBin.bin_code, InventoryBin.id).limit(1)
+                ).scalar_one_or_none()
+                if active_bin is not None:
+                    connection.execute(update(InventoryBin).where(
+                        InventoryBin.company_id == obj.company_id,
+                        InventoryBin.warehouse_id == obj.warehouse_id,
+                    ).values(is_default=False))
+                    connection.execute(update(InventoryBin).where(
+                        InventoryBin.id == active_bin
+                    ).values(is_default=True))
+                    resolved[key] = active_bin
+                else:
+                    existing_bin = connection.execute(select(InventoryBin.id).where(
+                        InventoryBin.company_id == obj.company_id,
+                        InventoryBin.warehouse_id == obj.warehouse_id,
+                    ).limit(1)).scalar_one_or_none()
+                    if existing_bin is not None:
+                        raise ValueError("Cannot post inventory because this warehouse has no active bins")
+                    creator_id = connection.execute(select(
+                        InventoryWarehouse.created_by
+                    ).where(
+                        InventoryWarehouse.company_id == obj.company_id,
+                        InventoryWarehouse.id == obj.warehouse_id,
+                    )).scalar_one_or_none()
+                    if creator_id is None:
+                        raise ValueError("Cannot create a default bin for an unknown warehouse")
+                    default_bin = InventoryBin(
+                        id=inventory_id(),
+                        company_id=obj.company_id,
+                        warehouse_id=obj.warehouse_id,
+                        bin_code="DEFAULT",
+                        name="Default",
+                        is_default=True,
+                        is_active=True,
+                        created_by=creator_id,
+                    )
+                    session.add(default_bin)
+                    resolved[key] = default_bin.id
         obj.bin_id = resolved[key]
 
 
