@@ -30,6 +30,19 @@ The following are repository-level findings, not a claim that every flow has pas
 - Sales/CRM and Manufacturing do not yet have complete end-to-end operational modules.
 - Project functionality and consolidated cross-module analytics require implementation/validation.
 
+## Implementation progress notes — 6 December 2026
+
+The following inventory enhancements have been added to the `nova-repair` branch as the next Release 1 development slice. They are implementation changes, not acceptance-test sign-off:
+
+- Company-scoped, durable material-catalog to inventory-item links are enforced by the existing composite database relationship and API validation. Catalog imports now create or repair exact SKU/unit links; edits preserve link integrity.
+- Inventory opening balances can be posted once per item/warehouse before any other stock movement. The operation is manager-restricted, reference-keyed for safe retries, and recorded in the stock movement ledger.
+- The stock balance view includes zero-quantity item/warehouse pairs, making missing stock visible against each item's minimum level.
+- The overview exposes the replenishment quantity required to return to the configured minimum stock level.
+- The movement ledger supports filtering by warehouse and item and displays source reference and timestamp.
+- A duplicate purchase-order receipt-progress route was removed so the unified endpoint remains responsible for both RFQ and manual purchase orders.
+
+Still outstanding before Inventory can be called complete: reservations/available quantity, returns, bin/location management, lot/batch/serial traceability where required, valuation policy and finance posting, and the full authorization/concurrency/rollback acceptance coverage. No live acceptance test with company data is claimed by this progress note.
+
 ## Module scope and acceptance criteria
 
 ### 1. Finance & Accounting
