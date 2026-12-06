@@ -1052,7 +1052,9 @@ function App() {
                     <strong style={{ color: user.is_platform_owner ? "var(--success)" : "var(--text)" }}>
                       {user.is_platform_owner
                         ? (language === "ar" ? "مالك المنصة" : language === "fr" ? "Propriétaire de la plateforme" : "Platform Owner")
-                        : (language === "ar" ? "مستخدم حساب" : language === "fr" ? "Utilisateur du compte" : "Account user")}
+                        : user.is_platform_admin
+                          ? (language === "ar" ? "مسؤول منصة مفوض" : language === "fr" ? "Administrateur délégué" : "Delegated Platform Admin")
+                          : (language === "ar" ? "مستخدم حساب" : language === "fr" ? "Utilisateur du compte" : "Account user")}
                     </strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -1061,6 +1063,10 @@ function App() {
                       ? (language === "ar" ? "موثّق" : language === "fr" ? "Vérifié" : "Verified")
                       : (language === "ar" ? "غير موثّق" : language === "fr" ? "Non vérifié" : "Not verified")}</strong>
                   </div>
+                  {user.is_platform_admin && <div style={{display:"grid",gap:5,padding:"7px 8px",borderRadius:8,background:"var(--surface-2)"}}>
+                    <strong>{language === "ar" ? "الصلاحيات المفوضة على المنصة" : language === "fr" ? "Autorisations déléguées" : "Delegated platform permissions"}</strong>
+                    {(user.platform_admin_scopes || []).map(scope => <span key={scope} style={{color:"var(--muted)"}}>{({companies_read:language === "ar" ? "عرض الشركات" : language === "fr" ? "Voir les entreprises" : "View companies",registrations_read:language === "ar" ? "عرض طلبات التسجيل" : language === "fr" ? "Voir les demandes d'inscription" : "View registration requests",users_read:language === "ar" ? "عرض حسابات المستخدمين" : language === "fr" ? "Voir les comptes utilisateurs" : "View user accounts",services_read:language === "ar" ? "عرض حالة خدمات المنصة" : language === "fr" ? "Voir l'état des services" : "View platform service status"})[scope] || scope}</span>)}
+                  </div>}
                   <div style={{ color: "var(--muted)", fontWeight: 700 }}>
                     {language === "ar" ? "صلاحيات الشركات" : language === "fr" ? "Accès aux entreprises" : "Company access"}
                   </div>
