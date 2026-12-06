@@ -22,7 +22,7 @@ The following are repository-level findings, not a claim that every flow has pas
 
 - Procurement has supplier, RFQ, quotation comparison, purchase order, award, payment terms, supplier quotation, and agent workflow foundations.
 - Inventory has company-scoped item/warehouse/balance/receipt/movement and adjustment foundations. Validate the full lifecycle and ensure all item records use the API/database rather than browser-only storage.
-- Accounts has supplier invoice upload/review, PO/receipt matching, installments, and payment-reference foundations. This is not yet a complete general ledger or statutory accounting package.
+- Accounts Payable has supplier invoice upload/review, PO/receipt matching, installments, and payment-reference foundations. A first company-scoped general-ledger foundation is now present, but operational subledgers are not yet integrated and it is not a complete or statutory accounting package.
 - HR has employee and employee-request screens and an initial workflow; payroll, attendance integrations, leave balances, and statutory calculations require separate validation.
 - NOVA AI includes Copilot, procurement agents, company-scoped events and a developer planning/sandbox foundation.
 - NOVA Developer currently creates and validates declarative company modules. It is not an unrestricted code IDE and must not execute arbitrary generated code.
@@ -69,6 +69,17 @@ Lot/batch/serial tracking has been added to `nova-repair` and deployed to the ex
 - Serial cycle counts reconcile the full physical serial list against the selected bin, create auditable adjustment-in records for newly discovered units, mark unobserved non-reserved serials as `missing`, and restore previously missing serials when found again. Reserved serials cannot be marked missing; issued serials or serials assigned to another warehouse cannot be moved through a count. The serial status constraint and downgrade guard are updated in a follow-on migration.
 
 Reservation-to-issue fulfillment is now implemented through a dedicated action that posts the issue and reservation release together while preserving lot/serial traceability. Still outstanding before Inventory can be called complete: inventory valuation policy and finance posting, and authorization/concurrency/rollback acceptance coverage. Serial cycle-count reconciliation and the follow-on `missing` status constraint migration (`it20261206b`) are implemented and deployed to Render. Acceptance tests and live inventory transactions remain deferred by user request; deployment/build success is not acceptance-test sign-off.
+
+General Ledger foundation — 6 December 2026:
+- Added company-scoped chart-of-accounts records with default asset, liability, equity, revenue, and expense accounts; additional accounts are validated against their account type and normal balance.
+- Added company-scoped fiscal periods with overlap prevention, period closing, and server-side checks that prevent journal creation or posting in a closed period.
+- Added double-entry journal drafts and explicit posting. Each line must be exclusively debit or credit; the entry must balance in transaction currency and base currency; all referenced accounts and periods must belong to the active company.
+- Added company-scoped idempotency keys, immutable posted-entry behavior through the API, draft deletion, and reversal drafts for correcting posted entries.
+- Added trial balance, account activity ledger, profit-and-loss, and balance-sheet endpoints; reports include posted entries only, and current-period earnings are included in equity on the balance sheet.
+- Added a company workspace screen for chart of accounts, fiscal periods, journal drafts/posting, trial balance, profit-and-loss, and balance-sheet summaries in Arabic, French, and English.
+- Foreign-currency journal entries accept an explicit exchange rate and retain both transaction-currency and base-currency debit/credit values. Exchange rates are not fetched automatically and no revaluation workflow is claimed.
+- This is the initial general-ledger foundation only. Supplier invoices, installments/payments, inventory valuation, payroll, receivables, and bank transactions are not yet automatically posted into the ledger. No opening balances have been imported. Bank reconciliation, cash-flow reporting, tax configuration, period-end closing entries, and jurisdiction-specific statutory reporting remain outstanding.
+- No live financial transactions or acceptance tests were run. Deployment/build success is not functional accounting sign-off; companies must not use this initial foundation as a production statutory ledger until the remaining integrations and accounting controls are validated.
 
 Accounts Payable matching hardening — 6 December 2026:
 - Invoice matching without line-level invoice details no longer reports a successful match. It is explicitly marked `po_only` and requires an accounts-manager review note before approval.
