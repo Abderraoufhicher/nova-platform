@@ -290,6 +290,46 @@ def close_period(company_id: str, period_id: str, user: User = Depends(get_curre
     return _period_out(period)
 
 
+@router.get("/inventory/pending-journals")
+def list_pending_inventory_journals(
+    company_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _member(db, company_id, user)
+    from app.procurement.inventory_models import (
+        InventoryCostTransaction, InventoryMovement, InventoryItem, InventoryWarehouse,
+    )
+    rows = db.execute(select(
+        InventoryCostTransaction, InventoryMovement, InventoryItem, InventoryWarehouse
+    ).join(
+        InventoryMovement, InventoryMovement.id == InventoryCostTransaction.movement_id
+    ).join(
+        InventoryItem, InventoryItem.id == InventoryCostTransaction.item_id
+    ).join(
+        InventoryWarehouse, InventoryWarehouse.id == InventoryCostTransaction.warehouse_id
+    ).where(
+        InventoryCostTransaction.company_id == company_id,
+        InventoryCostTransaction.journal_entry_id.is_(None),
+        InventoryCostTransaction.accounting_status == "pending_period",
+        InventoryCostTransaction.total_cost > 0,
+    ).order_by(InventoryCostTransaction.created_at, InventoryCostTransaction.id).limit(500)).all()
+    return [{
+        "id": tx.id,
+        "movement_id": movement.id,
+        "movement_type": tx.movement_type,
+        "movement_date": movement.created_at.date() if movement.created_at else None,
+        "item_id": item.id,
+        "item_name": item.name,
+        "sku": item.sku,
+        "warehouse_id": warehouse.id,
+        "warehouse_name": warehouse.name,
+        "quantity": str(tx.quantity),
+        "total_cost": str(tx.total_cost),
+        "currency": tx.currency,
+    } for tx, movement, item, warehouse in rows]
+
+
 @router.post("/inventory/pending-journals/prepare")
 def prepare_pending_inventory_journals(
     company_id: str,
