@@ -75,6 +75,8 @@ def create_stock_adjustment(
             status_code=404,
             detail="Inventory item not found or inactive",
         )
+    if item.tracking_mode != "none":
+        raise HTTPException(409, "Tracked stock counts require lot-level or serial-level counts; aggregate-only adjustment is blocked")
 
     balance = db.scalar(
         select(InventoryBalance)

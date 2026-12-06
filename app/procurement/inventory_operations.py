@@ -28,6 +28,10 @@ from app.procurement.inventory_models import (
     InventoryWarehouse,
 )
 from app.procurement.inventory_bins import get_default_bin, get_inventory_bin
+from app.procurement.inventory_tracking import (
+    TrackingLotAllocationInput, apply_issue_tracking, apply_transfer_tracking,
+    apply_return_tracking, apply_receipt_tracking,
+)
 
 
 def resolve_inventory_bin(db: Session, company_id: str, warehouse_id: str, bin_id: str | None = None):
@@ -84,6 +88,8 @@ class OpeningBalanceCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list = Field(default_factory=list)
+    serial_numbers: list[str] = Field(default_factory=list)
     reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
 
@@ -93,6 +99,8 @@ class StockIssueCreate(BaseModel):
     bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list[TrackingLotAllocationInput] = Field(default_factory=list)
+    serial_ids: list[str] = Field(default_factory=list)
     reference: str | None = Field(default=None, max_length=120)
     notes: str | None = None
 
@@ -115,6 +123,8 @@ class StockReturnCreate(BaseModel):
     warehouse_id: str
     bin_id: str | None = None
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list[TrackingLotAllocationInput] = Field(default_factory=list)
+    serial_ids: list[str] = Field(default_factory=list)
     reference: str = Field(min_length=1, max_length=120)
     notes: str | None = None
 
@@ -126,6 +136,8 @@ class StockTransferCreate(BaseModel):
     destination_bin_id: str | None = None
     item_id: str
     quantity: Decimal = Field(gt=0)
+    lot_allocations: list[TrackingLotAllocationInput] = Field(default_factory=list)
+    serial_ids: list[str] = Field(default_factory=list)
     reference: str | None = Field(default=None, max_length=120)
     notes: str | None = None
 
@@ -229,6 +241,8 @@ def reserve_inventory_stock(
     ))
     if item is None:
         raise HTTPException(404, "Inventory item not found or inactive")
+    if item.tracking_mode != "none":
+        raise HTTPException(409, "Tracked stock reservations require lot/serial allocation and are not accepted through the aggregate-only reservation endpoint")
     balance = db.scalar(select(InventoryBalance).where(
         InventoryBalance.company_id == company_id,
         InventoryBalance.warehouse_id == warehouse.id,
@@ -618,6 +632,12 @@ def return_issued_inventory_stock(
         created_by=user.id,
     )
     db.add(movement)
+    db.flush()
+    apply_return_tracking(
+        db=db, company_id=company_id, item=item, issue_movement_id=issue.id,
+        warehouse_id=warehouse.id, bin_id=bin_record.id, quantity=quantity,
+        movement=movement, lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
     try:
         db.commit()
         db.refresh(movement)
@@ -772,6 +792,13 @@ def create_inventory_opening_balance(
         created_by=user.id,
     )
     db.add(movement)
+    db.flush()
+    apply_receipt_tracking(
+        db=db, company_id=company_id, item=item, warehouse_id=warehouse.id,
+        bin_id=bin_record.id, quantity=quantity, movement=movement,
+        lot_allocations=data.lot_allocations, serial_numbers=data.serial_numbers,
+        created_by=user.id,
+    )
 
     try:
         db.commit()
@@ -910,6 +937,12 @@ def issue_inventory_stock(
     )
 
     db.add(movement)
+    db.flush()
+    apply_issue_tracking(
+        db=db, company_id=company_id, item=item, warehouse_id=warehouse.id,
+        bin_id=bin_record.id, quantity=quantity, movement=movement,
+        lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
 
     try:
         db.commit()
@@ -1128,6 +1161,14 @@ def transfer_inventory_stock(
     )
 
     db.add_all([outgoing, incoming])
+    db.flush()
+    apply_transfer_tracking(
+        db=db, company_id=company_id, item=item,
+        source_warehouse_id=source.id, source_bin_id=source_bin.id,
+        destination_warehouse_id=destination.id, destination_bin_id=destination_bin.id,
+        quantity=quantity, outgoing=outgoing, incoming=incoming,
+        lot_allocations=data.lot_allocations, serial_ids=data.serial_ids,
+    )
 
     try:
         db.commit()

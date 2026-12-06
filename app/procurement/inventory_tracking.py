@@ -18,6 +18,11 @@ from app.procurement.inventory_models import (
 )
 
 
+class TrackingLotAllocationInput(BaseModel):
+    lot_id: str
+    quantity: Decimal
+
+
 class InventoryLotOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -234,3 +239,166 @@ def list_inventory_tracking_history(
         "reference_id": movement.reference_id, "notes": movement.notes,
         "created_at": movement.created_at,
     } for allocation, movement in rows]
+
+
+
+def _validated_lot_allocations(db, company_id, item, warehouse_id, bin_id, quantity, allocations):
+    rows = list(allocations or [])
+    if not rows or sum((Decimal(str(x.quantity)) for x in rows), Decimal("0")) != quantity:
+        raise HTTPException(422, "Lot allocations must add up exactly to the stock movement quantity")
+    seen = set()
+    for allocation in rows:
+        if allocation.lot_id in seen:
+            raise HTTPException(422, "A lot may appear only once in one movement")
+        seen.add(allocation.lot_id)
+        lot = db.scalar(select(InventoryLot).where(
+            InventoryLot.id == allocation.lot_id, InventoryLot.company_id == company_id,
+            InventoryLot.item_id == item.id,
+        ).with_for_update())
+        if lot is None: raise HTTPException(404, "Lot not found for this item and company")
+        if lot.expiry_date and lot.expiry_date.date() < datetime.now().date():
+            raise HTTPException(409, f"Expired lot '{lot.lot_number}' cannot be issued or transferred")
+        balance = db.scalar(select(InventoryLotBalance).where(
+            InventoryLotBalance.company_id == company_id, InventoryLotBalance.warehouse_id == warehouse_id,
+            InventoryLotBalance.item_id == item.id, InventoryLotBalance.bin_id == bin_id,
+            InventoryLotBalance.lot_id == lot.id,
+        ).with_for_update())
+        amount = Decimal(str(allocation.quantity))
+        if balance is None or Decimal(str(balance.quantity)) < amount:
+            raise HTTPException(409, f"Insufficient quantity in lot '{lot.lot_number}' at the selected bin")
+        yield lot, balance, amount
+
+
+def apply_issue_tracking(*, db, company_id, item, warehouse_id, bin_id, quantity, movement, lot_allocations, serial_ids):
+    lots, serials = list(lot_allocations or []), list(serial_ids or [])
+    if item.tracking_mode == "none":
+        if lots or serials: raise HTTPException(422, "This item does not use lot or serial tracking")
+        return
+    if item.tracking_mode == "lot":
+        if serials: raise HTTPException(422, "Lot-tracked items cannot use serial selections")
+        for lot, balance, amount in _validated_lot_allocations(db, company_id, item, warehouse_id, bin_id, quantity, lots):
+            balance.quantity = Decimal(str(balance.quantity)) - amount
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, lot_id=lot.id, quantity=amount))
+        return
+    if item.tracking_mode == "serial":
+        if lots or quantity != quantity.to_integral_value() or len(serials) != int(quantity) or len(set(serials)) != len(serials):
+            raise HTTPException(422, "Select one unique serial number for each issued unit")
+        records = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id, InventorySerial.item_id == item.id,
+            InventorySerial.id.in_(serials),
+        ).with_for_update()).all())
+        if len(records) != len(serials): raise HTTPException(404, "One or more serial numbers were not found for this item")
+        for serial in records:
+            if serial.current_warehouse_id != warehouse_id or serial.current_bin_id != bin_id or serial.status not in {"in_stock", "returned"}:
+                raise HTTPException(409, f"Serial '{serial.serial_number}' is not available at the selected bin")
+        for serial in records:
+            serial.status, serial.current_warehouse_id, serial.current_bin_id = "issued", None, None
+            serial.last_movement_id = movement.id
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, serial_id=serial.id, quantity=Decimal("1")))
+        return
+    raise HTTPException(409, "Unsupported inventory tracking mode")
+
+
+def apply_transfer_tracking(*, db, company_id, item, source_warehouse_id, source_bin_id, destination_warehouse_id, destination_bin_id, quantity, outgoing, incoming, lot_allocations, serial_ids):
+    lots, serials = list(lot_allocations or []), list(serial_ids or [])
+    if item.tracking_mode == "none":
+        if lots or serials: raise HTTPException(422, "This item does not use lot or serial tracking")
+        return
+    if item.tracking_mode == "lot":
+        if serials: raise HTTPException(422, "Lot-tracked items cannot use serial selections")
+        for lot, source_balance, amount in _validated_lot_allocations(db, company_id, item, source_warehouse_id, source_bin_id, quantity, lots):
+            source_balance.quantity = Decimal(str(source_balance.quantity)) - amount
+            dest = db.scalar(select(InventoryLotBalance).where(
+                InventoryLotBalance.company_id == company_id, InventoryLotBalance.warehouse_id == destination_warehouse_id,
+                InventoryLotBalance.item_id == item.id, InventoryLotBalance.bin_id == destination_bin_id,
+                InventoryLotBalance.lot_id == lot.id,
+            ).with_for_update())
+            if dest is None:
+                dest = InventoryLotBalance(company_id=company_id, warehouse_id=destination_warehouse_id, item_id=item.id, bin_id=destination_bin_id, lot_id=lot.id, quantity=Decimal("0"))
+                db.add(dest)
+                db.flush()
+            dest.quantity = Decimal(str(dest.quantity)) + amount
+            db.add_all([
+                InventoryMovementTracking(company_id=company_id, movement_id=outgoing.id, lot_id=lot.id, quantity=amount),
+                InventoryMovementTracking(company_id=company_id, movement_id=incoming.id, lot_id=lot.id, quantity=amount),
+            ])
+        return
+    if item.tracking_mode == "serial":
+        if lots or quantity != quantity.to_integral_value() or len(serials) != int(quantity) or len(set(serials)) != len(serials):
+            raise HTTPException(422, "Select one unique serial number for each transferred unit")
+        records = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id, InventorySerial.item_id == item.id,
+            InventorySerial.id.in_(serials),
+        ).with_for_update()).all())
+        if len(records) != len(serials): raise HTTPException(404, "One or more serial numbers were not found for this item")
+        for serial in records:
+            if serial.current_warehouse_id != source_warehouse_id or serial.current_bin_id != source_bin_id or serial.status not in {"in_stock", "returned"}:
+                raise HTTPException(409, f"Serial '{serial.serial_number}' is not available at the source bin")
+        for serial in records:
+            serial.current_warehouse_id, serial.current_bin_id = destination_warehouse_id, destination_bin_id
+            serial.last_movement_id = incoming.id
+            db.add_all([
+                InventoryMovementTracking(company_id=company_id, movement_id=outgoing.id, serial_id=serial.id, quantity=Decimal("1")),
+                InventoryMovementTracking(company_id=company_id, movement_id=incoming.id, serial_id=serial.id, quantity=Decimal("1")),
+            ])
+        return
+    raise HTTPException(409, "Unsupported inventory tracking mode")
+
+
+def apply_return_tracking(*, db, company_id, item, issue_movement_id, warehouse_id, bin_id, quantity, movement, lot_allocations, serial_ids):
+    lots, serials = list(lot_allocations or []), list(serial_ids or [])
+    if item.tracking_mode == "none":
+        if lots or serials: raise HTTPException(422, "This item does not use lot or serial tracking")
+        return
+    if item.tracking_mode == "lot":
+        if serials or not lots or sum((Decimal(str(x.quantity)) for x in lots), Decimal("0")) != quantity:
+            raise HTTPException(422, "Returned lot allocations must equal the return quantity")
+        for allocation in lots:
+            issued = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).where(
+                InventoryMovementTracking.company_id == company_id, InventoryMovementTracking.movement_id == issue_movement_id,
+                InventoryMovementTracking.lot_id == allocation.lot_id,
+            ))
+            returned = db.scalar(select(func.coalesce(func.sum(InventoryMovementTracking.quantity), 0)).join(
+                InventoryMovement, InventoryMovement.id == InventoryMovementTracking.movement_id
+            ).where(
+                InventoryMovement.company_id == company_id, InventoryMovement.movement_type == "stock_return",
+                InventoryMovement.reference_id == issue_movement_id, InventoryMovementTracking.lot_id == allocation.lot_id,
+            ))
+            amount = Decimal(str(allocation.quantity))
+            if amount > Decimal(str(issued or 0)) - Decimal(str(returned or 0)):
+                raise HTTPException(409, "Return exceeds the unreturned quantity for one or more lots")
+            lot = db.scalar(select(InventoryLot).where(
+                InventoryLot.id == allocation.lot_id, InventoryLot.company_id == company_id, InventoryLot.item_id == item.id
+            ))
+            if lot is None: raise HTTPException(404, "Return lot not found")
+            balance = db.scalar(select(InventoryLotBalance).where(
+                InventoryLotBalance.company_id == company_id, InventoryLotBalance.warehouse_id == warehouse_id,
+                InventoryLotBalance.item_id == item.id, InventoryLotBalance.bin_id == bin_id, InventoryLotBalance.lot_id == lot.id,
+            ).with_for_update())
+            if balance is None:
+                balance = InventoryLotBalance(company_id=company_id, warehouse_id=warehouse_id, item_id=item.id, bin_id=bin_id, lot_id=lot.id, quantity=Decimal("0"))
+                db.add(balance)
+                db.flush()
+            balance.quantity = Decimal(str(balance.quantity)) + amount
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, lot_id=lot.id, quantity=amount))
+        return
+    if item.tracking_mode == "serial":
+        if lots or quantity != quantity.to_integral_value() or len(serials) != int(quantity) or len(set(serials)) != len(serials):
+            raise HTTPException(422, "Select one unique serial number for each returned unit")
+        records = list(db.scalars(select(InventorySerial).where(
+            InventorySerial.company_id == company_id, InventorySerial.item_id == item.id, InventorySerial.id.in_(serials),
+        ).with_for_update()).all())
+        if len(records) != len(serials): raise HTTPException(404, "One or more serial numbers were not found")
+        for serial in records:
+            issued = db.scalar(select(InventoryMovementTracking.id).where(
+                InventoryMovementTracking.company_id == company_id, InventoryMovementTracking.movement_id == issue_movement_id,
+                InventoryMovementTracking.serial_id == serial.id,
+            ))
+            if not issued or serial.status != "issued":
+                raise HTTPException(409, f"Serial '{serial.serial_number}' is not returnable from this issue")
+        for serial in records:
+            serial.status, serial.current_warehouse_id, serial.current_bin_id = "returned", warehouse_id, bin_id
+            serial.last_movement_id = movement.id
+            db.add(InventoryMovementTracking(company_id=company_id, movement_id=movement.id, serial_id=serial.id, quantity=Decimal("1")))
+        return
+    raise HTTPException(409, "Unsupported inventory tracking mode")
