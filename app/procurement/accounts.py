@@ -340,6 +340,13 @@ class InvoiceLedgerPosting(BaseModel):
     allocations: list[InvoiceLedgerAllocation] = Field(min_length=1, max_length=200)
 
 
+class InstallmentLedgerPosting(BaseModel):
+    period_id: str = Field(min_length=1, max_length=36)
+    payable_account_id: str = Field(min_length=1, max_length=36)
+    cash_account_id: str = Field(min_length=1, max_length=36)
+    exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, max_digits=18, decimal_places=8)
+
+
 
 def _invoice_line_out(row: AccountsInvoiceLine):
     return {
@@ -723,6 +730,126 @@ def record_installment_payment(company_id: str, invoice_id: str, installment_id:
     db.commit()
     db.refresh(row)
     return _installment_out(row)
+
+
+@router.post("/{invoice_id}/installments/{installment_id}/prepare-ledger-payment", status_code=201)
+def prepare_installment_ledger_payment(
+    company_id: str,
+    invoice_id: str,
+    installment_id: str,
+    payload: InstallmentLedgerPosting,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Prepare a draft payment journal after an installment has been marked paid."""
+    _member(db, company_id, user, MANAGER_ROLES)
+    invoice = db.scalar(select(AccountsInvoice).where(
+        AccountsInvoice.id == invoice_id,
+        AccountsInvoice.company_id == company_id,
+    ).with_for_update())
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    if invoice.status != "approved":
+        raise HTTPException(409, "Only approved invoices can have payment journals")
+    installment = db.scalar(select(AccountsInstallment).where(
+        AccountsInstallment.id == installment_id,
+        AccountsInstallment.invoice_id == invoice.id,
+    ).with_for_update())
+    if installment is None:
+        raise HTTPException(404, "Installment not found")
+    if installment.status != "paid":
+        raise HTTPException(409, "Record the installment payment before preparing its ledger journal")
+
+    existing = db.scalar(select(JournalEntry).where(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "supplier_payment",
+        JournalEntry.reference_id == installment.id,
+    ))
+    if existing:
+        return {"id": existing.id, "entry_number": existing.entry_number,
+                "status": existing.status, "message": "A ledger journal already exists for this payment"}
+
+    company = db.get(Company, company_id)
+    if company is None or not company.currency:
+        raise HTTPException(409, "Company base currency is not configured")
+    base_currency = str(company.currency).upper()
+    currency = str(invoice.currency).upper()
+    rate = payload.exchange_rate.quantize(Decimal("0.00000001"))
+    if currency == base_currency and rate != Decimal("1"):
+        raise HTTPException(422, "Exchange rate must be 1 when payment currency equals company base currency")
+
+    account_ids = [payload.payable_account_id, payload.cash_account_id]
+    accounts = db.scalars(select(LedgerAccount).where(
+        LedgerAccount.company_id == company_id,
+        LedgerAccount.id.in_(account_ids),
+        LedgerAccount.is_active.is_(True),
+    )).all()
+    account_map = {account.id: account for account in accounts}
+    if len(account_map) != 2:
+        raise HTTPException(422, "One or more selected payment accounts are inactive or outside this company")
+    payable = account_map[payload.payable_account_id]
+    cash = account_map[payload.cash_account_id]
+    if payable.system_key != "accounts_payable" or payable.account_type != "liability":
+        raise HTTPException(422, "Select the configured Accounts Payable control account")
+    if cash.system_key not in ("cash", "bank") or cash.account_type != "asset":
+        raise HTTPException(422, "Select a configured cash or bank asset account")
+
+    paid_date = installment.paid_at.date() if isinstance(installment.paid_at, datetime) else date.today()
+    period = db.scalar(select(FiscalPeriod).where(
+        FiscalPeriod.company_id == company_id,
+        FiscalPeriod.id == payload.period_id,
+    ).with_for_update())
+    if period is None or period.status != "open" or not (period.start_date <= paid_date <= period.end_date):
+        raise HTTPException(409, "Choose an open fiscal period containing the payment date")
+
+    amount = Decimal(str(installment.amount)).quantize(Decimal("0.0001"))
+    base_amount = (amount * rate).quantize(Decimal("0.0001"))
+    entry_id = str(uuid4())
+    entry_number = f"JE-{paid_date:%Y%m%d}-{entry_id[:8].upper()}"
+    request_hash = sha256(
+        f"payment:{installment.id}:{period.id}:{payload.payable_account_id}:{payload.cash_account_id}:{rate}".encode()
+    ).hexdigest()
+    journal = JournalEntry(
+        id=entry_id, company_id=company_id, period_id=period.id,
+        entry_number=entry_number, entry_date=paid_date,
+        description=f"Supplier payment {invoice.invoice_number} · {installment.external_payment_reference or installment.id}",
+        currency=currency, base_currency=base_currency, exchange_rate=rate,
+        status="draft", reference_type="supplier_payment", reference_id=installment.id,
+        idempotency_key=f"ap-payment:{installment.id}", request_hash=request_hash,
+        created_by=user.id,
+    )
+    db.add(journal)
+    db.add_all([
+        JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=payload.payable_account_id,
+            description=f"Settle supplier payable {invoice.invoice_number}",
+            debit=amount, credit=Decimal("0"),
+            base_debit=base_amount, base_credit=Decimal("0"),
+        ),
+        JournalLine(
+            company_id=company_id, entry_id=entry_id, account_id=payload.cash_account_id,
+            description=f"Payment reference {installment.external_payment_reference or ''}".strip(),
+            debit=Decimal("0"), credit=amount,
+            base_debit=Decimal("0"), base_credit=base_amount,
+        ),
+    ])
+    try:
+        db.commit()
+        db.refresh(journal)
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(JournalEntry).where(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "supplier_payment",
+            JournalEntry.reference_id == installment.id,
+        ))
+        if existing:
+            return {"id": existing.id, "entry_number": existing.entry_number,
+                    "status": existing.status, "message": "A ledger journal already exists for this payment"}
+        raise HTTPException(409, "Payment journal could not be created")
+    return {"id": journal.id, "entry_number": journal.entry_number,
+            "status": journal.status,
+            "message": "Payment journal draft created; review and post it from General Ledger"}
 
 
 @router.get("/{invoice_id}/file")
