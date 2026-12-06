@@ -172,3 +172,11 @@ export function getPurchaseOrderReceivedQuantities(
 export function getInventoryReceipts(companyId) {
   return inventoryRequest(`${base(companyId)}/receipts`);
 }
+
+export function getInventoryBins(companyId, warehouseId = "") {
+  const query = warehouseId ? `?warehouse_id=${encodeURIComponent(warehouseId)}` : "";
+  return inventoryRequest(`${base(companyId)}/bins${query}`);
+}
+export function createInventoryBin(companyId, payload) {
+  return post(`${base(companyId)}/bins`, payload);
+}

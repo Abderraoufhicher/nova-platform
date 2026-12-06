@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 
 import {
+  getInventoryBins,
+  createInventoryBin,
   getWarehouses,
   createWarehouse,
   getInventoryItems,
@@ -38,6 +40,8 @@ import InventoryOperations from "./InventoryOperations";
 import InventoryAdjustment from "./InventoryAdjustment";
 import { getPurchaseOrders } from "./services/awards";
 import { getManualPurchaseOrders } from "./services/manualPurchaseOrders";
+
+const binWords = {"ar":{"tab":"المواقع الداخلية","title":"إدارة المواقع الداخلية","add":"إضافة موقع","warehouse":"المستودع","code":"رمز الموقع","name":"اسم الموقع","zone":"المنطقة","aisle":"الممر","rack":"الرف","shelf":"الطبقة","def":"الموقع الافتراضي","save":"حفظ الموقع","success":"تم إنشاء الموقع بنجاح.","empty":"لا توجد مواقع داخلية."},"fr":{"tab":"Emplacements","title":"Gestion des emplacements","add":"Ajouter un emplacement","warehouse":"Entrepôt","code":"Code","name":"Nom","zone":"Zone","aisle":"Allée","rack":"Rack","shelf":"Étagère","def":"Emplacement par défaut","save":"Enregistrer","success":"Emplacement créé.","empty":"Aucun emplacement."},"en":{"tab":"Bins","title":"Bin / Location Management","add":"Add bin","warehouse":"Warehouse","code":"Bin code","name":"Bin name","zone":"Zone","aisle":"Aisle","rack":"Rack","shelf":"Shelf","def":"Default bin","save":"Save bin","success":"Bin created successfully.","empty":"No active bins."}};
 
 const movementTypeLabels = {
   ar: {
@@ -684,11 +688,15 @@ function displayValue(value) {
 }
 
 export default function InventoryWorkspace({ company, language = "ar" }) {
+  const bt = binWords[language] || binWords.en;
   const t = { ...words.en, ...(NOVA_COMMON_TRANSLATIONS[language] || {}), ...(words[language] || {}) };
   const rtl = ["ar", "fa", "ur", "ps", "he"].includes(language);
 
   const [section, setSection] = useState("overview");
   const [warehouses, setWarehouses] = useState([]);
+  const [bins, setBins] = useState([]);
+  const [binForm, setBinForm] = useState({ warehouse_id: "", bin_code: "", name: "", zone: "", aisle: "", rack: "", shelf: "", is_default: false });
+  const [showBinForm, setShowBinForm] = useState(false);
   const [items, setItems] = useState([]);
   const [balances, setBalances] = useState([]);
   const [movements, setMovements] = useState([]);
@@ -735,6 +743,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
     try {
       const [
         warehouseData,
+        binData,
         itemData,
         balanceData,
         movementData,
@@ -743,6 +752,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
         receiptData,
       ] = await Promise.all([
         getWarehouses(company.id),
+        getInventoryBins(company.id),
         getInventoryItems(company.id),
         getInventoryBalances(company.id, warehouseFilter),
         getInventoryMovements(company.id, warehouseFilter, movementItemFilter),
@@ -752,6 +762,7 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       ]);
 
       setWarehouses(Array.isArray(warehouseData) ? warehouseData : []);
+      setBins(Array.isArray(binData) ? binData : []);
       setItems(Array.isArray(itemData) ? itemData : []);
       setBalances(Array.isArray(balanceData) ? balanceData : []);
       setMovements(Array.isArray(movementData) ? movementData : []);
@@ -879,6 +890,28 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
       setWarehouseForm(emptyWarehouse);
       setShowWarehouseForm(false);
       setNotice(t.successWarehouse);
+      await loadData();
+    } catch (err) {
+      setError(err.message || t.error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateBin(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (!binForm.warehouse_id || !binForm.bin_code.trim() || !binForm.name.trim()) {
+      setError(t.required);
+      return;
+    }
+    setSaving(true);
+    try {
+      await createInventoryBin(company.id, { ...binForm, bin_code: binForm.bin_code.trim(), name: binForm.name.trim() });
+      setNotice(bt.success);
+      setBinForm({ warehouse_id: binForm.warehouse_id, bin_code: "", name: "", zone: "", aisle: "", rack: "", shelf: "", is_default: false });
+      setShowBinForm(false);
       await loadData();
     } catch (err) {
       setError(err.message || t.error);
@@ -1236,8 +1269,12 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
             {t.warehouses}
           </button>
 
+          <button className={`inv-tab ${section === "bins" ? "active" : ""}`} onClick={() => setSection("bins")}>
+            <Warehouse size={14} /> {bt.tab}
+          </button>
+
           <button
-            className={`inv-tab ${section === "items" ? "active" : ""}`}
+            className={`inv-tab ${section === "items" ? "active" : ""}`
             onClick={() => setSection("items")}
           >
             <Package size={14} />
@@ -1534,6 +1571,32 @@ export default function InventoryWorkspace({ company, language = "ar" }) {
                     </table>
                   </div>
                 )}
+              </div>
+            )}
+
+            {section === "bins" && (
+              <div className="inv-panel">
+                <div className="inv-head">
+                  <div><h2>{bt.title}</h2><span className="inv-muted">{bins.length} · {t.resultCount}</span></div>
+                  <button className="inv-btn inv-primary" onClick={() => setShowBinForm(v => !v)}><Plus size={14} /> {bt.add}</button>
+                </div>
+                {showBinForm && <form onSubmit={handleCreateBin}>
+                  <div className="inv-form">
+                    <div className="inv-field"><label>{bt.warehouse}</label><select required value={binForm.warehouse_id} onChange={e=>setBinForm({...binForm,warehouse_id:e.target.value})}><option value="">{t.selectWarehouse}</option>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></div>
+                    <div className="inv-field"><label>{bt.code}</label><input required maxLength={60} value={binForm.bin_code} onChange={e=>setBinForm({...binForm,bin_code:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.name}</label><input required maxLength={160} value={binForm.name} onChange={e=>setBinForm({...binForm,name:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.zone}</label><input value={binForm.zone} onChange={e=>setBinForm({...binForm,zone:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.aisle}</label><input value={binForm.aisle} onChange={e=>setBinForm({...binForm,aisle:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.rack}</label><input value={binForm.rack} onChange={e=>setBinForm({...binForm,rack:e.target.value})}/></div>
+                    <div className="inv-field"><label>{bt.shelf}</label><input value={binForm.shelf} onChange={e=>setBinForm({...binForm,shelf:e.target.value})}/></div>
+                    <div className="inv-field"><label><input type="checkbox" checked={binForm.is_default} onChange={e=>setBinForm({...binForm,is_default:e.target.checked})}/> {bt.def}</label></div>
+                  </div>
+                  <div className="inv-actions"><button className="inv-btn inv-primary" disabled={saving}>{saving ? t.saving : bt.save}</button><button type="button" className="inv-btn" onClick={()=>setShowBinForm(false)}>{t.cancel}</button></div>
+                </form>}
+                {bins.length === 0 ? <div className="inv-empty">{bt.empty}</div> : <div className="inv-table-wrap"><table>
+                  <thead><tr><th>{bt.warehouse}</th><th>{bt.code}</th><th>{bt.name}</th><th>{bt.zone}</th><th>{bt.aisle}</th><th>{bt.rack}</th><th>{bt.shelf}</th><th>{bt.def}</th></tr></thead>
+                  <tbody>{bins.map(bin=><tr key={bin.id}><td>{warehouses.find(w=>w.id===bin.warehouse_id)?.name || bin.warehouse_id}</td><td>{bin.bin_code}</td><td>{bin.name}</td><td>{bin.zone || "—"}</td><td>{bin.aisle || "—"}</td><td>{bin.rack || "—"}</td><td>{bin.shelf || "—"}</td><td>{bin.is_default ? "✓" : "—"}</td></tr>)}</tbody>
+                </table></div>}
               </div>
             )}
 
