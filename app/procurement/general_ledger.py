@@ -37,6 +37,8 @@ DEFAULT_ACCOUNTS = (
     ("2000", "Trade payables", "liability", "credit", "accounts_payable"),
     ("2100", "Tax payable", "liability", "credit", "tax_payable"),
     ("2200", "Accrued expenses", "liability", "credit", "accruals"),
+    ("2300", "Payroll payable", "liability", "credit", "payroll_payable"),
+    ("2310", "Employee reimbursements payable", "liability", "credit", "employee_reimbursements_payable"),
     ("3000", "Owner equity", "equity", "credit", "equity"),
     ("3100", "Retained earnings", "equity", "credit", "retained_earnings"),
     ("4000", "Sales revenue", "revenue", "credit", "sales"),
@@ -44,6 +46,7 @@ DEFAULT_ACCOUNTS = (
     ("5000", "Cost of goods sold", "expense", "debit", "cogs"),
     ("5100", "Inventory purchase price variance", "expense", "debit", "purchase_price_variance"),
     ("6000", "Operating expenses", "expense", "debit", "operating_expenses"),
+    ("6200", "Salaries and wages", "expense", "debit", "payroll_expense"),
     ("7000", "Foreign exchange gain", "revenue", "credit", "fx_gain"),
     ("7100", "Foreign exchange loss", "expense", "debit", "fx_loss"),
 )
@@ -197,6 +200,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "vat_input", "accounts_payable", "tax_payable", "accruals", "equity",
         "retained_earnings", "sales", "other_income", "cogs",
         "operating_expenses", "purchase_price_variance", "fx_gain", "fx_loss",
+        "payroll_payable", "employee_reimbursements_payable", "payroll_expense",
     }
     if system_key and system_key not in allowed_system_keys:
         raise HTTPException(422, "Unsupported system account key")
@@ -211,10 +215,11 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "cash": "asset", "bank": "asset", "accounts_receivable": "asset",
         "inventory": "asset", "prepayments": "asset", "vat_input": "asset",
         "accounts_payable": "liability", "tax_payable": "liability", "accruals": "liability",
+        "payroll_payable": "liability", "employee_reimbursements_payable": "liability",
         "equity": "equity", "retained_earnings": "equity",
         "sales": "revenue", "other_income": "revenue", "fx_gain": "revenue",
         "cogs": "expense", "operating_expenses": "expense",
-        "purchase_price_variance": "expense", "fx_loss": "expense",
+        "purchase_price_variance": "expense", "fx_loss": "expense", "payroll_expense": "expense",
     }
     if system_key and kind != expected_system_type[system_key]:
         raise HTTPException(422, "This system account key requires a different account type")
@@ -402,7 +407,7 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
     if not currency.isalpha():
         raise HTTPException(422, "Currency must be a three-letter ISO code")
     reference_type = (payload.reference_type or "").strip().lower()
-    if reference_type in ("supplier_invoice", "supplier_payment", "reversal"):
+    if reference_type in ("supplier_invoice", "supplier_payment", "reversal", "payroll_run", "expense_claim"):
         raise HTTPException(422, "This journal reference type is reserved for controlled source workflows")
     rate = Decimal(payload.exchange_rate).quantize(Q8, rounding=ROUND_HALF_UP)
     if currency == base_currency and rate != Decimal("1"):
@@ -590,6 +595,20 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
             ).with_for_update())
             if source_invoice is None or source_invoice.status != "posted":
                 raise HTTPException(409, "A customer receipt can only be posted against posted sales invoices")
+    elif row.reference_type == "payroll_run":
+        from app.procurement.payroll_models import PayrollRun
+        source = db.scalar(select(PayrollRun).where(
+            PayrollRun.company_id == company_id, PayrollRun.id == row.reference_id
+        ).with_for_update())
+        if source is None or source.status != "pending_post" or source.journal_entry_id != row.id:
+            raise HTTPException(409, "The payroll run is not approved for this journal")
+    elif row.reference_type == "expense_claim":
+        from app.procurement.payroll_models import ExpenseClaim
+        source = db.scalar(select(ExpenseClaim).where(
+            ExpenseClaim.company_id == company_id, ExpenseClaim.id == row.reference_id
+        ).with_for_update())
+        if source is None or source.status != "pending_post" or source.journal_entry_id != row.id:
+            raise HTTPException(409, "The expense claim is not approved for this journal")
     elif row.reference_type == "reversal":
         original_for_ar = db.scalar(select(JournalEntry).where(
             JournalEntry.company_id == company_id,
@@ -667,6 +686,36 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
     row.status = "posted"
     row.posted_by = user.id
     row.posted_at = datetime.now(timezone.utc)
+    if row.reference_type == "payroll_run":
+        from app.procurement.payroll_models import PayrollRun
+        source = db.scalar(select(PayrollRun).where(
+            PayrollRun.company_id == company_id, PayrollRun.id == row.reference_id
+        ).with_for_update())
+        if source is not None:
+            source.status = "posted"
+    elif row.reference_type == "expense_claim":
+        from app.procurement.payroll_models import ExpenseClaim
+        source = db.scalar(select(ExpenseClaim).where(
+            ExpenseClaim.company_id == company_id, ExpenseClaim.id == row.reference_id
+        ).with_for_update())
+        if source is not None:
+            source.status = "posted"
+    if row.reference_type == "payroll_run":
+        from app.procurement.payroll_models import PayrollRun
+        source = db.scalar(select(PayrollRun).where(
+            PayrollRun.company_id == company_id, PayrollRun.id == row.reference_id
+        ).with_for_update())
+        if source is not None and source.status == "pending_post":
+            source.status = "approved"
+            source.journal_entry_id = None
+    elif row.reference_type == "expense_claim":
+        from app.procurement.payroll_models import ExpenseClaim
+        source = db.scalar(select(ExpenseClaim).where(
+            ExpenseClaim.company_id == company_id, ExpenseClaim.id == row.reference_id
+        ).with_for_update())
+        if source is not None and source.status == "pending_post":
+            source.status = "approved"
+            source.journal_entry_id = None
     if row.reference_type == "ar_invoice":
         from app.procurement.ar_models import ARInvoice
         source_invoice = db.scalar(select(ARInvoice).where(
@@ -752,6 +801,8 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(404, "Journal entry not found")
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
+    if original.reference_type in ("ar_invoice", "ar_payment", "payroll_run", "expense_claim"):
+        raise HTTPException(409, "Use the source HR/expense correction workflow; direct GL reversal would desynchronize the subledger")
     if original.reference_type in ("ar_invoice", "ar_payment"):
         raise HTTPException(409, "Accounts Receivable corrections and credit notes must use a dedicated subledger workflow; direct reversal is disabled")
     if original.reference_type == "inventory_cost":
