@@ -366,7 +366,7 @@ export default function InventoryOperations({
         await loadReservations();
         setSelectedReservationId("");
       }
-      if (mode === "return") {
+      if (mode === "return" || mode === "issue") {
         await loadReturnableIssues();
         setSelectedIssueId("");
       }
