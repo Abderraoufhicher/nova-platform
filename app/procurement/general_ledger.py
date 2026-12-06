@@ -42,6 +42,7 @@ DEFAULT_ACCOUNTS = (
     ("2320", "Payroll deductions payable", "liability", "credit", "payroll_deductions_payable"),
     ("3000", "Owner equity", "equity", "credit", "equity"),
     ("3100", "Retained earnings", "equity", "credit", "retained_earnings"),
+    ("3200", "Opening balance equity", "equity", "credit", "opening_balance_equity"),
     ("4000", "Sales revenue", "revenue", "credit", "sales"),
     ("4100", "Other income", "revenue", "credit", "other_income"),
     ("5000", "Cost of goods sold", "expense", "debit", "cogs"),
@@ -199,7 +200,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
     allowed_system_keys = {
         "cash", "bank", "accounts_receivable", "inventory", "prepayments",
         "vat_input", "accounts_payable", "tax_payable", "accruals", "equity",
-        "retained_earnings", "sales", "other_income", "cogs",
+        "retained_earnings", "opening_balance_equity", "sales", "other_income", "cogs",
         "operating_expenses", "purchase_price_variance", "fx_gain", "fx_loss",
         "payroll_payable", "employee_reimbursements_payable", "payroll_deductions_payable", "payroll_expense",
     }
@@ -217,7 +218,7 @@ def create_account(company_id: str, payload: AccountCreate, user: User = Depends
         "inventory": "asset", "prepayments": "asset", "vat_input": "asset",
         "accounts_payable": "liability", "tax_payable": "liability", "accruals": "liability",
         "payroll_payable": "liability", "employee_reimbursements_payable": "liability", "payroll_deductions_payable": "liability",
-        "equity": "equity", "retained_earnings": "equity",
+        "equity": "equity", "retained_earnings": "equity", "opening_balance_equity": "equity",
         "sales": "revenue", "other_income": "revenue", "fx_gain": "revenue",
         "cogs": "expense", "operating_expenses": "expense",
         "purchase_price_variance": "expense", "fx_loss": "expense", "payroll_expense": "expense",
@@ -408,7 +409,7 @@ def create_entry(company_id: str, payload: JournalEntryCreate, user: User = Depe
     if not currency.isalpha():
         raise HTTPException(422, "Currency must be a three-letter ISO code")
     reference_type = (payload.reference_type or "").strip().lower()
-    if reference_type in ("supplier_invoice", "supplier_payment", "reversal", "payroll_run", "expense_claim"):
+    if reference_type in ("supplier_invoice", "supplier_payment", "reversal", "payroll_run", "expense_claim", "opening_balance"):
         raise HTTPException(422, "This journal reference type is reserved for controlled source workflows")
     rate = Decimal(payload.exchange_rate).quantize(Q8, rounding=ROUND_HALF_UP)
     if currency == base_currency and rate != Decimal("1"):
@@ -596,6 +597,13 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
             ).with_for_update())
             if source_invoice is None or source_invoice.status != "posted":
                 raise HTTPException(409, "A customer receipt can only be posted against posted sales invoices")
+    elif row.reference_type == "opening_balance":
+        from app.procurement.opening_balance_models import OpeningBalanceBatch
+        source = db.scalar(select(OpeningBalanceBatch).where(
+            OpeningBalanceBatch.company_id == company_id, OpeningBalanceBatch.id == row.reference_id
+        ).with_for_update())
+        if source is None or source.status != "pending_post" or source.journal_entry_id != row.id:
+            raise HTTPException(409, "The opening balance batch is not approved for this journal")
     elif row.reference_type == "payroll_run":
         from app.procurement.payroll_models import PayrollRun
         source = db.scalar(select(PayrollRun).where(
@@ -687,6 +695,21 @@ def post_entry(company_id: str, entry_id: str, user: User = Depends(get_current_
     row.status = "posted"
     row.posted_by = user.id
     row.posted_at = datetime.now(timezone.utc)
+    if row.reference_type == "opening_balance":
+        from app.procurement.opening_balance_models import OpeningBalanceBatch
+        source = db.scalar(select(OpeningBalanceBatch).where(
+            OpeningBalanceBatch.company_id == company_id, OpeningBalanceBatch.id == row.reference_id
+        ).with_for_update())
+        if source is not None:
+            source.status = "posted"
+    if row.reference_type == "opening_balance":
+        from app.procurement.opening_balance_models import OpeningBalanceBatch
+        source = db.scalar(select(OpeningBalanceBatch).where(
+            OpeningBalanceBatch.company_id == company_id, OpeningBalanceBatch.id == row.reference_id
+        ).with_for_update())
+        if source is not None and source.status == "pending_post":
+            source.status = "approved"
+            source.journal_entry_id = None
     if row.reference_type == "payroll_run":
         from app.procurement.payroll_models import PayrollRun
         source = db.scalar(select(PayrollRun).where(
@@ -802,7 +825,7 @@ def reverse_entry(company_id: str, entry_id: str, payload: ReverseEntryInput, us
         raise HTTPException(404, "Journal entry not found")
     if original.status != "posted":
         raise HTTPException(409, "Only posted entries can be reversed")
-    if original.reference_type in ("ar_invoice", "ar_payment", "payroll_run", "expense_claim"):
+    if original.reference_type in ("ar_invoice", "ar_payment", "payroll_run", "expense_claim", "opening_balance"):
         raise HTTPException(409, "Use the source HR/expense correction workflow; direct GL reversal would desynchronize the subledger")
     if original.reference_type == "year_end_close":
         raise HTTPException(409, "Year-end close journals cannot be reversed directly; use a controlled fiscal-year reopening and correction workflow")
