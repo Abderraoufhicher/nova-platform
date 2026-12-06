@@ -1190,7 +1190,7 @@ def test_inventory_item_can_be_updated_and_is_company_scoped(procurement_client)
     )
     assert updated.status_code == 200
     assert updated.json()["name"] == "Steel Round Bar 20mm"
-    assert str(updated.json()["minimum_stock"]) == "25"
+    assert str(updated.json()["minimum_stock"]) == "25.0000"
 
     active_user["user"] = user_two
     denied = client.put(
